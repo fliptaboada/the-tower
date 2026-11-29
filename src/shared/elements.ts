@@ -1,6 +1,7 @@
 /**
  * The html of the tower's elements (`/lib-ui/`), for views that draw as strings: each builder writes a `tower-*` tag
- * with its attributes, marked as the morph must leave it. Drawing the tag defines nothing: the page, or the extension
+ * with its attributes, marked as the morph must leave it. Drawing the tag defines nothing: a library module that draws it
+ * defines it as served (`LIB_DEFINES` of `served.ts`); otherwise the page, or the extension
  * client that draws it, imports the element's module (`/lib-ui/combobox.js`, `/lib-ui/menu.js`) once.
  */
 import { esc } from './format.ts'
@@ -78,5 +79,41 @@ export const popoverHtml = (id: string, label: string, place: PopoverPlace = {},
  */
 export const popoverButtonHtml = (id: string, button: string): string => `<tower-popover-button${attribute('for', id)}>${button}</tower-popover-button>`
 
+/** A `<tower-toolbar>` named `label`: put its buttons in its `body` once it is in the page, each through `toolbarButtonHtml`. */
+export const toolbarHtml = (label: string, cls?: string): string => `<tower-toolbar${attribute('class', cls)}${attribute('label', label)} data-owned="children"></tower-toolbar>`
+
+/**
+ * The page's own `button` html made a button of a `<tower-toolbar>`. Mark the button `data-owned="attributes"`, so a
+ * redraw keeps the `tabindex` the toolbar writes on it.
+ */
+export const toolbarButtonHtml = (button: string): string => `<tower-toolbar-button>${button}</tower-toolbar-button>`
+
 /** A `<tower-menu>` of its own, with the id `id`, which its owner fills and opens with `openAt`. */
 export const menuHtml = (id: string, cls?: string): string => `<tower-menu${attribute('id', id)}${attribute('class', cls)} data-owned="children"></tower-menu>`
+
+/**
+ * An option of a `<tower-choice>`: its value, its words, a mark drawn before them (`icon`, an svg's html), its tip, and
+ * `data`, each key written on its item as a `data-<key>` attribute for a page whose wiring reads a pressed item.
+ */
+export type ChoiceOption = { value: string; label: string; tip?: string; icon?: string; disabled?: boolean; data?: Record<string, string> }
+
+/**
+ * What a `<tower-choice>` draws: its options, the value chosen, its accessible name, and `attrs`, more attributes of the
+ * page's own (a `data-` mark its wiring finds it by) written as given, already escaped.
+ */
+export type Choice = { label: string; value: string | null; options: ChoiceOption[]; name?: string; disabled?: boolean; attrs?: string }
+
+/** A `<tower-choice>`: one value among a few, the value kept by its `valuechange` written back as `value`. */
+export const choiceHtml = (c: Choice): string =>
+  `<tower-choice${attribute('label', c.label)}${attribute('value', c.value)}${attribute('name', c.name)}${attribute('options', JSON.stringify(c.options))}` +
+  `${attribute('disabled', c.disabled)}${c.attrs ? ` ${c.attrs}` : ''} data-owned="children"></tower-choice>`
+
+/** A tab of a `<tower-tabs>`. */
+export type TabsTab = { value: string; label: string; disabled?: boolean }
+
+/**
+ * A `<tower-tabs>` with the id `id`, named `label`, showing the tab `value` (the first when null); fill each panel by
+ * `panel(value)` once it is in the page.
+ */
+export const tabsHtml = (id: string, label: string, tabs: TabsTab[], value: string | null, orientation: 'horizontal' | 'vertical' = 'horizontal'): string =>
+  `<tower-tabs${attribute('id', id)}${attribute('label', label)}${attribute('orientation', orientation)}${attribute('value', value)}${attribute('tabs', JSON.stringify(tabs))} data-owned="children"></tower-tabs>`

@@ -2,11 +2,11 @@
 {
   "type": "decision",
   "name": "A viewer's settings: one appearance record, one popover, one tooltip",
-  "summary": "Scheme, the text, heading and code faces (any installed face, by name), the terminal's size, motion, contrast, whether waits flash and text size are one record, tower.prefs, that tower.js keeps in the viewer's browser, puts on every page's root before it paints, syncs across tabs and relays to framed pages; one settings popover draws it, the ring and the alerts from shared pure views, and one shared tooltip shows any data-tip's text on focus and on a resting hover, through which every renderer explains its controls.",
+  "summary": "Scheme, the text, heading and code faces (any installed face, by name), the terminal's size, motion, contrast, whether waits flash and text size are one record, tower.prefs, that tower.js keeps in the viewer's browser, puts on every page's root before it paints, syncs across tabs and relays to framed pages; the settings dialog (a popover in Tower 3D) draws it, the ring and the alerts from shared pure views, and one shared tooltip shows any data-tip's text on focus and on a resting hover, through which every renderer explains its controls.",
   "in": "tower-core",
   "status": "accepted",
   "date": "2026-10-08",
-  "reviewed": "2026-11-27",
+  "reviewed": "2026-11-28",
   "refs": [
     "hub/src/shared/prefs.ts",
     "hub/src/shared/prefs.ts#PREFS_DEFAULT",
@@ -78,14 +78,30 @@ they are written once in shared code and a next renderer gets them by importing 
 - *Faces by name.* The tower runs in the viewer's own browser on loopback, so any face installed on the computer
   works by name, with no file served. A browser lists no installed faces:
   [`faceInstalled`](ref:hub/src/shared/settings.ts#faceInstalled) measures text in the face against each generic
-  family, and the popover suggests only installed faces.
-- *The settings popover* ([`settings.ts`](ref:hub/src/shared/settings.ts), `settings.ts`): sections as pure views
-  composed by [`settingsHtml`](ref:hub/src/shared/settings.ts#settingsHtml) from those a renderer offers (alerts, the
-  ring in [`soundSection`](ref:hub/src/shared/settings.ts#soundSection), the appearance, markdown).
+  family, and the settings suggest only installed faces. Each face is a `<tower-combobox>` that takes a name typed:
+  Enter or a pick sets it, leaving the box without one shows the face set, and an empty box is the shipped face.
+- *The settings sections* ([`settings.ts`](ref:hub/src/shared/settings.ts), `settings.ts`): sections as pure views,
+  each a body (`soundBody`) and the popover's section around it
+  ([`soundSection`](ref:hub/src/shared/settings.ts#soundSection)), composed by
+  [`settingsHtml`](ref:hub/src/shared/settings.ts#settingsHtml) into a popover from those a renderer offers (Tower 3D's).
+  The tower page draws them in the settings dialog, `tower/settings`
+  ([`mount`](ref:hub/src/views/settings.ts#mount)): a column of tabs, each a region of arity `all` on a tab's
+  `settings` subject that offers only the views asking for it by name, the core's sections among them, each a view
+  writing where its setting lives (`tower.prefs`, the viewer's record, the viewer's layer of the layout), its heading
+  saying "this browser"; an extension's section asks in the same way ([[extensions]]). An extension's settings its
+  schema marks with `x-settings` are drawn by the core's `tower/settings-extensions`
+  ([`extensions`](ref:hub/src/views/settings.ts#extensions)) in the tab each names, a section per extension saying "the
+  tower, every screen": a choice or a field checked by its property in the whole settings schema, as the config's parse checks it
+  ([`checkedSetting`](ref:hub/src/shared/settings-offered.ts#checkedSetting)), written to the config by
+  [`settingWrite`](ref:hub/src/shared/settings-offered.ts#settingWrite), an emptied field taking an unrequired key out
+  ([`settingUnset`](ref:hub/src/shared/settings-offered.ts#settingUnset)), a floor's own value said with its key path
+  and changed in the config alone. The playground's settings scene mounts the dialog on a fixture board.
   [`PREF_SECTIONS`](ref:hub/src/shared/settings.ts#PREF_SECTIONS) describes each appearance setting by kind;
   [`prefSections`](ref:hub/src/shared/settings.ts#prefSections) draws them and
   [`wirePrefs`](ref:hub/src/shared/settings.ts#wirePrefs) wires them, so a next setting is a descriptor with no
-  renderer to touch. It is a native `popover` (light dismiss, top layer, not a modal), drawn again while open through
+  renderer to touch. Each choice in it is a `<tower-choice>` ([`choiceHtml`](ref:hub/src/shared/elements.ts#choiceHtml),
+  [[tower-elements]]): one Tab stop whose arrow keys choose, read from its `valuechange`, which `wirePrefs` listens
+  for; each item also carries its section's mark with its value, so a click wiring on it still reads a press. Tower 3D's is a native `popover` (light dismiss, top layer, not a modal), drawn again while open through
   the morph (`morphPanel`), its fields carrying the ids `pref:<key>`. A pref another window changes while the viewer is
   typing in its field doesn't take their text or caret
   ([`keepingTyped`](ref:hub/src/shared/settings.ts#keepingTyped)): leaving the field changed sets their text, the
@@ -98,6 +114,8 @@ they are written once in shared code and a next renderer gets them by importing 
   and rows (the PTY has one size); a watching one fits the PTY at a size up to `termSize`
   ([`fitSize`](ref:hub/src/shared/terminal.ts#fitSize)), from cells measured in the face at each size it tries,
   as xterm lays them out, so a PTY a driving terminal fitted to a box of the same size is watched at the same font.
+  The settings draw a line of terminal text under the size, in the terminal's colours at the size typed, as it is
+  typed, so the number shows what it means.
 - *Waits that flash* (`waits: 'flash'`, `data-waits` on the root) are for a viewer who reads past colour alone: the
   tower page marks what waits on them and isn't dismissed `calls` (a worker's row, a folded floor's count, a lamp of
   the rail), pulses it in its attention's colour, and stands an arrow at the sidebar's edge counting those scrolled
@@ -115,7 +133,9 @@ they are written once in shared code and a next renderer gets them by importing 
   press gives, which a text field takes as `:focus-visible`) and on a resting hover,
   with `aria-describedby` while shown. It steps aside while a control in its element has its popup open (a
   combobox's list, a menu button's menu), so it never stands over the popup. [`placeNear`](ref:hub/src/shared/tips.ts#placeNear) keeps it beside its
-  element inside the viewport, and [`placeOnOpen`](ref:hub/src/shared/tips.ts#placeOnOpen) stands a popover by its
+  element inside the viewport, below it unless only above has room; `data-tip-side="top"` on the element or around it
+  stands it above instead, unless only below has room (the toolbar over a picked passage, whose tips stand off the
+  passage), and [`placeOnOpen`](ref:hub/src/shared/tips.ts#placeOnOpen) stands a popover by its
   button the same way.
 - *Every explanation through it*: renderers and shared views say what a control does with `data-tip`, a control with
   no visible name carries an `aria-label`. `title` stays only where no tip can show: an `<iframe>`'s accessible name,
@@ -124,7 +144,7 @@ they are written once in shared code and a next renderer gets them by importing 
   ([`ATTENTION_MEANS`](ref:hub/src/shared/status-words.ts#ATTENTION_MEANS),
   [`statusLegendHtml`](ref:hub/src/shared/status-words.ts#statusLegendHtml), [`hostState`](ref:hub/src/shared/health.ts#hostState),
   [`HOST_MEANS`](ref:hub/src/shared/health.ts#HOST_MEANS)), read by their tooltips and the `?` sheet alike.
-- *The sidebar's sections, per screen*: the settings popover's Sidebar part sets each section Open, Folded or Off in
+- *The sidebar's sections, per screen*: the settings dialog's Layout tab sets each section Open, Folded or Off in
   the viewer's layer of the layout (`layout.<renderer>` in `tower.store`), over the config's default
   ([[sidebar-regions]]). `tower.store.on` hears another window's writes too, so a choice or a dismissal made in one
   window reaches the next.
@@ -143,5 +163,5 @@ they are written once in shared code and a next renderer gets them by importing 
   viewer's text under their caret mid-word; the field they hold is theirs until they leave it.
 
 **Impact.** Every page that links `/design.css` and `/tower.js` gets the viewer's scheme, faces, motion and contrast,
-a framed renderer through the relay; a next renderer gets the popover and the tooltips by importing `/lib/settings.js`
-and `/lib/chrome.js`. A renderer that draws the shared views without `watchTips` shows only their labels.
+a framed renderer through the relay; a next renderer gets the popover and the tooltips by importing `/lib/settings.js`,
+`/lib-ui/choice.js` and `/lib/chrome.js`. A renderer that draws the shared views without `watchTips` shows only their labels.

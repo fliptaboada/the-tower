@@ -4,6 +4,8 @@
  * fully met graph reaches braided. The registry, what the board and `GET /extensions` show, is derived from what was
  * resolved and how each start went.
  */
+import { offeredSettings, type OfferedSetting } from '../shared/settings-offered.ts'
+import { zodOf } from '../shared/json-schema.ts'
 import path from 'node:path'
 import { z } from 'zod'
 import { SVG_PATH } from '../shared/icons.ts'
@@ -201,15 +203,6 @@ const issuesOf = (issues: z.core.$ZodIssue[]): { path: string; message: string }
         : [{ path: issue.path.join('.'), message: issue.message }],
   )
 
-/** A JSON Schema of a manifest as zod, or why it is none. */
-export const zodOf = (schema: Record<string, unknown>): z.ZodType | string => {
-  try {
-    return z.fromJSONSchema(schema as Parameters<typeof z.fromJSONSchema>[0])
-  } catch (err) {
-    return (err as Error).message
-  }
-}
-
 /** A floor's own settings for an extension merged over the system's per key and parsed by its schema, when it sets any. */
 const parsedOnFloor = (config: Config, id: string, schema: z.ZodType, project: string) => {
   const own = config.projects[project]?.extensions?.[id]?.settings
@@ -244,6 +237,12 @@ export const settingsOn = (config: Config, a: Pick<Accepted, 'id' | 'settings' |
 export const parseSettings = (schema: z.ZodType, value: unknown, at: string): { ok: true; value: unknown } | { ok: false; problems: { path: string; message: string }[] } => {
   const parsed = schema.safeParse(value)
   return parsed.success ? { ok: true, value: parsed.data } : { ok: false, problems: issuesOf(parsed.error.issues).map((i) => ({ path: [at, i.path].filter(Boolean).join('.'), message: i.message })) }
+}
+
+/** The settings a manifest's schema offers in the settings dialog, when it marks any. */
+const offeredOf = (manifest: Manifest): { offeredSettings?: OfferedSetting[] } => {
+  const { offered } = offeredSettings(manifest.settings)
+  return offered.length ? { offeredSettings: offered } : {}
 }
 
 /** A found folder's manifest, when it reads and parses. */
@@ -530,12 +529,11 @@ const unguidedWords = (manifest: Manifest, guided: Guided | undefined): LoadProb
   return typed && !guided ? [warn('cli', 'it declares words and no guidance, so no worker learns they exist: add guidance, its brief saying when to use them', 'guidance')] : []
 }
 
-/** The commands whose icon names an SVG its client folder doesn't hold. */
+/** The commands and views whose icon names an SVG its client folder doesn't hold. */
 const iconProblems = (manifest: Manifest, client: ClientRead | undefined): LoadProblem[] =>
-  Object.entries(manifest.commands ?? {}).flatMap(([name, c]) => {
-    const icon = c.words.icon
+  [...Object.entries(manifest.commands ?? {}).map(([name, c]) => [`commands.${name}`, c.words.icon] as const), ...Object.entries(manifest.views ?? {}).map(([name, v]) => [`views.${name}`, v.words.icon] as const)].flatMap(([at, icon]) => {
     if (!icon || !SVG_PATH.test(icon) || client?.svgs.includes(icon)) return []
-    return [error('invalid', `${icon} is no SVG of its client folder: add the file, or name one of the core's icons`, `commands.${name}.words.icon`)]
+    return [error('invalid', `${icon} is no SVG of its client folder: add the file, or name one of the core's icons`, `${at}.words.icon`)]
   })
 
 /**
@@ -888,6 +886,8 @@ export const readOne = (found: Found, entry: ExtensionConfig | undefined, tower:
   const schema = manifest.settings && zodOf(manifest.settings)
   if (typeof schema === 'string') return { found, claims, manifest, problems: [error('invalid', `settings is no JSON Schema the tower reads: ${schema}`, 'settings')] }
   if (!schema && entry?.settings !== undefined) return { found, claims, manifest, problems: [error('invalid', `${at}.settings: ${found.id} takes no settings`)] }
+  const marks = offeredSettings(manifest.settings).problems
+  if (marks.length) return { found, claims, manifest, problems: marks.map((p) => error('invalid', p.message, p.key)) }
   const settings = schema && parseSettings(schema, entry?.settings ?? {}, `${at}.settings`)
   if (settings && !settings.ok) return { found, claims, manifest, problems: settings.problems.map((p) => error('invalid', `${p.path}: ${p.message}`)) }
   const guidance = entry?.guidance === undefined ? { success: true as const, data: undefined } : GuidanceConfig.safeParse(entry.guidance)
@@ -1331,6 +1331,7 @@ export const registry = (
       ...(a.off.length && { off: a.off }),
       ...(a.schema && { settings: a.settings }),
       ...(Object.keys(a.floorSettings).length && { floorSettings: a.floorSettings }),
+      ...offeredOf(a.manifest),
       problems: [...(calls.get(id) ?? []), ...startProblems, ...stamp(a.problems, now)].slice(0, PROBLEMS_SHOWN),
       verbs: verbsOf(a.manifest),
       reads: readsOf(a.manifest),

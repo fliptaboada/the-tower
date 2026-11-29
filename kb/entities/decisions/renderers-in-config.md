@@ -6,7 +6,7 @@
   "in": "tower",
   "status": "accepted",
   "date": "2026-10-08",
-  "reviewed": "2026-11-27",
+  "reviewed": "2026-11-28",
   "refs": ["hub/src/shared/model.ts#ShelfEntry", "hub/src/renderers.ts#BUILT_INS", "hub/src/renderers.ts#renderersOf", "hub/src/renderers.ts#defaultRenderer", "hub/src/renderers.ts#rendererFile", "hub/src/shelf.ts#hiddenBelow", "hub/src/shared/model.ts#RendererConfig", "hub/src/tower/http.ts#rendered", "hub/src/tower/http.ts#home", "hub/src/tower/http.ts#renderersRead", "hub/src/tower/tower.js", "hub/src/shared/shelf-words.ts#renderersHtml", "hub/renderers/tower3d/src/acts.ts#catName", "hub/src/renderers.ts#declaredAt", "hub/src/shared/regions.ts#Region", "hub/src/shared/regions.ts#landing", "hub/src/shared/regions.ts#CLI_REGIONS", "hub/renderers/page/renderer.json", "hub/renderers/tower3d/renderer.json", "hub/renderers/week/renderer.json", "hub/src/renderers.ts#layoutProblems", "hub/src/renderers.ts#withLayoutProblems", "hub/src/renderers.ts#rendererRegions", "hub/src/shared/regions.ts#landingLine", "hub/src/bridge/extensions.ts#contributedRenderers", "hub/src/renderers.ts#themesOf"]
 }
 ---
@@ -50,7 +50,7 @@ update of the core never touches it.
   them with [`renderersHtml`](ref:hub/src/shared/shelf-words.ts#renderersHtml).
 - *Declared regions.* A renderer's `renderer.json` at its root ([`declaredAt`](ref:hub/src/renderers.ts#declaredAt))
   holds its `regions` ([`Region`](ref:hub/src/shared/regions.ts#Region): an id `<kind>.<place>`, the subject kind,
-  what it holds, for views their scale and arity (`one`, `tabs`, or `all`: [[sidebar-regions]]) and, on one of arity `all`,
+  what it holds, for views their scale and arity (`one`, `tabs`, `all`: [[sidebar-regions]], or `toolbar`: [[passage-picks]]) and, on one of arity `all`,
   the region its views open in as entries (`opens`: [[sidebar-nav]]), whether it offers only the views that ask for it
   (`optIn`), and words for where it is), its `kit`, the chords it `keeps`, its
   default `layout` and its `themeSample`, the module whose `sample()` draws its own parts for the Theme dialog

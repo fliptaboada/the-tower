@@ -28,27 +28,29 @@ dialog::backdrop { background: var(--backdrop); }
 dialog h2 { margin: 0 0 var(--sp-l); color: var(--heading); font: var(--display-weight) var(--fs-xl)/1 var(--display); text-transform: var(--heading-case); letter-spacing: var(--heading-tracking); }
 }
 @layer tower.page {
-.side { display: flex; flex-direction: column; min-height: 0; background: var(--side-surface); border-right: 1px solid var(--side-rule); }
+.side { container: side / inline-size; display: flex; flex-direction: column; min-height: 0; background: var(--side-surface); border-right: 1px solid var(--side-rule); }
 .brand { position: relative; display: flex; align-items: center; gap: var(--sp-xs); padding: var(--sp-xl) var(--sp-l) var(--sp-l) var(--sp-xl); white-space: nowrap; }
 .brand h1 { margin: 0; color: var(--heading); font: var(--fs-2xl)/1 var(--display); font-weight: var(--brand-weight); text-transform: var(--heading-case); letter-spacing: var(--heading-tracking); cursor: pointer; }
 .brand .host { margin: 0 var(--sp-2xs) 0 auto; display: flex; }
 .brand .version { position: absolute; left: var(--sp-xl); top: calc(var(--sp-xl) + var(--fs-2xl) + 2px); max-width: calc(100% - 2 * var(--sp-xl)); padding: 0; border: 0; background: none; color: var(--muted); font: var(--fs-xs)/1 var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: copy; }
 .brand .version:hover { color: var(--ink); }
+@container side (width < 25rem) { .brand .host-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
 .host-state { display: inline-flex; align-items: center; gap: var(--sp-xs); padding: 1px var(--sp-m) 1px var(--sp-s); border-radius: var(--radius-pill); font-size: var(--fs-xs); font-weight: 700; color: var(--c); }
 .host-state.quiet { padding: 1px var(--sp-2xs); font-weight: 400; color: var(--faint); }
 .host-state.working, .host-state.broken { background: var(--c); color: var(--on); }
 .host-state.working .lamp, .host-state.broken .lamp { background: var(--on); }
 .brand tower-popover-button > .icon-btn[aria-expanded="true"] { color: var(--ink); }
-#settings [data-tower-popover="body"] { width: min(18.75rem, calc(100vw - 16px)); padding: 0; white-space: normal; }
 .side-notes { margin-top: calc(-1 * var(--sp-xs)); padding: 0 var(--sp-xl) var(--sp-l); color: var(--muted); font-size: var(--fs-s); overflow-wrap: anywhere; }
 .side-notes:empty { display: none; }
 .side-strip { padding: 0 var(--sp-xl) var(--sp-l); }
 .side-strip:empty, .side-strip:has(> .row-slot > .region-row:empty) { display: none; }
 .row-slot { display: contents; }
 .side-notes .untested { display: block; white-space: normal; }
-.tally { display: flex; gap: var(--sp-s); flex-wrap: wrap; padding: 0 var(--sp-xl) var(--sp-l); }
-.limits-bar { padding: 0 var(--sp-xl) var(--sp-l); border-bottom: 1px solid var(--line); }
-.limits-bar .chip { border: 0; cursor: pointer; }
+.tally-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-xs); padding: 0 var(--sp-xl) var(--sp-l); border-bottom: 1px solid var(--line); }
+.tally { display: flex; flex-wrap: wrap; gap: var(--sp-xs); min-width: 0; }
+.tally .chip { gap: var(--sp-xs); padding-inline: var(--sp-s); }
+.limits-bar { margin-left: auto; }
+.limits-bar .chip { border: 0; cursor: pointer; white-space: nowrap; }
 .limits-bar .chip.stale:not(.some) { color: var(--muted); }
 .limits [data-tower-popover="body"] { display: grid; gap: var(--sp-m); width: min(18.75rem, calc(100vw - 16px)); padding: var(--sp-l) var(--sp-xl) var(--sp-xl); white-space: normal; font-size: var(--fs-s); color: var(--muted); }
 .limits .row { display: flex; gap: var(--sp-s); align-items: baseline; margin-bottom: var(--sp-xs); }
@@ -262,8 +264,13 @@ body:has(.crew-group.dragged) .tower-tip { visibility: hidden; }
 .offer-row .icon-btn { position: absolute; top: 0; right: 0; }
 .said { color: var(--faint); }
 .side-foot { display: flex; align-items: center; gap: var(--sp-s); margin-top: auto; padding: var(--sp-s) var(--sp-xl); border-top: 1px solid var(--line); color: var(--faint); font-size: var(--fs-xs); }
-.side-extensions { margin-top: auto; padding: var(--sp-xs) var(--sp-xl) 0; border-top: 1px solid var(--line); }
-.side-extensions + .side-foot { margin-top: 0; border-top: 0; }
+.side-fold { margin-top: auto; border-top: 1px solid var(--line); }
+.side-extensions { display: flex; align-items: center; gap: var(--sp-s); padding: var(--sp-xs) var(--sp-xl); }
+.side-fold .side-foot { margin-top: 0; border-top: 0; }
+.fold-open { display: inline-flex; align-items: center; gap: var(--sp-2xs); margin-left: auto; margin-right: calc(-1 * var(--sp-xs)); padding: var(--sp-2xs) var(--sp-xs); border: 0; border-radius: var(--radius-control); background: none; color: var(--faint); font: var(--fs-xs) var(--ui); white-space: nowrap; cursor: pointer; }
+.fold-open:hover, .fold-open:focus-visible { color: var(--ink); background: var(--hover); }
+.fold-open .icon { width: var(--icon-s); height: var(--icon-s); transition: rotate .12s; }
+.fold-open[aria-expanded='false'] .icon { rotate: -90deg; }
 .extensions-open { display: inline-flex; align-items: center; gap: var(--sp-xs); padding: var(--sp-2xs) var(--sp-xs); margin-left: calc(-1 * var(--sp-xs)); border: 0; border-radius: var(--radius-control); background: none; color: var(--muted); font: var(--fs-xs) var(--ui); cursor: pointer; }
 .extensions-open:hover, .extensions-open:focus-visible { color: var(--ink); background: var(--hover); }
 .extensions-open.on { color: var(--ink); background: var(--panel-2); }
@@ -486,18 +493,19 @@ body.lost :is(#host, #tally, #limits-bar, #floors, #rail, #main, [data-view="tow
 <tower-split class="side-split" id="side-split" data-owned="children" label="sidebar width" tip="drag, or ← and →, to resize the sidebar · double-click for its usual width" default-size="var(--side-w)" min="20rem" max="min(40rem, calc(100% - 480px))">
 <aside class="side" aria-label="sidebar">
   <div class="brand"><h1 id="home" data-tip="back to the skyline">The Tower</h1><button class="version" id="version" hidden></button><span class="host" id="host"></span>
-    <tower-popover-button for="settings"><button class="icon-btn" id="settings-open" data-owned="attributes" aria-label="settings" data-tip="settings: alerts, sound and theme"></button></tower-popover-button><tower-popover id="settings" label="settings" align="start" data-owned="children"></tower-popover>
+    <button class="icon-btn" id="scheme-flip"></button><button class="icon-btn" id="settings-open" aria-label="settings" data-tip="settings: the theme, alerts, sound and layout; ⌘K Settings… opens it too, Theme… at Appearance"></button>
     <button class="icon-btn" id="keys-open" data-keys aria-label="shortcuts"></button><button class="icon-btn side-toggle" id="side-hide" data-toggle-side aria-label="hide the sidebar"></button></div>
   <div class="side-strip" id="strip"></div>
   <div class="side-notes" id="notes"></div>
-  <div class="tally" id="tally"></div>
-  <div class="limits-bar" id="limits-bar"><tower-popover-button for="limits"><button class="chip" id="limits-open" data-owned="attributes"></button></tower-popover-button><tower-popover class="limits" id="limits" label="rate limits" align="start" data-owned="children"></tower-popover></div>
+  <div class="tally-line"><div class="tally" id="tally"></div>
+  <div class="limits-bar" id="limits-bar"><tower-popover-button for="limits"><button class="chip" id="limits-open" data-owned="attributes"></button></tower-popover-button><tower-popover class="limits" id="limits" label="rate limits" align="end" data-owned="children"></tower-popover></div></div>
   <div class="side-sections" id="sections"></div>
   <div class="side-views"><nav class="side-nav" id="nav" aria-label="the sidebar's entries"><span class="nav-entries" id="nav-entries"></span><tower-menu-button for="nav-more" data-owned="children"><button type="button" class="eyebrow" data-nav-more hidden>More…</button></tower-menu-button><tower-menu id="nav-more" data-owned="children"></tower-menu></nav><span class="board-sign" id="board-sign"></span></div>
   <nav class="floors" id="floors" aria-label="floors"></nav>
-  <div class="side-extensions"><button class="extensions-open" id="extensions-open"></button><div class="settings-pop extensions-pop" id="extensions-pop" popover="manual" aria-label="extensions"></div></div>
-  <div class="side-foot" id="side-foot"></div>
-  <div class="side-renderers" id="renderers"></div>
+  <tower-collapsible class="side-fold" id="side-fold" data-owned="children">
+    <div class="side-extensions"><button class="extensions-open" id="extensions-open"></button><div class="settings-pop extensions-pop" id="extensions-pop" popover="manual" aria-label="extensions"></div><tower-collapsible-button><button type="button" class="fold-open" id="fold-open" data-owned="attributes"></button></tower-collapsible-button></div>
+    <div class="side-fold-panel"><div class="side-foot" id="side-foot"></div><div class="side-renderers" id="renderers"></div></div>
+  </tower-collapsible>
   <div class="rail" id="rail"></div>
 </aside>
 <main class="main viewing" id="main">

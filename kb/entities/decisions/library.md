@@ -6,7 +6,7 @@
   "in": "tower",
   "status": "accepted",
   "date": "2026-11-05",
-  "reviewed": "2026-11-27",
+  "reviewed": "2026-11-28",
   "refs": ["hub/src/lib/words.ts", "hub/src/shared/view-parts.ts", "hub/src/lib/extension.ts", "hub/src/tower/served.ts#LIBRARY", "hub/src/tower/served.ts#SERVER_ONLY", "hub/src/tower/served.ts#serverOnlyModule", "hub/src/lent-modules.ts", "hub/src/types.ts#writeTypes", "hub/test/types.test.ts", "hub/tsconfig.types.json", "hub/test/library.ts#shapeOf", "hub/test/library.ts#reachNow", "hub/test/library.ts#libraryInCore", "hub/test/library.test.ts", "hub/test/runtimes/generic.json"]
 }
 ---
@@ -22,7 +22,11 @@ contract if authors can find everything they need on it.
 **How.**
 - **Files that only name.** Each `src/lib/<module>.ts` holds named re-exports and named re-exports of types; a name on its way
   out stays there as a deprecated alias with the import it needs, until the major that removes it. Adding an export to a source file changes no library name until someone writes it
-  into a library file. A name stands in one module.
+  into a library file. A name stands in one module. A browser module that draws a tower element is served with that
+  element's module imported ahead of it ([`LIB_DEFINES`](ref:hub/src/tower/served.ts#LIB_DEFINES)), so a page that
+  imports it alone draws the element defined while the file stays only names; `lib-ui.test.ts` names an entry missing
+  from the table, reading what each module's exports reach, and holds the library to reaching `/lib-ui/` by the table
+  alone ([[tower-elements]]).
 - **One specifier.** `/lib/<module>.js` is a URL in a browser ([`LIBRARY`](ref:hub/src/tower/served.ts#LIBRARY) in
   `SOURCE_DIRS`, so a library file is served like any other, once, with its imports as URLs, and a page's import map and
   preloads cover it). [`lent-modules.ts`](ref:hub/src/lent-modules.ts) maps the prefix to the source in node, and

@@ -165,7 +165,7 @@ depends on it; a page already open keeps its client modules until it reloads.
 |---|---|---|
 | `path` | The absolute folder holding a new extension's `extension.json`, whose `id` must be the key. Read only for an id no bundled extension has. | required for a new id |
 | `off` | `true` turns it off everywhere: what requires its capability doesn't start. | `false` |
-| `settings` | Its settings, parsed by its manifest's `settings` schema, defaults filled in; an extension without one takes none. | its schema's defaults |
+| `settings` | Its settings, parsed by its manifest's `settings` schema, defaults filled in; an extension without one takes none. The settings its schema marks with `x-settings` are also set from the settings dialog, which writes the system's value here; a floor's own is changed here alone. | its schema's defaults |
 | `guidance` | What it tells the workers, over its manifest's `guidance`: `brief` (one line, at most 200 characters, listed by `tower whoami`) and `full` (at most 4000, printed by `tower x <capability>`) replace the manifest's; `also` is added after the full text as "The user adds: …". Without a brief of its own or the manifest's, it is refused. | the manifest's |
 
 ```json
@@ -353,6 +353,9 @@ Modifiers match exactly: `Alt+J` doesn't fire on ⌥⇧J. Where a chord fires is
 | `home` (back to the skyline) | global | `Escape` |
 | `sidebar` | global | `Meta+B` |
 | `palette` (the command palette) | global | `Meta+K` |
+| `scheme` (light or dark: the other scheme than the one drawn, as the sidebar's button does) | global | none |
+| `settings` (the settings dialog, the palette's Settings…) | global | none |
+| `theme` (the settings dialog at Appearance, the palette's Theme…) | global | none |
 | `help` (the `?` sheet) | global | `?` |
 | `spawn` (the new-worker form on the floor in focus, or on the draft in focus) | global | none |
 | `send-home` (send the selected worker home with every worker under it that runs, asked first) | global | `Alt+W` |

@@ -9,7 +9,18 @@
  * `<tower-split>` stepped by its keys, its size written back and held as it narrows and widens, its grip naming its
  * sized pane; `<tower-dialog>` holding a frame, closed by an Escape pressed inside the frame (`passEscapeOut`); and
  * `<tower-popover>` beside a button redrawn the same way, opened by Enter and by a click, closed by Escape, its button
- * again, a press into a frame with no script and a press outside; each checked as it happens by the scene's own steps
+ * again, a press into a frame with no script and a press outside; `<tower-toolbar>` redrawn the same way, one tab stop
+ * whose arrows move and wrap, its buttons' tips standing on the side its `data-tip-side` names, Tab leaving it and Shift+Tab coming back to the button focused last, Enter pressing it;
+ * `<tower-collapsible>` redrawn the same way, folded
+ * and unfolded by Enter and by a click on its button, folded from code with focus inside and unfolded from code; a plain
+ * toast and one with an action standing in the window, still there past the time a toast leaves, its action's button
+ * drawn from what `/lib` serves; `<tower-choice>` redrawn through the morph, one Tab stop whose arrow keys choose and
+ * say it in `valuechange`, a press choosing too and reaching a page's click wiring; `<tower-tabs>` in a column, its
+ * arrow keys, Home and End moving focus and Enter or Space showing a tab, a tab set from outside showing with no event,
+ * its framed panel keeping its page; the settings dialog, a wheel over a theme preview scrolling its Appearance tab
+ * though the scene's root chains no scroll, as the tower page's doesn't, its terminal size's preview following the size
+ * as it is typed, a face's name typed set by Enter alone; and a page that imports `/lib/settings.js` alone drawing a working ring choice, the
+ * library defining it; each checked as it happens by the scene's own steps
  * (`playground.act`); a check failing fails the run.
  * Run it on every bump of the UI SDK, in both engines:
  *
@@ -22,7 +33,7 @@
  * which the page says. Every theme the page is offered is drawn on a tower, the sandbox's at `/r/playground/`.
  *
  * `--shots` saves a PNG of the open combobox, the menu with its submenu, the menu a button opened, the split, the
- * dialog holding a frame and the open popover, as `<dir>/<engine>-<name>.png`. The menu scene places its rows exactly
+ * dialog holding a frame, the open popover, the toolbar with a tip above it and below it, the unfolded collapsible, the toasts, the choice and the tabs, as `<dir>/<engine>-<name>.png`. The menu scene places its rows exactly
  * (`rowPoint`), and `?bare` puts its frame at the window's top left, so a right-click lands on a row in either engine
  * without reading the page first.
  */
@@ -35,13 +46,15 @@ import { designCss, fonts } from '../src/shared/design.ts'
 import { servedModule } from '../src/tower/served.ts'
 import { rowPoint, SUBJECTS } from '../renderers/playground/scenes/menu.js'
 import { POINTS } from '../renderers/playground/scenes/popover.js'
+import { POINTS as FOLD_POINTS } from '../renderers/playground/scenes/collapsible.js'
+import { POINTS as CHOICE_POINTS } from '../renderers/playground/scenes/choice.js'
 import { freePort, sleep, withPage } from './drive.ts'
 
 const ENGINES = ['chrome', 'webkit'] as const
 type Engine = (typeof ENGINES)[number]
 
 /** One step of the run, as both drivers take it. */
-type Step = { eval: string } | { click: [number, number] } | { rclick: [number, number] } | { key: string } | { wait: number } | { shot: string }
+type Step = { eval: string } | { click: [number, number] } | { rclick: [number, number] } | { wheel: [number, number, number] } | { key: string } | { wait: number } | { shot: string }
 
 const PLAYGROUND = path.join(import.meta.dirname, '..', 'renderers', 'playground')
 
@@ -207,6 +220,20 @@ const MENU = (shots: (name: string) => Step[]): Step[] => {
     { key: 'Escape' },
     { wait: 500 },
     m('moreClosed'),
+    { key: 'ArrowDown' },
+    { wait: 500 },
+    m('moreOpen', 'Stats'),
+    m('moreRadio', 'roomy'),
+    { key: 't' },
+    { wait: 200 },
+    m('moreOpen', 'Tight'),
+    { key: 'Enter' },
+    { wait: 300 },
+    m('moreChose', 'tight'),
+    m('moreRadio', 'tight'),
+    { key: 'Escape' },
+    { wait: 500 },
+    m('moreClosed'),
     m('stop'),
     m('ownAttributes'),
     m('errors'),
@@ -300,9 +327,240 @@ const POPOVER = (shots: (name: string) => Step[]): Step[] => {
   ]
 }
 
+const COLLAPSIBLE = (shots: (name: string) => Step[]): Step[] => {
+  const f = (step: string, ...args: unknown[]) => act('collapsible', step, ...args)
+  return [
+    READY,
+    f('start'),
+    { wait: 300 },
+    f('closed', null, false),
+    f('focusButton'),
+    { key: 'Enter' },
+    { wait: 500 },
+    f('opened', 'trigger-press'),
+    ...shots('collapsible'),
+    f('redraw'),
+    { wait: 300 },
+    f('opened', 'trigger-press'),
+    { key: 'Enter' },
+    { wait: 500 },
+    f('closed', 'trigger-press', true),
+    { click: FOLD_POINTS.button },
+    { wait: 500 },
+    f('opened', 'trigger-press'),
+    f('focusInside'),
+    f('setOpen', false),
+    { wait: 500 },
+    f('closed', null, true),
+    f('setOpen', true),
+    { wait: 500 },
+    f('opened', null),
+    { click: FOLD_POINTS.button },
+    { wait: 500 },
+    f('closed', 'trigger-press', true),
+    f('stop'),
+    f('ownAttributes'),
+    f('errors'),
+  ]
+}
+
+const CHOICE = (shots: (name: string) => Step[]): Step[] => {
+  const c = (step: string, ...args: unknown[]) => act('choice', step, ...args)
+  return [
+    READY,
+    c('start'),
+    c('focusBefore'),
+    c('chosen', 'm'),
+    c('oneStop'),
+    { key: 'Tab' },
+    { wait: 200 },
+    c('focused', 'm'),
+    { key: 'ArrowRight' },
+    { wait: 300 },
+    c('chosen', 'l', 'list-navigation'),
+    c('focused', 'l'),
+    c('oneStop'),
+    { key: 'ArrowRight' },
+    { wait: 300 },
+    c('chosen', 's', 'list-navigation'),
+    { key: 'ArrowLeft' },
+    { wait: 300 },
+    c('chosen', 'l', 'list-navigation'),
+    { key: 'ArrowLeft' },
+    { wait: 300 },
+    c('chosen', 'm', 'list-navigation'),
+    ...shots('choice'),
+    { key: 'Tab' },
+    { wait: 200 },
+    c('focused', 'after'),
+    { key: 'Shift+Tab' },
+    { wait: 200 },
+    c('focused', 'm'),
+    { click: CHOICE_POINTS.small },
+    { wait: 300 },
+    c('chosen', 's', 'item-press'),
+    c('clicks', ['s']),
+    c('icons'),
+    c('stop'),
+    c('ownAttributes'),
+    c('errors'),
+  ]
+}
+
+const TOASTS = (shots: (name: string) => Step[]): Step[] => {
+  const t = (step: string, ...args: unknown[]) => act('toasts', step, ...args)
+  return [READY, t('visible'), ...shots('toasts'), { wait: 4500 }, t('visible')]
+}
+
+const TABS = (shots: (name: string) => Step[]): Step[] => {
+  const t = (step: string, ...args: unknown[]) => act('tabs', step, ...args)
+  return [
+    READY,
+    t('focusBefore'),
+    t('shown', 'look', null),
+    { key: 'Tab' },
+    { wait: 200 },
+    t('focused', 'look'),
+    { key: 'ArrowDown' },
+    { wait: 300 },
+    t('focused', 'frame'),
+    t('shown', 'look', null),
+    { key: 'Enter' },
+    { wait: 300 },
+    t('shown', 'frame', ['frame', 'item-press']),
+    t('sameFrame'),
+    ...shots('tabs'),
+    { key: 'End' },
+    { wait: 200 },
+    t('focused', 'alerts'),
+    { key: ' ' },
+    { wait: 300 },
+    t('shown', 'alerts', ['alerts', 'item-press']),
+    t('choiceInPanel'),
+    { key: 'Home' },
+    { wait: 200 },
+    t('focused', 'look'),
+    { key: 'Enter' },
+    { wait: 300 },
+    t('shown', 'look', ['look', 'item-press']),
+    { key: 'Tab' },
+    { wait: 200 },
+    t('focused', 'inside'),
+    t('openAt', 'frame'),
+    { wait: 300 },
+    t('shown', 'frame', ['look', 'item-press']),
+    t('sameFrame'),
+    t('addTab'),
+    { wait: 200 },
+    t('sameFrame'),
+    t('row'),
+    t('ownAttributes'),
+    t('errors'),
+  ]
+}
+
+const SETTINGS = (shots: (name: string) => Step[]): Step[] => {
+  const t = (step: string, ...args: unknown[]) => act('settings', step, ...args)
+  return [
+    READY,
+    t('ready'),
+    t('sidebar'),
+    t('rows', 'extensions', ['tidy', 'every']),
+    t('rows', 'alerts', ['chime', 'pace']),
+    t('choices', 'alerts', 'chime', [['soft', null], ['bright', null], ['none', null]]),
+    t('choices', 'alerts', 'pace', [['Calm', 'Every ten minutes.'], ['Busy', 'Every minute.']]),
+    t('floorSet'),
+    t('refuse'),
+    t('clear'),
+    t('choose'),
+    t('displayAt', 'alerts'),
+    t('focusTab'),
+    { key: 'ArrowDown' },
+    { wait: 200 },
+    { key: 'Enter' },
+    { wait: 300 },
+    t('shown', 'layout'),
+    ...shots('settings'),
+    t('focusTermSize'),
+    { key: '1' },
+    { wait: 100 },
+    t('termPreview', 9, 13),
+    { key: '8' },
+    { wait: 100 },
+    t('termPreview', 18, 13),
+    t('focusFace', 'mono'),
+    { key: 'Q' },
+    { key: 'Enter' },
+    { wait: 200 },
+    t('face', 'mono', 'Q'),
+    { key: 'Z' },
+    { key: 'Tab' },
+    { wait: 200 },
+    t('face', 'mono', 'Q'),
+    t('focusFace', 'mono'),
+    { key: 'Backspace' },
+    { key: 'Tab' },
+    { wait: 200 },
+    t('face', 'mono', 'Q'),
+    t('focusFace', 'mono'),
+    { key: 'Backspace' },
+    { key: 'Enter' },
+    { wait: 200 },
+    t('face', 'mono', ''),
+    { eval: `playground.act('settings', 'previewAt', 380, 300).then((r) => (window.previewTop = r[0].value))` },
+    { wheel: [380, 300, 2] },
+    { wait: 500 },
+    { eval: `playground.act('settings', 'scrolledFrom', window.previewTop).then((r) => r[0].value)` },
+    t('errors'),
+  ]
+}
+
+const TOOLBAR = (shots: (name: string) => Step[]): Step[] => {
+  const t = (step: string, ...args: unknown[]) => act('toolbar', step, ...args)
+  return [
+    READY,
+    t('start'),
+    t('drawn'),
+    t('focusBefore'),
+    { key: 'Tab' },
+    { wait: 300 },
+    t('at', 'Ask'),
+    t('tipStands', 'top'),
+    ...shots('toolbar-tip-top'),
+    t('tipSide', 'bottom'),
+    { key: 'ArrowRight' },
+    { wait: 300 },
+    t('at', 'Listen'),
+    t('tipStands', 'bottom'),
+    ...shots('toolbar'),
+    { key: 'ArrowRight' },
+    { key: 'ArrowRight' },
+    { wait: 300 },
+    t('at', 'Ask'),
+    { key: 'ArrowLeft' },
+    { wait: 300 },
+    t('at', 'Summarize'),
+    { key: 'Tab' },
+    { wait: 300 },
+    t('at', 'after'),
+    { key: 'Shift+Tab' },
+    { wait: 300 },
+    t('at', 'Summarize'),
+    { key: 'Enter' },
+    { wait: 300 },
+    { eval: `playground.act('toolbar', 'pressed').then((r) => { const p = r[0].value; if (p.at(-1) !== 'Summarize') throw new Error('Enter should press Summarize: ' + JSON.stringify(p)); return p })` },
+    t('stop'),
+    { eval: `playground.act('toolbar', 'errors').then((r) => { if (r[0].value.length) throw new Error(JSON.stringify(r[0].value)); return r[0].value })` },
+  ]
+}
+
+const DEFINED = (): Step[] => {
+  const d = (step: string, ...args: unknown[]) => act('defined', step, ...args)
+  return [READY, d('drawn', 'once'), d('focus'), { key: 'ArrowRight' }, { wait: 300 }, d('chose', 'remind')]
+}
 
 /** The scenes checked, each on a page of its own, with its steps. */
-const RUNS = { combobox: COMBOBOX, menu: MENU, split: SPLIT, 'escape-out': ESCAPE_OUT, popover: POPOVER }
+const RUNS = { combobox: COMBOBOX, menu: MENU, split: SPLIT, 'escape-out': ESCAPE_OUT, popover: POPOVER, toolbar: TOOLBAR, collapsible: COLLAPSIBLE, toasts: TOASTS, choice: CHOICE, tabs: TABS, settings: SETTINGS, defined: DEFINED }
 
 /** Serves the playground, the design and every module it reaches. */
 async function serve() {
@@ -340,6 +598,10 @@ async function inChrome(url: string, steps: Step[]) {
         await page.mouse(...step.rclick)
         await page.press('right', true)
         await page.press('right', false)
+      } else if ('wheel' in step) {
+        const [x, y, notches] = step.wheel
+        await page.mouse(x, y)
+        await page.wheel(notches * 100)
       } else if ('key' in step) await page.key(step.key)
       else if ('wait' in step) await sleep(step.wait)
       else await page.shot(step.shot)
@@ -354,7 +616,8 @@ async function inWebKit(url: string, steps: Step[]) {
     'eval' in step ? ['--eval', step.eval]
     : 'click' in step ? ['--click', step.click.join(',')]
     : 'rclick' in step ? ['--rclick', step.rclick.join(',')]
-    : 'key' in step ? ['--key', step.key]
+    : 'wheel' in step ? ['--wheel', step.wheel.join(',')]
+    : 'key' in step ? ['--key', step.key === ' ' ? 'Space' : step.key]
     : 'wait' in step ? ['--wait', String(step.wait)]
     : ['--shot', step.shot],
   )

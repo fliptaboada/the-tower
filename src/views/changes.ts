@@ -131,9 +131,23 @@ export const mount: Mount = (host, { tower, board: first, subject, kit, scope: m
       }),
     )
     placeActs()
+    fitHead()
     retally()
     if (desk.jump && shown) jump()
   }
+
+  /**
+   * The head wraps where the pane is too narrow for it in one row: its height, read after each draw and whenever it
+   * resizes (a pane narrowing, a since filled in later), is what the files' headers and the tree stick below.
+   */
+  function fitHead() {
+    const head = el.querySelector<HTMLElement>('.changes-head')
+    if (head !== watched) (watched && resized.unobserve(watched), head && resized.observe(head), (watched = head))
+    const fit = head ? `${head.getBoundingClientRect().height}px` : ''
+    if (el.style.getPropertyValue('--changes-head-fit') !== fit) el.style.setProperty('--changes-head-fit', fit)
+  }
+  const resized = new ResizeObserver(fitHead)
+  let watched: HTMLElement | null = null
 
   /**
    * Files viewed of files changed, once read and while seen: the tab's tally. Unseen, its read is no longer kept up, and
@@ -205,8 +219,6 @@ export const mount: Mount = (host, { tower, board: first, subject, kit, scope: m
     if (viewed) return toggleViewed(viewed)
     const fold = target.closest<HTMLElement>('[data-fold]')?.dataset.fold
     if (fold) return toggleFold(fold)
-    const chosen = target.closest<HTMLElement>('[data-changes-layout]')?.dataset.changesLayout as DiffLayout | undefined
-    if (chosen) return (tower.store.set(VIEWER_KEYS.diffLayout, chosen), (layout = chosen), draw())
     if (target.closest('[data-changes-tree]')) return (tower.store.set(VIEWER_KEYS.changesTree, !tree), (tree = !tree), draw())
     const treeFold = target.closest<HTMLElement>('[data-tree-fold]')?.dataset.treeFold
     if (treeFold) return (treeFolds.delete(treeFold) || treeFolds.add(treeFold), draw())
@@ -217,6 +229,7 @@ export const mount: Mount = (host, { tower, board: first, subject, kit, scope: m
 
   host.addEventListener('valuechange', (e) => {
     const to = (e as CustomEvent<{ value: string | null }>).detail.value
+    if (to && (e.target as Element).matches('tower-choice[data-changes-layout]')) return (tower.store.set(VIEWER_KEYS.diffLayout, to as DiffLayout), (layout = to as DiffLayout), draw())
     if (to && (e.target as Element).closest('[data-changes-scope]')) compare(to as ChangesScope)
   })
 
@@ -258,6 +271,7 @@ export const mount: Mount = (host, { tower, board: first, subject, kit, scope: m
     },
     tab: tally,
     close() {
+      resized.disconnect()
       offStore()
       picks?.region.close()
       changeReads.dispatch({ type: 'follow', card: undefined })

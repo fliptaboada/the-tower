@@ -1092,8 +1092,9 @@ export function regions(deps) {
       delete el.dataset.subject
     }
 
+    /** Its own closing, not a list or a menu inside its view closing, whose `openchange` bubbles through it. */
     el.addEventListener('openchange', (e) => {
-      if (!(/** @type {CustomEvent<{ value: boolean }>} */ (e).detail.value)) drop()
+      if (e.target === el && !(/** @type {CustomEvent<{ value: boolean }>} */ (e).detail.value)) drop()
     })
 
     /** Closes it from code, which fires no `openchange`, and closes its view. */
@@ -1105,15 +1106,20 @@ export function regions(deps) {
     return {
       /** Whether the dialog holds a view. */
       isOpen: () => held !== undefined,
-      /** Opens it on `view` drawing `subject`, the view already there kept when it is the same. @param {View} view @param {Subject} subject */
-      open(view, subject) {
-        if (held?.view === view.id && held.key === subject.key) return
+      /**
+       * Opens it on `view` drawing `subject` with `options` over the layout's, the view already there kept when it is
+       * the same and handed `options` when given.
+       * @param {View} view @param {Subject} subject @param {Record<string, unknown>} [options]
+       */
+      open(view, subject, options) {
+        const laid = layout()[id]?.options?.[view.id] ?? {}
+        if (held?.view === view.id && held.key === subject.key) return void (options && held.hosted.options({ ...laid, ...options }))
         drop()
         const root = Object.assign(document.createElement('div'), { className: 'view-root' })
         el.body.append(root)
         el.setAttribute('label', view.words.label)
         el.dataset.subject = subject.key
-        const hosted = hosting.mountView(view, root, subject, { scale: 'dialog', options: layout()[id]?.options?.[view.id] ?? {} })
+        const hosted = hosting.mountView(view, root, subject, { scale: 'dialog', options: { ...laid, ...options } })
         held = { key: subject.key, view: view.id, root, hosted }
         el.body.append(beside)
         el.open = true

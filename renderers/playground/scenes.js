@@ -1,12 +1,18 @@
 import { scene as ask } from './scenes/ask.js'
+import { scene as collapsible } from './scenes/collapsible.js'
+import { scene as choice } from './scenes/choice.js'
 import { scene as combobox } from './scenes/combobox.js'
+import { scene as defined } from './scenes/defined.js'
 import { scene as dialog } from './scenes/dialog.js'
 import { scene as escapeOut } from './scenes/escape-out.js'
 import { scene as fit } from './scenes/fit.js'
 import { scene as framePress } from './scenes/frame-press.js'
 import { scene as menu } from './scenes/menu.js'
+import { scene as tabs } from './scenes/tabs.js'
+import { scene as settings } from './scenes/settings.js'
 import { scene as split } from './scenes/split.js'
 import { scene as popover } from './scenes/popover.js'
+import { scene as toolbar } from './scenes/toolbar.js'
 import { scene as tips } from './scenes/tips.js'
 import { scene as toasts } from './scenes/toasts.js'
 
@@ -16,11 +22,12 @@ import { scene as toasts } from './scenes/toasts.js'
  * written into the frame; `wire` runs inside the frame once it has loaded, imports what it draws with (`/lib/` and
  * `/lib-ui/` modules are imported there, never at a scene module's top: the playground's own page imports the scenes,
  * and so does `tool:lib-ui` in Node for their fixtures) and returns its steps, what an agent runs through
- * `playground.act`. `size` is the frame's width and height in CSS pixels.
+ * `playground.act`. `size` is the frame's width and height in CSS pixels: its width the least it is drawn at, the grid's columns sharing
+ * what is left of the page's width.
  *
  * @typedef {{ id: string, title: string, about: string, size: [number, number], css?: string, html: () => string, wire: (doc: Document, win: Window) => Steps | Promise<Steps> }} Scene
  * @typedef {Record<string, (...args: any[]) => unknown>} Steps
  */
 
 /** Every scene, in the playground's order: the elements, then the behaviors. @type {Scene[]} */
-export const SCENES = [menu, combobox, dialog, split, popover, tips, toasts, ask, fit, framePress, escapeOut]
+export const SCENES = [menu, combobox, dialog, split, popover, toolbar, collapsible, choice, tabs, settings, defined, tips, toasts, ask, fit, framePress, escapeOut]

@@ -2776,6 +2776,13 @@
           "additionalProperties": {},
           "description": "The settings of each floor that sets its own, by floor, over the system's: `floorSettingsOf` reads them."
         },
+        "offeredSettings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/OfferedSetting"
+          },
+          "description": "The settings its schema marks with `x-settings`, drawn in that tab of the settings dialog."
+        },
         "problems": {
           "type": "array",
           "items": {
@@ -2897,6 +2904,93 @@
         "restarting"
       ],
       "description": "`started`; `refused` at load (its manifest, its versions, its dependencies); `failed` at start; `skipped` because something it requires doesn't run; `off` in the config; `restarting` while it is restarted, its calls unavailable."
+    },
+    "OfferedSetting": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "tab": {
+          "$ref": "#/definitions/SettingsTab"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "boolean",
+            "string",
+            "number",
+            "integer"
+          ]
+        },
+        "title": {
+          "type": "string",
+          "description": "The label: the property's `title`, else its key."
+        },
+        "description": {
+          "type": "string"
+        },
+        "choices": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/SettingChoice"
+          },
+          "description": "The values it takes, when it takes only a few: an `enum`'s, each with its value as its label and no tip, or a `oneOf`'s `const`s, each labelled by its `title` and tipped by its `description`, the standard way to describe choices."
+        },
+        "required": {
+          "type": "boolean",
+          "description": "Whether the schema's `required` names it: an empty field is refused, where it otherwise takes the key out."
+        },
+        "schema": {
+          "type": "object",
+          "additionalProperties": {},
+          "description": "The whole settings schema it is a property of, which checks a field's text as the config's parse does, `$ref`s included."
+        }
+      },
+      "required": [
+        "key",
+        "tab",
+        "type",
+        "title",
+        "required",
+        "schema"
+      ],
+      "additionalProperties": false,
+      "description": "A marked property of a settings schema, as the form draws it."
+    },
+    "SettingsTab": {
+      "type": "string",
+      "enum": [
+        "appearance",
+        "access",
+        "alerts",
+        "layout",
+        "extensions"
+      ]
+    },
+    "SettingChoice": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ]
+        },
+        "label": {
+          "type": "string"
+        },
+        "tip": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "value",
+        "label"
+      ],
+      "additionalProperties": false,
+      "description": "One value a setting takes among a few: the value, the word on it, and what choosing it does."
     },
     "ExtensionProblem": {
       "type": "object",
@@ -3320,7 +3414,7 @@
           "additionalProperties": {}
         },
         "words": {
-          "$ref": "#/definitions/Words"
+          "$ref": "#/definitions/ViewWords"
         },
         "keys": {
           "type": "array",
@@ -3350,6 +3444,29 @@
       "additionalProperties": false,
       "description": "One of an extension's views as the board shows it: `id`, `<provides>/<name>`, the export of a module served at `/x/<cap>/<module>` that mounts it, on the kinds in `on` at the `scales` it draws in, handed the kinds in `shows`; `keys`, its default chords, which `board.keys` holds as they stand."
     },
+    "ViewWords": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "icon": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "hint": {
+          "type": "string"
+        },
+        "destructive": {
+          "type": "boolean",
+          "const": true
+        }
+      },
+      "required": [
+        "label"
+      ],
+      "description": "A view's words: `icon` as a command's, where a renderer draws the view as a button that opens it (a region of arity `toolbar`)."
+    },
     "Region": {
       "type": "object",
       "properties": {
@@ -3373,7 +3490,8 @@
           "enum": [
             "one",
             "tabs",
-            "all"
+            "all",
+            "toolbar"
           ]
         },
         "description": {
@@ -3405,7 +3523,7 @@
         "holds"
       ],
       "additionalProperties": false,
-      "description": "A place a renderer draws for subjects of one kind. `id`: `<subject kind>.<place>`; `subject`: the kind, `item.*` for every collection's items; `scale` and `arity` matter to one that holds views, `one` at a time, several as `tabs`, or `all` (@since 2.32): every view offered, each drawn, in the layout's `order`, less its `hidden` (`sectionViews`); `description`: where it is on screen, in words."
+      "description": "A place a renderer draws for subjects of one kind. `id`: `<subject kind>.<place>`; `subject`: the kind, `item.*` for every collection's items; `scale` and `arity` matter to one that holds views, `one` at a time, several as `tabs`, `all` (@since 2.32): every view offered, each drawn, in the layout's `order`, less its `hidden` (`sectionViews`), or `toolbar` (@since 2.49): every view offered and every command it holds as a button in a toolbar, a view mounted in the toolbar's place once its button is pressed; `description`: where it is on screen, in words."
     },
     "Hold": {
       "type": "string",

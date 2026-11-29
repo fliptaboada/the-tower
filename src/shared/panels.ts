@@ -10,7 +10,8 @@
  *
  *   Changes
  *   data-changes-read          read the worker's Changes again
- *   data-changes-layout="<l>"  draw diffs unified or split side by side (`DIFF_LAYOUTS`), the viewer's, kept under `DIFF_LAYOUT_KEY`
+ *   data-changes-layout        on a `<tower-choice>`, its `valuechange`: draw diffs unified or split side by side (`DIFF_LAYOUTS`),
+ *                              the viewer's, kept under `DIFF_LAYOUT_KEY`; each item carries `data-changes-layout="<l>"`
  *   data-changes-tree          show or hide the changed files' tree beside the diffs, the viewer's, kept under `CHANGES_TREE_KEY`
  *   data-goto-file="<key>"     a file in the tree: scroll to its section (`spotSelector` with row -1)
  *   data-tree-fold="<key>"     a folder of the tree, or a repo's root: fold or unfold it, for this viewer only (`treeFolds`)
@@ -39,6 +40,7 @@
  *   data-stats-range="<r>"     read the stats again over another range (`statsQuery`)
  *   data-stats-read            read the stats again
  *   data-tip="<text>"          a bar's readout, shown by the renderer's tooltip (`watchTips`, src/shared/tips.ts)
+ *   data-tip-side="top"        on a tipped element or around it: its tip stands above it, `bottom` below (the default)
  */
 export { markRanges, wordRanges, WORDS_ALIKE, WORDS_EDITS, WORDS_LONGEST, type CharRange } from './words.ts'
 export { fileButtonsHtml, fileSpansHtml, fileCall } from './file-acts.ts'
