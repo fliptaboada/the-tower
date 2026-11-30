@@ -2,14 +2,14 @@ import { can, findCard, parentOf, shownSubject } from '/lib/board.js'
 import { shownFrom } from '/lib/brief.js'
 import { subjectAreaHtml, subjectButtonHtml } from '/lib/elements.js'
 import { heldActions, shownKey, shownTitle } from '/lib/cards.js'
-import { addedActions, offeredIn, ordered, overflowOf, paneShows, pickView, placedEntries, sectionViews, shownOf } from '/lib/layout.js'
+import { addedActions, drawnActions, offeredIn, ordered, overflowOf, paneShows, pickView, placedEntries, sectionViews, shownOf } from '/lib/layout.js'
 import { panesOf } from '/lib/keys.js'
 import { domId } from '/lib/morph.js'
 import { menuPins, subjectMenu } from '/lib/palette.js'
 import { mountTermView } from '/lib/terminal.js'
 import { ICON, keyedTip, morphPanel, viewHost } from '/lib/view.js'
 import { ago, esc } from '/lib/words.js'
-import { actionsHtml, badgesHtml, drawnActions, iconActionsHtml } from './added.js'
+import { actionsHtml, badgesHtml, iconActionsHtml } from './added.js'
 
 /**
  * @import { Board, Card, CardShown, Subject } from '/lib/board.js'
@@ -992,7 +992,7 @@ export function regions(deps) {
       const words = wordsOf(view)
       const open = !folded(view.id)
       const tally = words?.text ? `<b class="section-tally${words.tone === 'unseen' ? ' unseen' : ''}"${words.tip ? ` data-tip="${esc(words.tip)}"` : ''}>${esc(words.text)}</b>` : ''
-      return `<section class="side-section" id="${esc(domId(place, view.id))}" data-section="${esc(view.id)}"${open ? '' : ' data-folded'}${words ? '' : ' hidden'}>
+      return `<section class="side-section" id="${esc(domId(place, view.id))}" data-board-section="${esc(view.id)}"${open ? '' : ' data-folded'}${words ? '' : ' hidden'}>
         <button class="section-head" aria-expanded="${open}" data-fold-section="${esc(view.id)}" data-tip="${esc(words?.hint ?? view.words.hint ?? view.words.label)}">${ICON.caret}<span class="eyebrow">${esc(view.words.label)}</span>${tally}</button>
         <div class="section-body" data-owned data-section-body="${esc(view.id)}"></div></section>`
     }

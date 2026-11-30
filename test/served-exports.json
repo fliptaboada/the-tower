@@ -929,6 +929,9 @@
     "/lib/brief.js": {
       "runtime": "browser",
       "values": {
+        "FOLLOWING": {
+          "since": "2.56"
+        },
         "RESUMED_IDLE": {
           "since": "2.0",
           "stability": "provisional"
@@ -942,8 +945,20 @@
         "briefKey": {
           "since": "2.0"
         },
+        "briefNewCss": {
+          "since": "2.56"
+        },
+        "briefNewHtml": {
+          "since": "2.56"
+        },
         "expandedSaid": {
           "since": "2.0"
+        },
+        "followExecutors": {
+          "since": "2.56"
+        },
+        "followHandlers": {
+          "since": "2.56"
         },
         "openFolds": {
           "since": "2.0"
@@ -954,6 +969,9 @@
         "resumedIdle": {
           "since": "2.0",
           "stability": "provisional"
+        },
+        "saidKeys": {
+          "since": "2.56"
         },
         "saidText": {
           "since": "2.0"
@@ -978,6 +996,9 @@
         "toolCallSettled": {
           "since": "2.0"
         },
+        "watchFollow": {
+          "since": "2.56"
+        },
         "withWhole": {
           "since": "2.0"
         },
@@ -995,6 +1016,15 @@
         "BriefView": {
           "since": "2.0",
           "stability": "provisional"
+        },
+        "Follow": {
+          "since": "2.56"
+        },
+        "FollowEffect": {
+          "since": "2.56"
+        },
+        "FollowEvent": {
+          "since": "2.56"
         }
       }
     },
@@ -1972,11 +2002,17 @@
         "actionId": {
           "since": "2.0"
         },
+        "actionRegion": {
+          "since": "2.53"
+        },
         "actionWords": {
           "since": "2.0"
         },
         "addedActions": {
           "since": "2.0"
+        },
+        "addedButtonHtml": {
+          "since": "2.53"
         },
         "badgeGlyphOf": {
           "since": "2.33",
@@ -1995,6 +2031,9 @@
         "displayed": {
           "since": "2.0",
           "stability": "provisional"
+        },
+        "drawnActions": {
+          "since": "2.53"
         },
         "drawnEntry": {
           "since": "2.25",
@@ -2128,6 +2167,9 @@
           "since": "2.0",
           "stability": "provisional"
         },
+        "shownTabHref": {
+          "since": "2.54"
+        },
         "usableConfigLayout": {
           "since": "2.0"
         },
@@ -2155,6 +2197,9 @@
         }
       },
       "types": {
+        "ActionRegionOf": {
+          "since": "2.53"
+        },
         "Glyph": {
           "since": "2.0",
           "stability": "provisional"
@@ -2437,6 +2482,10 @@
         },
         "choice": {
           "since": "2.0"
+        },
+        "documentsBody": {
+          "since": "2.53",
+          "stability": "provisional"
         },
         "faceInstalled": {
           "since": "2.0"
@@ -2992,6 +3041,12 @@
         }
       },
       "types": {
+        "DocColumn": {
+          "since": "2.53"
+        },
+        "DocSide": {
+          "since": "2.53"
+        },
         "Viewer": {
           "since": "2.0"
         }
@@ -3189,6 +3244,41 @@
         "events": {
           "openchange": {
             "since": "2.31"
+          }
+        },
+        "states": {}
+      }
+    },
+    "/lib-ui/markdown-editor.js": {
+      "tower-markdown-editor": {
+        "attributes": {
+          "label": {
+            "since": "2.57"
+          },
+          "placeholder": {
+            "since": "2.57"
+          },
+          "readonly": {
+            "since": "2.57"
+          },
+          "value": {
+            "since": "2.57"
+          }
+        },
+        "properties": {
+          "focus": {
+            "since": "2.57"
+          },
+          "value": {
+            "since": "2.57"
+          }
+        },
+        "events": {
+          "change": {
+            "since": "2.57"
+          },
+          "input": {
+            "since": "2.57"
           }
         },
         "states": {}

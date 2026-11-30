@@ -2,10 +2,10 @@
 {
   "type": "library",
   "name": "The tower's elements (/lib-ui/)",
-  "summary": "The tower-* custom elements a page or an extension's client draws as tags, served at /lib-ui/<module>.js: each builds the UI SDK's ui-* parts inside itself, so menus, comboboxes, the dialog, the split, popovers, the toolbar and the collapsible get the SDK's keyboard, focus, placement and dismissal while views keep drawing html as strings through the morph.",
+  "summary": "The tower-* custom elements a page or an extension's client draws as tags, served at /lib-ui/<module>.js: each builds the UI SDK's ui-* parts inside itself, so menus, comboboxes, the dialog, the split, popovers, the toolbar and the collapsible get the SDK's keyboard, focus, placement and dismissal while views keep drawing html as strings through the morph; the markdown editor stands on an engine of its own, CodeMirror, bundled the same way.",
   "in": "tower-core",
-  "reviewed": "2026-11-28",
-  "refs": ["hub/src/lib-ui/menu.ts#elements", "hub/src/lib-ui/combobox.ts#elements", "hub/src/lib-ui/dialog.ts#elements", "hub/src/lib-ui/split.ts#elements", "hub/src/lib-ui/popover.ts#elements", "hub/src/lib-ui/toolbar.ts#elements", "hub/src/shared/elements.ts#toolbarHtml", "hub/src/shared/elements.ts#toolbarButtonHtml", "hub/src/lib-ui/collapsible.ts#elements", "hub/src/lib-ui/sdk.ts#relay", "hub/src/lib-ui/sdk.ts#ElementContract", "hub/src/lib-ui/look.css", "hub/src/tower/served.ts#uiSdkModule", "hub/src/tower/served.ts#servedModule", "hub/src/tower/served.ts#libUiUrls", "hub/src/shared/elements.ts#subjectHtml", "hub/src/shared/elements.ts#comboboxHtml", "hub/src/shared/elements.ts#subjectAreaHtml", "hub/src/shared/elements.ts#subjectButtonHtml", "hub/src/shared/elements.ts#popoverHtml", "hub/src/shared/elements.ts#popoverButtonHtml", "hub/src/shared/elements.ts#menuHtml", "hub/src/shared/dom-id.ts#domId", "hub/src/lib/elements.ts", "hub/test/lib-ui.test.ts", "hub/test/library.ts#elementsOf", "hub/scripts/lib-ui-check.ts", "hub/renderers/playground/scenes.js#SCENES", "hub/renderers/playground/playground.js", "hub/docs/extending.md", "hub/src/lib-ui/choice.ts#elements", "hub/src/shared/elements.ts#choiceHtml", "hub/src/lib-ui/tabs.ts#elements", "hub/src/shared/elements.ts#tabsHtml"]
+  "reviewed": "2026-11-29",
+  "refs": ["hub/src/lib-ui/menu.ts#elements", "hub/src/lib-ui/combobox.ts#elements", "hub/src/lib-ui/dialog.ts#elements", "hub/src/lib-ui/split.ts#elements", "hub/src/lib-ui/popover.ts#elements", "hub/src/lib-ui/toolbar.ts#elements", "hub/src/shared/elements.ts#toolbarHtml", "hub/src/shared/elements.ts#toolbarButtonHtml", "hub/src/lib-ui/collapsible.ts#elements", "hub/src/lib-ui/sdk.ts#relay", "hub/src/lib-ui/contract.d.ts#ElementContract", "hub/src/lib-ui/look.css", "hub/src/tower/served.ts#bundledModule", "hub/src/tower/served.ts#LIB_UI_BUNDLES", "hub/src/lib-ui/markdown-editor.ts#elements", "hub/src/lib-ui/markdown-engine.ts#createEditor", "hub/renderers/playground/scenes/markdown-editor.js", "hub/src/tower/served.ts#servedModule", "hub/src/tower/served.ts#libUiUrls", "hub/src/shared/elements.ts#subjectHtml", "hub/src/shared/elements.ts#comboboxHtml", "hub/src/shared/elements.ts#subjectAreaHtml", "hub/src/shared/elements.ts#subjectButtonHtml", "hub/src/shared/elements.ts#popoverHtml", "hub/src/shared/elements.ts#popoverButtonHtml", "hub/src/shared/elements.ts#menuHtml", "hub/src/shared/dom-id.ts#domId", "hub/src/lib/elements.ts", "hub/test/lib-ui.test.ts", "hub/test/library.ts#elementsOf", "hub/scripts/lib-ui-check.ts", "hub/renderers/playground/scenes.js#SCENES", "hub/renderers/playground/playground.js", "hub/docs/extending.md", "hub/src/lib-ui/choice.ts#elements", "hub/src/shared/elements.ts#choiceHtml", "hub/src/lib-ui/tabs.ts#elements", "hub/src/shared/elements.ts#tabsHtml"]
 }
 ---
 Each module of `src/lib-ui/` is served at `/lib-ui/<module>.js`
@@ -18,11 +18,12 @@ Each module of `src/lib-ui/` is served at `/lib-ui/<module>.js`
 [`/lib-ui/toolbar.js`](ref:hub/src/lib-ui/toolbar.ts#elements) `<tower-toolbar>` and `<tower-toolbar-button>`,
 [`/lib-ui/collapsible.js`](ref:hub/src/lib-ui/collapsible.ts#elements) `<tower-collapsible>` and `<tower-collapsible-button>`,
 [`/lib-ui/choice.js`](ref:hub/src/lib-ui/choice.ts#elements) `<tower-choice>`,
-[`/lib-ui/tabs.js`](ref:hub/src/lib-ui/tabs.ts#elements) `<tower-tabs>`. Why they
+[`/lib-ui/tabs.js`](ref:hub/src/lib-ui/tabs.ts#elements) `<tower-tabs>`,
+[`/lib-ui/markdown-editor.js`](ref:hub/src/lib-ui/markdown-editor.ts#elements) `<tower-markdown-editor>`. Why they
 wrap the SDK this way is [[tower-elements-wrap-the-sdk]].
 
 - **The outer tag is the contract.** Its attributes, properties, events and custom states, each listed with what it
-  means in the module's `elements` export ([`ElementContract`](ref:hub/src/lib-ui/sdk.ts#ElementContract)).
+  means in the module's `elements` export ([`ElementContract`](ref:hub/src/lib-ui/contract.d.ts#ElementContract)).
   `served-exports.json` lists them under `libUi` with the minor each arrived in, read in node by
   [`elementsOf`](ref:hub/test/library.ts#elementsOf), and `docs/extending.md`'s elements table is generated from the
   same data ([[renderer-api-contract]]). The `ui-*` parts inside are implementation: never listed, written or styled
@@ -51,7 +52,8 @@ bubble either, is fired again on the menu with the item chosen; the owner writes
   SDK's trigger instead of drawing its ⋯: the SDK writes its marks and anchor on it, its look and text stay the page's
   (the ⋯ look is scoped to the element's own button), and the page leaves it out of any redraw.
 - **One SDK core.** `/lib-ui/sdk.js` is internal: the SDK entries in use bundled once, packages inlined, minified
-  ([`uiSdkModule`](ref:hub/src/tower/served.ts#uiSdkModule)), never through `/vendor/`, since popups on two cores
+  ([`bundledModule`](ref:hub/src/tower/served.ts#bundledModule), one of
+  [`LIB_UI_BUNDLES`](ref:hub/src/tower/served.ts#LIB_UI_BUNDLES)), never through `/vendor/`, since popups on two cores
   can't share a layer stack. It adopts [`look.css`](ref:hub/src/lib-ui/look.css), the tower's look for the parts,
   which reads the SDK's `--ui-*` variables, each set on the outer element from a design token: the mapping in the
   design's cascade layer, so a component of the design can re-point one on an element it holds, the parts' rules in
@@ -112,6 +114,42 @@ bubble either, is fired again on the menu with the item chosen; the owner writes
   item also carries its option's `data-` marks, so a click wiring that reads a pressed item still sees a press. A value written back is applied with
   the element's own `valuechange` held back, and the indicator raising the chosen item slides only after its first
   placement.
+- **Markdown kept as written.** [`<tower-markdown-editor>`](ref:hub/src/lib-ui/markdown-editor.ts#elements) is the
+  one element on no SDK part: CodeMirror 6 under it ([`createEditor`](ref:hub/src/lib-ui/markdown-engine.ts#createEditor)),
+  bundled once as `/lib-ui/markdown-engine.js`, the second of `LIB_UI_BUNDLES` (CodeMirror's state package must be
+  one instance on a page), and loaded only by a page importing the element. The document is the markdown text, so an
+  untouched text comes back byte for byte and an edit changes only what was typed; the language is `@lezer/markdown`
+  with GitHub's extensions, no languages embedded in code blocks. It is styled in place, Obsidian's live preview: the
+  markers (`#`, `**`, backticks, a link's url) hidden off the lines the selection touches, held as they are while a
+  mouse button is down so a drag doesn't move the text under it. Where the selection doesn't touch them, a bullet
+  list's mark draws as a bullet and a task's as a box whose click changes the one character inside its brackets (one
+  undo step); off the selection's lines a quote's `>` hides beside a bar and a fence's marks dim. A table at the top
+  level whose lines the selection doesn't touch draws as a grid, a block widget from a `StateField` (a view plugin may
+  not replace whole lines), held while a mouse button is down as the rest; a press on a cell puts the caret in that
+  cell's source, which then shows in its place. Enter on a list item writes the next item's marker (the same bullet,
+  the next number, an unchecked box), and on an item with no text takes its marker off, ending the list: written in
+  the engine, since `@codemirror/lang-markdown`, which has it, brings the HTML, CSS and JavaScript languages. The element draws a
+  `<tower-popover>` of its own over a selection, holding a `<tower-toolbar>` of format buttons, and another under a
+  `/` typed at a line's start, a listbox of blocks the engine's keys move through; a command with steps (the table:
+  its columns, then its rows) offers each step's choices in the same listbox under a trail of the steps taken,
+  Escape stepping back one: neither takes the focus, so the
+  engine says only where the selection is and whether it is one to format, and formats it (a wrap, or an unwrap of
+  the node it is inside, read from the syntax tree), clamping the toolbar inside its own left and right edges and
+  below the selection when there is no room above it in the editor. ⌘B, ⌘I and ⌘E run the same formats while the
+  focus is in the text; CodeMirror's keymap takes them (`preventDefault`), so the page's own chords, which skip a
+  key already taken, never see them. A grip beside the block under the mouse (on a touch screen, the block holding
+  the caret), pointer events with the pointer captured, drags a block among its siblings (the top level's blocks, or
+  a list's items with their nested ones): the drop cuts the block's lines with the lines between it and the next and
+  sets them down at the new place, one change and one undo step, so the text changes only by the move, unless that
+  would join the block to one beside it (the top level holding fewer blocks, as a paragraph set right under a list
+  does): then the fewest blank lines that keep it apart go with it. The search
+  panel is CodeMirror's `@codemirror/search` with a panel the element draws (`createPanel`): a find field with a
+  count of the matches, case, whole-word and regular-expression switches, previous, next and close, and replace
+  unless `readonly`; the engine hands it only the search's commands. It imports `/lib-ui/popover.js` and `/lib-ui/toolbar.js`, the
+  one element module importing others; authors' types keep only its declarations, the imports that define the
+  others taken out. It fires its own `input` and `change` with
+  `detail.value` and stops the ones its editable content fires; `value` set replaces the text with no event and a
+  fresh undo history, as a text field's does; `readonly` keeps it focusable, selectable and searchable.
 - **Tabs keep their panels.** `<tower-tabs>` holds the SDK's tabs with manual activation, every panel `keep-mounted`
   and hidden while closed, so a frame inside keeps its page across a switch. Its `tabs` JSON is drawn keyed by value:
   a kept tab keeps its button and its panel, and only an element out of its place is moved, since a moved frame loads
@@ -144,7 +182,7 @@ bubble either, is fired again on the menu with the item chosen; the owner writes
   served module graph: `/lib/`, `src/shared` and the core's views reach `/lib-ui/` only through
   [`LIB_DEFINES`](ref:hub/src/tower/served.ts#LIB_DEFINES), the elements a browser library module is served
   importing because it draws them (a core view's through `/lib/view.js`, the host that mounts it), and a `/lib-ui/`
-  module imports only `/lib/` and the SDK bundle, which imports nothing. The same test bundles each browser library
+  module imports only `/lib/`, the bundles, which import nothing, and other elements it draws. The same test bundles each browser library
   module and each core view alone, tree-shaken to what its exports reach, and names an element drawn there that the
   table doesn't import for it, so a page importing the library alone never draws an element undefined; a generic
   library module, which also runs in node and can't define one, draws none.
@@ -159,7 +197,7 @@ playground ([`renderers/playground`](ref:hub/renderers/playground/scenes.js#SCEN
 the tower that draws every element and shared behavior from fixtures in each theme and scheme the page is offered, with
 a door for agents (`window.playground`); a sandbox serves it at `/r/playground/`, no user's tower does. It passes the
 morph proof: [`tool:lib-ui`](ref:hub/scripts/lib-ui-check.ts) serves the playground alone (the default look, no tower)
-and runs its menu, combobox, split, popover, toolbar, collapsible, escape-out, toasts, choice, tabs and defined scenes' steps, the
+and runs its menu, combobox, split, popover, toolbar, collapsible, escape-out, toasts, choice, tabs, markdown-editor and defined scenes' steps, the
 page redrawn every 100 ms while typing and while open, a check failing when it finds nothing drawn to check, in Chrome
 and WebKit, on every SDK bump, which is its own commit with the pins exact.
 

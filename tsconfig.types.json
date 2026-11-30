@@ -7,7 +7,19 @@
     "rootDir": ".",
     "allowJs": false,
     "checkJs": false,
-    "paths": { "/lib/*.js": ["./src/lib/*.ts"] }
+    "paths": {
+      "/lib/*.js": [
+        "./src/lib/*.ts"
+      ],
+      "/lib-ui/*.js": [
+        "./src/lib-ui/*.ts"
+      ]
+    }
   },
-  "include": ["src/lib/*.ts", "extensions/*/client/*.ts"]
+  "include": [
+    "src/lib/*.ts",
+    "src/lib-ui/markdown-editor.ts",
+    "src/lib-ui/css.d.ts",
+    "extensions/*/client/*.ts"
+  ]
 }

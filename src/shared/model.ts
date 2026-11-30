@@ -154,12 +154,14 @@ export type HiringConfig = { depth?: number; live?: number }
 
 /**
  * How much of a worker's history its brief shows, at the top level and per project, the project's winning:
- * `pairs`: the last that many turns of each conversation, each a prompt of the user with Claude's latest answer to it.
+ * `pairs`: the last that many turns of each conversation, each a prompt of the user with Claude's latest answer to it;
+ * every turn while unset.
+ * @deprecated until 3.0 (`pairs`, since 2.56): a brief shows each conversation whole.
  */
 export type BriefConfig = { pairs?: number }
 
 export const briefConfig = (config: Config, projectId: string): Required<BriefConfig> => ({
-  pairs: config.projects[projectId].brief?.pairs ?? config.brief?.pairs ?? 2,
+  pairs: config.projects[projectId].brief?.pairs ?? config.brief?.pairs ?? Infinity,
 })
 
 /**
@@ -378,7 +380,7 @@ export type Config = {
   port?: number
   /** Names the tower answers to beside 127.0.0.1 and localhost, such as `mini.localhost` (`towerHosts`). */
   hosts?: string[]
-  /** Renderers served at `/r/<name>/`, beside the core's (`page`, `week`, `tower3d`): a new name adds one, a built-in's name overrides its fields. */
+  /** Renderers served at `/r/<name>/`, beside the core's (`page`, `week`, `tower3d`, `doc`): a new name adds one, a built-in's name overrides its fields. */
   renderers?: Record<string, RendererConfig>
   /** The renderer `/` opens, `page` unless set. */
   renderer?: string
@@ -448,7 +450,7 @@ export const CAPABILITY_KEYS = keysOf<CapabilityConfig>()(['off'])
 export type RendererConfig = { root?: string; entry?: string; settings?: Record<string, unknown>; layout?: Layout; theme?: string; themes?: string[] }
 
 /** The renderers the core declares, by name: no extension contributes one of these names. */
-export const BUILT_IN_RENDERERS = ['page', 'week', 'tower3d'] as const
+export const BUILT_IN_RENDERERS = ['page', 'week', 'tower3d', 'doc'] as const
 
 /** A renderer an extension contributes: its root absolute, and `from`, the capability of the extension. */
 export type ContributedRenderer = { root: string; entry?: string; settings?: Record<string, unknown>; from: string }

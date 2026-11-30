@@ -6,7 +6,8 @@
  */
 import type { Board, Card, CardShown, Floor } from '../bridge/board.ts'
 import { actionId, heldActions } from './adds.ts'
-import { actionWords, addedActions, base, can, cardSubject, floorSubject, offersReap, pastCount, reapLine, shownHref, shownSubject, shownTitle } from './cards.ts'
+import { shownTabHref } from './shown-tab.ts'
+import { actionWords, addedActions, base, can, cardSubject, floorSubject, offersReap, pastCount, reapLine, shownSubject, shownTitle } from './cards.ts'
 import { PANES } from './keymap.ts'
 import type { IconName } from './icons.ts'
 import type { ActionPick, AddedPick, GoTarget, OpenPick } from './palette.ts'
@@ -97,7 +98,7 @@ const floorMenu = (board: Board, f: Floor, ctx: MenuContext): SubjectMenu => {
     return { id: verbId('floor', a.verb), label: words.label, hint: words.hint, ...(words.destructive && { destructive: true as const }), does: { t: 'action', subject: 'floor', verb: a.verb, project: f.id } }
   })
   const past = pastCount(f)
-  const archive: MenuLine[] = past ? [{ id: 'archive', label: 'Archive', hint: `${past} past workers and their conversations`, open: isOpen(ctx, key, 'tower/archive'), does: { t: 'open', subject: key, view: 'tower/archive' } }] : []
+  const archive: MenuLine[] = past ? [{ id: 'archive', label: 'Past workers', hint: past === 1 ? '1 worker and its conversations' : `${past} workers and their conversations`, open: isOpen(ctx, key, 'tower/archive'), does: { t: 'open', subject: key, view: 'tower/archive' } }] : []
   const kept = f.collections.map((c): MenuLine => {
     const subject = `collection:${f.id}/${c.id}`
     return { id: subject, label: c.label, hint: `${keptCount(c.items.length)}${c.description ? `: ${c.description}` : ''}`, open: isOpen(ctx, subject, COLLECTION_VIEW), does: { t: 'open', subject, view: COLLECTION_VIEW } }
@@ -170,7 +171,7 @@ const workerLine = (c: Card): MenuLine[] => {
 
 /** A showing's own lines, by id: a browser tab, a file's Finder and editor, and its worker's tab. */
 const SHOWN_LINES = {
-  out: (_: Card, s: CardShown): MenuLine[] => [{ id: 'out', label: 'Open in a browser tab', hint: s.target, icon: 'remote', does: { t: 'link', href: shownHref(s) } }],
+  out: (c: Card, s: CardShown): MenuLine[] => [{ id: 'out', label: 'Open in a browser tab', hint: s.target, icon: 'remote', does: { t: 'link', href: shownTabHref(c, s) } }],
   reveal: (_: Card, s: CardShown): MenuLine[] => (s.kind === 'file' ? [{ id: 'reveal', label: 'Reveal in Finder', hint: s.target, icon: 'finder', does: { t: 'file', verb: 'reveal', path: s.target } }] : []),
   edit: (_: Card, s: CardShown): MenuLine[] => (s.kind === 'file' ? [{ id: 'edit', label: 'Open in your editor', hint: s.target, icon: 'editor', does: { t: 'file', verb: 'edit', path: s.target } }] : []),
   worker: (c: Card): MenuLine[] => workerLine(c),

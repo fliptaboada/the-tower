@@ -12,6 +12,73 @@ the entries it passes. A change is flagged when it asks something of you:
 
 Commit messages hold the detail.
 
+## v2.24.0
+
+A worker's brief shows every message in the whole conversation and follows it as it grows; drafts are written in a
+markdown editor (the Brief and drafts pass: #767, #768, #769, #770, #771, #772). API 2.57. Nothing to restart beyond
+the tower (`tower update` does it).
+
+- **Every message in the Brief.** Each message a worker writes to you is its own bubble, the ones in the middle of a
+  turn too, not only its last answer, each sized to its text. A bubble is headed by the worker's callsign with its
+  runtime (Claude Code, opencode) as a small badge, since several workers' messages can meet in one brief. Tool calls
+  run between them.
+- **The whole conversation.** A brief shows each conversation whole by default; the "earlier turns" button appears
+  only when `brief.pairs` cuts it.
+- **Following the end.** A brief stays at its end as messages arrive and lets go when you scroll up. While you're up,
+  a **N new ↓** button counts the messages that arrived (never tool calls); a press takes you to the end and follows
+  again. On the page and in Tower 3D's desk brief and logbook.
+- **On a narrow pane and on a phone.** Tool calls stay inside the width (long paths and commands no longer push the
+  brief sideways). Below 560 px of the brief's own width, plain durations step aside; on a touch screen, targets are
+  44 px.
+- **Drafts in a markdown editor.** A draft is edited as markdown styled in place, as in Obsidian: headings large,
+  emphasis styled, its markers shown only on the lines you're on; a dash drawn as a bullet, a task box as a checkbox
+  you can click, a quote with a bar, code fences dimmed, a table drawn as a grid until you click into it. The file
+  stays exactly what you typed: opening a draft changes nothing, and an edit changes only what you edited. Select
+  text for a toolbar (bold, italic, strike, code, link, heading); type `/` at a line's start for blocks (headings,
+  lists, a task, a quote, a code block, a divider, and a table, which asks its columns, then its rows). Enter
+  continues a list (the next bullet, number or task box; on an empty item it ends the list). ⌘B, ⌘I and ⌘E format
+  while you type in it; ⌘F finds and replaces. Blocks move by their handle, kept apart from the paragraph they land
+  by. Autosave, ⌘S, ⌘↵ and the "changed elsewhere" choice work as before.
+- **The `doc` renderer is unlisted.** It no longer shows in the sidebar's renderer list or on Tower 3D's paused card;
+  it opens from a shown document as before.
+- **For extension and renderer authors.** `<tower-markdown-editor>` (`/lib-ui/markdown-editor.js`): markdown in and
+  out; `value`, `placeholder`, `readonly`, `label`; `input` (each change, `detail.value`) and `change` (as focus
+  leaves). Setting `value` replaces the text with no event and starts a fresh undo history. Its engine is internal and
+  loads only on a page that imports it; `tower types` gives you its declarations. A `renderer.json` takes
+  `"listed": false` to stay out of the drawn renderer lists (`GET /renderers` still lists it, with the field). In
+  `/lib/brief.js`: the follow machine (`followHandlers`, `FOLLOWING`, `watchFollow`, `followExecutors`, types `Follow`,
+  `FollowEvent`, `FollowEffect`), `briefNewHtml`, `briefNewCss`, `saidKeys`, and `BriefView.callsign`.
+- **Deprecated, removed at 3.0:** `brief.pairs` (config), and `withWhole` and `withWholesRead` in `/lib/brief.js`.
+
+## v2.23.0
+
+A document a worker shows gets a toolbar, a table of contents and a column of its own, also in a tab of its own; the
+right-click menu answers to "archive" (the markdown pass: #762, #763, #764, #765). API 2.54. Nothing to restart beyond
+the tower (`tower update` does it).
+
+- **A toolbar over a document.** A markdown file a worker shows, and the shelf's markdown, get a toolbar above them:
+  Contents, where the column sits (left, center or right in a wide pane) and Copy, which copies the whole markdown
+  source. The text keeps one readable measure (860 px) everywhere.
+- **Contents.** A document with three sections or more lists its sections and the level below them, beside the text
+  while the text keeps room (about 520 px), otherwise in a popover from the Contents button. The entry you're
+  reading is marked as you scroll, and a press takes you to it. The first entry is the document's title when it opens
+  with one.
+- **Contents and section actions, each on the side you pick:** Settings › Layout › Documents, kept per browser.
+  Defaults: contents left, section actions (narrate's Listen) right. A section's name beside its actions wraps rather
+  than being cut.
+- **A document in its own tab.** "Open in a browser tab" on a shown markdown file opens the same view in a tab of its
+  own (`/r/doc/`): contents, toolbar, section actions, live as the file changes, in the page's theme. When the worker
+  is gone, the tab says so and links the file.
+- **"archive" finds Send home and Let go** in the palette. The floor's past workers are called **Past workers** in its
+  menu, the palette and their pane; "archive" stays the word for where they go.
+- **Fixed:** a click in a board section's padding wrote a stray key into the sidebar's folded state.
+- **For extension and renderer authors.** In `/lib/layout.js`: `actionRegion` draws a subject's extension actions as
+  buttons (wrap form) and runs them through the renderer's own kit; `addedButtonHtml`, `drawnActions`;
+  `shownTabHref`, the address of a showing's own tab. In `/lib/viewer.js`: `VIEWER_KEYS` `docContentsSide`,
+  `docGutterSide`, `docColumn`, `docContents`, types `DocSide`, `DocColumn`. A verb's words take `keywords` the
+  palette finds it by. A renderer's `renderer.json` takes `themesOf`: it draws in another renderer's themes, its
+  frames included. The built-in renderer `doc`. `docs/extending.md` has each.
+
 ## v2.22.0
 
 Picked text gets a toolbar of what acts on it, and the last native controls in settings and Reviews move onto the

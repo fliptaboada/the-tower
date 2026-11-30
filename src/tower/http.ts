@@ -27,7 +27,7 @@
  *   GET  /origins       the web page of each project directory's origin remote, by directory
  *   GET  /config        the config file as it holds it now, parsed: what the config verbs edit (src/config-edit.ts)
  *   GET  /patterns      what users found doing with the tower, from the checkout's docs/patterns/*.md (src/shared/capabilities.ts)
- *   GET  /conversations/<id>  the saved conversations of every session its worker ran as up to it, its own first, each with its session, latest prompt and answer and last `brief.pairs` turns in full, read from the logs
+ *   GET  /conversations/<id>  the saved conversations of every session its worker ran as up to it, its own first, each with its session and its turns in full (the last `brief.pairs` when set), read from the logs
  *   GET  /conversations/<id>/<conversation>  one of the session's saved conversations with every one of its turns
  *   GET  /conversations/<id>/tool/<call>  one tool call of the session: its input as logged, its permission check, how it ended
  *   GET  /archive/<project>  the project's cards the board leaves out, newest first (src/bridge/board.ts `onBoard`)
@@ -52,7 +52,7 @@
  *                       is server code, and a browser that loads it is told so
  *   GET  /lib-ui/<module>.js   the tower's elements: each module a file of `src/lib-ui/` defining its `tower-*` tags,
  *                       what each takes and fires held by test/served-exports.json; `/lib-ui/sdk.js`, the UI SDK they
- *                       build on, bundled once, is internal
+ *                       build on, and `/lib-ui/markdown-engine.js`, the markdown editor's, each bundled once, are internal
  *   GET  /fonts/<file>  a face the design names
  *   GET  /shared/<file>.js, /src/<path>.js, /vendor/<package>.js   internal, not contract: each file below src/ a library module,
  *                       core view or client reaches, transpiled alone with its imports as URLs, and each npm package one
@@ -102,7 +102,7 @@ import { readLanded } from '../landed.ts'
 import { originUrl } from '../machine.ts'
 import { fontFile, packageDir } from '../packages.ts'
 import { readPatterns } from '../patterns.ts'
-import { defaultRenderer, layoutReachOf, pickedThemeUrls, rendererFile, renderersOf, themeFile, themesOf, themesPicking, themeSheet, themeUrls, withLayoutProblems, type Themes } from '../renderers.ts'
+import { declaredOf, defaultRenderer, layoutReachOf, pickedThemeUrls, rendererFile, renderersOf, themeFile, themesOf, themesPicking, themeSheet, themeUrls, withLayoutProblems, type Themes } from '../renderers.ts'
 import { CLI_REGIONS } from '../shared/regions.ts'
 import { API_VERSION, apiError, ApiError as ApiErrorSchema, CALLER_HEADERS, ERROR_STATUS, HOOK_DEADLINE, HOOKS, isApiError, ITEM_ID, QUERIES, refusal, TRANSPORT, VERBS, VIEWER_ID, VIEWER_RENDERER, type ApiError, type ErrorCode, type Query, type RouteInput } from '../shared/api.ts'
 import { FLOWS } from '../shared/flows.ts'
@@ -624,8 +624,11 @@ export const httpServer = defineResource({
         const full = rendererFile(renderer, file || renderer.entry)
         if (!full || !statSync(full, { throwIfNoEntry: false })?.isFile()) return fail(res, 'not_found', `The renderer "${name}" serves no "${file}"`)
         if (mediaTypeOf(full) !== 'text/html') return serveFile(res, full, ANY_ORIGIN)
-        return preloaded(res, renderer, `/r/${name}/${file}`, full, themeUrls(themesNow(config))[name] ?? [])
+        return preloaded(res, renderer, `/r/${name}/${file}`, full, themeUrls(themesNow(config))[themesAs(renderer)] ?? [])
       })
+
+    /** The renderer whose themes `renderer` draws in: its `themesOf`, else its own. */
+    const themesAs = (renderer: Renderer) => declaredOf(renderer)?.themesOf ?? renderer.name
 
     /** Each renderer's themes as the config and the accepted extensions give them now. */
     const themesNow = (config: Config): Themes => themesOf(config, offeredThemes(extensions.accepted()))
@@ -676,6 +679,18 @@ export const httpServer = defineResource({
     }
 
     /**
+     * `html` naming the renderer whose themes its page draws in, when it draws in another's (`themesOf`), as
+     * `data-tower-themes-of` on its root, read by `/tower.js` as it loads: on its `<html>` tag, or on one put after
+     * its doctype when it writes none, whose attributes the parser gives the root.
+     */
+    const withThemesOf = (html: string, renderer: Renderer) => {
+      const of = declaredOf(renderer)?.themesOf
+      if (!of) return html
+      const attribute = ` data-tower-themes-of="${esc(of)}"`
+      return /<html\b/i.test(html) ? html.replace(/<html\b/i, (tag) => tag + attribute) : html.replace(/^(\s*<!doctype[^>]*>)?/i, (doctype) => `${doctype}<html${attribute}>`)
+    }
+
+    /**
      * A renderer's html page with what its module scripts import, at any depth: an import map naming each file and
      * package at its hashed URL, so a reload asks only for what changed, unless the page has its own map; a
      * `modulepreload` link for each module, so the browser asks for them all at once, not one level of imports after
@@ -684,8 +699,8 @@ export const httpServer = defineResource({
      * them).
      */
     async function preloaded(res: http.ServerResponse, renderer: Renderer, url: string, file: string, themes: string[]) {
-      const read = readFileSync(file, 'utf8')
-      const html = themes.length ? withThemes(read, renderer.name, themes) : read
+      const read = withThemesOf(readFileSync(file, 'utf8'), renderer)
+      const html = themes.length ? withThemes(read, themesAs(renderer), themes) : read
       const own = `/r/${renderer.name}/`
       const textOf = (module: string) => {
         if (!module.startsWith(own)) return moduleText(module)

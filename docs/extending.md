@@ -64,9 +64,9 @@ writes, and the config adds the extension by its folder. `renderer` names the on
 - `settings` is your renderer's own configuration. The tower passes it through unread; your page reads it with
   `await tower.renderer()`, which answers `{ name, root, entry, available, settings }`, and what its `renderer.json`
   declares.
-- A renderer is available while its entry exists. `GET /renderers` lists every one, and the tower page lists them at
-  the foot of its sidebar.
-- A name the core declares (`page`, `week`, `tower3d`) overrides that renderer's fields: `{ "tower3d": { "settings": … } }`
+- A renderer is available while its entry exists. `GET /renderers` lists every one; the tower page lists them at the
+  foot of its sidebar, and Tower 3D in its panel, each but those whose `renderer.json` sets `listed: false`.
+- A name the core declares (`page`, `week`, `tower3d`, `doc`) overrides that renderer's fields: `{ "tower3d": { "settings": … } }`
   keeps its root. No extension may take one of those names.
 
 A renderer says where it draws in `renderer.json` at its root, and `GET /renderers` serves what it
@@ -114,6 +114,13 @@ declares beside its fields; a renderer with no file declares nothing. The tower 
   them to draw (the page's `drawer`, its sidebar open in a frame that narrow): the Theme dialog (`tower/themes`, and the same frames in the settings dialog's Appearance tab, `tower/settings-theme`) frames it with the page's
   stylesheets and each theme, beside the shared parts (buttons, a menu, a terminal strip). A renderer without one
   previews those alone.
+- `themesOf`: the name of another renderer whose themes it draws in, in place of its own: the theme the config's
+  `renderers.<that>.theme` picks, its `themes`, and the screen's own choice of theme for that renderer, followed live, its
+  frames' included (`tower.theme`, `tower.onThemes`). The doc renderer names `page`, so a document in its own tab looks as
+  the page does. A name no renderer has loads no themes.
+- `listed`: `false` leaves it out of the lists of renderers drawn to the user (the tower page's sidebar, Tower 3D's
+  panel), for a renderer that only makes sense opened on a subject: the doc renderer opens on a document from its
+  hash, so it sets it. `GET /renderers` serves it all the same, with the field. Listed unless set.
 - `entry`: the page the file declares for, `index.html` unless set. Two renderers may share a root with different
   entries (Tower 3D's Lab is its `out/` with `lab.html`): only the one whose `entry` matches reads the file.
 
@@ -147,6 +154,15 @@ The ranking is shared code in `/lib/layout.js`, so every renderer orders a regio
 - `rankedActions(actions, entry)`: less the hidden, the pinned first in their order, then board order. Pass what you
   draw, after leaving out the commands (`<cap>/<name>`) the holder omits:
   ``rankedActions(heldActions(region.holds, addedActions(board, s)).filter((a) => !(isCommand(a) && omit.includes(`${a.cap}/${a.command}`))), entry)``.
+- `drawnActions(entry, actions)`: what a region draws of ranked `actions` under `entry`, its pins alone when the
+  entry is in the menu only (`onScreen: false`).
+- `addedButtonHtml(board, key, action, classes, more)`: one action as the button every renderer draws it as, its words
+  the board's, a destructive one `danger`, what its press runs on it as `data-added` (`{subject, action}`).
+- `actionRegion(el, subject, {board, entry, holds}, kit)`: a whole region of actions in the `wrap` form, for a
+  renderer's `kit.region` to hand a region that offers only `wrap` (a document's `section.acts`): the actions
+  `holds` takes, drawn by `drawnActions` and `addedButtonHtml` and redrawn on `update`; a press confirms a destructive
+  one, runs a command through `runCommandWith` with `kit` or a verb as the tower's call, busy meanwhile, a failure
+  toasted. It draws no menu, badges, lines or mark of what is new, and takes no `omit`.
 - `menuPins(menu, holds)`, in `/lib/palette.js`: what a region beside a subject can pin of the subject's menu
   (`subjectMenu`): an extension's action by its `actionId` where the region holds its kind, and the menu's own lines by
   their id, the same on every subject of a kind (`out`, a file's `reveal` and `edit`, and `worker` on a showing, `MENU_LINE_IDS`). Draw a pinned line
@@ -763,6 +779,28 @@ host.addEventListener('valuechange', (e) => e.target.matches('[data-range]') && 
   `<tower-menu-button>` `data-owned="children"`, and change its text by hand rather than through a redraw. Enter, Space
   and ↓ open it on its first item, ↑ on its last; Escape and a choice give focus back to your button. Without a `label`
   your button keeps its own name.
+- **Markdown written in place.** A `<tower-markdown-editor>` takes markdown in `value` and gives it back byte for
+  byte, changed only where the user typed: headings, emphasis, code and links are styled as they are written, their
+  markers shown only on the lines the caret is on; off them a list's dash draws as a bullet, a task as a box a click
+  checks, a quote with a bar. A selection opens a toolbar over it (bold, italic, strikethrough, code, a link, a
+  heading), and `/` at the start of a line offers blocks to write there (headings, lists, a task, a quote, a code
+  block, a table of the columns and rows chosen next, a divider). A table off the caret draws as a grid, its
+  markdown shown again as the caret enters it, and Enter on a list item starts the next one. ⌘B, ⌘I and ⌘E format while the focus is in it, and never reach your page's chords. A
+  grip beside a block drags it to another place among its siblings, the text changing only by the lines moved, and a
+  blank line where it would otherwise join the block beside it. Its
+  buttons' names are their tips, which your page shows with `watchTips` (`/lib/chrome.js`). Find and replace is ⌘F,
+  with case, whole-word and regular-expression switches and a count of the matches. Draw it once with its first text, marked
+  `data-owned="children"`, and read `detail.value` on `input` to save; set `value` only to replace the text with
+  another (a version saved elsewhere), which fires no `input`. Its engine loads only on a page that imports it.
+
+```js
+import '/lib-ui/markdown-editor.js'
+
+host.innerHTML = `<tower-markdown-editor data-owned="children" label="Notes" placeholder="Write…"></tower-markdown-editor>`
+const editor = host.querySelector('tower-markdown-editor')
+editor.value = await tower.text(path)
+editor.addEventListener('input', (e) => save(e.detail.value))
+```
 
 <!-- lib-ui: generated by `npm run served:update` from each /lib-ui/ module's `elements` -->
 | Element | Attributes | Properties | Events | States |
@@ -772,6 +810,7 @@ host.addEventListener('valuechange', (e) => e.target.matches('[data-range]') && 
 | `<tower-collapsible-button>`, `/lib-ui/collapsible.js` | none | none | none | none |
 | `<tower-combobox>`, `/lib-ui/combobox.js` | `options`: The options, as JSON of the SDK's `ListData`: items (`{value, label, keywords?, disabled?}`), groups (`{type: 'group', label, items}`) and separators. They may change while the list is open; the selection and the highlight stay on their items.<br>`value`: The value of the option chosen; absent, none is. Written back from `valuechange`, it is applied with no event.<br>`name`: The name its value submits under in a form.<br>`label`: The visible label that names it.<br>`labelledby`: The id of an element elsewhere on the page that names it, for a label that holds more than words: set, it draws no label of its own.<br>`placeholder`: The text the empty box shows.<br>`empty`: What the list says when no option matches.<br>`disabled`: It can be neither focused nor changed, and submits nothing.<br>`required`: A form will not submit until an option is chosen.<br>`custom`: Text typed is chosen too, by Enter (⌘↵ too): typing highlights no option, so Enter takes the text, the option an arrow key moved to, or the one labelled exactly the text, and on an empty box none; emptying the box chooses nothing until then, and leaving the box without choosing still shows what was chosen. | `value`: The value of the option chosen, or null.<br>`open`: Whether the list is open.<br>`api`: The SDK's combobox controller. | `valuechange`: `detail.value`: the value chosen, null when the text was cleared; `detail.reason` why. `preventDefault()` refuses it.<br>`openchange`: `detail.value`: whether the list opens or closes, `detail.reason` why. `preventDefault()` keeps it as it is. | none |
 | `<tower-dialog>`, `/lib-ui/dialog.js` | `label`: Its title, drawn at its top, which names it to a screen reader. | `open`: Whether it is open. Set it to open or close it: opened, it takes focus itself, Tab going on to its body; closed, focus goes back to where it was.<br>`body`: The element it shows: put its content here. It fills the dialog under the title and scrolls inside it when its content is taller. | `openchange`: `detail.value`: whether it opens or closes, `detail.reason` why (`escape-key`, `outside-press`, `close-press`). `preventDefault()` keeps it as it is. Setting `open` fires none. | none |
+| `<tower-markdown-editor>`, `/lib-ui/markdown-editor.js` | `value`: The markdown it starts with; a new value written later replaces the text, as `value` set does.<br>`placeholder`: What it shows while it is empty.<br>`readonly`: Present, the text can be read, selected and searched but not changed.<br>`label`: Its accessible name. | `value`: The markdown as it is now. Set, it replaces the whole text and fires no `input`; its undo history starts afresh, as a text field does.<br>`focus`: `focus()`: moves the focus into the text, where its caret was. | `input`: Each change the user makes, `detail.value` the markdown after it.<br>`change`: The focus leaving it after the user changed it, `detail.value` the markdown then. | none |
 | `<tower-menu>`, `/lib-ui/menu.js` | `id`: Required: the name its buttons and areas give in `for`.<br>`modal`: `pointer`, the default: a press outside closes it and goes no further. `true` also makes the rest of the page inert; `false` lets the press through.<br>`loop`: Arrow keys wrap from the last item to the first.<br>`presentation`: `auto`: a sheet from the bottom of a small touch screen, a popover elsewhere; `sheet`: always a sheet. | `items`: What it offers, as the SDK's `MenuData`: items (`{value, label}`), groups, separators, checkboxes, radio groups and submenus. Set it on `payloadchange`. An item's, checkbox's or radio item's `hint`, the tower's own, shows as a muted line under its label, at most two lines (its backtick spans drawn as code), and describes it whole to a screen reader without naming it; hints are found by value, so items sharing a value share one.<br>`open`: Whether it is open.<br>`api`: The SDK's menu controller.<br>`openAt`: `openAt(payload, anchor)`: opens it for a subject at an element or a point (`{x, y}`), as a right-click on an area does; resolves once it closes. | `payloadchange`: `detail.value`: the subject it is about to open for, on every opening, the same subject again included. Set `items` for it here.<br>`action`: `detail.value`: the value of the item chosen. It closes after.<br>`checkedchange`: A checkbox item of `items` chosen: `detail.value`, the item's value; `detail.checked`, whether it turns on. `preventDefault()` refuses it. It closes after where the item sets `closeOnSelect`.<br>`valuechange`: A radio item of `items` chosen: `detail.value`, the item's value, which its radio group now holds and checks. `preventDefault()` refuses it.<br>`openchange`: `detail.value`: whether it opens or closes, `detail.reason` why. `preventDefault()` keeps it as it is. | none |
 | `<tower-menu-button>`, `/lib-ui/menu.js` | `for`: The id of the `<tower-menu>` it opens.<br>`payload`: The subject it opens the menu for.<br>`label`: The button's accessible name: `Menu` when absent on its own ⋯; a page's button keeps its own when absent. | none | none | none |
 | `<tower-menu-area>`, `/lib-ui/menu.js` | `for`: The id of the `<tower-menu>` it opens.<br>`payload`: The subject it opens the menu for. | none | none | `open`: While its menu is open for its subject, however it was opened. |
@@ -887,15 +926,16 @@ running tower:
 tower types .
 ```
 
-It writes `<dir>/.tower/`: the declarations TypeScript emits for the library and the bundled extensions' clients, those
-of every package they name (zod and xterm today, worked out from the declarations), and a `tsconfig.json` to extend.
+It writes `<dir>/.tower/`: the declarations TypeScript emits for the library, the markdown editor and the bundled
+extensions' clients, those of every package they name (zod and xterm today, worked out from the declarations), and a `tsconfig.json` to extend.
 Add this to the folder's own `tsconfig.json`, which `tower types` also prints:
 
 ```json
 { "extends": "./.tower/tsconfig.json" }
 ```
 
-- **What it maps:** `/lib/*.js`, `/tower.js` (`window.tower`, with its `tower` global) and `/x/<cap>/*.js` for each
+- **What it maps:** `/lib/*.js`, `/lib-ui/markdown-editor.js` (the other elements' declarations name the UI SDK's types,
+  which are internal; the editor's engine stays out too), `/tower.js` (`window.tower`, with its `tower` global) and `/x/<cap>/*.js` for each
   bundled extension's client, so an extension that `wants` drafts is typed against drafts' client.
 - **What you bring:** `@types/node`, in the folder. Server code needs it anyway, and the tsconfig names it.
 - **`paths` of your own** replace the ones you extend, as a tsconfig's `paths` always do. `tower types` warns when your
@@ -1673,7 +1713,8 @@ the frame lit; other views draw no marks yet.
 - `section`: `sectionSubject` in `/lib/board.js`, keyed `section:<of key>#<n>`, of the showing or item the document is (`value.of`), carrying `heading`,
   its markdown as `body` and the document's type. A document splits before each heading of the shallowest level that
   occurs more than once (a document under one `#` title splits at its `##`s), the text before the first such heading
-  section 0 (left out when it is blank), and each section is named once ("Notes", "Notes · 2"). `/lib/markdown.js`
+  section 0 (left out when it is blank), and each section is named once ("Notes", "Notes · 2"), section 0 by the title it
+  opens with when it opens with a heading. `/lib/markdown.js`
   splits a document so: `sectionsOf(text)` its sections, `sectionsHtml(text, url)` each one's html to frame without
   scripts, and `sectionLabels(sections)` each one's name. Anything in that html besides what draws the section is
   unspecified and may change in any version: don't parse it.
@@ -1699,6 +1740,14 @@ labelled with its section's heading from the source and is a `section.acts` regi
 lands under every section (narrate's Listen reads that section alone, its From here that section and the rest) and
 `show(section)` scrolls the frame to it. `tower/shelf` draws an `md` entry's file the same way, its sections of the
 file, keyed `shelf:<project>/<n>/<file>`.
+Above the frame and the gutter, a toolbar holds Contents, the column's place in the frame (left, centre or right) and
+Copy, which copies the whole markdown as written. A document of three sections or more has contents: each section as
+its gutter row reads it, then its headings one level below, the one being read marked; a column beside the frame
+while the frame keeps 520 px, else a `<tower-popover>` from the Contents button. The viewer's choices are kept in
+`tower.store` under `VIEWER_KEYS` (`/lib/viewer.js`): `docContentsSide` and `docGutterSide` (`left` or `right`, set in
+Settings → Layout → Documents), `docColumn` (`left`, `center` or `right`) and `docContents` (shown or hidden). A
+renderer mounting `tower/document` with the view host gets all of it, with `/lib-ui/toolbar.js` and
+`/lib-ui/popover.js` imported.
 The gutter is hidden while nothing is offered on sections, and it holds contributions only: its rows are placed by
 sections it doesn't size, so a view's own height would run past the next one. A frame where nothing runs hears
 nothing: WebKit (Safari, Tower.app) calls no listener in a document that can't run scripts, even one the page added.
