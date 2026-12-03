@@ -217,14 +217,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     NSApp.activate()
   }
 
-  /** A worker's session in the window: the tower page opens one at `/#<id>`, and follows the hash once open. */
+  /**
+   * A worker's session in the window, in the renderer `/` opens at `#<id>`, the worker's short form (the tower page's;
+   * a renderer framing others hands it on). `/` redirects to `/r/<name>/`, so the window shows the default renderer at
+   * that path: there the hash changes in place, which the renderer follows with no reload; anywhere else the default
+   * renderer opens at the hash.
+   */
   func openSession(_ id: String) {
     showTower()
     guard let home else { return }
-    if let url = web.url, isTower(url), url.path == home.path {
-      web.evaluateJavaScript("location.hash = \(String(reflecting: id))")
-    } else {
-      web.load(URLRequest(url: URL(string: "#\(id)", relativeTo: home)!))
+    defaultRenderer(home) { name in
+      // The path as written: `URL.path` drops its trailing slash.
+      if let name, let url = self.web.url, self.isTower(url), URLComponents(url: url, resolvingAgainstBaseURL: false)?.path == "/r/\(name)/" {
+        self.web.evaluateJavaScript("location.hash = \(String(reflecting: id))")
+      } else {
+        self.web.load(URLRequest(url: URL(string: "#\(id)", relativeTo: home)!))
+      }
     }
   }
 

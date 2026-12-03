@@ -4,7 +4,7 @@
   "name": "The tower's elements (/lib-ui/)",
   "summary": "The tower-* custom elements a page or an extension's client draws as tags, served at /lib-ui/<module>.js: each builds the UI SDK's ui-* parts inside itself, so menus, comboboxes, the dialog, the split, popovers, the toolbar and the collapsible get the SDK's keyboard, focus, placement and dismissal while views keep drawing html as strings through the morph; the markdown editor stands on an engine of its own, CodeMirror, bundled the same way.",
   "in": "tower-core",
-  "reviewed": "2026-11-29",
+  "reviewed": "2026-12-01",
   "refs": ["hub/src/lib-ui/menu.ts#elements", "hub/src/lib-ui/combobox.ts#elements", "hub/src/lib-ui/dialog.ts#elements", "hub/src/lib-ui/split.ts#elements", "hub/src/lib-ui/popover.ts#elements", "hub/src/lib-ui/toolbar.ts#elements", "hub/src/shared/elements.ts#toolbarHtml", "hub/src/shared/elements.ts#toolbarButtonHtml", "hub/src/lib-ui/collapsible.ts#elements", "hub/src/lib-ui/sdk.ts#relay", "hub/src/lib-ui/contract.d.ts#ElementContract", "hub/src/lib-ui/look.css", "hub/src/tower/served.ts#bundledModule", "hub/src/tower/served.ts#LIB_UI_BUNDLES", "hub/src/lib-ui/markdown-editor.ts#elements", "hub/src/lib-ui/markdown-engine.ts#createEditor", "hub/renderers/playground/scenes/markdown-editor.js", "hub/src/tower/served.ts#servedModule", "hub/src/tower/served.ts#libUiUrls", "hub/src/shared/elements.ts#subjectHtml", "hub/src/shared/elements.ts#comboboxHtml", "hub/src/shared/elements.ts#subjectAreaHtml", "hub/src/shared/elements.ts#subjectButtonHtml", "hub/src/shared/elements.ts#popoverHtml", "hub/src/shared/elements.ts#popoverButtonHtml", "hub/src/shared/elements.ts#menuHtml", "hub/src/shared/dom-id.ts#domId", "hub/src/lib/elements.ts", "hub/test/lib-ui.test.ts", "hub/test/library.ts#elementsOf", "hub/scripts/lib-ui-check.ts", "hub/renderers/playground/scenes.js#SCENES", "hub/renderers/playground/playground.js", "hub/docs/extending.md", "hub/src/lib-ui/choice.ts#elements", "hub/src/shared/elements.ts#choiceHtml", "hub/src/lib-ui/tabs.ts#elements", "hub/src/shared/elements.ts#tabsHtml"]
 }
 ---
@@ -134,8 +134,11 @@ bubble either, is fired again on the menu with the item chosen; the owner writes
   its columns, then its rows) offers each step's choices in the same listbox under a trail of the steps taken,
   Escape stepping back one: neither takes the focus, so the
   engine says only where the selection is and whether it is one to format, and formats it (a wrap, or an unwrap of
-  the node it is inside, read from the syntax tree), clamping the toolbar inside its own left and right edges and
-  below the selection when there is no room above it in the editor. ⌘B, ⌘I and ⌘E run the same formats while the
+  the node it is inside, read from the syntax tree). The toolbar lines up with where the selection starts (its first
+  line, whichever way it was made), clamped inside the editor's left and right edges; it stands above that line, or
+  below the selection's last line when the text's view (the editor less the search panel) has no room above, or
+  just inside the view's top edge when neither line has room in view, so it never leaves the editor; its buttons'
+  tips stand on the side it does (`data-tip-side`), above it or below. ⌘B, ⌘I and ⌘E run the same formats while the
   focus is in the text; CodeMirror's keymap takes them (`preventDefault`), so the page's own chords, which skip a
   key already taken, never see them. A grip beside the block under the mouse (on a touch screen, the block holding
   the caret), pointer events with the pointer captured, drags a block among its siblings (the top level's blocks, or

@@ -12,6 +12,90 @@ the entries it passes. A change is flagged when it asks something of you:
 
 Commit messages hold the detail.
 
+## v2.26.2
+
+A worker no longer refuses prompts from outside its terminal after its terminal answers a colour query (#792, by
+Glauco Neves). API unchanged. Nothing to restart beyond the tower (`tower update` does it).
+
+- **A terminal's colour reply no longer holds the composer.** Claude asks the terminal for its background colour
+  (OSC 11) as it starts, and the answer was counted as typing. When it landed after a worker's first prompt had
+  started a turn, the tower took the composer as holding text: the card offered no prompt and a prompt sent from
+  outside the terminal was refused, until one was submitted from the composer. It is a race, so only some workers
+  were hit. Any OSC reply ended by BEL or ST is now untyped; a bare `ESC ]` is still Alt+], a key. Sessions already
+  stuck recover when the tower restarts, since their logs are folded again.
+- **Claude 2.1.334 is tested.** The runtime checks' default roots move to `/var/tmp`, which macOS's nightly cleaner
+  leaves alone.
+
+## v2.26.1
+
+`tower update` reads the releases from `origin` (#788, by Glauco Neves), and the markdown editor's toolbar tips open
+on its side (#787). API unchanged. Nothing to restart beyond the tower (`tower update` does it).
+
+- **`tower update` sees every release whatever branch the checkout is on.** It fetched the tags from the current
+  branch's upstream, so a checkout left on a branch tracking a fork saw only the fork's tags and said "Up to date"
+  while newer releases were out. It now fetches them from `origin`. A clone whose tower remote has another name
+  (such as `upstream`) is now refused until that remote is named `origin`, the remote the tower already cuts and
+  lands on: `git remote rename upstream origin`.
+- **The editor's toolbar tips open away from the text.** With the toolbar below the selection, a button's tip opened
+  upward, over the selected text; it now opens on the toolbar's side.
+
+## v2.26.0
+
+The markdown editor keeps the keys typed into it, and its toolbar opens where a selection starts (the editor bugs
+pass: #784, #785). API 2.59. Nothing to restart beyond the tower (`tower update` does it).
+
+- **Keys typed into the editor stay in it.** The tower page and Tower 3D took a key as typing only in an input, a
+  textarea or a select, so in the markdown editor N jumped to the next waiting worker, ? opened the keys sheet and
+  Escape closed the editor. A key typed into editable content, or into a field inside a shadow root, is now a field's
+  everywhere, Tower 3D's walking keys included. Renderers read the same test as `typedInto` from `/lib/keys.js`.
+- **The toolbar lines up with the selection's start.** A selection of several lines opened the toolbar centred over
+  the editor; it now stands above the selection's first line, from where the selection starts, inside the editor.
+  It also stays inside the text's view: it no longer covers the open search panel, nor falls below the editor when
+  a selection is taller than it or scrolled out of it.
+
+## v2.25.3
+
+Send home on a stranded worker with a hire still running deals with the hire, all the way through (#781, by Glauco
+Neves, and #782). API unchanged. Nothing to restart beyond the tower (`tower update` does it).
+
+- **Resume brings back the worker sent home.** Sending home a stranded lead ends only the hire still running under
+  it, and the toast's Resume now resumes that hire, on the tower page, the card head and in Tower 3D. Before, it
+  resumed the stranded lead.
+- **The confirm and the tip name who goes.** The Send home confirm asks to send home everyone under the stranded lead,
+  and the button's tip names the hire it ends, not the lead.
+
+## v2.25.2
+
+A click on a notification, or on a line of the menu bar's waiting list, opens the worker in place again (#778, by
+Carlos Bonetti). API unchanged. Rebuild Tower.app with `tower app` to pick it up; nothing else to restart.
+
+- **Tower.app opens a waiting worker in place.** The app changed the hash in place only when the window's path was
+  `/`, which it never is: `/` redirects to `/r/<name>/`. So every click reloaded the window, and a default renderer
+  that frames others read the worker's id as one of its renderers' names. The app now asks `GET /renderers` which
+  renderer `/` opens and, when the window shows it, changes the hash with no reload.
+
+## v2.25.1
+
+A spawn is no longer refused, now and then, as "Session … already exists" (#776). API unchanged. Nothing to restart
+beyond the tower (`tower update` does it).
+
+- **A fresh session id each time.** Workers started in the same second share all but a short random part of their
+  session id, so a new one could draw the id of a session that had just ended and be refused. The tower now draws
+  again while a session's log holds the id.
+
+## v2.25.0
+
+⌥W takes any selected worker off duty: it sends a running one home, as before, and lets a stranded one go (#774, by
+Glauco Neves). API 2.58. Nothing to restart beyond the tower (`tower update` does it).
+
+- **⌥W lets a stranded worker go.** A worker stranded by a host restart offers Let go, not Send home; ⌥W now runs
+  whichever the selected worker offers, through the same confirm as its button. A stranded worker with a hire still
+  running under it is sent home, and its Let go button still works by click.
+- **The chord is shown where it applies.** The palette's Let go entry and the card head's Let go button show ⌥W while
+  ⌥W does Let go. The `?` sheet calls the command "Send home or let go"; `keys.send-home` in the config still rebinds
+  it, now for both.
+- **For renderers:** `offDutyVerb` in `/lib/cards.js` says which of the two the command does for a worker.
+
 ## v2.24.0
 
 A worker's brief shows every message in the whole conversation and follows it as it grows; drafts are written in a

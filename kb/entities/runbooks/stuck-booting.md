@@ -4,7 +4,7 @@
   "name": "Session stuck on booting",
   "summary": "A session that stays booting is Claude on a startup screen the bridge does not recognize (an external CLAUDE.md imports prompt, new dialog copy), or a launch that never drew Claude; recognized screens (trust, login) show as blocked.",
   "in": "host",
-  "reviewed": "2026-11-23",
+  "reviewed": "2026-11-30",
   "refs": ["hub/src/bridge/status.ts#BOOTING", "hub/src/bridge/status.ts#statusOf", "hub/src/bridge/blocked.ts#blockedBy", "hub/src/bridge/composer.ts#AT_COMPOSER", "hub/src/cli.ts"]
 }
 ---
@@ -15,7 +15,8 @@ know. The card offers no `submit`, so drafts cannot be handed to it
 ([`AT_COMPOSER`](ref:hub/src/bridge/composer.ts#AT_COMPOSER)).
 
 **Where to look first.** The session's screen: open its terminal in a renderer, or `tower screen <id>` (rebuilt
-from the log) or `tower attach <id>` ([`cli.ts`](ref:hub/src/cli.ts)). Its log has `o` events but no `h` event.
+from the log) or `tower attach <id>` ([`cli.ts`](ref:hub/src/cli.ts)). Its log has `o` events and the `tower.*` facts the spawn wrote ([`spawnSession`](ref:hub/src/host/main.ts#spawnSession)), but no
+`SessionStart`.
 
 **Likely causes.**
 - Every session starts [`booting`](ref:hub/src/bridge/status.ts#BOOTING) and leaves it on the first

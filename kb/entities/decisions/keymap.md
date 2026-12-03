@@ -6,8 +6,8 @@
   "in": "tower",
   "status": "accepted",
   "date": "2026-10-08",
-  "reviewed": "2026-11-29",
-  "refs": ["hub/src/shared/keymap.ts#COMMANDS", "hub/src/shared/keymap.ts#keysProblems", "hub/src/shared/keymap.ts#keymapOf", "hub/src/shared/keymap.ts#commandOf", "hub/src/shared/keymap.ts#frameCommandOf", "hub/src/tower/frame-keys.js", "hub/src/tower/http.ts#serveSandboxed", "hub/src/shared/shelf-page.ts#FromPage", "hub/renderers/page/page.js#frameKey", "hub/src/shared/keymap.ts#keymapSheetHtml", "hub/src/shared/keymap.ts#keyshortcuts", "hub/src/shared/keymap.ts#keysHint", "hub/src/shared/termkeys.ts#terminalKeymap", "hub/src/shared/termkeys.ts#deadKeys", "hub/src/shared/termkeys.ts#leftToComposition", "hub/src/shared/term-view.ts#mountTermView", "hub/src/shared/term-view.ts#keepTextareaEmpty", "hub/src/shared/model.ts#configuredKeys", "hub/src/config-check.ts#configProblems", "hub/src/bridge/board.ts#Board", "hub/renderers/page/page.js#run", "hub/renderers/page/screen.js#leaveTerminal", "hub/renderers/tower3d/src/panels.ts#runCommand", "hub/docs/config.md", "hub/src/shared/keymap.ts#addedKeys", "hub/src/shared/keymap.ts#addedCommandOf", "hub/src/shared/keymap.ts#panesOf", "hub/src/shared/keymap.ts#chordsOf", "hub/renderers/page/page.js#pressAdded", "hub/renderers/page/page.js#escapeDismisses"]
+  "reviewed": "2026-12-01",
+  "refs": ["hub/src/shared/keymap.ts#COMMANDS", "hub/src/shared/keymap.ts#keysProblems", "hub/src/shared/keymap.ts#keymapOf", "hub/src/shared/keymap.ts#commandOf", "hub/src/shared/keymap.ts#typedInto", "hub/renderers/tower3d/src/controls.ts#startControls", "hub/src/shared/keymap.ts#frameCommandOf", "hub/src/tower/frame-keys.js", "hub/src/tower/http.ts#serveSandboxed", "hub/src/shared/shelf-page.ts#FromPage", "hub/renderers/page/page.js#frameKey", "hub/src/shared/keymap.ts#keymapSheetHtml", "hub/src/shared/keymap.ts#keyshortcuts", "hub/src/shared/keymap.ts#keysHint", "hub/src/shared/termkeys.ts#terminalKeymap", "hub/src/shared/termkeys.ts#deadKeys", "hub/src/shared/termkeys.ts#leftToComposition", "hub/src/shared/term-view.ts#mountTermView", "hub/src/shared/term-view.ts#keepTextareaEmpty", "hub/src/shared/model.ts#configuredKeys", "hub/src/config-check.ts#configProblems", "hub/src/bridge/board.ts#Board", "hub/renderers/page/page.js#run", "hub/renderers/page/screen.js#leaveTerminal", "hub/renderers/tower3d/src/panels.ts#runCommand", "hub/docs/config.md", "hub/src/shared/keymap.ts#addedKeys", "hub/src/shared/keymap.ts#addedCommandOf", "hub/src/shared/keymap.ts#panesOf", "hub/src/shared/keymap.ts#chordsOf", "hub/renderers/page/page.js#pressAdded", "hub/renderers/page/page.js#escapeDismisses", "hub/src/shared/duty.ts#offDutyVerb"]
 }
 ---
 **Problem.** The keys lived in several places (shared constants, the page's shortcuts and hand-written `?` sheet,
@@ -28,8 +28,10 @@ every other key, and reach every renderer the way `user.name` does.
   runs through `kit.run` and the config may bind; so is `spawn-pick`, the palette over the floors alone
   ([[command-palette]]), since a browser keeps ⌘N and ⌘⇧N for its windows. The `?` sheet lists only commands with
   chords, and the palette leaves `spawn` to each floor's own entry. `send-home` (⌥W) sends the selected worker home
-  through the same confirm as its button ([[crews]]); it is the card verb's command (`verb-words.ts`), so the palette
-  lists it only as the selected worker's own entry, while that worker offers it, and the button's tip names its chord.
+  through the same confirm as its button ([[crews]]), or lets it go when it is stranded and offers no Send home
+  ([`offDutyVerb`](ref:hub/src/shared/duty.ts#offDutyVerb)), so one chord takes any worker off duty; it is the command of both card verbs (`verb-words.ts`), so
+  the palette lists it only as the selected worker's own entry for the verb it does now, and that button's tip names
+  its chord.
   Tower 3D, whose verbs have their own keys, leaves it to the tower page.
 - The config's `keys` maps an id to a chord, a list or `null`, replacing the defaults.
   [`keysProblems`](ref:hub/src/shared/keymap.ts#keysProblems) is the check: bad syntax and one chord on two commands
@@ -55,7 +57,10 @@ every other key, and reach every renderer the way `user.name` does.
   [`chordsOf`](ref:hub/src/shared/keymap.ts#chordsOf) is a command's chords in `board.keys`, read by the sheets and the
   palette.
 - `board.keys` carries every command's chords, recomputed when the config changes. Renderers match keydowns with
-  [`commandOf`](ref:hub/src/shared/keymap.ts#commandOf) and map ids to handlers. On the tower page an Escape while a
+  [`commandOf`](ref:hub/src/shared/keymap.ts#commandOf) and map ids to handlers, a key's focus `field` when
+  [`typedInto`](ref:hub/src/shared/keymap.ts#typedInto) says it went to a text field, a select or editable content,
+  read from the composed path's first target so a contenteditable editor or a field in a shadow root counts: a plain
+  `N`, `?` or Escape typed into the markdown editor is text, never a command. On the tower page an Escape while a
   popover the browser dismisses is open is that popover's: it closes it and runs no command, so the next one goes home
   ([`escapeDismisses`](ref:hub/renderers/page/page.js#escapeDismisses)). A terminal takes
   [`terminalKeymap`](ref:hub/src/shared/termkeys.ts#terminalKeymap), which sends a natural key's bytes and hands any

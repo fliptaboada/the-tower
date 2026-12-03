@@ -13,6 +13,14 @@ import { KILL_COST } from './tidy.ts'
 /** A floor's stranded workers, waiting to be resumed or let go, the first started first. */
 export const strandedOf = (f: Floor) => f.cards.filter((c) => can(c, 'let-go') && can(c, 'resume')).sort((a, b) => a.startedAt - b.startedAt)
 
+/**
+ * What the `send-home` command does to the selected worker: its Send home while it offers one, else its Let go, so one
+ * chord takes any worker off duty. A stranded worker with someone under it still running offers both: the chord sends
+ * home those under it, the worker itself staying stranded, and pressed again lets it go.
+ * @since 2.58
+ */
+export const offDutyVerb = (c: Card): 'send-home' | 'let-go' | undefined => (can(c, 'send-home') ? 'send-home' : can(c, 'let-go') ? 'let-go' : undefined)
+
 /** What letting a stranded worker go means, said before it is done. */
 export const LET_GO_MEANS = "off duty, its desk freed: it moves to the floor's archive, where its conversation can still be resumed"
 
@@ -42,9 +50,13 @@ export async function resumeStranded(stranded: Card[], run: (c: Call<'resume'>) 
   return failed.length ? `Resumed ${stranded.length - failed.length} of ${stranded.length}; ${failed.join('; ')}` : `Resumed ${stranded.map((c) => c.callsign).join(', ')}`
 }
 
-/** What a renderer asks before sending `c` home with `sent`, those its `send-home` calls end, naming who is mid-turn. */
+/**
+ * What a renderer asks before sending `c` home with `sent`, those its `send-home` calls end, naming who is mid-turn. A
+ * stranded `c` is not among them: only those under it go.
+ */
 export const sendHomeAsk = (c: Card, sent: Card[]) => {
   const busy = sent.filter((h) => h.status === 'working')
-  return `Send ${c.callsign} home${sent.length > 1 ? ' with everyone under it that runs' : ''}?\n\n${sent.map((h) => `${h.callsign} · ${statusName(h)}`).join('\n')}${
+  const question = sent.some((h) => h.id === c.id) ? `Send ${c.callsign} home${sent.length > 1 ? ' with everyone under it that runs' : ''}?` : `Send home everyone under ${c.callsign} that runs?`
+  return `${question}\n\n${sent.map((h) => `${h.callsign} · ${statusName(h)}`).join('\n')}${
     busy.length ? `\n\n${busy.map((h) => h.callsign).join(', ')} ${busy.length === 1 ? 'is' : 'are'} working right now.` : ''}\n\n${sent.length > 1 ? 'Each stays' : 'It stays'} ${KILL_COST}.`
 }

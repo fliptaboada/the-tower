@@ -48,7 +48,7 @@ export const COMMANDS = [
   { id: 'theme', label: 'Theme…', scope: 'global', group: 'Page', chords: [], does: 'the settings at Appearance: every theme drawn on real parts, to use on this screen or make the tower\'s, the scheme and the type' },
   { id: 'help', label: 'Keys and statuses', scope: 'global', group: 'Page', chords: ['?'], does: 'this sheet: the keys and what the statuses mean' },
   { id: 'spawn', label: 'New worker', scope: 'global', group: 'Page', chords: [], does: 'the new-worker form, on the floor in focus, or on the draft in focus to start a worker on it' },
-  { id: 'send-home', label: 'Send home', scope: 'global', group: 'Page', chords: ['Alt+W'], does: 'send the selected worker home, with every worker under it that runs, asked first' },
+  { id: 'send-home', label: 'Send home or let go', scope: 'global', group: 'Page', chords: ['Alt+W'], does: 'send the selected worker home, with every worker under it that runs, or let it go when it is stranded, asked first' },
   { id: 'spawn-pick', label: 'New worker on a floor', scope: 'global', group: 'Page', chords: [], does: "the floors, to pick one by typing its name, then the new-worker form on it; the selected worker's floor comes first" },
   { id: 'pane-terminal', label: 'Terminal', scope: 'global', group: 'Panes', chords: ['Ctrl+Shift+1'], does: "the selected worker's terminal, focused", pane: { view: 'tower/terminal', name: 'screen' } },
   { id: 'pane-brief', label: 'Brief', scope: 'global', group: 'Panes', chords: ['Ctrl+Shift+2'], does: "the selected worker's brief", pane: { view: 'tower/brief', name: 'brief' } },
@@ -288,6 +288,20 @@ const firstOf = (commands: readonly Command[], keys: Keys, e: KeyPress, focus: F
     const chord = parse(text) as Chord
     return reach(c.scope, chord).includes(focus) && matches(chord, e)
   }))?.id
+
+/** A keydown's first target as read here: an element of any realm, so a frame's element passes too. */
+type Target = { isContentEditable?: boolean; tagName?: string }
+
+/**
+ * Whether the key press `e` went to something that takes typing: a text field, a select, or editable content such as
+ * an element's contenteditable surface. The composed path's first target is the element itself even inside a shadow
+ * root, where `target` and `document.activeElement` are only its host. A renderer matches such a key as `field`.
+ * @since 2.59
+ */
+export const typedInto = (e: { composedPath(): unknown[] }): boolean => {
+  const el = e.composedPath()[0] as Target | undefined
+  return Boolean(el?.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el?.tagName ?? ''))
+}
 
 /** The command a key press runs with `focus` where it is, by `keys` (`board.keys`). */
 export const commandOf = (keys: Keys, e: KeyPress, focus: Focus): string | undefined => firstOf(COMMANDS, keys, e, focus)

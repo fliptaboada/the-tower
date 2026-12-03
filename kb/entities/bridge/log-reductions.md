@@ -4,7 +4,7 @@
   "name": "Log reductions",
   "summary": "Pure functions over session logs and streams: status, facts, screens, conversations, briefs, resume chains, messages, leftovers and peer names, rate-limit readings, stats, and the board that gathers them for every renderer.",
   "in": "bridge",
-  "reviewed": "2026-11-25",
+  "reviewed": "2026-11-30",
   "refs": ["hub/src/bridge/defaults.ts#runtimeDefaults", "hub/src/bridge/defaults.ts#reportedModels", "hub/src/bridge/status.ts#nextState", "hub/src/bridge/blocked.ts#blockedBy", "hub/src/bridge/facts.ts#factsAfter", "hub/src/bridge/rate-limits.ts#accountLimits", "hub/src/bridge/stats.ts#stats", "hub/src/bridge/messages.ts#deliveries", "hub/src/bridge/messages.ts#delivered", "hub/src/bridge/messages.ts#receipts", "hub/test/stats.test.ts", "hub/src/bridge/screen.ts#snapshot", "hub/src/bridge/screen.ts#lastFrame", "hub/src/bridge/status.ts#withLiveness", "hub/src/bridge/turns.ts#briefOf", "hub/src/bridge/screen.ts#mirrorOf", "hub/src/bridge/screen.ts#headlessTerminal", "hub/test/screen.test.ts", "hub/src/bridge/conversation.ts#conversationsAfter", "hub/src/bridge/chains.ts#threads", "hub/src/bridge/resources.ts#resources", "hub/src/bridge/resources.ts#peers", "hub/src/bridge/board.ts#board", "hub/src/bridge/folds.ts#foldBoard", "hub/src/bridge/life.ts#lifeOf", "hub/src/bridge/verbs.ts", "hub/src/bridge/checkouts.ts", "hub/src/bridge/worktrees.ts", "hub/src/bridge/retention.ts", "hub/src/bridge/landed.ts"]
 }
 ---
@@ -60,9 +60,8 @@ never a runtime's raw fields ([[runtime-normalizers]]):
   worker's saved conversations and their last turns from the logs when a brief is asked for, never kept
   ([[brief-turns]]).
 - [`waitsOnSomeone`](ref:hub/src/bridge/status.ts#waitsOnSomeone): see [[waiting-on-you]].
-- [`lifeOf`](ref:hub/src/bridge/life.ts#lifeOf): a worker's lifecycle as its card spells it (live, stranded, cut off,
-  let go, unresumable, on duty, leaving, waiting, stuck, compacting, its attention), from one session's facts, the one
-  derivation of those flags: Tower 3D's fixture boards take theirs from it too.
+- [`lifeOf`](ref:hub/src/bridge/life.ts#lifeOf): a worker's lifecycle as its card spells it
+  ([`WorkerLife`](ref:hub/src/bridge/life.ts#WorkerLife)), from one session's facts, the one derivation of those flags: Tower 3D's fixture boards take theirs from it too.
 - [`snapshot`](ref:hub/src/bridge/screen.ts#snapshot) and [`screenAt`](ref:hub/src/bridge/screen.ts#screenAt): replay
   `o` and `r` events into a headless xterm to redraw a screen now or at any moment. An ended session's snapshot is its
   last frame ([`lastFrame`](ref:hub/src/bridge/screen.ts#lastFrame), [[fullscreen-tui]]); `tower screen <id>` reads the
@@ -77,8 +76,7 @@ never a runtime's raw fields ([[runtime-normalizers]]):
   cards, who waits on you ([[waiting-on-you]]), the verbs each card, conversation and floor offers ([[board-verbs]]),
   each floor's hiring limits, every runtime the config starts sessions of as `runtimes[id]` (its label, its tested
   range, its commands, the releases live workers run outside that range, the statuses its workers can be in, what it
-  can't offer (`absent`: rate limits, `watching`, peer messages, the callsign in its TUI, slash commands, a complete
-  model list), the models it
+  can't offer (`absent`, [`DECLARED`](ref:hub/src/bridge/board.ts#DECLARED)), the models it
   can start a worker on with their efforts (Claude's declared, opencode's as its latest session reported them:
   [`reportedModels`](ref:hub/src/bridge/defaults.ts#reportedModels)), and the model and effort it starts a new worker on when
   asked for neither, read from that runtime's spawns that asked for none (`tower.asked`, or Claude's argv in a log

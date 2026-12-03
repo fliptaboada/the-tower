@@ -889,14 +889,16 @@ function moveSlash(view: EditorView, by: number) {
   return true
 }
 
-/** The box of the text from `from` to `to` on the screen: its lines' height, the width of its line when on one, the content's when on several. */
+/**
+ * The box of the text from `from` to `to` on the screen: its lines' height, its left edge where `from` is, and its right
+ * edge where `to` is when on one line, the content's right edge when on several.
+ */
 const boxOf = (view: EditorView, from: number, to: number) => {
   const start = view.coordsAtPos(from, 1)
   const end = view.coordsAtPos(to, -1)
   if (!start || !end) return new DOMRect(0, 0, 0, 0)
-  if (start.top === end.top) return new DOMRect(start.left, start.top, end.right - start.left, end.bottom - start.top)
-  const content = view.contentDOM.getBoundingClientRect()
-  return new DOMRect(content.left, start.top, content.width, end.bottom - start.top)
+  const right = start.top === end.top ? end.right : view.contentDOM.getBoundingClientRect().right
+  return new DOMRect(start.left, start.top, right - start.left, end.bottom - start.top)
 }
 
 /** CodeMirror's keys, less ⌘↵ (a blank line below), which pages keep for their own submit. */
@@ -929,10 +931,12 @@ export type Editor = {
   format(kind: Format): void
   /** Picks the option at `index` of the open slash menu: a command written, or the next of its steps offered. */
   pick(index: number): void
-  /** Where the main selection is on the screen. */
+  /** Where the main selection is on the screen, its left edge where it starts, whichever way it was made. */
   selectionBox(): DOMRect
   /** Where the open slash menu's `/` is on the screen. */
   slashBox(): DOMRect
+  /** Where the text's scrolling view is on the screen: the editor less any panel open over it (the search). */
+  viewBox(): DOMRect
   /** The editable element, for the attributes that name and describe it. */
   content(): HTMLElement
   destroy(): void
@@ -1009,6 +1013,7 @@ export function createEditor({ parent, value, placeholder: hint, readonly, chang
       const offered = view.state.field(slash)
       return offered ? boxOf(view, offered.from, offered.to) : new DOMRect(0, 0, 0, 0)
     },
+    viewBox: () => view.scrollDOM.getBoundingClientRect(),
     content: () => view.contentDOM,
     destroy: () => view.destroy(),
   }
