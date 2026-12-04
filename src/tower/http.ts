@@ -11,6 +11,7 @@
  *                       renderer.json declares: regions, kit, keeps and layout, and the config's layout for it, configLayout, with
  *                       its problems, layoutProblems (src/renderers.ts)
  *   GET  /board         SSE: {v, board}, the API's version and the board, again whenever the board changes, or {v, error: {code, message}}
+ *   GET  /board/changes SSE: /board's first event, then {v, served, change} per change (src/shared/board-patch.ts); a whole board again restarts the chain
  *                       while the tower can't build it (`config` until the config is fixed)
  *   GET  /schema        every verb's input and reply and every hook's payload and answer, the core's and each running extension's,
  *                       every read, the error and an extension's manifest, as JSON Schema (src/shared/api.ts, src/shared/extensions.ts),
@@ -30,6 +31,7 @@
  *   GET  /conversations/<id>  the saved conversations of every session its worker ran as up to it, its own first, each with its session and its turns in full (the last `brief.pairs` when set), read from the logs
  *   GET  /conversations/<id>/<conversation>  one of the session's saved conversations with every one of its turns
  *   GET  /conversations/<id>/tool/<call>  one tool call of the session: its input as logged, its permission check, how it ended
+ *                                         and `ask`, the call as the ask about it, one shape for every runtime
  *   GET  /archive/<project>  the project's cards the board leaves out, newest first (src/bridge/board.ts `onBoard`)
  *   GET  /landing?project&branch  what landing changed on a branch: each commit landed as an edited copy, and git range-diff
  *   GET  /changes/<id>  what changed in each of the session's repos, as git reads it now, `?scope=all|uncommitted|<commit>` (src/changes.ts)
@@ -131,7 +133,7 @@ import { collectionOn, contributedTo, floorShelf } from '../bridge/stores.ts'
 import { contributedRenderers, offeredThemes } from '../bridge/extensions.ts'
 import type { ExtensionsResource } from './extensions.ts'
 import type { PublisherResource } from './publisher.ts'
-import { lastFrames, screenMirrors } from './screens.ts'
+import type { ScreensResource } from './screens.ts'
 import { clientModule, CORE_VIEWS_DIR, FRAME_KEYS, FRAME_PICKS, hashedUrl, importMap, moduleGraph, moduleScripts, servedModule, towerClient, unhashedUrl, withImportMap, withPreloads } from './served.ts'
 import type { ConfigResource, SystemResource } from './spine.ts'
 
@@ -180,12 +182,13 @@ type Deps = {
   'core:publisher': PublisherResource
   'core:dispatch': DispatchResource
   'core:extensions': ExtensionsResource
+  'core:screens': ScreensResource
 }
 
 /** The server on the config's port as it is at start: it serves there until it is halted. */
 export const httpServer = defineResource({
-  dependencies: ['core:config', 'core:system', 'core:publisher', 'core:dispatch', 'core:extensions'],
-  start: async ({ 'core:config': { paths, read: readConfig, port: configPort, served: servedNow }, 'core:system': system, 'core:publisher': { board: boardOf, everyCard, archivedCards, streamBoard }, 'core:dispatch': dispatch, 'core:extensions': extensions }: Deps) => {
+  dependencies: ['core:config', 'core:system', 'core:publisher', 'core:dispatch', 'core:extensions', 'core:screens'],
+  start: async ({ 'core:config': { paths, read: readConfig, port: configPort, served: servedNow }, 'core:system': system, 'core:publisher': { board: boardOf, everyCard, archivedCards, streamBoard, streamChanges }, 'core:dispatch': dispatch, 'core:extensions': extensions, 'core:screens': mirrors }: Deps) => {
     const PORT = configPort()
 
     const STATIC: Record<string, [file: string, type: string]> = {
@@ -205,9 +208,12 @@ export const httpServer = defineResource({
     /** A response a browser must not keep: with no validators it may hold one for the life of its process. */
     const FRESH = { 'cache-control': 'no-store' }
 
+    /** A validator naming `body` by its hash: the same bytes, the same tag, whichever tower serves them. */
+    const etagOf = (body: string | Buffer) => `"${createHash('sha256').update(body).digest('base64url').slice(0, 22)}"`
+
     /** A text the browser keeps but asks about each time: answered 304 while its hash is the one it holds. */
     function revalidated(req: http.IncomingMessage, res: http.ServerResponse, type: string, body: string | Buffer) {
-      const etag = `"${createHash('sha256').update(body).digest('base64url').slice(0, 22)}"`
+      const etag = etagOf(body)
       const headers = { 'cache-control': 'no-cache', etag, ...ANY_ORIGIN }
       if (req.headers['if-none-match'] === etag) return res.writeHead(304, headers).end()
       return sendBody(req, res, 200, { 'content-type': type, ...headers }, body)
@@ -400,16 +406,6 @@ export const httpServer = defineResource({
 
     type Stop = () => void
 
-    /** How long a watched screen's mirror outlives its last viewer: a reconnect or a switch back finds it built. */
-    const MIRROR_GRACE_MS = 30_000
-
-    const mirrors = screenMirrors((id) => logFileOf(paths, id), MIRROR_GRACE_MS)
-
-    /** How many ended sessions' last frames are kept; a frame is a few KB. */
-    const LAST_FRAMES_KEPT = 500
-
-    const lastFrameOf = lastFrames((id) => logFileOf(paths, id), LAST_FRAMES_KEPT)
-
     /**
      * A snapshot of the session's screen, then its output as the host logs it; a session no longer running has only
      * its snapshot, its last frame. `undefined` for a session nobody logged.
@@ -430,7 +426,7 @@ export const httpServer = defineResource({
         })
         if (stop) return stop
       }
-      send({ t: 'snapshot', ...(await lastFrameOf.frame(id)), exited: true })
+      send({ t: 'snapshot', ...(await mirrors.lastFrame(id)), exited: true })
       return () => {}
     }
 
@@ -610,7 +606,7 @@ export const httpServer = defineResource({
       withConfig(res, (config) => res.writeHead(302, { location: `/r/${defaultRenderer(config, renderersOf(config, contributedRenderers(extensions.accepted()))).name}/${query}`, ...FRESH }).end())
 
     /** A declared renderer: trusted like the tower page, at the tower's origin, so `/tower.js` calls the routes directly. */
-    const rendered = (res: http.ServerResponse, name: string, file: string | undefined, query: string) =>
+    const rendered = (req: http.IncomingMessage, res: http.ServerResponse, name: string, file: string | undefined, query: string) =>
       withConfig(res, (config) => {
         const renderers = renderersOf(config, contributedRenderers(extensions.accepted()))
         const renderer = renderers.find((r) => r.name === name)
@@ -623,8 +619,8 @@ export const httpServer = defineResource({
         }
         const full = rendererFile(renderer, file || renderer.entry)
         if (!full || !statSync(full, { throwIfNoEntry: false })?.isFile()) return fail(res, 'not_found', `The renderer "${name}" serves no "${file}"`)
-        if (mediaTypeOf(full) !== 'text/html') return serveFile(res, full, ANY_ORIGIN)
-        return preloaded(res, renderer, `/r/${name}/${file}`, full, themeUrls(themesNow(config))[themesAs(renderer)] ?? [])
+        if (mediaTypeOf(full) !== 'text/html') return keptFile(req, res, full, ANY_ORIGIN)
+        return preloaded(req, res, renderer, `/r/${name}/${file}`, full, themeUrls(themesNow(config))[themesAs(renderer)] ?? [])
       })
 
     /** The renderer whose themes `renderer` draws in: its `themesOf`, else its own. */
@@ -698,7 +694,7 @@ export const httpServer = defineResource({
      * draws themed from its first frame and its scripts run once the themes have loaded (`/tower.js` follows a change of
      * them).
      */
-    async function preloaded(res: http.ServerResponse, renderer: Renderer, url: string, file: string, themes: string[]) {
+    async function preloaded(req: http.IncomingMessage, res: http.ServerResponse, renderer: Renderer, url: string, file: string, themes: string[]) {
       const read = withThemesOf(readFileSync(file, 'utf8'), renderer)
       const html = themes.length ? withThemes(read, themesAs(renderer), themes) : read
       const own = `/r/${renderer.name}/`
@@ -712,7 +708,7 @@ export const httpServer = defineResource({
       const imports = mapped ? {} : importMap(modules)
       for (const [plain, hashed] of Object.entries(imports)) named.set(hashed, modules.get(plain)!)
       const preloads = withPreloads(html, [...new Set([...modules.keys()].map((m) => imports[m] ?? m))])
-      res.writeHead(200, { 'content-type': FILE_TYPES['.html'], ...FRESH, ...ANY_ORIGIN }).end(mapped ? preloads : withImportMap(preloads, imports))
+      return sendBody(req, res, 200, { 'content-type': FILE_TYPES['.html'], ...FRESH, ...ANY_ORIGIN }, mapped ? preloads : withImportMap(preloads, imports))
     }
 
     /** A module's text as the tower serves it at `url`, if it serves one there: what a page's imports reach. */
@@ -814,6 +810,25 @@ export const httpServer = defineResource({
       mediaTypeOf(file) === 'text/html' && !scriptRead(req)
         ? serveBytes(res, file, sandboxed(file), (f) => readFileSync(f, 'utf8') + FRAME_KEYS_TAG)
         : serveFile(res, file, sandboxed(file))
+
+    /** Media whose format is compressed already: gzip would spend the work and save nothing. */
+    const COMPRESSED = /^(image\/(?!svg)|video\/|audio\/|font\/)/
+
+    /**
+     * A file the browser keeps but asks about each time, answered 304 while the file's identity (inode, mtime, size)
+     * is the one it holds, so an edit on disk reaches the next load without the file read or hashed to know it:
+     * gzipped when its format isn't compressed already, the bytes a range asks for as they are.
+     */
+    const keptFile = (req: http.IncomingMessage, res: http.ServerResponse, file: string, headers: http.OutgoingHttpHeaders) => {
+      const { ino, mtimeNs, size } = statSync(file, { bigint: true })
+      const etag = `"${ino.toString(36)}-${mtimeNs.toString(36)}-${size.toString(36)}"`
+      const kept = { 'cache-control': 'no-cache', etag, ...headers }
+      if (req.headers['if-none-match'] === etag) return res.writeHead(304, kept).end()
+      const body = readFileSync(file)
+      const type = FILE_TYPES[path.extname(file)] ?? UNKNOWN_TYPE
+      if (req.headers.range !== undefined || COMPRESSED.test(type)) return serveBytes(res, file, kept, () => body)
+      return sendBody(req, res, 200, { 'content-type': type, 'accept-ranges': 'bytes', ...kept }, body)
+    }
 
     const serveBytes = (res: http.ServerResponse, file: string, headers: http.OutgoingHttpHeaders, read: (file: string) => Buffer | string) => {
       if (!statSync(file, { throwIfNoEntry: false })?.isFile()) return fail(res, 'not_found', `"${file}" is not a file`)
@@ -1009,6 +1024,18 @@ export const httpServer = defineResource({
 
     const streamRead = (stream: StreamDoc, entry: Pick<PlainRoute, 'path' | 'serve'>): PlainRoute => ({ ...plain('stream', entry), stream })
 
+    type BoardStream = typeof streamBoard
+
+    /** A board stream with the viewer and renderer its query names. */
+    const boardStream = (req: http.IncomingMessage, res: http.ServerResponse, search: string, open: BoardStream) => {
+      const query = new URLSearchParams(search)
+      const viewer = query.get('viewer') ?? undefined
+      const renderer = query.get('renderer') ?? undefined
+      if (viewer !== undefined && !VIEWER_ID.test(viewer)) return fail(res, 'invalid', `viewer ${JSON.stringify(viewer)} is no viewer id: 8 to 64 letters, digits and dashes`)
+      if (renderer !== undefined && (viewer === undefined || !VIEWER_RENDERER.test(renderer))) return fail(res, 'invalid', `renderer ${JSON.stringify(renderer)} names no renderer of a viewer: give viewer too, and a renderer's name`)
+      return open(req, res, viewer === undefined ? undefined : { viewer, ...(renderer !== undefined && { renderer }) })
+    }
+
     /** Every GET route but the served files: reads, the streams, the renderers and the floors' pages. */
     const READS = [
       plain('page', { path: /^\/$/, serve: ({ res, search }) => home(res, search) }),
@@ -1016,14 +1043,11 @@ export const httpServer = defineResource({
         description: 'The whole system as one view, again whenever it changes.',
         read: "GET /board is SSE, one `data:` line per change, each a `message`: an envelope, the board is its `board` field. A page names itself with `?viewer=<id>`, which `viewer/active` and `viewer/selected` (1.172) then take, and its renderer with `&renderer=<name>` (1.129). One event: `curl -sN -m 2 <address>/board | grep -m1 '^data:' | cut -c7-`",
         message: boardSchema,
-      }, { path: /^\/board$/, serve: ({ req, res, search }) => {
-        const query = new URLSearchParams(search)
-        const viewer = query.get('viewer') ?? undefined
-        const renderer = query.get('renderer') ?? undefined
-        if (viewer !== undefined && !VIEWER_ID.test(viewer)) return fail(res, 'invalid', `viewer ${JSON.stringify(viewer)} is no viewer id: 8 to 64 letters, digits and dashes`)
-        if (renderer !== undefined && (viewer === undefined || !VIEWER_RENDERER.test(renderer))) return fail(res, 'invalid', `renderer ${JSON.stringify(renderer)} names no renderer of a viewer: give viewer too, and a renderer's name`)
-        return streamBoard(req, res, viewer === undefined ? undefined : { viewer, ...(renderer !== undefined && { renderer }) })
-      } }),
+      }, { path: /^\/board$/, serve: ({ req, res, search }) => boardStream(req, res, search, streamBoard) }),
+      streamRead({
+        description: 'The board as changes: the whole board first, then each change from the board before it.',
+        read: "GET /board/changes is SSE: its first event is /board's envelope with the whole `board`, and so is any event that starts the chain again (after the tower could not build a board, or once a client that fell behind has caught up); every other is `{v, served, change}`, the board before it with `change` applied, its shape in src/shared/board-patch.ts. Takes /board's `viewer` and `renderer`.",
+      }, { path: /^\/board\/changes$/, serve: ({ req, res, search }) => boardStream(req, res, search, streamChanges) }),
       streamRead({ description: 'The screen, terminal, shell, job and version streams on one connection; POST /mux/watch {mux, key, path} adds one, /mux/unwatch {mux, key} drops it.' }, { path: /^\/mux$/, serve: ({ req, res }) => openMux(req, res) }),
       plain('schema', { path: /^\/schema$/, serve: ({ res }): void => void res.writeHead(200, { 'content-type': 'application/json' }).end(apiSchema()) }),
       apiRead('origins', { path: /^\/origins$/, answer: () => origins() }),
@@ -1055,7 +1079,7 @@ export const httpServer = defineResource({
       apiRead('shelf/<project>/<n>', { path: /^\/shelf\/(?<project>[\w-]+)\/(?<n>\d+)$/, answer: ({ params }) => shelf(params.project!, Number(params.n), undefined) }),
       apiRead('shelf/<project>/<n>/<file>', { path: /^\/shelf\/(?<project>[\w-]+)\/(?<n>\d+)\/(?<file>.+)$/, answer: ({ params }) => shelf(params.project!, Number(params.n), params.file) }),
       plain('page', { path: /^\/run\/(?<project>[\w-]+)\/(?<n>\d+)(?:\/(?<file>.+))?$/, serve: ({ res, params, search }) => run(res, params.project!, Number(params.n), params.file, search) }),
-      plain('page', { path: /^\/r\/(?<name>[\w-]+(?:\.[\w-]+)?)(?:\/(?<file>.*))?$/, serve: ({ res, params, search }) => rendered(res, params.name!, params.file, search) }),
+      plain('page', { path: /^\/r\/(?<name>[\w-]+(?:\.[\w-]+)?)(?:\/(?<file>.*))?$/, serve: ({ req, res, params, search }) => rendered(req, res, params.name!, params.file, search) }),
       plain('page', { path: /^\/x\/(?<cap>[a-z][a-z0-9-]*)\/(?<file>.+)$/, serve: ({ req, res, params }) => clientFile(req, res, params.cap!, params.file!) }),
       apiRead('shown/<id>/<path>', { path: /^\/shown\/(?<id>[\w-]+)(?<path>\/.+)$/, answer: ({ params }) => shownFile(params.id!, params.path!) }),
     ] as const satisfies readonly Read[]
@@ -1250,13 +1274,12 @@ export const httpServer = defineResource({
       })
     })
 
-    /** Every connection closed, its streams stopped with it, and every screen mirror dropped. */
+    /** Every connection closed, and its streams stopped with it. */
     const stop = async () => {
       const closed = new Promise<void>((resolve) => server.close(() => resolve()))
       server.closeAllConnections()
       for (const timer of stalls.values()) clearTimeout(timer)
       stalls.clear()
-      await mirrors.stop()
       await closed
     }
 

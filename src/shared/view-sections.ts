@@ -2,7 +2,7 @@ import { sectionSubject, type Subject } from './subjects.ts'
 import type { Tower } from './shelf-page.ts'
 import type { Kit, RegionHandle } from './views.ts'
 import { esc } from './format.ts'
-import { contentsOf, type ContentsEntry, sectionLabels, sectionsHtml, sectionsOf } from './markdown.ts'
+import { contentsShown, type ContentsEntry, sectionLabels, sectionsHtml, sectionsOf } from './markdown.ts'
 import { linesPicked, SOURCE_MARK, type SourceLines } from './source-lines.ts'
 import { ICON } from './icons.ts'
 import { popoverButtonHtml, popoverHtml, toolbarButtonHtml, toolbarHtml } from './elements.ts'
@@ -21,7 +21,7 @@ import { frameSource, PASSAGE_RULES, pickPassages, type Picks, type Where } from
  * picked in the frame is a `passage` of the document (`pickPassages`), its source lines read here.
  *
  * A toolbar spans the document and its gutter: the contents shown or hidden, where the column sits in the frame, and
- * Copy, the whole markdown as written. A document of three sections or more has contents (`contentsOf`): a column
+ * Copy, the whole markdown as written. A document whose contents (`contentsShown`) hold three entries or more has them: a column
  * beside the frame while the frame keeps `FRAME_MIN_PX` beside it, else a popover from the toolbar; the entry being
  * read is marked as the gutter's rows are placed. The viewer's choices of sides, column and contents are kept in
  * `tower.store` (`VIEWER_KEYS`) and followed live.
@@ -30,9 +30,6 @@ import { frameSource, PASSAGE_RULES, pickPassages, type Picks, type Where } from
 /** How wide the contents are as a column, and the least the frame keeps beside them: narrower, they open from the toolbar. */
 const CONTENTS_PX = 208
 const FRAME_MIN_PX = 520
-
-/** The fewest sections a document has contents for. */
-const CONTENTS_MIN = 3
 
 /** How far below the frame's top a heading is still the one being read, in pixels: one scrolled to sits at the top. */
 const READING_PX = 16
@@ -51,6 +48,13 @@ export const SECTIONS_RULES = `& .doc-view { flex: 1; min-width: 0; min-height: 
   & .doc-bar .icon-btn:hover { color: var(--ink); border-color: var(--line); }
   & .doc-bar .icon-btn[aria-pressed="true"] { color: var(--ink); border-color: var(--line); background: var(--panel-2); }
   & .doc-bar [data-doc-copy] { margin-left: auto; }
+  & .doc-view { container: doc / inline-size; }
+  @container doc (max-width: 559px) {
+    & .doc-bar [data-doc-column] { display: none; }
+  }
+  @media (pointer: coarse) {
+    & .doc-bar .icon-btn { min-width: 44px; min-height: 44px; }
+  }
   & .doc-split { position: relative; flex: 1; min-height: 0; display: flex; }
   ${PASSAGE_RULES}
   & .doc-split > iframe { flex: 1; min-width: 0; border: 0; background: var(--panel); }
@@ -233,7 +237,7 @@ export function drawSections(el: HTMLElement, at: Sectioned): Drawn {
   const sections = sectionsOf(text)
   const subjects = sections.map((s) => sectionSubject(of, s))
   const labels = sectionLabels(sections)
-  const contents = sections.length >= CONTENTS_MIN ? contentsOf(text) : []
+  const contents = contentsShown(text)
   const popId = `doc-contents-${++popovers}`
   el.innerHTML = `<div class="doc-view"><div class="doc-bar">${contents.length ? contentsButtonHtml(popId) : ''}${toolbarHtml('The document', 'doc-tools')}</div><div class="doc-split"><iframe title="${esc(title)}" sandbox="${DOCUMENT_SANDBOX}"></iframe><div class="doc-gutter" role="group" aria-label="on each section" hidden></div>${
     contents.length ? `<nav class="doc-contents" aria-label="Contents">${contentsHtml(contents)}</nav>` : ''

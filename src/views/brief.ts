@@ -1,5 +1,5 @@
 import { can, type Card, conversationSubject, saidSubject, type Subject } from '/lib/board.js'
-import { type Brief, briefCss, briefHtml, briefKey, type BriefMarkdown, briefNewCss, briefNewHtml, expandedSaid, followExecutors, FOLLOWING, followHandlers, openFolds, openTools, saidKeys, saidText, saidWhat, toolCallHtml, toolCallSettled, watchFollow, withWhole, withWholesRead } from '/lib/brief.js'
+import { type Brief, briefCss, briefKey, type BriefMarkdown, briefNewCss, briefNewHtml, expandedSaid, foldedBriefHtml, followExecutors, FOLLOWING, followHandlers, openFolds, openTools, saidKeys, saidText, saidWhat, toolCallHtml, toolCallSettled, watchFollow, withWhole, withWholesRead } from '/lib/brief.js'
 import { loop } from '/lib/machine.js'
 import { addedActions } from '/lib/layout.js'
 import { fenceText, markdownCss, markdownKept } from '/lib/markdown.js'
@@ -24,6 +24,9 @@ import { saidOf } from '../shared/brief.ts'
  */
 
 const ID = 'tower/brief'
+
+/** A set of folds as one string, to tell whether it changed. */
+const foldsKey = (open: ReadonlySet<string>) => [...open].sort().join(' ')
 
 const CSS = `:where([data-view="${ID}"]) {
   position: absolute; inset: 0;
@@ -77,10 +80,14 @@ export const mount: Mount = (host, { tower, board: first, subject: at, kit, scop
   /** The conversations read whole: drawn in place of their last turns, joined to each read's last turns of them. */
   let wholes: Brief[] = []
 
+  /** The earlier sessions' folds the last draw drew open, as `foldsKey` says them: a fold's toggle draws again only when they changed. */
+  let foldsDrawn = ''
+
   /** Draws the brief read; `same`, a redraw of what is drawn, keeps its folds and opened answers. */
   function draw(same: boolean) {
     if (!threads) return
     const open = same ? openFolds(body) : new Set<string>()
+    foldsDrawn = foldsKey(open)
     const expanded = same ? expandedSaid(body) : new Set<string>()
     const opened = same ? openTools(body) : new Set<string>()
     for (const s of said.values()) kit.bus.clear(s.key)
@@ -93,7 +100,7 @@ export const mount: Mount = (host, { tower, board: first, subject: at, kit, scop
       const added = board.adds[`conversation:${id}`]
       return added?.badges?.length || added?.actions?.length ? `<span id="${esc(domId(`${scope}/conv-head`, `${session}:conversation:${id}`))}" data-conversation-head="${esc(id)}" data-owned></span>` : ''
     }
-    morphPanel(body, briefHtml({ briefs: threads, agent: board.runtimes[card.runtime].label, callsign: card.callsign, said: markdownKept, promptBy, open, expanded, markdown, working: card.status === 'working', adds, acts, openTools: opened, tools: (key) => tools.get(key), scope }))
+    morphPanel(body, foldedBriefHtml({ briefs: threads, agent: board.runtimes[card.runtime].label, callsign: card.callsign, said: markdownKept, promptBy, open, expanded, markdown, working: card.status === 'working', adds, acts, openTools: opened, tools: (key) => tools.get(key), scope }))
     placeRegions()
     follow.dispatch({ type: 'drawn', said: saidKeys(threads) })
     if (!same) follow.dispatch({ type: 'jump' })
@@ -192,7 +199,10 @@ export const mount: Mount = (host, { tower, board: first, subject: at, kit, scop
 
   host.addEventListener('toggle', (e) => {
     const details = e.target as HTMLElement
-    if (details instanceof HTMLDetailsElement && details.dataset.tool && details.open) readTool(details.dataset.tool)
+    if (!(details instanceof HTMLDetailsElement)) return
+    if (details.dataset.tool && details.open) readTool(details.dataset.tool)
+    // An earlier session's fold holds its conversations only while open: drawn as it opens, let go as it closes.
+    if (details.dataset.briefSession !== undefined && body.contains(details) && foldsKey(openFolds(body)) !== foldsDrawn) draw(true)
   }, true)
 
   const offStore = tower.store.on(() => void chooseMarkdown())

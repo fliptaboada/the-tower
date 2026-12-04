@@ -13,7 +13,7 @@ import type { Restored } from './launch.ts'
  * a read, a stream. The major moves, and the minor returns to 0, when a change breaks a renderer: a rename, a removal, a
  * changed meaning; CHANGELOG.md says why.
  */
-export const API_VERSION = '2.59'
+export const API_VERSION = '2.65'
 
 const id = z.string().min(1)
 
@@ -63,6 +63,8 @@ const launch = {
 const actor = (what: string) =>
   id.optional().describe(`The worker that makes the request, by session id: ${what} Left out, the user makes it.`)
 const by = actor("the prompt it types is counted as that worker's, not the user's.")
+/** Text typed into a dialog's option: a control character would be a key (a newline Enter, which sends the answer before it is read back). */
+const typedLine = z.string().min(1).regex(/^[^\x00-\x1f\x7f-\x9f]*$/, 'one line of text, with no control characters: a newline would press Enter in the dialog')
 const cutName = {
   name: worktreeName.optional().describe("The worktrees' folder name; the new worker's callsign, lowercased, when left out."),
   branch: z.string().min(1).optional().describe("The new branch; the project's branch prefix and the name when left out."),
@@ -210,6 +212,35 @@ export const VERBS = {
       .describe(
         "Type a prompt into the session's composer and submit it, only while the worker sits at its prompt (idle, done, failed or watching) with nothing in its composer: refused `not_at_prompt` or `composer_holds` otherwise, checked as the call arrives, and `not_plain` for text opening with `/` or `!`, which Claude's composer runs as a command: run it in the worker's terminal. @since 1.136 for `not_plain`. If the worker moves while the text is typed (a turn starts, someone types), Enter is not pressed and it answers `moved`: the text waits unsent in the composer. @since 1.134",
       ),
+    reply: ok,
+  },
+  'ask/answer': {
+    input: z
+      .object({
+        id,
+        call: z.string().min(1).describe("The tool call it asks about: the wait's `call` on the board."),
+        answer: z
+          .discriminatedUnion('t', [
+            z.object({ t: z.literal('allow') }).describe('A permission, allowed once.'),
+            z.object({ t: z.literal('deny'), reason: typedLine.optional() }).describe('A permission, denied, saying why where the runtime takes a reason.'),
+            z
+              .object({ t: z.literal('pick'), answers: z.array(z.object({ labels: z.array(z.string()), other: typedLine.optional() })).min(1) })
+              .describe("A question tool's answers, one per question in the order asked: the options' labels as the call's input names them, and an answer of your own."),
+            z.object({ t: z.literal('approve'), mode: z.enum(['auto', 'manual']) }).describe('A plan, approved: `auto` lets the worker edit without asking.'),
+            z.object({ t: z.literal('revise'), feedback: typedLine }).describe('A plan, sent back with feedback.'),
+          ])
+          .describe('What to answer: what the ask takes (`ask` on the wait: a permission, a question or a plan).'),
+        by: actor('named in the session\'s log as `tower.keys`, as the keys it types are.'),
+      })
+      .describe(
+        "Answer what a worker asks, by keys into its dialog, as its user would at its terminal: each key is chosen by reading its screen again, and the key that sends the answer is pressed only once the screen shows the answer picked and the worker still waits on `call`. Refused, with what was typed undone (never by Esc, which answers): `moved` when it no longer waits on `call`, `not_shown` when its screen doesn't draw the dialog in full (widen its terminal), `no_option` when the dialog offers no option the answer names (the message says which it offers), `not_offered` for an answer its runtime can't give by keys (a reason with an opencode denial), `mismatch` when the screen doesn't come to show the answer. @since 2.63",
+      ),
+    reply: ok,
+  },
+  'ask/trust': {
+    input: z.object({ id, by: actor('named in the session\'s log as `tower.keys`, as the keys it types are.') }).describe(
+      "Answer Claude's trust screen for the worker's folder, trusting it, as its user would: refused `moved` unless the worker is blocked on it, `not_shown` when its screen doesn't draw it in full, `mismatch` when the screen doesn't come to show the folder trusted before Enter. Its default is to exit, so Enter alone never answers it. @since 2.63",
+    ),
     reply: ok,
   },
   resize: { input: z.object({ id, ...size }).describe("Resize the session's PTY; whoever resizes it owns its size."), reply: ok },
@@ -530,7 +561,8 @@ export const TRANSPORT = {
  */
 /** `not_at_prompt`, `composer_holds`, `moved`: why a prompt was not submitted (`submit/at-prompt`). @since 1.134. `not_plain`: its text opens as a command. @since 1.136 */
 /** `changed`: the config's value at the key is no longer the `was` the caller read (`config/set`, `config/remove`): read it again. @since 1.147 */
-export const ERROR_CODES = ['invalid', 'not_found', 'refused', 'unavailable', 'exists', 'would_lose', 'lost', 'offline', 'worktree_failed', 'config', 'limited', 'internal', 'not_at_prompt', 'composer_holds', 'moved', 'not_plain', 'changed'] as const
+/** `not_shown`, `no_option`, `not_offered`, `mismatch`: why an ask was not answered (`ask/answer`, `ask/trust`). @since 2.63 */
+export const ERROR_CODES = ['invalid', 'not_found', 'refused', 'unavailable', 'exists', 'would_lose', 'lost', 'offline', 'worktree_failed', 'config', 'limited', 'internal', 'not_at_prompt', 'composer_holds', 'moved', 'not_plain', 'changed', 'not_shown', 'no_option', 'not_offered', 'mismatch'] as const
 export const ApiError = z.object({ t: z.literal('error'), code: z.enum(ERROR_CODES), message: z.string() })
 
 export type ErrorCode = (typeof ERROR_CODES)[number]
@@ -554,6 +586,10 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   moved: 409,
   not_plain: 409,
   changed: 409,
+  not_shown: 409,
+  no_option: 409,
+  not_offered: 409,
+  mismatch: 409,
 }
 
 export const apiError = (code: ErrorCode, message: string): ApiError => ({ t: 'error', code, message })

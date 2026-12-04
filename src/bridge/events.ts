@@ -1,5 +1,9 @@
 import type { LogEvent, ModEvent, SessionHeader } from '../shared/model.ts'
+import type { AskCall, AskTable } from './asks.ts'
 import type { RateLimit, Tokens } from './facts.ts'
+
+/** What an ask waits on the user for: a tool's permission, a question tool's answers, or a plan's approval. */
+export type AskKind = 'permission' | 'question' | 'plan'
 
 /**
  * A `tower.*` fact as the host logs it, in the envelope it takes for every runtime: its name under
@@ -55,9 +59,13 @@ export type Neutral =
   | { t: 'tool.done'; agent?: string; id: string; input?: Record<string, unknown>; ms?: number }
   | { t: 'tool.failed'; agent?: string; id: string; ms?: number; error: string }
   | { t: 'tool.abandoned'; agent?: string; id: string }
-  | { t: 'permission.requested'; agent?: string }
-  /** The user answered an ask: `once`, `always`, `reject`, or a question's answer (`answered`). */
-  | { t: 'permission.answered'; agent?: string; reply: string }
+  /**
+   * The runtime asks the user before going on (`Ask`): `call`, the tool call it asks about, when the line names it;
+   * `request`, the runtime's own id for the ask, which its answer names.
+   */
+  | { t: 'permission.requested'; agent?: string; kind: AskKind; call?: string; request?: string; asked?: { tool: string; input: Record<string, unknown> } }
+  /** The user answered an ask: `once`, `always`, `reject`, or a question's answer (`answered`); `request`, which one. */
+  | { t: 'permission.answered'; agent?: string; reply: string; request?: string }
   | { t: 'notified'; agent?: string; kind: string }
   | { t: 'measured'; context?: number; cost?: { usd: number }; rateLimits: RateLimit[] }
   /** What one model request cost, for a runtime that says it besides its running total: the next `measured` cost holds it. */
@@ -107,5 +115,14 @@ export type ToolFormat = {
   label: (tool: string, input: Record<string, unknown>) => string
 }
 
-/** How the bridge reads one runtime's logs, and words its tool calls. */
-export type RuntimeReader = { normalizer: (header: SessionHeader) => Normalizer; tools: (header: SessionHeader) => ToolFormat }
+/**
+ * A runtime as the bridge reads it: its log, its tool calls in words, a tool call as the ask about it
+ * (`askCall`, read from its own input fields, `undefined` for a question or plan whose input doesn't hold one), and its
+ * dialogs, answered by keys.
+ */
+export type RuntimeReader = {
+  normalizer: (header: SessionHeader) => Normalizer
+  tools: (header: SessionHeader) => ToolFormat
+  askCall: (tool: string, input: Record<string, unknown>) => AskCall | undefined
+  asks: AskTable
+}

@@ -66,7 +66,7 @@ writes, and the config adds the extension by its folder. `renderer` names the on
   declares.
 - A renderer is available while its entry exists. `GET /renderers` lists every one; the tower page lists them at the
   foot of its sidebar, and Tower 3D in its panel, each but those whose `renderer.json` sets `listed: false`.
-- A name the core declares (`page`, `week`, `tower3d`, `doc`) overrides that renderer's fields: `{ "tower3d": { "settings": … } }`
+- A name the core declares (`page`, `week`, `tower3d`, `doc`, `phone`) overrides that renderer's fields: `{ "tower3d": { "settings": … } }`
   keeps its root. No extension may take one of those names.
 
 A renderer says where it draws in `renderer.json` at its root, and `GET /renderers` serves what it
@@ -273,6 +273,24 @@ with its `call` when it is a request of the API: `tower.run(card.actions.find((a
 `callOf(card, 'resume')` and `can(card, 'resume')` of `/lib/board.js`. `/tower.js` documents its every member in its header
 (`curl http://127.0.0.1:4317/tower.js | head -60`).
 
+**The board is read-only.** `/tower.js` reads the board as changes (`GET /board/changes`) and folds each into the board
+it holds, so every part a change didn't touch is the same object as in the board before it, and every board it hands
+out is frozen: a write to one throws in a module. Skip work by identity: `board.floors[i] === prev.floors[j]` means that
+floor didn't change. `tower.onChange((change, board, prev) => …)` hears what moved, before `subscribe`'s callbacks, for a
+page that wants the change itself. A change (`Change` in `/lib/board.js`, whose `changedBoard(board, change)` applies
+one) is a node of one of three shapes:
+
+- `{ to: value }`: the value replaced whole (or added, inside `keys` or `items`);
+- `{ keys: { [key]: change }, gone?: [key] }`: an object, each key in `keys` changed as its node says, each in `gone`
+  removed;
+- `{ items: { [id]: change }, order?: [id] }`: a list of objects with unique string `id`s, each item named changed (or
+  new, as `{ to }`), `order` the new order of ids when it moved, an id missing from it removed.
+
+A board's change is a `keys` node, and parts not named are unchanged. One rule reads the data: a list whose every
+element has a unique string `id` is diffed by id, any other object by key, anything else replaced; so take `{ to }` at
+any node. `onChange` isn't called for a whole board (the first, after an error or a reconnect, or once a page that fell
+behind caught up), nor in a framed page, whose boards come whole.
+
 **Pin the version you wrote against.** `/tower.js?v=2.0` refuses to load into a tower of another major or an older
 minor: `window.tower` is never defined and the console says which versions met, in place of a page drawing a board
 it misreads. A page that names no version
@@ -443,6 +461,25 @@ Everything a renderer can do is an HTTP route on `http://127.0.0.1:<port>`:
   `not_plain` for text opening with `/` or `!` (Claude's composer runs it as a command or a shell line: the message names the
   worker's terminal), `not_at_prompt` or `composer_holds` as the call arrives, and `moved` when the worker moved while the text was typed:
   Enter is not pressed, and the text waits in the composer. A composer for people calls this one.
+- **Answering a waiting worker** (2.63): a worker blocked on a dialog is a `board.waiting` entry whose `ask` says what
+  it asks (`permission`, `question`, `plan`) and whose `call` names the tool call; `/conversations/<id>/tool/<call>`
+  reads what it asks as `ask` (2.64), one shape for every runtime, whose `t` is the wait's `ask`: a permission
+  `{t: 'permission', tool, touches: {t: 'command' | 'path' | 'url' | 'pattern' | 'input', value}, description?}`
+  (`input`: the whole input as JSON, for a tool whose input names none of the others), a question
+  tool `{t: 'question', questions: [{header?, text, options: [{label, description?}], many, typed}]}` (`many`: it
+  takes several answers; `typed`: it offers an answer of one's own), a plan `{t: 'plan', plan}` (its markdown). A
+  renderer draws from it and never reads a runtime's own input fields. A question or plan whose input holds none has no
+  `ask`: only its terminal can answer it. `POST /ask/answer {id, call, answer}`
+  answers it by keys into its dialog, as its user would at its terminal, the answer an intent: `{t: 'allow'}`,
+  `{t: 'deny', reason?}`, `{t: 'pick', answers: [{labels, other?}]}` (one per question, in the order asked, labels as
+  the ask's options name them), `{t: 'approve', mode: 'auto' | 'manual'}`, `{t: 'revise', feedback}`. Typed text is
+  one line with no control characters. Each key is chosen from the screen read again, and the key that sends is pressed
+  only once the screen shows the answer and the worker still waits on `call`. Refused, with what was typed undone:
+  `moved` (it no longer waits on that call), `not_shown` (its screen doesn't draw the dialog in full: widen its
+  terminal), `no_option` (no option the answer names; the message lists those offered), `not_offered` (an answer its
+  runtime can't give by keys, such as a reason with an opencode denial), `mismatch` (the screen doesn't come to show
+  the answer). "Always allow" is left to the terminal. `POST /ask/trust {id}` trusts the folder on Claude's trust
+  screen, refused `moved` unless the worker is blocked on it: its default is to exit, so a blind Enter quits the worker.
 - **Which page the user is at**: a page names itself and its renderer on its board stream,
   `GET /board?viewer=<id>&renderer=<name>` (its own id, 8 to 64 letters, digits and dashes, new on every load), and
   calls `POST /viewer/active {viewer}` when it gains focus and as the user acts. The board's `viewers.active` is the
@@ -458,7 +495,7 @@ Everything a renderer can do is an HTTP route on `http://127.0.0.1:<port>`:
   too while no tower page has been acted on since the tower started (`last` comes from `viewer/active` alone, and
   after a restart only the page with focus says it): a consumer that wants an answer then can take the one entry of
   `viewers.selected` when it holds exactly one, which today is a tower page's, since no other renderer says a selection.
-- **Reads**: `GET /board` (SSE: `{v, board}`, again on every change), `/renderers`, `/stats`, `/changes/<id>` (`?scope=all`, the default, `uncommitted` or a commit),
+- **Reads**: `GET /board` (SSE: `{v, board}`, again on every change), `GET /board/changes` (SSE: `/board`'s first event, then `{v, served, change}` per change, a whole board again starting the chain over), `/renderers`, `/stats`, `/changes/<id>` (`?scope=all`, the default, `uncommitted` or a commit),
   `/conversations/<id>` (each turn with Claude's `steps`: its words, its tool calls and the messages it sent), `/conversations/<id>/<conversation>` (one
   conversation, every turn) and `/conversations/<id>/tool/<call>` (one tool call: its input, its permission check, how
   it ended), `/archive/<project>`, `/collection/<project>/<collection>/<item>`, the bundled extensions' reads
@@ -1577,8 +1614,9 @@ kit for `card.composer`, a region holding one view on the card at `row` scale: w
 Brief, then scrolls inside; with none offered, or the layout hiding it (`layout["card.composer"].hidden`), the Brief
 keeps no room for it. Whether the worker takes a prompt is the card's `prompt` verb (`callOf(card, 'prompt')`), and
 the call is `submit/at-prompt`, which says why it refused ([The API](#the-api)). A draft kept across reloads goes in
-`tower.store`, by card. Tower 3D draws no `card.composer`. [`examples/extensions/chat`](../examples/extensions/chat/) is one to copy: a
-text box that sends with the keymap's `submit` chord and says each refusal's message under it, keeping the text.
+`tower.store`, by card. Tower 3D draws no `card.composer`. The bundled [`chat`](../extensions/chat/) fills it on the page and the phone, and
+is the one to read for writing your own: a text box that sends with the keymap's `submit` chord and says each
+refusal's message under it, keeping the text.
 
 **The dialog region.** Over the tower page, `board.dialog` holds one view on the board at `dialog` scale (API 2.31): a
 modal for reading or acting in while the page goes on behind it, a worker's terminal still running under it. A view
@@ -1710,7 +1748,8 @@ the frame lit; other views draw no marks yet.
   conversation, carrying its words as `body` and the type `text/markdown`. `side` is `prompt`, `answer`, or
   `step.<n>`: Claude's words between tool calls, or a message it sent, the `n`th of the turn's steps. The Brief asks the kit for `said.acts`
   beside each copy button, where anything is offered on `said`, and takes `show(said)`, scrolling to it.
-- `section`: `sectionSubject` in `/lib/board.js`, keyed `section:<of key>#<n>`, of the showing or item the document is (`value.of`), carrying `heading`,
+- `section`: `sectionSubject` in `/lib/board.js`, keyed `section:<of key>#<n>`, of the showing or item the document is (`value.of`), carrying `heading`
+  (section 0, which has none, carries `title`, the heading it opens with, when it opens with one; API 2.60),
   its markdown as `body` and the document's type. A document splits before each heading of the shallowest level that
   occurs more than once (a document under one `#` title splits at its `##`s), the text before the first such heading
   section 0 (left out when it is blank), and each section is named once ("Notes", "Notes · 2"), section 0 by the title it
@@ -1741,8 +1780,8 @@ lands under every section (narrate's Listen reads that section alone, its From h
 `show(section)` scrolls the frame to it. `tower/shelf` draws an `md` entry's file the same way, its sections of the
 file, keyed `shelf:<project>/<n>/<file>`.
 Above the frame and the gutter, a toolbar holds Contents, the column's place in the frame (left, centre or right) and
-Copy, which copies the whole markdown as written. A document of three sections or more has contents: each section as
-its gutter row reads it, then its headings one level below, the one being read marked; a column beside the frame
+Copy, which copies the whole markdown as written. A document with three contents entries or more has them: each
+section as its gutter row reads it, then its headings one level below, the one being read marked; a column beside the frame
 while the frame keeps 520 px, else a `<tower-popover>` from the Contents button. The viewer's choices are kept in
 `tower.store` under `VIEWER_KEYS` (`/lib/viewer.js`): `docContentsSide` and `docGutterSide` (`left` or `right`, set in
 Settings → Layout → Documents), `docColumn` (`left`, `center` or `right`) and `docContents` (shown or hidden). A

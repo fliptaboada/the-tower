@@ -11,8 +11,11 @@
  * `<details data-brief-session="<id>">` (`openFolds`), a long prompt or answer folded to its start has a
  * `<input type="checkbox" data-expand="<key>">` that shows it all (`expandedSaid`, pure CSS; the latest answer, never
  * folded, is drawn `data-said-whole="<key>"` and stays shown in full once a later turn comes), and a tool call or a run
- * of them is a `<details data-tool="<key>">` or `<details data-tool-run="<key>">` (`openTools`). A renderer wires:
+ * of them is a `<details data-tool="<key>">` or `<details data-tool-run="<key>">` (`openTools`). `foldedBriefHtml` draws
+ * an earlier session's fold closed as its summary alone, so closing one lets go of what was opened in it. A renderer wires:
  *
+ *   data-brief-session="<id>"        drawn by `foldedBriefHtml`, its `toggle`: draw again, so a fold opened holds its
+ *                                    session's conversations (`open`) and one closed lets them go @since 2.65
  *   data-copy-said="<key>"           copy that prompt's, answer's or step's text as written (`saidText`, `saidWhat`)
  *   data-brief-markdown              on a `<tower-choice>`, its `valuechange`: draw words rendered or raw (`BRIEF_MARKDOWNS`), the
  *                                    viewer's, kept under `BRIEF_MARKDOWN_KEY`; each item carries `data-brief-markdown="<choice>"`
@@ -107,6 +110,7 @@ export type BriefView = {
   callsign?: string
   said: (text: string) => string
   promptBy: (conversation: string) => string | undefined
+  /** The earlier sessions unfolded (`openFolds`): with `foldedBriefHtml`, only these have their conversations drawn. */
   open: ReadonlySet<string>
   expanded?: ReadonlySet<string>
   markdown?: BriefMarkdown
@@ -174,7 +178,13 @@ export const saidOf = (briefs: Brief[], agent: string): { key: string; session: 
   keyedSaid(briefs).map(({ kind, ...s }) => ({ ...s, what: saidWords(kind, agent) }))
 
 /** The keys of a brief's prompts and every message written on the way and as its answers, in reading order: never a tool call. @since 2.56 */
-export const saidKeys = (briefs: Brief[]): string[] => keyedSaid(briefs).map((s) => s.key)
+export const saidKeys = (briefs: Brief[]): string[] => keyedSaid(readingOrder(briefs)).map((s) => s.key)
+
+/** A brief's conversations as `briefHtml` draws them: the earlier sessions oldest first, then the session it was read for. */
+const readingOrder = (briefs: Brief[]): Brief[] => {
+  const [current, ...earlier] = briefParts(briefs)
+  return current ? [...earlier.toReversed(), current].flatMap((p) => p.threads) : []
+}
 
 /** The text of a prompt, answer or step of a brief by its key, as written. */
 export const saidText = (briefs: Brief[], key: string): string | undefined => keyedSaid(briefs).find((s) => s.key === key)?.text
@@ -377,7 +387,22 @@ const markdownBar = (markdown: BriefMarkdown) =>
   `<div class="brief-bar">${choiceHtml({ label: 'prompts and answers', value: markdown, attrs: 'data-brief-markdown',
     options: BRIEF_MARKDOWNS.map((m) => ({ value: m, label: BRIEF_MARKDOWN_LABEL[m], tip: BRIEF_MARKDOWN_MEANS[m], data: { 'brief-markdown': m } })) })}</div>`
 
-export function briefHtml({ briefs, agent, callsign, said, promptBy, open, expanded = new Set(), markdown = 'rendered', working = false, adds, acts, openTools = new Set(), tools, scope }: BriefView) {
+/**
+ * The brief with every earlier session's conversations drawn, its fold open or closed.
+ * @deprecated until 3.0: draw it with `foldedBriefHtml`, which keeps a closed fold's turns out of the document.
+ */
+export const briefHtml = (view: BriefView) => briefDrawn(view, () => true)
+
+/**
+ * The brief with each earlier session folded closed drawn as its summary alone, its conversations only once opened: a
+ * long lineage would otherwise hold every earlier turn in the document, paid for on each draw and restyle. A renderer
+ * draws it again on a `data-brief-session` fold's `toggle` (`openFolds`), so a fold opened holds its conversations
+ * and one closed lets them go, with what was opened in them. @since 2.65
+ */
+export const foldedBriefHtml = (view: BriefView) => briefDrawn(view, (open) => open)
+
+/** The brief, each earlier session's conversations drawn as `drawsFold` says from whether its fold is open. */
+function briefDrawn({ briefs, agent, callsign, said, promptBy, open, expanded = new Set(), markdown = 'rendered', working = false, adds, acts, openTools = new Set(), tools, scope }: BriefView, drawsFold: (open: boolean) => boolean) {
   const parts = briefParts(briefs)
   const [current, ...earlier] = parts
   if (!current) return '<div class="brief-view"><p class="none">no conversation yet</p></div>'
@@ -387,7 +412,7 @@ export function briefHtml({ briefs, agent, callsign, said, promptBy, open, expan
   return `<div class="brief-view">${markdownBar(markdown)}
     ${earlier.length ? '<h3 class="eyebrow">earlier sessions</h3>' : ''}
     ${earlier.toReversed().map((p) => `<details class="brief-session"${idAttr(d, 'fold', p.session.id)} data-brief-session="${esc(p.session.id)}"${open.has(p.session.id) ? ' open' : ''}>
-      <summary class="eyebrow">${label(p)} · ${plural(p.threads.length, 'conversation')}${idle(p)}</summary>${conversationsHtml(p, parts, () => undefined, d)}</details>`).join('')}
+      <summary class="eyebrow">${label(p)} · ${plural(p.threads.length, 'conversation')}${idle(p)}</summary>${drawsFold(open.has(p.session.id)) ? conversationsHtml(p, parts, () => undefined, d) : ''}</details>`).join('')}
     ${earlier.length ? `<h3 class="brief-session-head">${label(current)} · this session${idle(current)}</h3>` : ''}
     ${conversationsHtml(current, parts, promptBy, d)}</div>`
 }
@@ -460,7 +485,7 @@ export const briefCss = `.brief-view { display: flex; flex-direction: column; ga
 @media (pointer: coarse) {
   .brief-view .bubble > header .acts { opacity: 1; }
   .brief-view :is(.bubble > header button, .more) { position: relative; }
-  .brief-view :is(.bubble > header button, .more)::after { content: ''; position: absolute; inset: -12px -6px; }
+  .brief-view :is(.bubble > header button, .more)::after { content: ''; position: absolute; inset: -13px -6px; }
   .brief-view :is(details.tool, details.tool-run, .brief-session) > summary { min-height: 44px; align-items: center; padding-block: 0; }
   .brief-view .earlier { min-height: 44px; }
 }`

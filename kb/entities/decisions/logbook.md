@@ -6,7 +6,7 @@
   "in": "tower3d",
   "status": "accepted",
   "date": "2026-10-07",
-  "reviewed": "2026-11-30",
+  "reviewed": "2026-12-03",
   "refs": [
     "hub/renderers/tower3d/src/desk.ts#dressBinder",
     "hub/renderers/tower3d/src/screens.ts#monitorOf",
@@ -32,7 +32,7 @@
     "hub/src/bridge/screen.ts#lastFrame"
   ],
   "links": [
-    { "to": "brief-turns", "verb": "uses", "carries": "the lineage brief (briefHtml) under the session chips" },
+    { "to": "brief-turns", "verb": "uses", "carries": "the lineage brief (foldedBriefHtml) under the session chips" },
     { "to": "board-archive", "verb": "uses", "carries": "GET /archive/<project>, read for every floor when its archiveKey moves" }
   ]
 }

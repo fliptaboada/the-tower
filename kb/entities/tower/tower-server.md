@@ -4,8 +4,8 @@
   "name": "Tower server",
   "summary": "The HTTP server whose routes are the renderer API, and which serves the renderers at /r/<name>/: the board from the live system, commands relayed to the daemons, streams multiplexed per client.",
   "in": "tower-core",
-  "reviewed": "2026-12-01",
-  "refs": ["hub/src/tower/spine.ts#tower", "hub/src/tower/http.ts#sandboxed", "hub/src/tower/http.ts#byteRange", "hub/src/tower/http.ts#handle", "hub/src/tower/http.ts#command", "hub/src/tower/http.ts#READS", "hub/src/tower/http.ts#describeReads", "hub/src/tower/http.ts#describeStreams", "hub/src/tower/http.ts#versionStream", "hub/src/file-versions.ts#fileVersions", "hub/src/tower/http.ts#route", "hub/src/tower/http.ts#readBody", "hub/src/tower/dispatch.ts#HANDLERS", "hub/src/tower/dispatch.ts#inCollection", "hub/src/bridge/board.ts#board", "hub/src/tower/tower.js", "hub/src/tower/http.ts#screenStream", "hub/src/tower/screens.ts#screenMirrors", "hub/src/tower/screens.ts#lastFrames", "hub/src/tower/http.ts#openMux", "hub/src/tower/publisher.ts#sendBoard", "hub/src/tower/http.ts#sse", "hub/src/tower/encoding.ts#eventStream", "hub/src/tower/encoding.ts#sendBody", "hub/src/tower/http.ts#run", "hub/src/tower/http.ts#rendered", "hub/src/tower/http.ts#clientFile", "hub/src/tower/http.ts#served", "hub/src/tower/http.ts#preloaded", "hub/src/tower/served.ts#clientModule", "hub/src/tower/served.ts#moduleGraph", "hub/src/tower/served.ts#importMap", "hub/src/tower/publisher.ts#boardOf", "hub/src/tower/http.ts#home", "hub/src/renderers.ts#renderersOf", "hub/renderers/page/index.html", "hub/renderers/page/page.js", "hub/test/server.test.ts", "hub/src/views/shelf.ts#showPage", "hub/src/views/html.ts#mount", "hub/renderers/tower3d/src/ui.ts#relayedFrameHtml"],
+  "reviewed": "2026-12-03",
+  "refs": ["hub/src/tower/spine.ts#tower", "hub/src/tower/http.ts#sandboxed", "hub/src/tower/http.ts#byteRange", "hub/src/tower/http.ts#handle", "hub/src/tower/http.ts#command", "hub/src/tower/http.ts#READS", "hub/src/tower/http.ts#describeReads", "hub/src/tower/http.ts#describeStreams", "hub/src/tower/http.ts#versionStream", "hub/src/file-versions.ts#fileVersions", "hub/src/tower/http.ts#route", "hub/src/tower/http.ts#readBody", "hub/src/tower/dispatch.ts#HANDLERS", "hub/src/tower/dispatch.ts#inCollection", "hub/src/bridge/board.ts#board", "hub/src/tower/tower.js", "hub/src/tower/http.ts#screenStream", "hub/src/tower/screens.ts#screenMirrors", "hub/src/tower/screens.ts#lastFrames", "hub/src/tower/http.ts#openMux", "hub/src/tower/http.ts#sse", "hub/src/tower/encoding.ts#eventStream", "hub/src/tower/encoding.ts#sendBody", "hub/src/tower/http.ts#run", "hub/src/tower/http.ts#rendered", "hub/src/tower/http.ts#keptFile", "hub/src/tower/http.ts#clientFile", "hub/src/tower/http.ts#served", "hub/src/tower/http.ts#preloaded", "hub/src/tower/served.ts#clientModule", "hub/src/tower/served.ts#moduleGraph", "hub/src/tower/served.ts#importMap", "hub/src/tower/publisher.ts#boardOf", "hub/src/tower/http.ts#home", "hub/src/renderers.ts#renderersOf", "hub/renderers/page/index.html", "hub/renderers/page/page.js", "hub/test/server.test.ts", "hub/src/views/shelf.ts#showPage", "hub/src/views/html.ts#mount", "hub/renderers/tower3d/src/ui.ts#relayedFrameHtml", "hub/src/tower/publisher.ts#send", "hub/src/tower/publisher.ts#take", "hub/src/shared/board-patch.ts#boardChange"],
   "links": [
     { "to": "live-system", "verb": "uses", "carries": "watchSystem: sessions with facts, live set, shells, leftovers; onChange publishes the board" },
     { "to": "host-daemon", "verb": "calls", "carries": "spawn, write, resize, kill over control.sock" },
@@ -18,15 +18,18 @@
 }
 ---
 `tower up` starts it detached with the daemons ([[bring-up]]), `npm run tower` in the foreground, on the
-config's `port`, read when it starts ([[port-in-config]]). The process is seven braided resources and one per
+config's `port`, read when it starts ([[port-in-config]]). The process is eight braided resources and one per
 extension ([[spine]], [[extensions]]): this server is `core:http`, over `core:dispatch` (the verbs' handlers),
-`core:publisher` (the board and its clients), `core:extensions` (what the extensions show), `core:system`,
+`core:publisher` (the board and its clients), `core:screens` (the sessions' screens), `core:extensions` (what the extensions show), `core:system`,
 `core:config`, and `core:slots`, the slot loop ([`runSlots`](ref:hub/src/slots.ts#runSlots): the extensions' slots, the policies extension's among them, [[policies]]). SIGTERM (`tower down`) or SIGINT halts them in reverse: the server closes every connection, its streams
-stop with them and its screen mirrors are dropped. `GET /extensions` answers every extension and the resources'
+stop with them, and `core:screens` drops its mirrors. `GET /extensions` answers every extension and the resources'
 topology, and `GET /schema` serves an extension's manifest as `extension`. `GET /config` reads the config file as it
 holds it, and the config verbs edit it one key at a time ([[config-writes]]). The board (floors of cards, rate limits, today's stats, extensions, shells) is
 derived by [`board`](ref:hub/src/bridge/board.ts#board), with the running extensions' folds on it
-([`boardOf`](ref:hub/src/tower/publisher.ts#boardOf): a fold that calls `ctx.board()` throws, since it holds the board), and pushed over SSE, debounced, only when it differs from the board last sent: it carries the present, and
+([`boardOf`](ref:hub/src/tower/publisher.ts#boardOf): a fold that calls `ctx.board()` throws, since it holds the board), and pushed over SSE, debounced, only when it differs from the board last sent: whole on `GET /board`; on `GET
+/board/changes` whole first, then as a change from the board before it ([`boardChange`](ref:hub/src/shared/board-patch.ts#boardChange)),
+taken once per board for every such client ([`take`](ref:hub/src/tower/publisher.ts#take)), and whole again after a
+board the tower couldn't build ([[renderer-api]]). It carries the present, and
 every other card is read at [`/archive/<project>`](ref:hub/src/tower/http.ts#archive) ([[board-archive]]). The board's
 `jobs` holds the jobs running or over within the last day, `GET /jobs` every job the log holds, and a job's screen
 streams at `/job/<id>/screen` from the jobs daemon while it keeps it, as a shell's does from terms
@@ -34,7 +37,7 @@ streams at `/job/<id>/screen` from the jobs daemon while it keeps it, as a shell
 a stream ([`screenStream`](ref:hub/src/tower/http.ts#screenStream)): a snapshot, marked `exited` (read-only) unless
 the host still runs the session and its log holds no exit yet (the host's live set is polled, so it can still list a
 session that just exited), then the log's output as it is appended. A running session's screen is one
-[mirror](ref:hub/src/tower/screens.ts#screenMirrors) shared by all its viewers: the first builds it, replaying the
+[mirror](ref:hub/src/tower/screens.ts#screenMirrors) shared by all its viewers, the verbs that read a screen among them ([[ask-by-keys]]): the first builds it, replaying the
 log once ([`mirrorOf`](ref:hub/src/bridge/screen.ts#mirrorOf)), it follows the log with one tail, and every later
 viewer is sent its snapshot at the size the mirror drew it (a resize its replay took has no `r` to follow), so a floor of monitors opening at once costs one replay per session, not one per
 monitor. It outlives its last viewer briefly, so a reconnect finds it built, and is kept nowhere else. A session no longer running is sent its last frame, a
@@ -55,8 +58,8 @@ and a write in place both count. A read that answers no file is refused. Request
 any other site are refused.
 
 A viewer that stops reading (a suspended tab, a frozen web view) costs the tower a bounded amount: a board client
-still reading an earlier board is sent the newest once it has, the boards between skipped
-([`sendBoard`](ref:hub/src/tower/publisher.ts#sendBoard)); a screen, shell or mux connection, whose bytes can't be
+still reading an earlier event is sent the newest whole board once it has, the ones between skipped
+([`send`](ref:hub/src/tower/publisher.ts#send)), which on `/board/changes` starts its chain of changes again; a screen, shell or mux connection, whose bytes can't be
 skipped, is closed once what waits for it hasn't drained within a time or a size bound
 ([`sse`](ref:hub/src/tower/http.ts#sse)), and its client reconnects and starts again from a snapshot (`tower.js` re-watches every stream on a new mux). A stream that fails to open answers its
 watch with the failure and leaves nothing behind on the mux.
@@ -109,11 +112,14 @@ served with its module scripts' static graph ([`preloaded`](ref:hub/src/tower/ht
 time. Modules keep importing the unhashed URLs and the map resolves them, so one file is still one module record. The
 tower keeps every hashed text it named, so a page left open across a change still gets what its map named; a hash it
 never named (an open page across a restart) answers the text as it is now, uncached. Every other response from a file or
-built text carries `cache-control: no-store` (`FRESH`): renderer files and pages, redirects, problem pages. The few large
-unhashed texts (`/tower.js`, `/design.css`, the unhashed module URLs, the vendored scripts) are `no-cache` with an
-`ETag` of their text ([`revalidated`](ref:hub/src/tower/http.ts#revalidated)), so a reload over a slow link is a 304.
-The modules go gzipped to a client that takes it ([`sendBody`](ref:hub/src/tower/encoding.ts#sendBody)), and so do the
-event streams, the board's, the mux's and each screen's ([`eventStream`](ref:hub/src/tower/encoding.ts#eventStream)):
+built text carries `cache-control: no-store` (`FRESH`): pages, redirects, problem pages. The few large unhashed texts
+(`/tower.js`, `/design.css`, the unhashed module URLs, the vendored scripts) are `no-cache` with an `ETag` of their
+text ([`revalidated`](ref:hub/src/tower/http.ts#revalidated)), and every file under `/r/<name>/` but its html pages
+with an `ETag` of the file's identity, its inode, mtime and size ([`keptFile`](ref:hub/src/tower/http.ts#keptFile)),
+so a 304 costs no read: a reload over a slow link is a 304, and a file edited on disk
+reaches the next load. The modules, a renderer's pages and its files go gzipped to a client that takes it
+([`sendBody`](ref:hub/src/tower/encoding.ts#sendBody)), but for media whose format is compressed already (images,
+video, audio, fonts) and a byte range, and so do the event streams, the board's, the mux's and each screen's ([`eventStream`](ref:hub/src/tower/encoding.ts#eventStream)):
 each event is one write flushed through the gzip stream, and a stream's backlog is read on that stream, so a slow
 client is still closed once it falls too far behind.
 With no validators a browser may keep a response for the life of its process; only a hashed URL and the fonts are

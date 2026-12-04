@@ -10,6 +10,8 @@
 import type { LogEvent, ModEvent, SessionHeader } from '../../shared/model.ts'
 import { RESUMES, towerFactOf, type Happening, type Normalizer, type RuntimeModel, type RuntimeReader, type ToolFormat } from '../events.ts'
 import type { Tokens } from '../facts.ts'
+import { listsQuestions, permissionAsk, type AskCall } from '../asks.ts'
+import { opencodeAsks } from './opencode-asks.ts'
 
 type Line = ModEvent & { data?: Record<string, unknown>; parentID?: string; model?: ModelRef; spawned?: Spawned; total?: number }
 
@@ -98,16 +100,20 @@ const happeningsOf = (line: Line): Happening[] => {
       if (error.type === 'aborted') return [{ t: 'tool.abandoned', ...agent, id: String(data.id) }]
       return [{ t: 'tool.failed', ...agent, id: String(data.id), error: error.message }, { t: 'tool.result', ...agent, id: String(data.id), isError: true }]
     }
-    case 'permission.asked':
-      return [{ t: 'permission.requested', ...agent }]
+    case 'permission.asked': {
+      const source = data.source as { id: string } | undefined
+      return [{ t: 'permission.requested', ...agent, kind: 'permission', request: String(data.id), ...(source && { call: source.id }) }]
+    }
     case 'permission.replied':
-      return [{ t: 'permission.answered', ...agent, reply: String(data.reply) }]
-    case 'form.created':
-      return [{ t: 'notified', ...agent, kind: 'question' }]
+      return [{ t: 'permission.answered', ...agent, reply: String(data.reply), request: String(data.requestID) }]
+    case 'form.created': {
+      const form = data.form as { id: string; metadata: { tool?: { id: string } } }
+      return [{ t: 'permission.requested', ...agent, kind: 'question', request: form.id, ...(form.metadata.tool && { call: form.metadata.tool.id }) }]
+    }
     case 'form.replied':
-      return [{ t: 'permission.answered', ...agent, reply: 'answered' }]
+      return [{ t: 'permission.answered', ...agent, reply: 'answered', request: String(data.id) }]
     case 'form.cancelled':
-      return [{ t: 'permission.answered', ...agent, reply: 'cancelled' }]
+      return [{ t: 'permission.answered', ...agent, reply: 'cancelled', request: String(data.id) }]
     case 'session.compaction.started':
       return [{ t: 'compaction.started', ...agent, trigger: data.reason === 'manual' ? 'manual' : 'auto' }]
     case 'session.compaction.ended':
@@ -176,4 +182,30 @@ export const opencodeTools = ({ cwd }: SessionHeader): ToolFormat => {
   }
 }
 
-export const opencode: RuntimeReader = { normalizer: normalizeOpencode, tools: opencodeTools }
+/** A question of opencode's `question` tool's input. */
+type OpencodeQuestion = { question: string; header?: string; multiple?: boolean; options: { label: string; description?: string }[] }
+
+/** The input fields of opencode's tools that say what a permission touches. */
+const TOUCHES = [['command', 'command'], ['path', 'path'], ['url', 'url'], ['pattern', 'pattern']] as const
+
+/**
+ * An opencode tool call as the ask about it: its `question` tool asks questions, each offering an answer of one's own
+ * (opencode adds the option to every question), and it raises no plan.
+ */
+export const opencodeAskCall = (tool: string, input: Record<string, unknown>): AskCall | undefined =>
+  tool !== 'question'
+    ? permissionAsk(tool, input, TOUCHES)
+    : !listsQuestions(input)
+      ? undefined
+      : {
+        t: 'question',
+        questions: (input.questions as OpencodeQuestion[]).map((q) => ({
+          ...(q.header && { header: q.header }),
+          text: q.question,
+          options: q.options.map(({ label, description }) => ({ label, ...(description && { description }) })),
+          many: q.multiple === true,
+          typed: true,
+        })),
+      }
+
+export const opencode: RuntimeReader = { normalizer: normalizeOpencode, tools: opencodeTools, askCall: opencodeAskCall, asks: opencodeAsks }

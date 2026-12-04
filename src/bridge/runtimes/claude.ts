@@ -3,7 +3,9 @@
  * here into what it means. Every other reader of a log works on what this gives, so Claude's field names stay here.
  */
 import type { ClaudeHookInput, LogEvent, ModEvent, SessionHeader } from '../../shared/model.ts'
-import { towerFactOf, type Happening, type Normalizer, type RuntimeReader, type ToolFormat } from '../events.ts'
+import { listsQuestions, permissionAsk, type AskCall } from '../asks.ts'
+import { claudeAsks } from './claude-asks.ts'
+import { towerFactOf, type AskKind, type Happening, type Normalizer, type RuntimeReader, type ToolFormat } from '../events.ts'
 import type { RateLimit, Tokens } from '../facts.ts'
 
 type Hook = ClaudeHookInput | ModEvent
@@ -109,6 +111,9 @@ const withAgent = (hook: Hook) => {
   return agent === undefined ? {} : { agent }
 }
 
+/** The asks Claude raises as a tool's permission request that ask something else than a permission. */
+const ASK_KINDS: Record<string, AskKind> = { AskUserQuestion: 'question', ExitPlanMode: 'plan' }
+
 /**
  * What one hook line means. A compaction starts with the classic `PreCompact`, and outside a Team or Enterprise
  * organization also with the mod's `session.compact`: both carry the trigger, a trigger other than `manual` read as an
@@ -162,7 +167,7 @@ const happeningOf = (hook: Hook): Happening => {
     case 'tower.tool.abandoned':
       return { t: 'tool.abandoned', ...agent, id: String(hook.tool_use_id) }
     case 'PermissionRequest':
-      return { t: 'permission.requested', ...agent }
+      return { t: 'permission.requested', ...agent, kind: ASK_KINDS[String(hook.tool_name)] ?? 'permission', asked: { tool: String(hook.tool_name), input: hook.tool_input as Record<string, unknown> } }
     case 'Notification':
       return { t: 'notified', ...agent, kind: hook.notification_type === 'permission_prompt' ? 'permission' : String(hook.notification_type) }
     case 'session.measure': {
@@ -204,4 +209,28 @@ export const normalizeClaude = (_header: SessionHeader): Normalizer => (event: L
 /** Claude's tool calls in words: a path in a line relative to the session's folder. */
 export const claudeTools = ({ cwd }: SessionHeader): ToolFormat => ({ line: (tool, input) => lineOf(tool, input, cwd), label: labelOf })
 
-export const claude: RuntimeReader = { normalizer: normalizeClaude, tools: claudeTools }
+/** A question of `AskUserQuestion`'s input. */
+type ClaudeQuestion = { question: string; header?: string; multiSelect?: boolean; options: { label: string; description?: string }[] }
+
+/** The input fields of Claude's tools that say what a permission touches. */
+const TOUCHES = [['command', 'command'], ['file_path', 'path'], ['notebook_path', 'path'], ['path', 'path'], ['url', 'url'], ['pattern', 'pattern']] as const
+
+/** A Claude tool call as the ask about it. Each question offers an answer of one's own: Claude draws one under every question. */
+export const claudeAskCall = (tool: string, input: Record<string, unknown>): AskCall | undefined => {
+  const kind = ASK_KINDS[tool] ?? 'permission'
+  if (kind === 'plan') return typeof input.plan === 'string' ? { t: 'plan', plan: input.plan } : undefined
+  if (kind === 'permission') return permissionAsk(tool, input, TOUCHES)
+  if (!listsQuestions(input)) return undefined
+  return {
+    t: 'question',
+    questions: (input.questions as ClaudeQuestion[]).map((q) => ({
+      ...(q.header && { header: q.header }),
+      text: q.question,
+      options: q.options.map(({ label, description }) => ({ label, ...(description && { description }) })),
+      many: q.multiSelect === true,
+      typed: true,
+    })),
+  }
+}
+
+export const claude: RuntimeReader = { normalizer: normalizeClaude, tools: claudeTools, askCall: claudeAskCall, asks: claudeAsks }

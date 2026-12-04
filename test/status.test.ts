@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { BOOTING, nextState } from '../src/bridge/status.ts'
-import { fixture, normalized, timeline } from './replay.ts'
+import type { NormalEvent } from '../src/bridge/events.ts'
+import { BOOTING, nextState, type SessionState } from '../src/bridge/status.ts'
+import { asksTimeline, fixture, normalized, timeline } from './replay.ts'
 
 test('a turn the API rejects fails, with no Stop to end it', () => {
   assert.deepEqual(timeline(fixture('api-error')), [
@@ -37,16 +38,92 @@ test('Esc and a denied permission leave the session idle', () => {
   ])
 })
 
-test('a session blocked on the trust dialog, then an answered permission prompt: it waits on you, then works on through PostToolUse to done', () => {
+test("a session blocked on the trust dialog, then an answered permission prompt: it waits on you until the call's result is in, then works on to done", () => {
   assert.deepEqual(timeline(fixture('permission-answered')), [
     ['blocked', 0.312],
     ['idle', 18.656],
     ['working', 18.717],
     ['needs_input', 21.405],
-    ['working', 48.929],
+    ['working', 49.013],
     ['done', 50.09],
     ['exited', 84.059],
   ])
+})
+
+test("Claude's asks name the call its permission check named, and end with that call", () => {
+  assert.deepEqual(asksTimeline(fixture('permission-answered')), [[21.405, ['permission toolu_01F2D9gCAiRU9fPFsUz2DUeG']], [49.013, []]])
+  assert.deepEqual(asksTimeline(fixture('question-dialogs')), [
+    [2.605, ['question toolu_01HePghqXhi9k6AvTGPfofzn']],
+    [10.21, []],
+    [13.937, ['question toolu_0129rpG7Sn6rbhAee2uiUmLp']],
+    [20.041, []],
+    [23.154, ['question toolu_01MXBWrLwkb88XZRPWDjCzsk']],
+    [26.287, []],
+  ])
+})
+
+test("parallel calls that each ask: Claude raises each check's ask after it, and each names its own call", () => {
+  const log = fixture('ask-parallel')
+  assert.deepEqual(timeline(log), [
+    ['idle', 0.348],
+    ['working', 0.403],
+    ['needs_input', 1.779],
+    ['working', 7.888],
+    ['done', 8.917],
+    ['exited', 9.858],
+  ])
+  assert.deepEqual(asksTimeline(log), [
+    [1.779, ['permission toolu_01HxSpSmKEg8vDwMwHGaXMmA']],
+    [1.87, ['permission toolu_01HxSpSmKEg8vDwMwHGaXMmA', 'permission toolu_01BQq5uPBgvsNxnGoQTwbkHo']],
+    [4.872, ['permission toolu_01BQq5uPBgvsNxnGoQTwbkHo']],
+    [7.888, []],
+  ])
+})
+
+/** The calls each ask names after each of `events`, folded from a fresh session. */
+const askedAfter = (events: object[]) =>
+  events
+    .map((happening, i) => [i + 1, 'e', happening] as unknown as NormalEvent)
+    .reduce<SessionState[]>((states, event) => [...states, nextState(states.at(-1)!, event)], [{ status: 'idle', since: 0 }])
+    .slice(1)
+    .map((state) => state.asks?.map((ask) => ask.call ?? '?'))
+
+const SKILL = { t: 'tool.call', id: 'X', tool: 'Skill', input: { skill: 'fruit' } }
+const WRITE = { t: 'tool.call', id: 'W', tool: 'Write', input: { file_path: 'a.txt', content: 'a' } }
+const checked = (id: string) => ({ t: 'tool.checked', id, result: { decision: 'ask' } })
+const requested = (tool: string, input: object) => ({ t: 'permission.requested', kind: 'permission', asked: { tool, input } })
+const ended = (id: string) => ({ t: 'tool.result', id })
+
+test("Claude's ask names the call its request's tool and input name, whatever ends first: a check that says ask and raises no dialog (Skill, SendMessage in peer-sender) never takes it", () => {
+  const before = [{ t: 'turn.started' }, SKILL, WRITE, checked('X'), checked('W'), requested('Write', { content: 'a', file_path: 'a.txt' })]
+  assert.deepEqual(askedAfter([...before, ended('X'), ended('W')]).slice(-3), [['W'], ['W'], undefined])
+  assert.deepEqual(askedAfter([...before, ended('W'), ended('X')]).slice(-3), [['W'], undefined, undefined])
+})
+
+test("calls alike, one tool and one input, leave their asks naming no call until all but one have ended", () => {
+  const read = (id: string) => ({ t: 'tool.call', id, tool: 'Read', input: { file_path: '/elsewhere/a.txt' } })
+  const asked = requested('Read', { file_path: '/elsewhere/a.txt' })
+  assert.deepEqual(askedAfter([{ t: 'turn.started' }, read('A'), read('B'), checked('A'), checked('B'), asked, asked, ended('A'), ended('B')]).slice(-4), [
+    ['?'],
+    ['?', '?'],
+    ['B'],
+    undefined,
+  ])
+})
+
+test("a subagent's permission holds its worker as the main loop's does, then it goes back to what its main loop did meanwhile", () => {
+  const log = fixture('subagent-permission')
+  assert.deepEqual(timeline(log), [
+    ['blocked', 0.162],
+    ['idle', 1.963],
+    ['working', 2.007],
+    ['needs_input', 5.478],
+    ['watching', 7.101],
+    ['working', 8.778],
+    ['done', 9.949],
+    ['exited', 10.769],
+  ])
+  assert.deepEqual(asksTimeline(log), [[5.478, ['permission toolu_01SHNMF566NtcRiswW1wt8vT a75d48632c34a4016']], [7.101, []]])
 })
 
 test('a resumed session boots idle on its old conversation', () => {
