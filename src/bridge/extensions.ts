@@ -4,6 +4,8 @@
  * fully met graph reaches braided. The registry, what the board and `GET /extensions` show, is derived from what was
  * resolved and how each start went.
  */
+import { offeredSettings, type OfferedSetting } from '../shared/settings-offered.ts'
+import { zodOf } from '../shared/json-schema.ts'
 import path from 'node:path'
 import { z } from 'zod'
 import { SVG_PATH } from '../shared/icons.ts'
@@ -201,15 +203,6 @@ const issuesOf = (issues: z.core.$ZodIssue[]): { path: string; message: string }
         : [{ path: issue.path.join('.'), message: issue.message }],
   )
 
-/** A JSON Schema of a manifest as zod, or why it is none. */
-export const zodOf = (schema: Record<string, unknown>): z.ZodType | string => {
-  try {
-    return z.fromJSONSchema(schema as Parameters<typeof z.fromJSONSchema>[0])
-  } catch (err) {
-    return (err as Error).message
-  }
-}
-
 /** A floor's own settings for an extension merged over the system's per key and parsed by its schema, when it sets any. */
 const parsedOnFloor = (config: Config, id: string, schema: z.ZodType, project: string) => {
   const own = config.projects[project]?.extensions?.[id]?.settings
@@ -244,6 +237,12 @@ export const settingsOn = (config: Config, a: Pick<Accepted, 'id' | 'settings' |
 export const parseSettings = (schema: z.ZodType, value: unknown, at: string): { ok: true; value: unknown } | { ok: false; problems: { path: string; message: string }[] } => {
   const parsed = schema.safeParse(value)
   return parsed.success ? { ok: true, value: parsed.data } : { ok: false, problems: issuesOf(parsed.error.issues).map((i) => ({ path: [at, i.path].filter(Boolean).join('.'), message: i.message })) }
+}
+
+/** The settings a manifest's schema offers in the settings dialog, when it marks any. */
+const offeredOf = (manifest: Manifest): { offeredSettings?: OfferedSetting[] } => {
+  const { offered } = offeredSettings(manifest.settings)
+  return offered.length ? { offeredSettings: offered } : {}
 }
 
 /** A found folder's manifest, when it reads and parses. */
@@ -305,6 +304,8 @@ const CORE_READS: string[] = Object.keys({
   'shelf/<project>/<n>': true,
   'shelf/<project>/<n>/<file>': true,
   'collection/<project>/<collection>/<item>': true,
+  'titles/shelf/<project>/<n>': true,
+  'titles/collection/<project>/<collection>': true,
   'shown/<id>/<path>': true,
   extensions: true,
 } satisfies Record<keyof Reads | Query | 'board', true>)
@@ -390,11 +391,16 @@ export const contributedRenderers = (accepted: Iterable<Pick<Accepted, 'dir' | '
     ),
   )
 
-/** The themes the accepted extensions contribute, by renderer, in the extensions' order: each an absolute file inside its extension. */
-export const contributedThemes = (accepted: Iterable<Pick<Accepted, 'dir' | 'manifest'>>): Record<string, string[]> => {
-  const themes: Record<string, string[]> = {}
-  for (const { dir, manifest } of accepted) for (const [renderer, files] of Object.entries(manifest.themes ?? {})) themes[renderer] = [...(themes[renderer] ?? []), ...files.map((file) => path.join(dir, file))]
-  return themes
+/** A theme an accepted extension offers a renderer: `id` is `<provides>/<name>`, `file` its stylesheet inside the extension. */
+export type OfferedTheme = { id: string; title: string; file: string; extension: string }
+
+/** The themes the accepted extensions offer, by renderer, in the extensions' order. None loads until the config names it. */
+export const offeredThemes = (accepted: Iterable<Pick<Accepted, 'id' | 'dir' | 'manifest' | 'provides'>>): Record<string, OfferedTheme[]> => {
+  const offered: Record<string, OfferedTheme[]> = {}
+  for (const { id, dir, manifest, provides } of accepted)
+    for (const [renderer, themes] of Object.entries(manifest.themes ?? {}))
+      offered[renderer] = [...(offered[renderer] ?? []), ...Object.entries(themes).map(([name, { title, file }]) => ({ id: `${provides}/${name}`, title, file: path.join(dir, file), extension: id }))]
+  return offered
 }
 
 /** Each items folder the manifest names that isn't a folder inside the extension. */
@@ -525,12 +531,11 @@ const unguidedWords = (manifest: Manifest, guided: Guided | undefined): LoadProb
   return typed && !guided ? [warn('cli', 'it declares words and no guidance, so no worker learns they exist: add guidance, its brief saying when to use them', 'guidance')] : []
 }
 
-/** The commands whose icon names an SVG its client folder doesn't hold. */
+/** The commands and views whose icon names an SVG its client folder doesn't hold. */
 const iconProblems = (manifest: Manifest, client: ClientRead | undefined): LoadProblem[] =>
-  Object.entries(manifest.commands ?? {}).flatMap(([name, c]) => {
-    const icon = c.words.icon
+  [...Object.entries(manifest.commands ?? {}).map(([name, c]) => [`commands.${name}`, c.words.icon] as const), ...Object.entries(manifest.views ?? {}).map(([name, v]) => [`views.${name}`, v.words.icon] as const)].flatMap(([at, icon]) => {
     if (!icon || !SVG_PATH.test(icon) || client?.svgs.includes(icon)) return []
-    return [error('invalid', `${icon} is no SVG of its client folder: add the file, or name one of the core's icons`, `commands.${name}.words.icon`)]
+    return [error('invalid', `${icon} is no SVG of its client folder: add the file, or name one of the core's icons`, `${at}.words.icon`)]
   })
 
 /**
@@ -763,11 +768,22 @@ const targetProblems = (manifest: Manifest, provides: string): LoadProblem[] =>
     return [error('invalid', `${target} is ${cap}'s: declare requires.${cap} or wants.${cap} to ${lane === 'around' ? 'wrap' : 'answer'} it`, at)]
   })
 
-/** A manifest that still names `plugins`, which moved under its runtime in 2.0: refused with the key that replaced it. */
-const oldShapeProblems = (raw: unknown): LoadProblem[] =>
-  isObject(raw) && 'plugins' in raw
+/**
+ * A manifest in a shape the tower no longer takes, refused with what to write instead: `plugins`, which moved under its
+ * runtime in 2.0, and `themes` as a list of files per renderer, which became themes by name in 2.34.
+ */
+const oldShapeProblems = (raw: unknown): LoadProblem[] => [
+  ...(isObject(raw) && 'plugins' in raw
     ? [error('invalid', 'plugins.claude moved to runtimes.claude.plugins in 2.0: write "runtimes": { "claude": { "plugins": "<its folder>" } } and remove plugins', 'plugins')]
-    : []
+    : []),
+  ...(isObject(raw) && isObject(raw.themes)
+    ? Object.entries(raw.themes)
+        .filter(([, themes]) => Array.isArray(themes))
+        .map(([renderer]) =>
+          error('invalid', `themes is now { <renderer>: { <name>: { title, file } } }: a list of files was the 2.30 form. Write "${renderer}": { "<name>": { "title": "<what a picker calls it>", "file": "<its stylesheet>" } }, and users pick it with renderers.${renderer}.theme (docs/extending.md, "Write a theme")`, `themes.${renderer}`),
+        )
+    : []),
+]
 
 /** A view's regions are among the manifest's own, and a region holding views says the room it gives. */
 const viewProblems = (manifest: Manifest): LoadProblem[] => [
@@ -867,11 +883,13 @@ export const readOne = (found: Found, entry: ExtensionConfig | undefined, tower:
     return { found, claims, problems: issuesOf(parsed.error.issues).map((i) => error('invalid', i.message.startsWith('unknown key') ? unknown(i) : i.message, i.path)) }
   }
   const manifest = parsed.data
-  if (!found.bundled && (BUNDLED as readonly string[]).includes(manifest.id)) return { found, claims, manifest, problems: [error('invalid', `${manifest.id} is a bundled extension's id: give yours its own, with provides: "${manifest.id}" to replace it`, 'id')] }
+  if (!found.bundled && (BUNDLED as readonly string[]).includes(manifest.id)) return { found, claims, manifest, problems: [error('invalid', `${manifest.id} is a bundled extension's id: give yours an id of its own, with provides: "${manifest.id}" to replace the bundled one, or delete its entry if it is a copy of the bundled one`, 'id')] }
   if (manifest.id !== found.id) return { found, claims, manifest, problems: [error('invalid', `id is "${manifest.id}", but ${found.bundled ? 'its folder' : 'the config'} names it "${found.id}": a copied folder keeps the id it was written with`, 'id')] }
   const schema = manifest.settings && zodOf(manifest.settings)
   if (typeof schema === 'string') return { found, claims, manifest, problems: [error('invalid', `settings is no JSON Schema the tower reads: ${schema}`, 'settings')] }
   if (!schema && entry?.settings !== undefined) return { found, claims, manifest, problems: [error('invalid', `${at}.settings: ${found.id} takes no settings`)] }
+  const marks = offeredSettings(manifest.settings).problems
+  if (marks.length) return { found, claims, manifest, problems: marks.map((p) => error('invalid', p.message, p.key)) }
   const settings = schema && parseSettings(schema, entry?.settings ?? {}, `${at}.settings`)
   if (settings && !settings.ok) return { found, claims, manifest, problems: settings.problems.map((p) => error('invalid', `${p.path}: ${p.message}`)) }
   const guidance = entry?.guidance === undefined ? { success: true as const, data: undefined } : GuidanceConfig.safeParse(entry.guidance)
@@ -1315,6 +1333,7 @@ export const registry = (
       ...(a.off.length && { off: a.off }),
       ...(a.schema && { settings: a.settings }),
       ...(Object.keys(a.floorSettings).length && { floorSettings: a.floorSettings }),
+      ...offeredOf(a.manifest),
       problems: [...(calls.get(id) ?? []), ...startProblems, ...stamp(a.problems, now)].slice(0, PROBLEMS_SHOWN),
       verbs: verbsOf(a.manifest),
       reads: readsOf(a.manifest),

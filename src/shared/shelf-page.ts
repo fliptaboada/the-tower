@@ -7,6 +7,7 @@
  * names. `/tower.js` hides the difference.
  */
 import type { Board, Card } from '../bridge/board.ts'
+import type { KeysChange } from './board-patch.ts'
 import type { Stats, StatsQuery } from '../bridge/stats.ts'
 import type { LandingRead } from '../bridge/worktrees.ts'
 import type { Brief, ToolCall } from '../bridge/turns.ts'
@@ -15,6 +16,7 @@ import type { API_VERSION, Call, ErrorCode, Replies, Verb, Verbs } from './api.t
 import type { Scheme } from './design.ts'
 import type { ExtensionView } from './extensions.ts'
 import type { Word } from './cli-words.ts'
+import type { Headline } from './titles.ts'
 import type { Pattern } from './capabilities.ts'
 import type { Config, Renderer } from './model.ts'
 import type { Prefs } from './prefs.ts'
@@ -61,6 +63,13 @@ export type Reads = {
   'shelf/<project>/<n>': string[]
   /** One of them as text. */
   'shelf/<project>/<n>/<file>': string
+  /**
+   * Each file of a project's nth shelf entry as a list names it, in the entry's order: its title, its first line after
+   * the title, when it last changed (`Headline`, `id` the file relative to the hub). @since 2.71
+   */
+  'titles/shelf/<project>/<n>': Headline[]
+  /** Each item of a collection as a list names it, by id (`Headline`): what the board's items carry no content to say. @since 2.71 */
+  'titles/collection/<project>/<collection>': Headline[]
   /** One of a collection's files, as text (a `.json` item as data); the board lists them. */
   'collection/<project>/<collection>/<item>': string
   /** A file a worker showed (`card.shown`, its absolute path), anything beside or below an html one, or an image beside or below a markdown one. */
@@ -124,6 +133,9 @@ export type Served = { id: string; version: string | null }
 /** GET `/board` (SSE): the board, again whenever it changes, or why the tower can't build it until it can, with what the tower serves. @since 1.144 for `served` */
 export type BoardMsg = { v: typeof API_VERSION; served: Served; board: Board } | { v: typeof API_VERSION; served: Served; error: BoardError }
 
+/** A `/board/changes` event after its first: the board before it with `change` applied (`board-patch.ts`). A `BoardMsg` on that stream starts the chain again. */
+export type ChangeMsg = { v: typeof API_VERSION; served: Served; change: KeysChange }
+
 /** The messages of the screen stream, GET `/screen/<id>` (SSE). */
 export type ScreenMsg =
   /** `exited`: the PTY no longer runs (exited, stopped with the host, or lost), so the screen is read-only. */
@@ -178,11 +190,12 @@ export type FromPage =
   | { t: 'key'; key: string; code: string; mods: ('Alt' | 'Ctrl' | 'Meta' | 'Shift')[]; editable: boolean }
   /**
    * The page's selection, sent by `/frame-picks.js` on each change: `sig` its ends, `quote` its words, and `rect`
-   * where it is in the frame; none of them when there is none. `token` is the one `picks` gave the page. The page's
-   * word: the tower takes it only from a frame showing a worker's file, with the token only the document the frame
-   * held at its first load was given, and a new selection only while the frame holds the focus. @since 1.170
+   * where it is in the frame, with `first`, where its first line starts and ends; none of them when there is none.
+   * `token` is the one `picks` gave the page. The page's word: the tower takes it only from a frame showing a worker's
+   * file, with the token only the document the frame held at its first load was given, and a new selection only while
+   * the frame holds the focus. @since 1.170; `rect.right` and `rect.first` @since 2.49
    */
-  | { t: 'pick'; token: string; sig?: string; quote?: string; rect?: { top: number; bottom: number; left: number } }
+  | { t: 'pick'; token: string; sig?: string; quote?: string; rect?: { top: number; bottom: number; left: number; right: number; first: { left: number; right: number } } }
 
 export type ToPage =
   /**
@@ -254,6 +267,12 @@ export type Tower = {
   /** Called whenever `stale()` changes to code of another id, or to null, with what it is now; returns unsubscribe. @since 1.144 */
   onStale(fn: (served: Served | null) => void): () => void
   subscribe(fn: (board: Board, self: ShelfSelf | undefined) => void): () => void
+  /**
+   * Called on each change to the board, before `subscribe`'s callbacks, with what moved (`board-patch.ts`), the new board
+   * and the one before it: every part `change` doesn't name is the same object in both. Not called for a whole board
+   * (the first, after an error or a reconnect), nor in a framed page, whose boards come whole. Returns unsubscribe.
+   */
+  onChange(fn: (change: KeysChange, board: Board, prev: Board) => void): () => void
   /** Why there is no live board, `code` config, internal or disconnected, until `subscribe` hands a board again. */
   onBoardError(fn: (err: Error & { code: BoardError['code'] }) => void): () => void
   conversations(session: string): Promise<Brief[]>
@@ -294,4 +313,34 @@ export type Tower = {
   onScheme(fn: (scheme: Scheme) => void): () => void
   /** Called once a change of this renderer's themes has loaded, to read again what the page computes from the tokens. @since 2.30 */
   onThemes(fn: () => void): () => void
+  /** This renderer's theme: the screen's choice over the tower's, set live. @since 2.39 */
+  theme: ThemeApi
+}
+
+/**
+ * A theme as a choice names it: the id of one an extension offers the renderer (`board.offeredThemes`), or `null` for
+ * the renderer's own look.
+ */
+export type ThemePick = string | null
+
+/** `tower.theme`: which base theme this renderer draws, the viewer's choice on this screen over the config's. @since 2.39 */
+export type ThemeApi = {
+  /**
+   * `screen`, this screen's choice, `undefined` while it follows the tower's; `tower`, the config's
+   * `renderers.<name>.theme` as the board shows it picked; `drawn`, the one the page draws: the screen's while an
+   * extension offers it, else the tower's.
+   */
+  get(): { screen: ThemePick | undefined; tower: ThemePick; drawn: ThemePick }
+  /** Draw `theme` on this screen, live, whatever the tower's: kept per renderer in `tower.store`. The config's tweak sheets stay on top. */
+  use(theme: ThemePick): void
+  /** Drop this screen's choice: draw the tower's again. */
+  follow(): void
+  /**
+   * Make `theme` the tower's, the config's `renderers.<name>.theme` (`null` removes it), through `config/add`,
+   * `config/set` or `config/remove` with the value as read: rejects with `changed` (or `exists`) when the config moved
+   * in between, so read the board again.
+   */
+  pick(theme: ThemePick): Promise<void>
+  /** The stylesheet this renderer's pages load for `theme` with the config's tweak sheets over it: what a frame links. */
+  sheet(theme: ThemePick): string
 }

@@ -4,28 +4,36 @@
   "name": "Tower page",
   "summary": "The tower page, the renderer / opens by default: projects as floors, sessions as terminals, shells docked as tabs, and each project's shelf.",
   "in": "tower-core",
-  "reviewed": "2026-11-23",
-  "refs": ["hub/renderers/page/index.html", "hub/renderers/page/clients.js", "hub/renderers/page/page.js", "hub/renderers/page/page.js#pageHandlers", "hub/renderers/page/kit.js", "hub/renderers/page/board.js#boardKit", "hub/renderers/page/sidebar.js#sidebar", "hub/renderers/page/added.js#drawCount", "hub/renderers/page/regions.js#regions", "hub/renderers/page/stats.js#stats", "hub/renderers/page/extensions-entry.js#extensionsEntry", "hub/renderers/page/view.js#hashOf", "hub/renderers/page/view.js#viewOf", "hub/renderers/page/page.js#go", "hub/tsconfig.page.json", "hub/scripts/page-boot.ts", "hub/src/shared/items.ts#collectionTrayHtml", "hub/src/shared/panel-kit.ts#keepingFocus", "hub/src/shared/waits.ts#waitsBeganLine", "hub/src/shared/press.ts#pressing", "hub/src/shared/toasts.ts#toaster", "hub/src/views/card.ts#mount", "hub/renderers/page/page.js#kitRegion", "hub/renderers/page/added.js#regionActionHtml", "hub/src/shared/panel-kit.ts#morphPanel", "hub/renderers/page/page.js#markSeen", "hub/renderers/page/menu.js#menu", "hub/renderers/page/fit.js#lineWidth", "hub/renderers/page/page.js#pinIn", "hub/renderers/page/page.js#pinChecks", "hub/renderers/page/page.js#screenIn", "hub/src/shared/settings.ts#screenSection", "hub/renderers/page/subject-menus.js#placedKey", "hub/src/shared/adds.ts#rankedActions", "hub/src/shared/viewer.ts#seenOf", "hub/renderers/page/page.js#subjectLeft", "hub/renderers/page/subject-menus.js#subjectMenus", "hub/renderers/page/page.js#doMenuPick", "hub/renderers/page/page.js#MENU_PICKS", "hub/src/shared/subject-menu.ts#subjectMenu", "hub/src/shared/spawn-form.ts#spawnFormHtml"]
+  "reviewed": "2026-12-04",
+  "refs": ["hub/renderers/page/index.html", "hub/renderers/page/clients.js", "hub/renderers/page/page.js", "hub/renderers/page/page.js#pageHandlers", "hub/renderers/page/kit.js", "hub/renderers/page/board.js#boardKit", "hub/renderers/page/sidebar.js#sidebar", "hub/src/lib-ui/split.ts#elements", "hub/renderers/page/added.js#drawCount", "hub/renderers/page/regions.js#regions", "hub/renderers/page/extensions-entry.js#extensionsEntry", "hub/renderers/page/view.js#hashOf", "hub/renderers/page/view.js#viewOf", "hub/renderers/page/page.js#go", "hub/tsconfig.page.json", "hub/scripts/page-boot.ts", "hub/src/shared/items.ts#collectionTrayHtml", "hub/src/shared/panel-kit.ts#keepingFocus", "hub/src/shared/waits.ts#waitsBeganLine", "hub/src/shared/press.ts#pressing", "hub/src/shared/toasts.ts#toaster", "hub/src/views/card.ts#mount", "hub/renderers/page/page.js#kitRegion", "hub/renderers/page/added.js#regionActionHtml", "hub/src/shared/panel-kit.ts#morphPanel", "hub/renderers/page/page.js#markSeen", "hub/renderers/page/fit.js#lineWidth", "hub/renderers/page/page.js#pinIn", "hub/renderers/page/page.js#pinChecks", "hub/renderers/page/page.js#screenIn", "hub/src/shared/settings.ts#screenSection", "hub/renderers/page/subject-menus.js#placedKey", "hub/src/shared/adds.ts#rankedActions", "hub/src/shared/viewer.ts#seenOf", "hub/renderers/page/page.js#subjectLeft", "hub/renderers/page/subject-menus.js#subjectMenus", "hub/renderers/page/page.js#doMenuPick", "hub/renderers/page/page.js#MENU_PICKS", "hub/src/shared/subject-menu.ts#subjectMenu", "hub/src/shared/spawn-form.ts#spawnFormHtml", "hub/src/shared/action-region.ts#addedButtonHtml"]
 }
 ---
 Built to learn from and throw away ([[renderer-is-disposable]]): it draws the board the [[tower-server]] serves and
 drives the system through `/tower.js`; no capability lives in it. It is `index.html` and the modules beside it, served as
 written and checked by `npm run typecheck` through JSDoc ([`tsconfig.page.json`](ref:hub/tsconfig.page.json)); CI
-boots it in headless Chrome over a tower alone ([`page-boot.ts`](ref:hub/scripts/page-boot.ts)).
+boots it in headless Chrome over a tower alone ([`page-boot.ts`](ref:hub/scripts/page-boot.ts)). It targets current WebKit
+(Safari 26 and later, which Tower.app's web view is) and Chrome, so its CSS may use what both have shipped, such as anchor
+positioning, with no fallback for older engines.
 
 `page.js` composes them: its machine ([`pageHandlers`](ref:hub/renderers/page/page.js#pageHandlers)) with the
 executors, the draw, and the clicks, keys and board wired to them. Each pane is a module exporting a factory that
 takes what it reads and calls as plain functions and returns what the page composes, its own state closed inside it:
-the [`sidebar`](ref:hub/renderers/page/sidebar.js#sidebar), what its terminals share (`screen.js`), the
-[`stats`](ref:hub/renderers/page/stats.js#stats), the settings, alerts, shells, the archives read for a worker the
+the [`sidebar`](ref:hub/renderers/page/sidebar.js#sidebar), what its terminals share (`screen.js`), the settings, alerts, shells, the archives read for a worker the
 board left out, the drafts' titles and new-worker form, a kept item and the dialogs. What they draw with alike is
 `kit.js`, what they read off the board alike [`boardKit`](ref:hub/renderers/page/board.js#boardKit). The rest of the
 main pane is views the page hosts ([[ui-model]]): the skyline home ([`tower/skyline`](ref:hub/src/views/skyline.ts#mount))
 shows projects as buildings and sessions as lit windows, and welcomes the user on a tower no worker has run on; a
-floor's archive, a collection, a shelf entry and every extension's status (`tower/extensions`) are the core's views too, the drafts editor and the Policies panel
+floor's archive, Stats (`tower/stats`), a collection, a shelf entry and every extension's status (`tower/extensions`) are the core's views too, the drafts editor and the Policies panel
 their extensions'.
 
-**The sidebar.** Each project directory links the web page of its origin remote (`GET /origins`). Each floor lists
+**The sidebar.** Under the brand row, the tally is one line: a lamp and a number for each count above zero (waiting
+on you, offered, then each attention of the workers on duty), the words it counts said to a screen reader and, with
+what it means, in its tip, which a pointer resting on it or keyboard focus shows; the limits chip sits at the line's
+right, a lamp and a dash while nothing has read the limits. The line wraps only when every count and the limits can't
+fit on it, so no count is ever hidden. Between the tally and the Floors row, `board.sections` draws every `list` view on the board as a
+section that folds to its heading and tally, Waiting first ([[sidebar-regions]]). The row under them is
+`board.nav`: Floors, the way home to the skyline, then an entry per view that asks for the row, Stats and the Learning
+center by default, four in place after any pins, as many of those as fit on its one line, and the rest behind More…, each opening it there and marked while it is open ([`paintNav`](ref:hub/renderers/page/page.js#paintNav), [[sidebar-nav]]). Each project directory links the web page of its origin remote (`GET /origins`). Each floor lists
 its workers by crew ([[crews]]), each row with its lamp, callsign, status word
 ([`statusWord`](ref:hub/src/shared/status-words.ts#statusWord)), time in state, and what extensions add, drawn in the
 form the layout picks for `card.row` ([[region-overflow]], [`drawCount`](ref:hub/renderers/page/added.js#drawCount));
@@ -38,7 +46,9 @@ rate limits fold into one chip naming the tightest limit, whose popover holds th
 them ([[probes]]). The foot's Extensions entry ([`extensionsEntry`](ref:hub/renderers/page/extensions-entry.js#extensionsEntry))
 lamps as loud as the loudest extension: a pointer resting on it or a keyboard reaching it lists every extension with
 its problems, and a click or a tap opens `tower/extensions` in the main pane, a row of the list opening it on that
-extension ([[extensions]]). A floor folds to its sign, which then carries
+extension ([[extensions]]). The rest of the foot, the config's path and the row of renderers, folds behind a button at the
+entry's right (`<tower-collapsible>`, [[tower-elements]]), folded until the viewer unfolds it, which `tower.store`
+keeps per viewer (`side.foot`); the entry stays on the folded line, so a broken extension's lamp shows either way. A floor folds to its sign, which then carries
 its waits on you, its offers and its workers lamped by their loudest attention
 ([`loudest`](ref:hub/src/shared/status-words.ts#loudest)); which floors a viewer folded is view state in
 `tower.store`, and a floor never chosen is open while a worker on it needs you. A viewer who has waits flash sees
@@ -55,7 +65,12 @@ choices (from, runtime, command, model, effort, an extension's field with option
 through `labelledby`; a field left to its default is empty, its placeholder saying what the default is. Tower 3D draws
 the same form. A
 worker whose command never started its runtime says why in its gist, as every renderer draws it (`card.startFailure`). A floor's policy offers sit above its workers as its
-other asks do ([[policies]], [[attention-list]]). The shell dock starts a shell in any directory of a floor.
+other asks do ([[policies]], [[attention-list]]). The shell dock starts a shell in any directory of a floor. The
+sidebar and the shell dock are each a `<tower-split>` ([[tower-elements]]): the sidebar's width (20rem to
+min(40rem, all but 480px), at its edge) and an open shell's height (at least 120px, the view above it keeping 160px, at the dock's
+top) are the viewer's, kept in `tower.store` (`side.width`, `shells.height`) once dragged and forgotten on a
+double-click; until then the sidebar is its clamp of the window's width and a shell 38vh. The rail, the drawer and a
+closed dock turn the split off.
 
 **The main pane** shows one value, a `MainView` ([`view.js`](ref:hub/renderers/page/view.js)): a view mounted at a
 location, a worker's (`tower/card`) among them, or a worker the page started until the board carries it, drawn as the
@@ -87,13 +102,14 @@ what that file drew. Any other failure of those imports fails as an import does.
 density follows its own width through a container query, so a grid cell and a narrow window look alike. Its parts
 are morphed on each board, so focus on a head button and a selection in its open details stay; its buttons' ids carry
 the mount's scope (`<scope>/verb:send-home`), since one worker's head can be mounted in a grid cell and kept in the
-main pane at once. Under the
+main pane at once. A press on its callsign copies it, and one on its branch copies the branch (a detached worktree's
+name), each saying so in a toast. Under the
 head sits one tab row, the shared panels then the worker's showings ([[agent-show]]), drawn in the form the layout
 picks among `card.panes`' (`scroll`, `wrap`, `menu`: [`tabsScroll`](ref:hub/renderers/page/regions.js#tabsScroll),
 [`tabsWrap`](ref:hub/renderers/page/regions.js#tabsWrap), [`tabsMenu`](ref:hub/renderers/page/regions.js#tabsMenu)).
 The row is morphed on each board ([`morphPanel`](ref:hub/src/shared/panel-kit.ts#morphPanel)), the menu form's into
 the tabs' row and the adds it makes once, so where the scroll form's strip is scrolled, focus on a tab or on the open
-tab's ⋯, and "+n ▾"'s list open hold through boards. Its ids carry the mount's scope, as the head's do: a tab `<scope>/tab:<view>|<subject>`, a shown tab's area
+tab's ⋯, and "+n ▾"'s menu open (a `<tower-menu>` opened from that button, [[tower-elements]]) hold through boards. Its ids carry the mount's scope, as the head's do: a tab `<scope>/tab:<view>|<subject>`, a shown tab's area
 `<scope>/tab:shown:<card>/<at>` and its button `<scope>/tab/pick:…`, a panel `<scope>/panel:<view>|<subject>`, which
 its tab's `aria-controls` names. The tablist owns its tabs from an empty element of its own (`aria-owns`), so it holds
 only tabs while the open shown tab's ⋯ and pins are drawn inside its pill. A row too narrow for the panes' tabs and
@@ -107,7 +123,8 @@ comes in the ranked order every renderer shares, and a region too full for it ov
 ([[region-overflow]] owns the rules: ranking, pins, budgets, what is new). The page's part is measuring and
 remembering. Each region's holds are morphed ([`morphPanel`](ref:hub/src/shared/panel-kit.ts#morphPanel)), what is
 new to the viewer (the `fresh` dot and the description "new") and what is tucked (`data-tucked`) drawn into their html
-([`regionActionHtml`](ref:hub/renderers/page/added.js#regionActionHtml)), each action by its id
+([`regionActionHtml`](ref:hub/renderers/page/added.js#regionActionHtml), over the button every renderer draws,
+[`addedButtonHtml`](ref:hub/src/shared/action-region.ts#addedButtonHtml)), each action by its id
 `<place>/act:<subject key>/<action id>#<n>`, its place the region's id under the nearest mount's `data-scope`
 (`v7/card.head`, or `card.row` outside any view) and `n` its number among the actions of the same id, so no id
 repeats in the document and a redraw keeps an action's focus, its dot and its busy mark. The `menu`
@@ -153,9 +170,10 @@ head has no ⋯ of its own beside the subject menu: its region's ⋯ is the subj
 `renderer.json` labels can be kept on screen or in the menu only ([[region-overflow]]): the extensions' buttons on a
 floor's sign, a floor, a worker's row and head and beside a showing's tabs, a floor's trays, and four groups of the page's
 own buttons declared as regions holding nothing (`floor.dirs`, `floor.shelf`, `card.row-verbs`, `card.head-verbs`, the
-last tucking the head's `data-tuck` controls whole). The viewer chooses in the settings popover's "Buttons on screen" and
-in a "Show on screen" group at the end of a Pin to… submenu, both written by
-[`screenIn`](ref:hub/renderers/page/page.js#screenIn) to their layer of the layout. A floor's asks and every region's badges always stay, and a floor set to Menu lists the views its section opens in its ⋯. A ⋯-opened menu is anchored to its button, which the SDK
+last tucking the head's `data-tuck` controls whole). The viewer chooses in the settings dialog's "Buttons on screen" (its Layout tab, [[viewer-prefs]]) and
+in a "Show on screen" group at the end of a Pin to… submenu, the menu's written by
+[`screenIn`](ref:hub/renderers/page/page.js#screenIn) to their layer of the layout, both through
+[`withOnScreen`](ref:hub/src/shared/layout-choices.ts#withOnScreen). A floor's asks and every region's badges always stay, and a floor set to Menu lists the views its section opens in its ⋯. A ⋯-opened menu is anchored to its button, which the SDK
 closes it on losing: the floors' and the tab row's morphs keep a row's, a sign's or a tab's ⋯ through boards, so a
 board drawn while the menu is open leaves it open where it was.
 
@@ -170,4 +188,5 @@ another pane lies over it, and redraws give focus back to the control that had i
 ([`keepingFocus`](ref:hub/src/shared/panel-kit.ts#keepingFocus)), one inside a `tower-*` element by the element's id. Presses that ask the tower something stay busy until
 the reply ([[press-feedback]]); the toast stack is a polite live region, and another says a line for each wait that
 begins ([`waitsBeganLine`](ref:hub/src/shared/waits.ts#waitsBeganLine)). It holds at 200% zoom and at the largest
-text size: narrow, the sidebar becomes a rail ([[design-system]]).
+text size: narrow, the sidebar becomes a rail ([[design-system]]). On a narrow, coarse-pointer screen (a phone) it offers the `phone` renderer once, a notice whose close is
+  kept per screen ([[renderers-in-config]]); it never sends a phone there on its own.

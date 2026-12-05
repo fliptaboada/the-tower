@@ -154,12 +154,14 @@ export type HiringConfig = { depth?: number; live?: number }
 
 /**
  * How much of a worker's history its brief shows, at the top level and per project, the project's winning:
- * `pairs`: the last that many turns of each conversation, each a prompt of the user with Claude's latest answer to it.
+ * `pairs`: the last that many turns of each conversation, each a prompt of the user with Claude's latest answer to it;
+ * every turn while unset.
+ * @deprecated until 3.0 (`pairs`, since 2.56): a brief shows each conversation whole.
  */
 export type BriefConfig = { pairs?: number }
 
 export const briefConfig = (config: Config, projectId: string): Required<BriefConfig> => ({
-  pairs: config.projects[projectId].brief?.pairs ?? config.brief?.pairs ?? 2,
+  pairs: config.projects[projectId].brief?.pairs ?? config.brief?.pairs ?? Infinity,
 })
 
 /**
@@ -378,7 +380,7 @@ export type Config = {
   port?: number
   /** Names the tower answers to beside 127.0.0.1 and localhost, such as `mini.localhost` (`towerHosts`). */
   hosts?: string[]
-  /** Renderers served at `/r/<name>/`, beside the core's (`page`, `week`, `tower3d`): a new name adds one, a built-in's name overrides its fields. */
+  /** Renderers served at `/r/<name>/`, beside the core's (`page`, `week`, `tower3d`, `doc`): a new name adds one, a built-in's name overrides its fields. */
   renderers?: Record<string, RendererConfig>
   /** The renderer `/` opens, `page` unless set. */
   renderer?: string
@@ -430,7 +432,7 @@ export const USER_KEYS = keysOf<UserConfig>()(['name'])
 export const EDITOR_KEYS = keysOf<EditorConfig>()(['window', 'open', 'goto'])
 export const RUNTIME_KEYS = keysOf<RuntimeConfig>()(['argv', 'plugins'])
 export const PROJECT_RUNTIME_KEYS = keysOf<ProjectRuntimeConfig>()(['plugins', 'command'])
-export const RENDERER_KEYS = keysOf<RendererConfig>()(['root', 'entry', 'settings', 'layout', 'themes'])
+export const RENDERER_KEYS = keysOf<RendererConfig>()(['root', 'entry', 'settings', 'layout', 'theme', 'themes'])
 export const EXTENSION_KEYS = keysOf<ExtensionConfig>()(['path', 'off', 'settings', 'guidance'])
 export const FLOOR_EXTENSION_KEYS = keysOf<FloorExtensionConfig>()(['settings'])
 export const CAPABILITY_KEYS = keysOf<CapabilityConfig>()(['off'])
@@ -441,13 +443,14 @@ export const CAPABILITY_KEYS = keysOf<CapabilityConfig>()(['off'])
  */
 /**
  * A renderer the config declares or overrides; `layout`, the default arrangement of its views, over its own
- * (`renderer.json`); `themes`, the absolute paths of the stylesheets its pages load after their own, after the accepted
- * extensions' themes (`themesOf` in src/renderers.ts).
+ * (`renderer.json`); `theme`, the id (`<provides>/<name>`) of the theme an accepted extension offers that its pages
+ * load after their own; `themes`, the absolute paths of stylesheets its pages load after that one (`themesOf` in
+ * src/renderers.ts).
  */
-export type RendererConfig = { root?: string; entry?: string; settings?: Record<string, unknown>; layout?: Layout; themes?: string[] }
+export type RendererConfig = { root?: string; entry?: string; settings?: Record<string, unknown>; layout?: Layout; theme?: string; themes?: string[] }
 
 /** The renderers the core declares, by name: no extension contributes one of these names. */
-export const BUILT_IN_RENDERERS = ['page', 'week', 'tower3d'] as const
+export const BUILT_IN_RENDERERS = ['page', 'week', 'tower3d', 'doc', 'phone'] as const
 
 /** A renderer an extension contributes: its root absolute, and `from`, the capability of the extension. */
 export type ContributedRenderer = { root: string; entry?: string; settings?: Record<string, unknown>; from: string }

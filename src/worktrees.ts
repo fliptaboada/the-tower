@@ -7,7 +7,7 @@
  * settles (one the OS never reported, at a safety round), and its remote refs as old as the last fetch. Verbs at once
  * in a repo share its fetch (`fetchOrigin`). Only `discard` throws work away, as
  * shown and once its tips are noted: removal runs without `--force`, a branch is deleted only when it is absorbed into
- * its base or carried there, and a branch is rolled back only when it was cut in the same request. A branch is deleted
+ * its base or origin's default, or carried into its base, and a branch is rolled back only when it was cut in the same request. A branch is deleted
  * only while it is still at the commit the read judged; one that moved is kept and named in the verb's `kept`.
  */
 import { createHash } from 'node:crypto'
@@ -106,7 +106,7 @@ const marksOf = async (dir: string, rev: string, base: string): Promise<Mark[]> 
 const missingFrom = async (dir: string, rev: string, base: string) => Number(await git(dir, ['rev-list', '--count', `${base}..${rev}`]))
 
 /** Whether `rev` is in `base`: `absorbed` exactly, or `carried` there as copies, some edited. */
-type Landing = Pick<Exposure, 'absorbed' | 'carried'>
+type Landing = Pick<Exposure, 'absorbed' | 'carried' | 'into'>
 
 /** Answers kept by each memory: every new commit, and every fetch, makes new keys. */
 const REMEMBERED = 1024
@@ -178,12 +178,23 @@ const unpushedOf = ({ dir, remotes }: Round, rev: string, known: string[]): Prom
   })
 
 /**
+ * Commit `rev`'s landing in `against`, or absorbed `into` origin's default when absorbed there instead: a branch cut from
+ * another branch is checked against that one while origin keeps it, and origin keeps a merged branch until someone
+ * deletes it, so a stacked branch's work reaches the default without ever reading landed in its own base.
+ */
+const landingIn = async ({ dir, commits, originHead }: Round, rev: string, against: string | undefined): Promise<Landing> => {
+  const landed = await landing(dir, rev, against && commits.get(against))
+  if (landed.absorbed || !originHead || against === originHead) return landed
+  return (await landing(dir, rev, commits.get(originHead))).absorbed ? { absorbed: true, into: originHead } : landed
+}
+
+/**
  * Whether commit `rev` holds work found nowhere else. A fork's snapshot is its source's work, so only commits made on
  * top of it count, and a fork with none is absorbed: removing it loses nothing.
  */
 const exposureOf = async (round: Round, rev: string, { fork }: TowerRecord, against: string | undefined) => {
   const unpushed = await unpushedOf(round, rev, fork ? [fork] : [])
-  return { unpushed, ...(fork !== undefined && unpushed.count === 0 ? { absorbed: true } : await landing(round.dir, rev, against && round.commits.get(against))) }
+  return { unpushed, ...(fork !== undefined && unpushed.count === 0 ? { absorbed: true } : await landingIn(round, rev, against)) }
 }
 
 /** Commits between two commits, by `dir` and the pair. */
@@ -232,6 +243,7 @@ const treeRead = async (
     unpushed: exposure.unpushed.count,
     absorbed: exposure.absorbed,
     ...(exposure.carried && { carried: exposure.carried }),
+    ...(exposure.into && { into: exposure.into }),
     own: entry.branch && entry.head ? await ownCommits(round.dir, created, entry.head) : undefined,
     risk: [...status.slice(0, RISK_LINES), ...exposure.unpushed.named],
     ...(counted && { changed: counted.changed }),
@@ -240,8 +252,8 @@ const treeRead = async (
 
 const branchRead = async (round: Round, branch: string, head: string, record: TowerRecord & { base: string }, created: string | undefined): Promise<BranchRead> => {
   const against = againstIn(round.commits, record.base, round.originHead)
-  const { unpushed, absorbed, carried } = await exposureOf(round, head, record, against)
-  return { branch, head, base: record.base, tree: record.name, against, unpushed: unpushed.count, absorbed, ...(carried && { carried }), own: await ownCommits(round.dir, created, head), risk: unpushed.named }
+  const { unpushed, absorbed, carried, into } = await exposureOf(round, head, record, against)
+  return { branch, head, base: record.base, tree: record.name, against, unpushed: unpushed.count, absorbed, ...(carried && { carried }), ...(into && { into }), own: await ownCommits(round.dir, created, head), risk: unpushed.named }
 }
 
 /** The branch checked out in `dir`'s upstream, `origin/<x>`; `undefined` on a detached HEAD or a branch tracking nothing. */

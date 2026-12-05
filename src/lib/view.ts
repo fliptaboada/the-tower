@@ -23,6 +23,18 @@ export type {
   IconName,
 } from '../shared/icons.ts'
 export {
+  byMonth,
+  dateInName,
+  itemGroupsHtml,
+  itemListCss,
+  mountItemList,
+  rowsMatching,
+} from '../shared/item-list.ts'
+export type {
+  ListRow,
+  MonthGroup,
+} from '../shared/item-list.ts'
+export {
   collectionTrayHtml,
   deleteAsk,
   foldTrayHtml,
@@ -64,6 +76,7 @@ export {
   closeHtml,
   componentsLayer,
   keyedTip,
+  PANE_FIT,
   paintOnce,
   rendererLayer,
   viewCss,
@@ -81,6 +94,7 @@ export type {
 export type {
   /** @provisional */ Bus,
   CommandKit,
+  DisplayOpts,
   Kit,
   /** @provisional */ Location,
   Mount,
@@ -92,4 +106,5 @@ export type {
   Tab,
   TabWords,
   View,
+  /** @provisional */ ViewCtx,
 } from '../shared/views.ts'

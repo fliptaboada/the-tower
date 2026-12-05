@@ -27,6 +27,9 @@
           "palette": [
             "Meta+K"
           ],
+          "scheme": [],
+          "settings": [],
+          "theme": [],
           "help": [
             "?"
           ],
@@ -1475,6 +1478,7 @@
         ],
         "viewers": {},
         "themes": {},
+        "offeredThemes": {},
         "adds": {},
         "asks": [],
         "today": {
@@ -1495,7 +1499,7 @@
             "untested": [],
             "tested": {
               "lowest": "2.1.292",
-              "highest": "2.1.327"
+              "highest": "2.1.335"
             },
             "statuses": [
               "booting",

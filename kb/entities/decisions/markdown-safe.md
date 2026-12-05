@@ -6,7 +6,7 @@
   "in": "tower-core",
   "status": "accepted",
   "date": "2026-10-08",
-  "reviewed": "2026-11-23",
+  "reviewed": "2026-12-04",
   "refs": [
     "hub/src/shared/markdown.ts",
     "hub/src/shared/markdown.ts#markdownHtml",
@@ -18,7 +18,7 @@
     "hub/src/shared/subjects.ts#linkedFile",
     "hub/src/tower/served.ts#libraryUrls",
     "hub/test/markdown.test.ts",
-    "hub/src/shared/view-frame.ts#writeLinks",
+    "hub/src/shared/view-frame.ts#writeLinks", "hub/src/shared/view-frame.ts#writeImageLinks",
     "hub/src/shared/view-frame.ts#linkTo",
     "hub/src/shared/view-frame.ts#contain",
     "hub/src/shared/view-frame.ts#DOCUMENT_SANDBOX",
@@ -102,20 +102,22 @@ would reach for a markdown library's `parse` and draw it inline.
   and a `<base>` or `<meta http-equiv>` is removed: a nested frame would take the document frame's sandbox (top
   navigation included) with links no rule wrote, a base would move where every link resolves, and a meta refresh
   would navigate the frame away. Raw HTML otherwise stays as written.
-- *The gutter* ([[ui-model]]). Nothing of the renderer's that paints or takes a click lives in a document
-  frame: a section's commands (`section.acts`) are drawn in a gutter beside the frame, in the page's own document,
-  each row kept level with its section ([`followSections`](ref:hub/src/shared/view-sections.ts#followSections): each
-  animation frame while the view is seen it reads the frame's `scrollY`, and when that or the body's size changed
-  reads every anchor and writes every row), so a
-  file's CSS, SVG, top layer or `inert` can't cover, move or click through one: an iframe paints only inside its own
-  box. Document frames keep `documentHtml`'s full fidelity, author CSS included. A row acts on the section whose key
-  and body come from the source the view holds, labelled with that section's heading from the source; rows never
-  overlap, each opaque and as wide as the gutter, so what a row reads is what it acts on. The residual risk is
-  misalignment (a file's CSS moving its headings, an inner scroller of its own, an offset changing with no resize or
-  scroll of the frame): a correctly
-  labelled button beside the wrong text.
+- *The section menus* ([[ui-model]]). Nothing of the renderer's that paints or takes a click lives in a document
+  frame: a section's ⋯, which opens what acts on it (`section.acts`), is drawn over the frame in the page's own
+  document, kept level with its section's first block ([`followSections`](ref:hub/src/shared/view-sections.ts#followSections):
+  each animation frame while the view is seen it reads the frame's `scrollY`, and when that or the body's size changed
+  reads every anchor and writes every ⋯), so a file's CSS, SVG, top layer or `inert` can't cover, move or click
+  through one: an iframe paints only inside its own box, and the ⋯ is painted over it. The only thing the view writes
+  into the frame for it is room: a section with a ⋯ inside the column's text has its first block padded clear of it.
+  Document frames keep `documentHtml`'s full fidelity, author CSS included. A menu acts on the section whose key and
+  body come from the source the view holds, headed with that section's heading from the source; the document's
+  contents, beside the frame or in a popover, are drawn in the page too, each entry going to its section's held anchor
+  or to a heading found inside that anchor by the source mark written before it, never by a selector over the
+  document. The residual risk is misalignment (a file's CSS moving its headings, an inner scroller of its own, an
+  offset changing with no resize or scroll of the frame): a ⋯ beside the wrong text, whose menu still names the
+  section it acts on.
 - *Picks are read from the page* ([[passage-picks]]). Text the user selects in a document is read from the page
-  on the same animation frame as the gutter, through `contentDocument.getSelection()`. It is lit by a highlight the
+  on the same animation frame as the section menus' ⋯, through `contentDocument.getSelection()`. It is lit by a highlight the
   page registers on the frame's window, not by an element written into the document, and what acts on it is drawn
   in a box in the page's own document over the frame. [`sectionsHtml`](ref:hub/src/shared/markdown.ts#sectionsHtml)
   writes a comment naming each top-level block's source lines before its html, which draws nothing.
@@ -136,6 +138,11 @@ would reach for a markdown library's `parse` and draw it inline.
   ([`DOCUMENT_SANDBOX`](ref:hub/src/shared/view-frame.ts#DOCUMENT_SANDBOX)): still no script runs, and only a click takes
   the page anywhere. Every link's target is written by the rule and nested frames are emptied, so the page goes only
   to its own address; in Tower.app a web address in the main frame opens in the default browser anyway.
+- *An image opens alone* ([`writeImageLinks`](ref:hub/src/shared/view-frame.ts#writeImageLinks)). In a document drawn
+  by sections, each image the tower serves that no link holds is made a link, by the same rule: to the page location
+  the kit's `href` gives `tower/image` on the document's subject with the image's read as its arg, `target="_top"`, so
+  a tap or a click opens it alone, zoomable, and Back returns to the document. A renderer lending no `href` leaves
+  images as they are.
 - [`markdown.test.ts`](ref:hub/test/markdown.test.ts) runs the payloads of the brief's audit and the usual ways around
   a scheme check through `markdownHtml` and holds every tag and attribute of its output to an allowlist, every href to
   http(s) or mailto and every image to the tower's origin, as a browser would read them.
@@ -150,6 +157,6 @@ DOM to run it in, and it would keep HTML Claude has no business emitting in a br
 documents: two uses with different guarantees are two functions. Escaping raw HTML in documents too: the user's own
 files may use it, and they stay framed without scripts.
 
-**Impact.** Links, fragments and the gutter work alike in Chrome and WebKit; a document's nested frames, objects and
+**Impact.** Links, fragments and the section menus work alike in Chrome and WebKit; a document's nested frames, objects and
 embeds draw empty. Raw HTML in an answer or a prompt shows as its text (Claude's occasional `<details>` or `<br>` included);
 a remote image in an answer is a link. `/lib/markdown.js` is under the contract ([[renderer-api-contract]]).

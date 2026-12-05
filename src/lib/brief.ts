@@ -4,10 +4,12 @@ export {
   briefHtml,
   briefKey,
   expandedSaid,
+  foldedBriefHtml,
   openFolds,
   openTools,
   /** @provisional */ RESUMED_IDLE,
   /** @provisional */ resumedIdle,
+  saidKeys,
   saidText,
   saidWhat,
   /** @provisional */ sessionLabel,
@@ -18,6 +20,19 @@ export {
   withWhole,
   withWholesRead,
 } from '../shared/brief.ts'
+export {
+  briefNewCss,
+  briefNewHtml,
+  followExecutors,
+  FOLLOWING,
+  followHandlers,
+  watchFollow,
+} from '../shared/brief-follow.ts'
+export type {
+  Follow,
+  FollowEffect,
+  FollowEvent,
+} from '../shared/brief-follow.ts'
 export type {
   Brief,
 } from '../bridge/turns.ts'

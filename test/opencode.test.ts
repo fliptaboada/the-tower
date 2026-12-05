@@ -6,7 +6,7 @@ import { factsOf } from '../src/bridge/facts.ts'
 import { turnsByConversation, type Step } from '../src/bridge/turns.ts'
 import type { Config, LogEvent, SessionLog } from '../src/shared/model.ts'
 import { HOST_PROTOCOL } from '../src/shared/protocol.ts'
-import { fixture, normalized, timeline } from './replay.ts'
+import { asksTimeline, fixture, normalized, timeline } from './replay.ts'
 import { viewOf } from './view.ts'
 
 const turnsOf = (log: SessionLog) => Object.values(turnsByConversation(log)).flat()
@@ -72,6 +72,31 @@ test('opencode: an ask holds the session until it is answered, whatever its othe
     ['read ok: README.md'],
     ['read abandoned: /tmp/tower-daedalus-18/outside/far.txt'],
     ['shell ok: echo hi'],
+  ])
+})
+
+test("opencode: an ask names its call and is answered by its request's reply", () => {
+  assert.deepEqual(asksTimeline(fixture('opencode-permission')), [
+    [7.376, ['permission call_9145036042061359154']],
+    [154.36, []],
+    [171.901, ['permission call_10596550539627885780']],
+    [181.464, []],
+    [194.439, ['permission call_1955735653874241125']],
+    [198.645, []],
+    [213.736, ['permission call_9759686972365229355']],
+    [217.642, []],
+  ])
+  assert.deepEqual(asksTimeline(fixture('opencode-question')), [[8.891, ['question call_8069959387530198262']], [105.094, []]])
+})
+
+test('opencode: two asks raised at once hold the session until both are answered', () => {
+  const log = fixture('opencode-permission-parallel')
+  assert.deepEqual(timeline(log), [['idle', 0.42], ['working', 1.339], ['needs_input', 14.846], ['working', 18.132], ['done', 28.121], ['exited', 30.48]])
+  assert.deepEqual(asksTimeline(log), [
+    [14.846, ['permission call_2182451938485363665']],
+    [14.846, ['permission call_2182451938485363665', 'permission call_2182451938485363720']],
+    [16.425, ['permission call_2182451938485363720']],
+    [18.132, []],
   ])
 })
 

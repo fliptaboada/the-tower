@@ -1,9 +1,10 @@
 import { type Board, callOf, can, type Card, type Floor, noLongerOffered, offeredCall, sentHome, type Subject } from '/lib/board.js'
-import { BLOCKED_TEXT, type DaemonVerb, detailsOf, gistLine, lampOf, LET_GO_MEANS, letGoAsk, letGoneLine, reapAsk, resumesRow, sendHomeAsk, statusName, statusTitle, verbHint, verbLabel, whereLineOf, whyNot } from '/lib/cards.js'
-import { ICON, keyedTip, morphPanel, type Mount, pressing, viewLayer, withIcons } from '/lib/view.js'
+import { BLOCKED_TEXT, type DaemonVerb, detailsOf, gistLine, lampOf, LET_GO_MEANS, letGoAsk, letGoneLine, offDutyVerb, reapAsk, resumesRow, sendHomeAsk, statusName, statusTitle, verbHint, verbLabel, whereParts, whyNot } from '/lib/cards.js'
+import { ICON, copyTelling, keyedTip, morphPanel, type Mount, pressing, viewLayer, withIcons } from '/lib/view.js'
 import { domId } from '/lib/morph.js'
 import { keysHint, keyshortcuts } from '/lib/keys.js'
 import { esc, modelName, when } from '/lib/words.js'
+import { menuHtml, popoverButtonHtml, popoverHtml } from '/lib/elements.js'
 
 /**
  * A worker: its head (who and where, a glance at its context, cost and leftovers, its details, what extensions add to
@@ -40,8 +41,8 @@ export type CardOptions = { head?: boolean; acts?: CardAct[]; pick?: CardPick; o
 const ID = 'tower/card'
 
 const CSS = `:where([data-view="${ID}"]) {
-  gap: var(--sp-m);
-  & .bar { --tabs-room: var(--sp-m); flex: none; container: card-head / inline-size; padding: var(--sp-m) var(--sp-xl); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-card); box-shadow: var(--shadow); }
+  gap: min(var(--sp-m), var(--fit-pad));
+  & .bar { --tabs-room: var(--sp-m); flex: none; container: card-head / inline-size; padding: var(--sp-m) var(--sp-xl); background: var(--panel); border: 1px solid var(--line); border-width: var(--fit-hair) var(--fit-hair) 1px; border-radius: var(--fit-outer) var(--fit-outer) var(--fit-inner) var(--fit-inner); box-shadow: var(--shadow-head); }
   & .bar-top { display: flex; flex-direction: column; gap: var(--sp-xs); min-width: 0; }
   & .bar-top[hidden] { display: none; }
   & .part, & :is([data-holds="badges"], [data-holds="lines"], [data-holds="actions"]) { display: contents; }
@@ -50,7 +51,9 @@ const CSS = `:where([data-view="${ID}"]) {
   & .bar-info :is(.who, .lead) { display: inline-flex; align-items: center; gap: inherit; }
   & .bar-info .who { flex: 0 1 auto; flex-wrap: wrap; }
   & .bar-info .lead { flex: none; }
-  & .bar-info .call { flex: none; font: var(--display-weight) var(--fs-2xl)/1 var(--display); letter-spacing: var(--name-tracking); color: var(--ink); }
+  & .bar-info .call { flex: none; font: var(--name-weight) var(--fs-2xl)/1 var(--display); letter-spacing: var(--name-tracking); color: var(--ink); }
+  & :is(.call, .where) .copy { min-height: 0; padding: 0; border: 0; border-radius: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; cursor: copy; }
+  & :is(.call, .where) .copy:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.15em; }
   & .bar-info .pill { flex: none; font-variant-numeric: tabular-nums; }
   & .bar-info .stats { flex: none; display: flex; align-items: center; gap: var(--sp-l); }
   & .bar-info b { color: var(--ink); font-variant-numeric: tabular-nums; }
@@ -87,9 +90,8 @@ const CSS = `:where([data-view="${ID}"]) {
     & .pill .status-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
     & .pill { gap: var(--sp-xs); padding-inline: var(--sp-s); }
   }
-  & .bar-details, & .bar-left { margin: 0; inset: 100px 20px auto auto; width: min(620px, 90vw); max-height: 70vh; overflow: auto; padding: var(--sp-l) var(--sp-xl) var(--sp-xl); background: var(--panel); color: var(--ink);
-    border: 1px solid var(--line); border-radius: var(--radius-card); box-shadow: var(--shadow-pop); scrollbar-gutter: stable; }
-  & .bar-details h3, & .bar-left h3 { margin: 0 0 var(--sp-l); font: var(--display-weight) var(--fs-l)/1 var(--display); letter-spacing: var(--name-tracking); }
+  & :is(.bar-details, .bar-left) [data-tower-popover="body"] { box-sizing: border-box; width: min(620px, calc(100vw - 16px)); max-height: 70vh; padding: var(--sp-l) var(--sp-xl) var(--sp-xl); scrollbar-gutter: stable; }
+  & .bar-details h3, & .bar-left h3 { margin: 0 0 var(--sp-l); font: var(--name-weight) var(--fs-l)/1 var(--display); letter-spacing: var(--name-tracking); }
   & .bar-left .proc { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: center; gap: var(--sp-xs) var(--sp-l); padding: var(--sp-s) 0; border-top: 1px solid var(--line); font-size: var(--fs-s); }
   & .bar-left .proc code { font-family: var(--mono); }
   & .bar-left .proc .on { color: var(--muted); font-family: var(--mono); }
@@ -104,9 +106,9 @@ const CSS = `:where([data-view="${ID}"]) {
   &.asking .ask { display: flex; }
   & .ask .what { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   & .ask .what b { color: var(--needs-text); }
-  & .ask .call { font: var(--display-weight) var(--fs-l)/1 var(--display); letter-spacing: var(--name-tracking); }
+  & .ask .call { font: var(--name-weight) var(--fs-l)/1 var(--display); letter-spacing: var(--name-tracking); }
   & .ask button { margin-left: auto; flex: none; }
-  & .screen { position: relative; flex: 1; min-height: 0; overflow: hidden; background: var(--enamel); border-radius: var(--radius-card); }
+  & .screen { position: relative; flex: 1; min-height: 0; overflow: hidden; border-radius: var(--fit-inner); }
   &.cell { gap: 0; }
   &.cell .bar { --tabs-room: 0px; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; column-gap: var(--sp-m); padding: var(--sp-xs) var(--sp-m);
     border: 0; border-bottom: 1px solid var(--line); border-radius: 0; box-shadow: none; }
@@ -116,18 +118,10 @@ const CSS = `:where([data-view="${ID}"]) {
   &.cell .acts:empty { display: none; }
   &.cell .mini { display: none; }
   &.cell.bare .bar { align-items: center; }
-  &.cell.bare .mini { display: flex; align-items: center; gap: var(--sp-xs); grid-column: 1; grid-row: 1; font: var(--display-weight) var(--fs-m)/1 var(--display); letter-spacing: var(--name-tracking); color: var(--ink); }
+  &.cell.bare .mini { display: flex; align-items: center; gap: var(--sp-xs); grid-column: 1; grid-row: 1; font: var(--name-weight) var(--fs-m)/1 var(--display); letter-spacing: var(--name-tracking); color: var(--ink); }
   &.cell.bare .bar-line { grid-column: 2; grid-row: 1; margin: 0; min-width: 0; overflow: hidden; }
   &.cell .pick { min-height: 0; padding: 0 2px; background: none; border: 0; color: var(--muted); }
   &.cell .pick svg { width: 12px; height: 12px; }
-  &.cell .bar-pick { margin: 0; position: fixed; inset: auto; height: auto; width: max-content; min-width: 14rem; max-height: 60vh; overflow: auto; padding: var(--sp-xs) 0;
-    background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius-card); box-shadow: var(--shadow-pop); font-size: var(--fs-s); }
-  &.cell .bar-pick h3 { margin: 0; padding: var(--sp-xs) var(--sp-m); color: var(--faint); font: var(--display-weight) var(--fs-xs)/1.45 var(--display); text-transform: var(--label-case); letter-spacing: var(--label-tracking); }
-  &.cell .bar-pick button { display: flex; align-items: center; gap: var(--sp-s); width: 100%; min-height: 0; padding: var(--sp-xs) var(--sp-m); border: 0; border-radius: 0; background: none;
-    color: var(--ink); font-weight: 400; text-align: left; }
-  &.cell .bar-pick button:hover, &.cell .bar-pick button:focus-visible { background: var(--hover); }
-  &.cell .bar-pick small { margin-left: auto; padding-left: var(--sp-l); color: var(--muted); }
-  &.cell .bar-pick .none { padding: var(--sp-xs) var(--sp-m); color: var(--muted); }
   &.cell .screen { border-radius: 0; }
 }`
 
@@ -136,6 +130,15 @@ const toolHtml = (tool: string) => {
   const [name, ...target] = tool.split(' ')
   return `<span class="tool"><b>${esc(name)}</b> ${esc(target.join(' '))}</span>`
 }
+
+/** A `<tower-popover>` (`/lib-ui/popover.js`), as the card fills it. */
+type Popover = HTMLElement & { body: HTMLElement }
+
+/** An item of a `<tower-menu>` (`/lib-ui/menu.js`), as the card fills it. */
+type PickItem = { value: string; label: string; hint?: string; disabled?: boolean }
+
+/** A `<tower-menu>` (`/lib-ui/menu.js`), as the card opens it. */
+type PickMenu = HTMLElement & { items: { type: 'group'; label: string; items: PickItem[] }[]; openAt(payload: string, anchor: Element): Promise<unknown> }
 
 /** A meter's fill: ink, broken past `hot`. */
 const fillOf = (pct: number, hot: number) => (pct > hot ? 'var(--broken)' : 'var(--ink)')
@@ -157,7 +160,7 @@ export const mount: Mount = (host, { tower, board: first, subject, kit, options,
         <div class="bar-actions"><span class="part details-part"></span><span data-holds="actions" id="${esc(domId(`${scope}/card.head`, subject.key))}" data-owned></span><span class="part own"></span></div></div>
       <div class="bar-sub"><span class="part where-part"></span><span data-holds="lines"></span></div></div>
     <div class="tab-row bar-line" data-holds="tabs"></div>${cell ? '<span class="acts"></span>' : ''}</div>
-  <div class="bar-details" id="${pop}-details" popover></div><div class="bar-left" id="${pop}-left" popover></div>${cell ? `<div class="bar-pick" id="${pop}-pick" popover></div>` : ''}
+  ${popoverHtml(`${pop}-details`, 'details', { align: 'end' }, 'bar-details')}${popoverHtml(`${pop}-left`, 'left running', { align: 'start' }, 'bar-left')}${cell ? menuHtml(`${pop}-pick`, 'bar-pick') : ''}
   <div class="ask"></div>
   <div class="screen" data-holds="views"></div>`
   host.classList.toggle('cell', cell)
@@ -168,24 +171,31 @@ export const mount: Mount = (host, { tower, board: first, subject, kit, options,
    * the tabs on the one row of a cell with no head.
    */
   const placeActs = () => cell && (head ? top : $('.bar-line')).after($('.acts'))
-  const details = $('.bar-details')
-  const left = $('.bar-left')
+  const details = $<Popover>('.bar-details')
+  const left = $<Popover>('.bar-left')
   /** What the head leaves out: nothing at pane scale. */
   const omitted = () => ({ omit: cell ? (opts.omit ?? []) : [] })
   let headRegion = head ? kit.region(top, 'card.head', subject, omitted()) : undefined
   const panes = kit.region(host, 'card.panes', subject)
 
-  /** The menu opens under the callsign that opened it, the one drawn now. */
-  const picker = cell ? $('.bar-pick') : undefined
-  picker?.addEventListener('beforetoggle', (e) => {
-    if ((e as ToggleEvent).newState !== 'open') return
-    const pick = [...host.querySelectorAll<HTMLElement>('.pick')].find((b) => b.offsetParent)
-    const at = pick?.getBoundingClientRect()
-    if (at) Object.assign(picker.style, { top: `${at.bottom + 4}px`, left: `${pick!.previousElementSibling!.getBoundingClientRect().left}px` })
+  /**
+   * The menu of workers to pick opens under the ▾ pressed, filled as the board stands then; a choice is the view's to
+   * act on. Focus goes back to the ▾ once it closes, unless a press outside took it somewhere.
+   */
+  const picker = cell ? $<PickMenu>('.bar-pick') : undefined
+  picker?.addEventListener('action', (e) => {
+    e.stopPropagation()
+    host.dispatchEvent(new CustomEvent('pick', { bubbles: true, detail: { id: (e as CustomEvent<{ value: string }>).detail.value } }))
   })
-
-  /** The details open over the top of the panes, clear of the head that opened them. */
-  details.addEventListener('beforetoggle', (e) => (e as ToggleEvent).newState === 'open' && (details.style.top = `${$('.screen').getBoundingClientRect().top + 6}px`))
+  picker?.addEventListener('openchange', (e) => e.stopPropagation())
+  picker?.addEventListener('payloadchange', (e) => e.stopPropagation())
+  async function openPicker(button: HTMLElement) {
+    if (!picker || !opts.pick) return
+    picker.items = pickItems(opts.pick)
+    await picker.openAt('pick', button)
+    const active = document.activeElement
+    if (!active || active === document.body || picker.contains(active)) button.focus()
+  }
 
   const floor = () => board.floors.find((f) => f.id === card.project)
 
@@ -206,13 +216,21 @@ export const mount: Mount = (host, { tower, board: first, subject, kit, options,
   /** A head button's id: the mount's scope first, since one worker's head can be mounted in several views at once. */
   const verbId = (name: string) => domId(`${scope}/verb`, name)
 
-  /** What Send home ends, with its chords when the keymap binds any. */
+  /** What Send home ends. */
   const sendHomeTitle = (c: Card) => {
     const sent = sentHome(cards(), c)
-    const what = sent.length === 1 ? `end ${c.callsign}; it can be resumed` : `end ${sent.map((h) => h.callsign).join(', ')}: ${c.callsign} and everyone under it that runs; each can be resumed`
-    const hint = keysHint(board.keys, 'send-home')
-    return hint ? `${what} (${hint})` : what
+    const who = sent.some((h) => h.id === c.id) ? `${c.callsign} and everyone under it` : `everyone under ${c.callsign}`
+    return sent.length === 1 ? `end ${sent[0]!.callsign}; it can be resumed` : `end ${sent.map((h) => h.callsign).join(', ')}: ${who} that runs; each can be resumed`
   }
+
+  /** Whether the `send-home` command's chords do `verb` to the worker now (`offDutyVerb`), and the keymap binds any. */
+  const keyedNow = (verb: 'send-home' | 'let-go') => offDutyVerb(card) === verb && Boolean(keysHint(board.keys, 'send-home'))
+
+  /** The button's `aria-keyshortcuts` while its chords do `verb`. */
+  const keyed = (verb: 'send-home' | 'let-go') => (keyedNow(verb) ? ` aria-keyshortcuts="${keyshortcuts(board.keys, 'send-home')}"` : '')
+
+  /** A tip with the chords, while they do `verb`. */
+  const offDutyTip = (tip: string, verb: 'send-home' | 'let-go') => (keyedNow(verb) ? `${tip} (${keysHint(board.keys, 'send-home')})` : tip)
 
   const cards = () => board.floors.flatMap((f) => f.cards)
 
@@ -232,16 +250,16 @@ export const mount: Mount = (host, { tower, board: first, subject, kit, options,
   }
 
   /** The ▾ that opens the menu of workers to pick, where the view holding the card gives one. */
-  const pickHtml = () => (opts.pick ? `<button class="pick" popovertarget="${pop}-pick" aria-label="${esc(opts.pick.label)}" data-tip="${esc(opts.pick.tip ?? opts.pick.label)}">${ICON.caret}</button>` : '')
+  const pickHtml = () => (opts.pick ? `<button class="pick" data-pick-open aria-haspopup="menu" aria-label="${esc(opts.pick.label)}" data-tip="${esc(opts.pick.tip ?? opts.pick.label)}">${ICON.caret}</button>` : '')
 
-  /** The menu of workers to pick: each by its lamp and callsign, with its note, else its status. */
-  function pickMenuHtml(p: CardPick) {
+  /** The menu of workers to pick: each by its callsign, with its note, else its status, under the pick's label. */
+  function pickItems(p: CardPick): PickMenu['items'] {
     const all = cards()
-    const rows = p.choices.flatMap(({ id, note }) => {
+    const items = p.choices.flatMap(({ id, note }) => {
       const c = all.find((d) => d.id === id)
-      return c ? [`<button data-pick="${esc(id)}"><span class="lamp ${lampOf(c)}"></span>${c.callsign}<small>${esc(note ?? statusName(c))}</small></button>`] : []
+      return c ? [{ value: id, label: c.callsign, hint: note ?? statusName(c) } satisfies PickItem] : []
     })
-    return `<h3>${esc(p.label)}</h3>${rows.join('') || '<div class="none">no other worker to pick</div>'}`
+    return [{ type: 'group', label: p.label, items: items.length ? items : [{ value: '', label: 'no other worker to pick', disabled: true }] }]
   }
 
   /** The cell's own row parts: the lamp and callsign while the head is hidden, and the acts of the view holding it. */
@@ -257,8 +275,17 @@ export const mount: Mount = (host, { tower, board: first, subject, kit, options,
         )
         .join(''),
     )
-    if (opts.pick) morphPanel($('.bar-pick'), pickMenuHtml(opts.pick))
   }
+
+  /** Where the worker works, its branch a button that copies it, or on a detached worktree the worktree's name. */
+  const whereHtml = (c: Card) =>
+    whereParts(c, floor() as Floor, undefined)
+      .map((part) => {
+        if (part.t !== 'branch' || !c.worktree) return withIcons(esc(part.text))
+        const [copied, what] = c.worktree.branch ? [c.worktree.branch, 'branch'] : [c.worktree.name, 'worktree’s name']
+        return `<button type="button" class="copy" data-copy="${esc(copied)}" data-tip="${esc(copied)} · click to copy the ${what}">${withIcons(esc(part.text))}</button>`
+      })
+      .join(' · ')
 
   function draw() {
     const c = card
@@ -268,28 +295,28 @@ export const mount: Mount = (host, { tower, board: first, subject, kit, options,
     if (cell) drawCell(c)
     morphPanel(
       $('.lead'),
-      `<span class="call" role="heading" aria-level="2">${c.callsign}</span>${cell ? pickHtml() : ''}
+      `<span class="call" role="heading" aria-level="2"><button type="button" class="copy" data-copy="${esc(c.callsign)}" data-tip="${esc(c.callsign)} · click to copy the callsign">${c.callsign}</button></span>${cell ? pickHtml() : ''}
     <span class="pill ${lampOf(c)}${c.stuck ? ' stuck' : ''}" data-tip="${esc(statusTitle(c))}"><span class="lamp"></span><span class="status-word">${statusName(c)} ·</span><span translate="no" data-since="${c.enteredAt}"></span></span>`,
     )
-    morphPanel($('.where-part'), `<span class="where" data-tuck-text data-tip="${esc(c.cwd)}">${withIcons(esc(whereLineOf(c, floor() as Floor, undefined)))}</span>`)
+    morphPanel($('.where-part'), `<span class="where" data-tuck-text data-tip="${esc(c.cwd)}">${whereHtml(c)}</span>`)
     morphPanel(
       $('.stats-part'),
       `<span class="stats">
       ${ctx === undefined ? '' : `<span class="meter" data-tip="context window: ${ctx}% · ${esc(modelName(c.model))}" style="--fill:${fillOf(ctx, 80)}"><i style="width:${ctx}%"></i><span class="sr-only">context window, ${esc(modelName(c.model))}:</span></span><b>${ctx}%</b>`}
       ${c.costUsd != null ? `<b>$${c.costUsd.toFixed(2)}</b>` : ''}
-      ${can(c, 'reap') ? `<button class="ports ${orphan ? 'orphan' : ''}" popovertarget="${pop}-left" data-tip="processes left running: click to see them and end them">${c.resources.length}▪ ${ports}</button>` : ''}
+      ${can(c, 'reap') ? popoverButtonHtml(`${pop}-left`, `<button class="ports ${orphan ? 'orphan' : ''}" data-owned="attributes" data-tip="processes left running: click to see them and end them">${c.resources.length}▪ ${ports}</button>`) : ''}
     </span>`,
     )
-    morphPanel($('.details-part'), `<button class="icon-btn" id="${esc(verbId('details'))}" popovertarget="${pop}-details" aria-label="details" data-tip="everything else about ${c.callsign}" data-tuck="1">${ICON.info}</button>`)
+    morphPanel($('.details-part'), popoverButtonHtml(`${pop}-details`, `<button class="icon-btn" id="${esc(verbId('details'))}" data-owned="attributes" aria-label="details" data-tip="everything else about ${c.callsign}" data-tuck="1">${ICON.info}</button>`))
     morphPanel(
       $('.own'),
       `${can(c, 'resume') ? verbHtml({ verb: 'resume', mark: 'data-resume', icon: ICON.resume, tip: verbHint('card', 'resume', c), tuck: 3, tone: 'primary' }) : ''}
-    ${can(c, 'let-go') ? verbHtml({ verb: 'let-go', mark: 'data-let-go', icon: ICON.letGo, tip: `let ${c.callsign} go: ${LET_GO_MEANS}`, tuck: 2, tone: '' }) : ''}
-    ${can(c, 'send-home') ? verbHtml({ verb: 'send-home', mark: `data-send-home${keysHint(board.keys, 'send-home') ? ` aria-keyshortcuts="${keyshortcuts(board.keys, 'send-home')}"` : ''}`, icon: ICON.sendHome, tip: sendHomeTitle(c), tuck: 4, tone: 'danger' }) : ''}
+    ${can(c, 'let-go') ? verbHtml({ verb: 'let-go', mark: `data-let-go${keyed('let-go')}`, icon: ICON.letGo, tip: offDutyTip(`let ${c.callsign} go: ${LET_GO_MEANS}`, 'let-go'), tuck: 2, tone: '' }) : ''}
+    ${can(c, 'send-home') ? verbHtml({ verb: 'send-home', mark: `data-send-home${keyed('send-home')}`, icon: ICON.sendHome, tip: offDutyTip(sendHomeTitle(c), 'send-home'), tuck: 4, tone: 'danger' }) : ''}
     ${scale !== 'cell' ? `<button class="icon-btn" id="${esc(verbId('home'))}" data-home aria-label="back to the skyline" ${keyedTip(board.keys, 'back to the skyline', 'home')}>${ICON.close}</button>` : ''}`,
     )
-    morphPanel(details, detailsHtml(c))
-    morphPanel(left, leftHtml(c))
+    morphPanel(details.body, detailsHtml(c))
+    morphPanel(left.body, leftHtml(c))
     host.classList.toggle('asking', head && (c.status === 'needs_input' || c.status === 'blocked'))
     morphPanel(
       $('.ask'),
@@ -303,7 +330,10 @@ export const mount: Mount = (host, { tower, board: first, subject, kit, options,
   /** A worker started from here opens once the board carries it. */
   const opened = (reply: { t: string; id?: string } | void) => reply?.t === 'spawned' && kit.display(`card:${reply.id}`)
 
-  /** Ends the worker with everyone under it that runs, the deepest first; the toast offers the resume of one sent home alone. */
+  /**
+   * Ends the worker with everyone under it that runs, the deepest first; the toast offers the resume of the one sent
+   * home when it went alone, which is a hire of the worker's when the worker is stranded.
+   */
   async function sendHome(button: HTMLElement) {
     const c = card
     if (!can(c, 'send-home')) return kit.toast(noLongerOffered(c.callsign, 'send-home'))
@@ -315,7 +345,7 @@ export const mount: Mount = (host, { tower, board: first, subject, kit, options,
         return true
       }),
     )
-    if (ended) kit.toast(`Sent ${sent.map((h) => h.callsign).join(', ')} home`, sent.length === 1 ? { label: verbLabel('card', 'resume'), run: () => void resumeSentHome(c) } : undefined)
+    if (ended) kit.toast(`Sent ${sent.map((h) => h.callsign).join(', ')} home`, sent.length === 1 ? { label: verbLabel('card', 'resume'), run: () => void resumeSentHome(sent[0]) } : undefined)
   }
 
   /** The resume of a worker sent home, read from the board or its floor's archive. */
@@ -334,11 +364,9 @@ export const mount: Mount = (host, { tower, board: first, subject, kit, options,
     if (!button) return
     const c = card
     if (button.matches('[data-home]')) return kit.display('board')
+    if (button.matches('[data-copy]')) return void copyTelling(button.dataset.copy!, button.dataset.copy!, kit.toast)
     if (button.matches('[data-act]')) return void host.dispatchEvent(new CustomEvent('act', { bubbles: true, detail: { id: button.dataset.act } }))
-    if (button.matches('[data-pick]')) {
-      picker?.hidePopover()
-      return void host.dispatchEvent(new CustomEvent('pick', { bubbles: true, detail: { id: button.dataset.pick } }))
-    }
+    if (button.matches('[data-pick-open]')) return void openPicker(button)
     if (button.matches('[data-drive]')) return void kit.run('pane-terminal', subject)
     if (button.matches('[data-resume]')) {
       const call = callOf(c, 'resume')

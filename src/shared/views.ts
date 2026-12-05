@@ -6,8 +6,8 @@ import type { TermViewHandle } from './term-view.ts'
 import type { Notice } from './toasts.ts'
 import { PANES } from './keymap.ts'
 import { accepted } from './media.ts'
-import type { KitMember, Layout, LayoutEntry, Region, Scale } from './regions.ts'
-import { ADDRESS_TYPE, onKind, parentOf, shownSubject, subjectAt, type Subject, type Text } from './subjects.ts'
+import { overflowOf, type KitMember, type Layout, type LayoutEntry, type Overflow, type Region, type Scale } from './regions.ts'
+import { ADDRESS_TYPE, SETTINGS_TABS, onKind, parentOf, shownSubject, subjectAt, type SettingsTab, type Subject, type Text } from './subjects.ts'
 
 export * from './fill.ts'
 
@@ -171,8 +171,10 @@ export const busOf = (): Bus => {
  * worker), or when `on` is of no floor on the board; a form already open is brought back, answering nothing (@since
  * 1.146); `run('spawn', on)` opens the same form and goes to the worker; `now`, the renderer's clock, in ms since the
  * epoch, which a view stamps what it reads with, so a renderer whose clock is pinned (a fixture, a page opened at an
- * instant) shows how long ago it read the same on every load (@since 2.8). A renderer lends what its `renderer.json`
- * kit names; a view uses `href`, `showing`, `location`, `spawn` and `now` when they are lent, so a renderer without
+ * instant) shows how long ago it read the same on every load (@since 2.8); `displays`, whether `display` with the same
+ * arguments would show the subject here, for a view that offers a way somewhere only where the renderer has it (a
+ * worker's terminal: a phone has none) (@since 2.67). A renderer lends what its `renderer.json`
+ * kit names; a view uses `href`, `showing`, `location`, `spawn`, `now` and `displays` when they are lent, so a renderer without
  * them still hosts the views that do.
  */
 export type Kit = {
@@ -180,7 +182,8 @@ export type Kit = {
   terminal(host: HTMLElement, path: `terminal/${string}` | `shell/${string}` | `job/${string}`): TermViewHandle
   region(host: HTMLElement, id: string, subject: Subject, options?: RegionOptions): RegionHandle
   run(command: string, on?: Subject): Promise<boolean>
-  display(subject: Subject | string, opts?: { view?: string }): void
+  display(subject: Subject | string, opts?: DisplayOpts): void
+  displays?(subject: Subject | string, opts?: DisplayOpts): boolean
   go(location: Location): void
   bus: Bus
   toast(text: string, action?: { label: string; run(): void }): void
@@ -192,6 +195,13 @@ export type Kit = {
   spawn?(on: Subject): Promise<string | undefined>
   now?(): number
 }
+
+/**
+ * How `display` shows a subject: by `view` when given; `options`, handed to that view where a region over the page opens
+ * it (`board.dialog`), as it mounts or, when it is open already, to its `options` (`tower/settings` opens at `{ tab }`).
+ * `options` @since 2.47
+ */
+export type DisplayOpts = { view?: string; options?: Record<string, unknown> }
 
 /**
  * What a view asks a region for beside its subject: one holding views takes each view's options by view id, laid over
@@ -226,6 +236,48 @@ const byType = (name: string, accepts: string[], words: Words): View => served({
 const pane = (name: string, shows: string[], words: Words, needs: KitMember[]): View => served({ ...core(`tower/${name}`, ['card'], ['pane'], words), ...(shows.length && { shows }) }, needs)
 
 /**
+ * A section of the settings dialog: a view of `src/views/settings.ts`, its export `name`, on a tab of the dialog and
+ * asking for the region of `tab`.
+ */
+const setting = (name: string, tab: SettingsTab, words: Words): View => ({
+  ...core(`tower/settings-${name}`, ['settings'], ['list'], words),
+  module: 'settings.js',
+  export: name,
+  needs: [],
+  optsInto: [`settings.${tab}`],
+})
+
+/** The settings dialog's own sections, in the order each tab draws them. */
+const SETTINGS_SECTIONS: View[] = [
+  setting('scheme', 'appearance', { label: 'Scheme', hint: 'light, dark, or as this computer shows' }),
+  setting('type', 'appearance', { label: 'Type', hint: 'the faces of text, headings and code, and the terminal size' }),
+  setting('size', 'appearance', { label: 'Text size', hint: "every panel's text, over this browser's" }),
+  {
+    ...core('tower/settings-theme', ['settings'], ['list'], { label: 'Theme', hint: "every theme on the page's own parts: draw one on this screen, or make it the tower's" }),
+    module: 'themes.js',
+    export: 'mount',
+    needs: ['toast'],
+    optsInto: ['settings.appearance'],
+  },
+  setting('access', 'access', { label: 'Motion, contrast and waits', hint: "over this computer's settings" }),
+  setting('notifications', 'alerts', { label: 'Notifications', hint: 'what this browser shows while the tower is out of sight' }),
+  setting('sound', 'alerts', { label: 'Sound', hint: 'when a worker waits on you, or a policy offers a slot' }),
+  setting('tips', 'alerts', { label: 'Tips', hint: 'what the tower can do, one at a time' }),
+  setting('sections', 'layout', { label: 'Sections', hint: 'each stack of sections open, folded or off' }),
+  setting('screen', 'layout', { label: 'Buttons on screen', hint: "the rest stay in each ⋯ and ⌘K" }),
+  setting('brief', 'layout', { label: 'Brief', hint: 'prompts and answers rendered, or as written' }),
+  setting('changes', 'layout', { label: 'Changes', hint: 'files beside the diffs' }),
+  setting('documents', 'layout', { label: 'Documents', hint: "the sides of a document's contents and section actions" }),
+  {
+    ...core('tower/settings-extensions', ['settings'], ['list'], { label: "Extensions' settings", hint: 'the settings each extension offers in this tab, kept in the config' }),
+    module: 'settings.js',
+    export: 'extensions',
+    needs: ['toast'],
+    optsInto: SETTINGS_TABS.map((tab) => `settings.${tab}`),
+  },
+]
+
+/**
  * The core's views, in the order that picks among them: the worker view first among those on a card, then its tabs,
  * the archive first among those on a floor. The views by type follow, `tower/file` the fallback, accepting none, and
  * `tower/link` for an address a worker showed.
@@ -236,12 +288,17 @@ export const CORE_VIEWS: readonly View[] = [
   pane('terminal', [], { label: 'Terminal', hint: 'the session in its terminal' }, ['terminal']),
   { ...pane('brief', ['conversation', 'said'], { label: 'Brief', hint: 'the last prompts and answers of each conversation, in full' }, ['region', 'bus', 'toast']), regions: ['card.composer'], tab: 'tab' },
   { ...pane('changes', ['lines'], { label: 'Changes', hint: "what changed in the worker's repos, as git reads it" }, ['region', 'toast']), regions: ['lines.acts'], tab: 'tab' },
-  served(core('tower/archive', ['floor'], ['pane'], { label: 'Archive', hint: "the floor's past workers" }), ['display', 'toast']),
+  served(core('tower/archive', ['floor'], ['pane'], { label: 'Past workers', hint: "the floor's past workers" }), ['display', 'toast']),
+  { ...served(core('tower/waiting', ['board'], ['list'], { label: 'Waiting on you', hint: 'who waits on you and what asks, oldest first: the list N walks' }), ['display', 'go']), tab: 'tab' },
+  { ...served(core('tower/settings', ['board'], ['dialog'], { label: 'Settings', hint: "every setting in one place, a tab each: this browser's and the tower's" }), ['region']), regions: SETTINGS_TABS.map((tab) => `settings.${tab}`) },
+  ...SETTINGS_SECTIONS,
+  served(core('tower/themes', ['board'], ['dialog', 'pane'], { label: 'Theme', hint: 'every theme on the page\'s own parts: draw one on this screen, or make it the tower\'s' }), ['toast']),
   served(core('tower/extensions', ['board'], ['pane'], { label: 'Extensions', hint: 'every extension the tower found: its state, what it declares and its problems' }), ['display']),
+  { ...served(core('tower/stats', ['board', 'floor'], ['pane'], { label: 'Stats', hint: 'spend, work and waits, from the logs' }), ['display', 'toast']), optsInto: ['board.nav'] },
   served(core('tower/collection', ['collection'], ['pane'], { label: 'Collection', hint: "a collection's items" }), ['display']),
   served(core('tower/tray', ['collection'], ['row'], { label: 'Tray', hint: "a collection's count, unfolding to its newest items" }), ['display']),
-  { ...served(core('tower/shelf', ['shelf'], ['pane'], { label: 'Shelf', hint: 'a shelf entry' }), ['region', 'bus', 'display', 'go', 'toast']), shows: ['section'], regions: ['section.acts', 'passage.acts'] },
-  { ...byType('document', ['text/markdown'], { label: 'Document', hint: 'the markdown drawn as a document' }), shows: ['section'], regions: ['section.acts', 'passage.acts'], needs: ['region', 'bus', 'display', 'toast', 'confirm'] },
+  { ...served(core('tower/shelf', ['shelf'], ['pane'], { label: 'Shelf', hint: 'a shelf entry' }), ['region', 'bus', 'display', 'go', 'toast']), shows: ['section', 'subsection'], regions: ['section.acts', 'subsection.acts', 'passage.acts'] },
+  { ...byType('document', ['text/markdown'], { label: 'Document', hint: 'the markdown drawn as a document' }), shows: ['section', 'subsection'], regions: ['section.acts', 'subsection.acts', 'passage.acts'], needs: ['region', 'bus', 'display', 'toast', 'confirm'] },
   { ...byType('html', ['text/html'], { label: 'Page', hint: 'the page, running framed at an origin of its own' }), regions: ['passage.acts'] },
   byType('image', ['image/*'], { label: 'Image', hint: 'the image' }),
   byType('video', ['video/*'], { label: 'Video', hint: 'the video, playing' }),
@@ -298,7 +355,7 @@ const unpinsOf = (at: LayoutEntry[]): string[] => [
 /**
  * The layout a renderer draws by, three layers each over the one before: its own (`renderer.json`), the config's, the
  * viewer's (`tower.store`'s `layout.<renderer>`). For each region, each field is the highest layer's that sets it,
- * every view's options apart; `hidden` is the layers' union, less each id a higher layer names in its `order` or pins
+ * every view's options apart (`order` and `folded` taken whole); `hidden` is the layers' union, less each id a higher layer names in its `order` or pins
  * where that pin stands in the merge; `pinned` is the layers' union, the highest's first, less what a higher layer names in `unpinned`; and
  * `unpinned`, what a layer unpins that a lower one pins.
  */
@@ -324,7 +381,9 @@ export const layoutOf = (declared: Layout, configured: Layout, stored: Layout | 
         ...(last('lines') !== undefined && { lines: last('lines') }),
         ...(last('badges') !== undefined && { badges: last('badges') }),
         ...(last('actions') !== undefined && { actions: last('actions') }),
+        ...(last('views') !== undefined && { views: last('views') }),
         ...(last('onScreen') !== undefined && { onScreen: last('onScreen') }),
+        ...(last('folded') && { folded: last('folded') }),
       }
       return [id, entry]
     }),
@@ -361,7 +420,8 @@ export const viewOn = (on: readonly string[], subject: Pick<Subject, 'kind' | 'v
 
 /**
  * The views `region` offers on `subject`: those on it (`viewOn`), at the region's scale, needing only what `kit`
- * lends, not hidden there, on a floor their extension is on.
+ * lends, asking for it by name when it is opt-in (`Region.optIn`, since 2.35), not hidden there, on a floor their
+ * extension is on.
  */
 export const offeredIn = (views: View[], region: Region, layout: Layout, kit: readonly KitMember[], subject: Subject): View[] =>
   views.filter(
@@ -369,6 +429,7 @@ export const offeredIn = (views: View[], region: Region, layout: Layout, kit: re
       viewOn(v.on, subject) &&
       (!region.scale || v.scales.includes(region.scale)) &&
       (v.needs ?? []).every((m) => (kit as readonly string[]).includes(m)) &&
+      (!region.optIn || !!v.optsInto?.includes(region.id)) &&
       !layout[region.id]?.hidden?.includes(v.id) &&
       !(subject.project !== undefined && v.off?.includes(subject.project)),
   )
@@ -376,6 +437,30 @@ export const offeredIn = (views: View[], region: Region, layout: Layout, kit: re
 /** `views` in a region's layout `order`, the rest after in their own. */
 export const ordered = (views: View[], order: string[] | undefined) =>
   order ? [...order.flatMap((id) => views.filter((v) => v.id === id)), ...views.filter((v) => !order.includes(v.id))] : views
+
+/**
+ * The views a region of arity `all` draws, each as a section of its own (`board.sections`): those it offers on the
+ * board, in its layout's `order`, the rest after in their own. @since 2.32
+ */
+export const sectionViews = (p: Placing, region: Region): View[] => {
+  const board = subjectAt(p.board, 'board') as Subject
+  return ordered(offeredIn(p.views, region, p.layout, p.kit, board), p.layout[region.id]?.order)
+}
+
+/**
+ * The entries a region that opens its views elsewhere (`Region.opens`) draws in place, and those behind its menu
+ * (decision `region-overflow`): the views it offers, the pinned first in their pinned order, then the rest in the
+ * region's order. Under `menu` with a `views` budget, the pinned and that many of the rest are in place; otherwise
+ * every one is. @since 2.35
+ */
+export const placedEntries = (p: Placing, region: Region): { inPlace: View[]; tucked: View[] } => {
+  const entry = p.layout[region.id]
+  const offered = sectionViews(p, region)
+  const pinned = (entry?.pinned ?? []).flatMap((id) => offered.filter((v) => v.id === id))
+  const rest = offered.filter((v) => !pinned.includes(v))
+  const budget = region.overflows?.length && overflowOf(region as Region & { overflows: Overflow[] }, entry) === 'menu' ? entry?.views : undefined
+  return budget === undefined ? { inPlace: [...pinned, ...rest], tucked: [] } : { inPlace: [...pinned, ...rest.slice(0, budget)], tucked: rest.slice(budget) }
+}
 
 /** The capability whose extension declares the collection `subject` is, or is an item of, when its floor carries one. */
 const ownerOf = (board: Board, subject: Subject): string | undefined => {

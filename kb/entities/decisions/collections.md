@@ -6,8 +6,8 @@
   "in": "tower",
   "status": "accepted",
   "date": "2026-10-04",
-  "reviewed": "2026-11-23",
-  "refs": ["hub/extensions/guides/extension.json", 
+  "reviewed": "2026-12-04",
+  "refs": ["hub/extensions/drafts/client/editor.ts#mount", "hub/extensions/guides/extension.json", 
     "hub/src/shared/model.ts#CollectionType",
     "hub/src/shared/model.ts#projectCollections",
     "hub/src/collections.ts",
@@ -112,7 +112,8 @@ primitives every renderer can reach.
   `/x/drafts/drafts.js` ([[corkboard]]); the tower's server never imports it. Games are Tower 3D's
   ([[arcade]]). Any collection, given a meaning or not, is listed and read alike through `items.ts`
   ([[collection-trays]]), and an item's title is derived where it is shown
-  ([`src/shared/titles.ts`](ref:hub/src/shared/titles.ts): a text item's first line, an html item's `<title>`).
+  ([`src/shared/titles.ts`](ref:hub/src/shared/titles.ts): a text item's first line, an html item's `<title>`), or by the tower's read of every item's title and first line
+  where a collection is listed to search ([[collection-lists]]).
 
 **Alternatives considered.**
 - Drafts as a feature of their own (a markdown file per unsent prompt under `drafts/<project>/`, sent and then
@@ -130,4 +131,7 @@ primitives every renderer can reach.
 
 **Impact.** The collections are the third kind of stored state ([[logs-are-facts]]). Board floors carry
 `collections`, cards may offer `submit`, and `tower submit` submits through the tower's same `submit`. The tower page's
-drafts and Tower 3D's corkboard ([[corkboard]]) are each a renderer's own feature over one shared editor.
+drafts and Tower 3D's corkboard ([[corkboard]]) are each a renderer's own feature over one shared editor. The
+drafts view ([`drafts/editor`](ref:hub/extensions/drafts/client/editor.ts#mount)) writes a draft in
+`<tower-markdown-editor>` ([[tower-elements]]), which gives an untouched draft back byte for byte; Tower 3D's draft
+panel is a plain text field.

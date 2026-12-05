@@ -6,7 +6,8 @@
  */
 import { existsSync, statSync } from 'node:fs'
 import path from 'node:path'
-import { contributedRenderers, contributedThemes, guidanceOf, manifestOf, parseSettings, resolve, zodOf, type Found, type Resolved } from './bridge/extensions.ts'
+import { contributedRenderers, offeredThemes, guidanceOf, manifestOf, parseSettings, resolve, type Found, type OfferedTheme, type Resolved } from './bridge/extensions.ts'
+import { zodOf } from './shared/json-schema.ts'
 import { discover } from './extensions.ts'
 import { API_VERSION } from './shared/api.ts'
 import { declaredOf, defaultRenderer, layoutProblems, layoutReachOf, renderersOf, themesOf, unrooted } from './renderers.ts'
@@ -178,7 +179,7 @@ const guidanceProblems = (at: string, found: Found | undefined, guidance: unknow
 
 /** A bundled extension's folder is the checkout's; a new one's is the absolute `path` holding its extension.json. */
 const folderProblems = (at: string, found: Found, dir: unknown): ConfigProblem[] => {
-  if (found.bundled) return dir === undefined ? [] : [{ level: 'warn', key: `${at}.path`, problem: `${found.id} is bundled, in the checkout: path is read only for a new extension` }]
+  if (found.bundled) return dir === undefined ? [] : [{ level: 'warn', key: `${at}.path`, problem: `${found.id} is bundled, in the checkout, and runs from there: delete ${at}.path, which only a new extension reads` }]
   if (dir === undefined) return [fail(at, `${found.id} is no bundled extension: a new one takes path, the absolute folder holding its extension.json`)]
   if (typeof dir !== 'string' || !path.isAbsolute(dir) || !isDirectory(dir)) return [fail(`${at}.path`, `${JSON.stringify(dir)} is no absolute path of a directory: a new extension takes the folder holding its extension.json`)]
   return found.text === undefined ? [fail(`${at}.path`, `${dir} holds no extension.json`)] : []
@@ -319,19 +320,29 @@ const projectProblems = (config: Config, id: string, project: Project, renderers
   ]
 }
 
-/** A warning for each theme, the config's or an accepted extension's, whose stylesheet isn't a file: its pages load nothing for it. */
-const themeProblems = (config: Config, contributed: Record<string, string[]>): ConfigProblem[] => {
+/**
+ * A warning for each renderer's `theme` that no accepted extension offers, and for each theme to load, the active one or
+ * the config's, whose stylesheet isn't a file: its pages load nothing for it.
+ */
+const themeProblems = (config: Config, offered: Record<string, OfferedTheme[]>): ConfigProblem[] => {
+  const unoffered = Object.entries(config.renderers ?? {}).flatMap(([name, r]): ConfigProblem[] => {
+    const theme: unknown = r?.theme
+    if (typeof theme !== 'string' || (offered[name] ?? []).some((t) => t.id === theme)) return []
+    const ids = (offered[name] ?? []).map((t) => t.id)
+    return [{ level: 'warn', key: `renderers.${name}.theme`, problem: `${theme} is offered by no extension the tower accepted, so its pages load no theme for it: is its extension off, or the id mistyped? ${ids.length ? `Offered: ${ids.join(', ')}` : 'None is offered'}` }]
+  })
   const themes = (() => {
     try {
-      return themesOf(config, contributed)
+      return themesOf(config, offered)
     } catch (err) {
       if (err instanceof ConfigError) return {}
       throw err
     }
   })()
-  return Object.entries(themes).flatMap(([name, files]) =>
+  const missing = Object.entries(themes).flatMap(([name, files]) =>
     files.filter((file) => !statSync(file, { throwIfNoEntry: false })?.isFile()).map((file): ConfigProblem => ({ level: 'warn', key: `renderers.${name}.themes`, problem: `${file} is no file: its pages load nothing for it` })),
   )
+  return [...unoffered, ...missing]
 }
 
 /** Every problem of a config read from its file, each at the key it is at. */
@@ -370,7 +381,7 @@ export const configProblems = (config: Config): ConfigProblem[] => {
     ...checked('renderers', () => renderersOf(config, contributed)),
     ...unknownKeysEach('renderers', config.renderers, RENDERER_KEYS),
     ...checked('renderers', () => themesOf(config, {})),
-    ...themeProblems(config, contributedThemes(extensions.resolved.accepted.values())),
+    ...themeProblems(config, offeredThemes(extensions.resolved.accepted.values())),
     ...unrooted(config, contributed).map((name): ConfigProblem => ({ level: 'warn', key: `renderers.${name}`, problem: 'sets no "root", and no accepted extension contributes it: it serves nothing until one does, or give it the directory its built files are in' })),
     ...(renderers ?? []).flatMap((r): ConfigProblem[] => (r.problem ? [{ level: 'warn', key: `renderers.${r.name}`, problem: `${r.root}/${r.problem}: it declares no regions` }] : [])),
     ...(renderers ? checked('renderer', () => defaultRenderer(config, renderers)) : []),

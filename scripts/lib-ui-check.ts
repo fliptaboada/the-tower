@@ -1,354 +1,930 @@
 /**
- * The tower's elements (`/lib-ui/`) in a page that redraws them through the morph every 100 ms, as a renderer does, in
- * a real browser, drawn by `/lib/elements.js` as a view draws them: typing into `<tower-combobox>` and choosing from it, its Enter and ⌘↵ kept from the page while open and passed on while closed, one named by a label drawn apart (`labelledby`), one taking text typed (`custom`) by Enter alone, `<tower-menu>` opened by a right-click on a
- * `<tower-menu-area>` and by Enter on a `<tower-menu-button>`, its submenu, its action, its focus coming back and its subject said again on an opening for the same one, each
- * checked as it happens. The page is served by this script on a free port, the modules as the tower serves them
- * (`servedModule`); a check failing fails the run. Run it on every bump of the UI SDK, in both engines:
+ * The tower's elements (`/lib-ui/`) checked in a real browser, through the playground's scenes
+ * (`renderers/playground/`), each drawn alone in one frame over the whole window: `<tower-combobox>` redrawn through
+ * the morph every 100 ms as a view redraws it, typing into it and choosing from it, its Enter and ⌘↵ kept from the page
+ * while open and passed on while closed, one named by a label drawn apart (`labelledby`), one taking text typed
+ * (`custom`) by Enter alone; `<tower-menu>` opened by a right-click on a `<tower-menu-area>` and by Enter on a
+ * `<tower-menu-button>`, its submenu, its action, its focus coming back and its subject said again on an opening for
+ * the same one, and one opened from a button of the page's own by ↓ and ↑, typing, a checkbox item keeping it open;
+ * `<tower-split>` stepped by its keys, its size written back and held as it narrows and widens, its grip naming its
+ * sized pane; `<tower-dialog>` holding a frame, closed by an Escape pressed inside the frame (`passEscapeOut`); and
+ * `<tower-popover>` beside a button redrawn the same way, opened by Enter and by a click, closed by Escape, its button
+ * again, a press into a frame with no script and a press outside; `<tower-toolbar>` redrawn the same way, one tab stop
+ * whose arrows move and wrap, its buttons' tips standing on the side its `data-tip-side` names, Tab leaving it and Shift+Tab coming back to the button focused last, Enter pressing it;
+ * `<tower-collapsible>` redrawn the same way, folded
+ * and unfolded by Enter and by a click on its button, folded from code with focus inside and unfolded from code; a plain
+ * toast and one with an action standing in the window, still there past the time a toast leaves, its action's button
+ * drawn from what `/lib` serves; `<tower-choice>` redrawn through the morph, one Tab stop whose arrow keys choose and
+ * say it in `valuechange`, a press choosing too and reaching a page's click wiring; `<tower-tabs>` in a column, its
+ * arrow keys, Home and End moving focus and Enter or Space showing a tab, a tab set from outside showing with no event,
+ * its framed panel keeping its page; the settings dialog, a wheel over a theme preview scrolling its Appearance tab
+ * though the scene's root chains no scroll, as the tower page's doesn't, its terminal size's preview following the size
+ * as it is typed, a face's name typed set by Enter alone; `tower/document` mounted outside the page, a button of the shared
+ * region of actions beside each section, on its own section; a worker's brief at a phone's width, its earlier session's
+ * fold drawn as it opens and let go as it closes, following its end
+ * through a tool call opened, let go by a wheel up, counting the messages that arrive on its "N new" button, and
+ * following again when it is pressed; a page that imports `/lib/settings.js` alone drawing a working ring choice, the
+ * library defining it; `<tower-markdown-editor>` redrawn through the morph, giving back its text byte for byte, what
+ * is typed landing at the caret and firing `input`, one undo taking it back, the markers hidden off the caret's lines,
+ * `value` set replacing the text with no event, `change` as the focus leaves, `readonly` keeping keys out, N, ? (Chrome
+ * alone) and Escape pressed in the text typed into a field and running no command of the keymap, block markers
+ * drawn off the caret and a task's box clicked changing one byte, the toolbar over a selection, lined up with where a selection of several lines starts, wrapping and unwrapping
+ * it, `/` offering blocks narrowed by typing, written by Enter and indented as its line, closed by Escape, and not
+ * offered with text after the caret, its table asking columns then rows, Escape stepping back; a table off the caret
+ * drawn as a grid, a click on a cell putting the caret in its source; Enter continuing a list, and ending it on an
+ * empty item; a block dragged to land under a paragraph set apart by a blank line; each checked as it happens by the scene's own steps
+ * (`playground.act`); a check failing fails the run.
+ * Run it on every bump of the UI SDK, in both engines:
  *
  *   npm run tool:lib-ui -- chrome [--shots <dir>]    headless Chrome (`scripts/drive.ts`)
  *   npm run tool:lib-ui -- webkit [--shots <dir>]    WebKit (`scripts/webkit.ts`, macOS only)
  *
- *   npm run tool:lib-ui -- serve                     only serve the page, to look at it, until stopped
+ *   npm run tool:lib-ui -- serve                     only serve the playground, alone, to look at it, until stopped
  *
- * `--shots` saves a PNG of the open combobox, the menu with its submenu, and the menu a button opened, as
- * `<dir>/<engine>-<name>.png`. Geometry is fixed by the page's stylesheet, so a right-click lands on a row in either
- * engine without reading the page first.
+ * This script serves the playground itself, with no tower behind it (`?alone`): the scenes in the default look only,
+ * which the page says. Every theme the page is offered is drawn on a tower, the sandbox's at `/r/playground/`.
+ *
+ * `--shots` saves a PNG of the open combobox, the menu with its submenu, the menu a button opened, the split, the
+ * dialog holding a frame, the open popover, the toolbar with a tip above it and below it, the unfolded collapsible, the toasts, the choice, the tabs, the markdown editor with its toolbar and its slash list, and a document outside the page, as `<dir>/<engine>-<name>.png`. The menu scene places its rows exactly
+ * (`rowPoint`), and `?bare` puts its frame at the window's top left, so a right-click lands on a row in either engine
+ * without reading the page first.
  */
 import { spawn } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync, statSync } from 'node:fs'
 import { createServer } from 'node:http'
 import path from 'node:path'
 import { fontFile } from '../src/packages.ts'
 import { designCss, fonts } from '../src/shared/design.ts'
 import { servedModule } from '../src/tower/served.ts'
+import { rowPoint, SUBJECTS } from '../renderers/playground/scenes/menu.js'
+import { POINTS } from '../renderers/playground/scenes/popover.js'
+import { POINTS as FOLD_POINTS } from '../renderers/playground/scenes/collapsible.js'
+import { POINTS as CHOICE_POINTS } from '../renderers/playground/scenes/choice.js'
 import { freePort, sleep, withPage } from './drive.ts'
 
 const ENGINES = ['chrome', 'webkit'] as const
 type Engine = (typeof ENGINES)[number]
 
-/** One step of the run, as both drivers take it. */
-type Step = { eval: string } | { rclick: [number, number] } | { key: string } | { wait: number } | { shot: string }
+/**
+ * One step of the run, as both drivers take it. `tool:webkit` has no hover, so there a `hover` is a drag that stays on
+ * its point (a click there, with moves), and `drag` is its `--drag`, whose moves carry `buttons` 0; `button` and
+ * `chrome` (steps only Chrome runs, such as a shot taken mid-drag) are Chrome's alone.
+ */
+type Step =
+  | { eval: string }
+  | { click: [number, number] }
+  | { rclick: [number, number] }
+  | { wheel: [number, number, number] }
+  | { hover: [number, number] }
+  | { button: 'down' | 'up' }
+  | { drag: [[number, number], [number, number]] }
+  | { key: string }
+  | { wait: number }
+  | { shot: string }
+  | { chrome: Step[] }
 
-const SUBJECTS = [
-  { id: 'floor:the-tower', name: 'the-tower', kind: 'floor' },
-  { id: 'worker:AHAB-47', name: 'AHAB-47', kind: 'worker' },
-  { id: 'worker:HOLMES-26', name: 'HOLMES-26', kind: 'worker' },
-  { id: 'shown:AHAB-47/1', name: 'report.html', kind: 'tab' },
-]
+/** The mouse resting at `from` and the left button pressed there. */
+const grab = (from: [number, number]): Step[] => [{ hover: from }, { wait: 200 }, { button: 'down' }]
 
-/** Where the rows sit, in CSS pixels: the page's stylesheet places them exactly here. */
-const ROWS = { left: 24, top: 160, width: 360, height: 32 }
-const rowPoint = (i: number): [number, number] => [ROWS.left + 120, ROWS.top + i * ROWS.height + ROWS.height / 2]
+/** The mouse moved from `from` to `to` in ten steps. */
+const glide = (from: [number, number], to: [number, number]): Step[] =>
+  Array.from({ length: 10 }, (_, i): Step => ({ hover: [from[0] + ((to[0] - from[0]) * (i + 1)) / 10, from[1] + ((to[1] - from[1]) * (i + 1)) / 10] }))
 
-const PAGE = `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<title>lib-ui check</title>
-<link rel="stylesheet" href="/design.css">
-<style>
-  body { margin: 0; background: var(--wall); color: var(--ink); font: var(--fs-s) var(--ui); }
-  #view { position: absolute; left: ${ROWS.left}px; top: 24px; width: ${ROWS.width}px; }
-  #view .head { height: 20px; color: var(--muted); }
-  #view tower-combobox { height: 100px; }
-  #view .named { position: absolute; top: 320px; width: 100%; }
-  #view .typed { position: absolute; top: 400px; width: 100%; }
-  #rows { position: absolute; top: ${ROWS.top - 24}px; left: 0; width: 100%; }
-  tower-menu-area { display: flex; align-items: center; gap: var(--sp-m); box-sizing: border-box; height: ${ROWS.height}px; padding: 0 var(--sp-m); border-radius: var(--radius); }
-  tower-menu-area:state(open) { background: var(--panel-2); box-shadow: var(--selected); }
-  tower-menu-area .name { flex: 1; }
-  tower-menu-area .age { color: var(--muted); font-variant-numeric: tabular-nums; }
-</style>
-</head>
-<body>
-<div id="view"></div>
-<script type="module">
-import { morph } from '/lib/morph.js'
-import { comboboxHtml, subjectHtml, subjectMenuHtml } from '/lib/elements.js'
-import '/lib-ui/menu.js'
-import '/lib-ui/combobox.js'
+const PLAYGROUND = path.join(import.meta.dirname, '..', 'renderers', 'playground')
 
-const subjects = ${JSON.stringify(SUBJECTS)}
-const fruits = ['Apple', 'Apricot', 'Banana', 'Cherry', 'Peach', 'Pear', 'Plum'].map((label) => ({ value: label.toLowerCase(), label }))
+/** A scene drawn alone in the default look, its frame over the whole window. */
+const sceneUrl = (base: string, scene: string) => `${base}?alone&bare&scene=${scene}&scheme=light`
 
-let fruit = null
-let model = null
-let tick = 0
-const row = (s) => subjectHtml('row', s.id, \`\${s.name}: menu\`, \`<span class="name">\${s.name}</span><span class="age">\${tick % 60}s</span>\`)
-const view = () => \`<div class="head">render \${tick}</div>
-\${comboboxHtml({ place: 'check', name: 'fruit', label: 'Fruit', placeholder: 'Search fruits', empty: 'No fruit', value: fruit, options: fruits })}
-<div id="rows">\${subjects.map(row).join('')}</div>
-<div class="named"><span id="check/label:size">Size <small>optional</small></span>
-\${comboboxHtml({ place: 'check', name: 'size', labelledby: 'check/label:size', options: [{ value: 's', label: 'Small' }, { value: 'l', label: 'Large' }] })}</div>
-<div class="typed">\${comboboxHtml({ place: 'check', name: 'model', label: 'Model', custom: true, value: model, options: [{ value: 'claude-a', label: 'claude-a' }, { value: 'claude-b', label: 'claude-b' }] })}</div>
-\${subjectMenuHtml()}\`
+/** A scene's step, in its one frame: what it returned. */
+const act = (scene: string, step: string, ...args: unknown[]): Step => ({
+  eval: `playground.act(${[scene, step, ...args].map((a) => JSON.stringify(a)).join(', ')}).then((r) => r[0].value)`,
+})
 
-const root = document.getElementById('view')
-const render = () => (tick++, morph(root, view()))
-render()
+const READY: Step = { eval: `new Promise((ready) => { const look = () => (window.playground ? ready(playground.ready()) : setTimeout(look, 50)); look() })` }
 
-const itemsOf = (id) => {
-  const s = subjects.find((x) => x.id === id)
-  const verbs = { floor: ['New worker', 'Tidy'], worker: ['Open', 'Message', 'Send home'], tab: ['Open', 'Close'] }[s.kind]
+const COMBOBOX = (shots: (name: string) => Step[]): Step[] => {
+  const c = (step: string, ...args: unknown[]) => act('combobox', step, ...args)
   return [
-    { type: 'group', label: s.name, items: verbs.map((v) => ({ value: \`\${id}/\${v.toLowerCase()}\`, label: v })) },
-    { type: 'separator' },
-    { type: 'submenu', label: 'Kept', items: [{ value: \`\${id}/drafts\`, label: 'Drafts' }, { value: \`\${id}/reviews\`, label: 'Reviews' }] },
-    { type: 'checkbox', value: \`\${id}/open\`, label: 'Open here', checked: true, closeOnSelect: true },
+    READY,
+    c('start'),
+    c('focus'),
+    { key: 'p' },
+    { wait: 300 },
+    { key: 'e' },
+    { wait: 1200 },
+    { key: 'a' },
+    { wait: 1200 },
+    c('typing', 'pea', ['Peach', 'Pear']),
+    ...shots('combobox'),
+    { key: 'Enter' },
+    { wait: 500 },
+    c('picked', 'peach'),
+    { key: 'Meta+Enter' },
+    { wait: 300 },
+    c('keys', { value: 'peach', open: false, out: 1 }),
+    { key: 'z' },
+    { key: 'z' },
+    { wait: 500 },
+    { key: 'Enter' },
+    { key: 'Meta+Enter' },
+    { wait: 300 },
+    c('keys', { value: 'peach', text: 'Peachzz', open: true, out: 1 }),
+    { key: 'Escape' },
+    { wait: 500 },
+    c('keys', { value: 'peach', text: 'Peach', open: false, out: 1 }),
+    c('selectAll'),
+    { key: 'p' },
+    { key: 'l' },
+    { key: 'u' },
+    { wait: 500 },
+    { key: 'Meta+Enter' },
+    { wait: 500 },
+    c('keys', { value: 'plum', text: 'Plum', open: false, out: 1 }),
+    c('focusTyped'),
+    ...[...'mine'].map((key) => ({ key })),
+    { wait: 500 },
+    { key: 'Enter' },
+    { wait: 500 },
+    c('typed', { value: 'mine', text: 'mine', open: false }),
+    c('focusTyped'),
+    ...[...'cla'].map((key) => ({ key })),
+    { wait: 500 },
+    { key: 'Enter' },
+    { wait: 500 },
+    c('typed', { value: 'cla', text: 'cla', open: false }),
+    c('focusTyped'),
+    ...[...'cla'].map((key) => ({ key })),
+    { wait: 500 },
+    { key: 'ArrowDown' },
+    { key: 'Enter' },
+    { wait: 500 },
+    c('typed', { value: 'claude-a', text: 'claude-a', open: false }),
+    c('focusTyped'),
+    ...[...'claude-b'].map((key) => ({ key })),
+    { wait: 500 },
+    { key: 'Enter' },
+    { wait: 500 },
+    c('typed', { value: 'claude-b', text: 'claude-b', open: false }),
+    { key: 'z' },
+    { key: 'z' },
+    { wait: 500 },
+    { key: 'Escape' },
+    { wait: 500 },
+    c('typed', { value: 'claude-b', text: 'claude-b', open: false }),
+    c('focusTyped'),
+    ...[...'other'].map((key) => ({ key })),
+    { wait: 500 },
+    { key: 'Tab' },
+    { wait: 500 },
+    c('typed', { value: 'claude-b', text: 'claude-b', open: false }),
+    c('labelled'),
+    c('stop'),
+    c('ownAttributes'),
+    c('errors'),
   ]
 }
 
-const menu = document.getElementById('subject-menu')
-const combo = document.getElementById('check:fruit')
-const log = []
-root.addEventListener('payloadchange', (e) => { log.push(['payload', e.detail.value]); menu.items = itemsOf(e.detail.value) })
-root.addEventListener('openchange', (e) => log.push([e.target.localName, 'open', e.detail.value, e.detail.reason]))
-root.addEventListener('action', (e) => log.push(['action', e.detail.value]))
-root.addEventListener('checkedchange', (e) => log.push(['checked', e.detail.value, e.detail.checked]))
-root.addEventListener('keydown', (e) => e.key === 'Enter' && log.push(['enter-out', e.metaKey]))
-root.addEventListener('valuechange', (e) => {
-  if (e.target.id === 'check:model') return void (model = e.detail.value)
-  log.push(['value', e.detail.value, e.detail.reason])
-  fruit = e.detail.value
-})
-
-const fail = (what, seen) => { throw new Error(\`\${what}: \${JSON.stringify(seen)}\`) }
-const near = (a, b) => Math.abs(a - b) <= 12
-const content = () => menu.querySelector('[data-slot="menu-content"]:not([data-nested])')
-const shown = (el) => !!el && el.getClientRects().length > 0
-const labels = (el) => [...(el?.querySelectorAll('[role^="menuitem"]') ?? [])].filter((i) => i.closest('[data-slot="menu-content"]') === el).map((i) => i.textContent.trim())
-const marked = () => [...document.querySelectorAll('tower-menu-area')].filter((a) => a.matches(':state(open)')).map((a) => a.getAttribute('payload'))
-const area = (i) => document.querySelectorAll('tower-menu-area')[i]
-
-window.check = {
-  ready: async () => { await Promise.all(['tower-menu', 'tower-combobox', 'ui-menu', 'ui-combobox'].map((t) => customElements.whenDefined(t))); return true },
-  start: () => { window.check.timer = setInterval(render, 100); return true },
-  stop: () => { clearInterval(window.check.timer); return tick },
-  focusCombobox: () => { combo.querySelector('input').focus(); return document.activeElement.localName },
-  combobox: (text, options) => {
-    const input = combo.querySelector('input')
-    const seen = { text: input.value, caret: input.selectionStart, focused: document.activeElement === input, open: combo.open,
-      options: [...combo.querySelectorAll('[role="option"]')].filter(shown).map((o) => o.textContent.trim()) }
-    if (seen.text !== text || seen.caret !== text.length || !seen.focused || !seen.open || JSON.stringify(seen.options) !== JSON.stringify(options)) fail(\`the combobox lost what was typed (want "\${text}", \${options})\`, seen)
-    return seen
-  },
-  picked: (value) => {
-    const seen = { value: combo.value, attribute: combo.getAttribute('value'), open: combo.open, text: combo.querySelector('input').value, log: log.filter((l) => l[0] === 'value') }
-    if (seen.value !== value || seen.attribute !== value || seen.open) fail(\`the combobox didn't keep "\${value}"\`, seen)
-    if (seen.log.some((l) => l[2] !== 'item-press')) fail('the value written back fired an event', seen)
-    return seen
-  },
-  keys: (want) => {
-    const input = combo.querySelector('input')
-    const seen = { value: combo.value, text: input.value, open: combo.open, out: log.filter((l) => l[0] === 'enter-out').length }
-    if (Object.entries(want).some(([k, v]) => seen[k] !== v)) fail(\`the combobox's keys: want \${JSON.stringify(want)}\`, seen)
-    return seen
-  },
-  focusTyped: () => { const input = document.getElementById('check:model').querySelector('input'); input.focus(); input.select(); return document.activeElement === input },
-  typed: (want) => {
-    const typed = document.getElementById('check:model')
-    const seen = { value: typed.value, attribute: typed.getAttribute('value'), text: typed.querySelector('input').value, open: typed.open }
-    if (Object.entries(want).some(([k, v]) => seen[k] !== v) || seen.attribute !== seen.value) fail(\`the custom combobox: want \${JSON.stringify(want)}\`, seen)
-    return seen
-  },
-  said: () => { window.check.payloads = log.filter((l) => l[0] === 'payload').length; return window.check.payloads },
-  saidAgain: (payload) => {
-    const seen = log.filter((l) => l[0] === 'payload').slice(window.check.payloads)
-    if (JSON.stringify(seen) !== JSON.stringify([['payload', payload]])) fail(\`an opening for \${payload} again should say it once more\`, seen)
-    return seen
-  },
-  labelled: () => {
-    const named = document.getElementById('check:size')
-    const seen = { labelledby: named.querySelector('input').getAttribute('aria-labelledby'), parts: named.querySelectorAll('ui-combobox-label').length }
-    if (seen.labelledby !== 'check/label:size' || seen.parts) fail('a combobox with labelledby should draw no label and name its input by it', seen)
-    return seen
-  },
-  blur: () => { document.activeElement?.blur(); return true },
-  menuAt: (payload, point, first) => {
-    const r = content()?.getBoundingClientRect()
-    const seen = { open: menu.open, at: r && [Math.round(r.x), Math.round(r.y)], items: labels(content()), marked: marked(), payload: menu.api.getPayload() }
-    if (!seen.open || seen.payload !== payload || seen.items[0] !== first) fail(\`the menu isn't open for \${payload}\`, seen)
-    if (point && !(near(r.x, point[0]) && near(r.y, point[1]))) fail(\`the menu isn't at the pointer \${point}\`, seen)
-    if (JSON.stringify(seen.marked) !== JSON.stringify([payload])) fail(\`only \${payload}'s area should show :state(open)\`, seen)
-    return seen
-  },
-  submenu: (items) => {
-    const sub = [...menu.querySelectorAll('[data-slot="menu-content"][data-nested]')].find(shown)
-    const seen = { items: sub ? labels(sub) : null, active: document.activeElement?.textContent?.trim() }
-    if (JSON.stringify(seen.items) !== JSON.stringify(items)) fail('the submenu is not open', seen)
-    return seen
-  },
-  acted: (value) => {
-    const seen = { open: menu.open, last: log.filter((l) => l[0] === 'action').at(-1), marked: marked() }
-    if (seen.open || seen.last?.[1] !== value || seen.marked.length) fail(\`the menu didn't run \${value} and close\`, seen)
-    return seen
-  },
-  checked: (value) => {
-    const seen = { open: menu.open, last: log.filter((l) => l[0] === 'checked').at(-1) }
-    if (seen.open || seen.last?.[1] !== value || seen.last?.[2] !== false) fail(\`the menu didn't fire checkedchange for \${value} and close\`, seen)
-    return seen
-  },
-  openAt: (i) => (menu.openAt(subjects[i].id, area(i)), true),
-  focusButton: (i) => { area(i).querySelector('tower-menu-button button').focus(); return document.activeElement.getAttribute('aria-label') },
-  anchored: (i) => {
-    const b = area(i).querySelector('tower-menu-button button').getBoundingClientRect()
-    const r = content()?.getBoundingClientRect()
-    const seen = { button: [Math.round(b.x), Math.round(b.bottom)], at: r && [Math.round(r.x), Math.round(r.y)], expanded: area(i).querySelector('button').getAttribute('aria-expanded') }
-    if (!r || r.y < b.bottom - 1 || r.y > b.bottom + 16 || seen.expanded !== 'true') fail('the menu is not anchored below its button', seen)
-    return seen
-  },
-  closedTo: (i) => {
-    const button = area(i).querySelector('tower-menu-button button')
-    const seen = { open: menu.open, focused: document.activeElement === button, marked: marked() }
-    if (seen.open || !seen.focused || seen.marked.length) fail('Escape should close the menu and give focus back to its button', seen)
-    return seen
-  },
-  ownAttributes: () => {
-    const written = { 'tower-combobox': ['id', 'name', 'label', 'labelledby', 'placeholder', 'empty', 'value', 'options', 'custom', 'data-owned'], 'tower-menu': ['id', 'data-owned'],
-      'tower-menu-area': ['id', 'for', 'payload'], 'tower-menu-button': ['id', 'for', 'payload', 'label', 'data-owned'] }
-    const extra = Object.entries(written).flatMap(([tag, names]) => [...document.querySelectorAll(tag)].flatMap((el) => [...el.attributes].map((a) => a.name).filter((n) => !names.includes(n)).map((n) => \`\${tag} \${n}\`)))
-    if (extra.length) fail('an element wrote an attribute on itself', extra)
-    return tick
-  },
-  errors: () => window.check.seen,
+const MENU = (shots: (name: string) => Step[]): Step[] => {
+  const m = (step: string, ...args: unknown[]) => act('menu', step, ...args)
+  return [
+    READY,
+    m('start'),
+    { rclick: rowPoint(1) },
+    { wait: 500 },
+    m('menuAt', SUBJECTS[1]!.id, rowPoint(1), 'Open'),
+    { key: 'ArrowDown' },
+    { key: 'ArrowDown' },
+    { key: 'ArrowDown' },
+    { key: 'ArrowRight' },
+    { wait: 500 },
+    m('submenu', ['Drafts', 'Reviews']),
+    ...shots('menu'),
+    { key: 'Enter' },
+    { wait: 500 },
+    m('acted', `${SUBJECTS[1]!.id}/drafts`),
+    m('focusButton', 0),
+    { key: 'Enter' },
+    { wait: 500 },
+    m('menuAt', SUBJECTS[0]!.id, null, 'New worker'),
+    m('anchored', 0),
+    ...shots('button'),
+    { key: 'Escape' },
+    { wait: 500 },
+    m('closedTo', 0),
+    { key: 'Enter' },
+    { wait: 500 },
+    { key: 'End' },
+    { key: 'Enter' },
+    { wait: 500 },
+    m('checked', `${SUBJECTS[0]!.id}/open`),
+    { rclick: rowPoint(3) },
+    { wait: 500 },
+    m('menuAt', SUBJECTS[3]!.id, rowPoint(3), 'Open'),
+    { rclick: rowPoint(2) },
+    { wait: 500 },
+    m('menuAt', SUBJECTS[2]!.id, rowPoint(2), 'Open'),
+    m('openAt', 1),
+    { wait: 500 },
+    m('menuAt', SUBJECTS[1]!.id, null, 'Open'),
+    { key: 'Escape' },
+    { wait: 300 },
+    m('said'),
+    m('openAt', 1),
+    { wait: 500 },
+    m('saidAgain', SUBJECTS[1]!.id),
+    { key: 'Escape' },
+    { wait: 300 },
+    m('focusMore'),
+    { key: 'ArrowDown' },
+    { wait: 500 },
+    m('moreOpen', 'Stats'),
+    ...shots('more'),
+    { key: 'l' },
+    { wait: 200 },
+    m('moreOpen', 'Learning center'),
+    { key: 'Escape' },
+    { wait: 500 },
+    m('moreClosed'),
+    { key: 'ArrowUp' },
+    { wait: 500 },
+    m('moreOpen', 'Stats'),
+    { key: 'Enter' },
+    { wait: 300 },
+    m('moreChecked'),
+    { key: 'Escape' },
+    { wait: 500 },
+    m('moreClosed'),
+    { key: 'ArrowDown' },
+    { wait: 500 },
+    m('moreOpen', 'Stats'),
+    m('moreRadio', 'roomy'),
+    { key: 't' },
+    { wait: 200 },
+    m('moreOpen', 'Tight'),
+    { key: 'Enter' },
+    { wait: 300 },
+    m('moreChose', 'tight'),
+    m('moreRadio', 'tight'),
+    { key: 'Escape' },
+    { wait: 500 },
+    m('moreClosed'),
+    m('stop'),
+    m('ownAttributes'),
+    m('errors'),
+  ]
 }
-window.check.seen = []
-addEventListener('error', (e) => window.check.seen.push(String(e.message)))
-</script>
-</body>
-</html>`
 
-const STEPS = (shots: (name: string) => Step[]): Step[] => [
-  { eval: `new Promise((ready) => { const look = () => (window.check ? ready(window.check.ready()) : setTimeout(look, 50)); look() })` },
-  { eval: 'check.start()' },
-  { eval: 'check.focusCombobox()' },
-  { key: 'p' },
-  { wait: 300 },
-  { key: 'e' },
-  { wait: 1200 },
-  { key: 'a' },
-  { wait: 1200 },
-  { eval: `check.combobox('pea', ['Peach', 'Pear'])` },
-  ...shots('combobox'),
-  { key: 'Enter' },
-  { wait: 500 },
-  { eval: `check.picked('peach')` },
-  { key: 'Meta+Enter' },
-  { wait: 300 },
-  { eval: `check.keys({ value: 'peach', open: false, out: 1 })` },
-  { key: 'z' },
-  { key: 'z' },
-  { wait: 500 },
-  { key: 'Enter' },
-  { key: 'Meta+Enter' },
-  { wait: 300 },
-  { eval: `check.keys({ value: 'peach', text: 'Peachzz', open: true, out: 1 })` },
-  { key: 'Escape' },
-  { wait: 500 },
-  { eval: `check.keys({ value: 'peach', text: 'Peach', open: false, out: 1 })` },
-  { eval: `document.getElementById('check:fruit').querySelector('input').select(), true` },
-  { key: 'p' },
-  { key: 'l' },
-  { key: 'u' },
-  { wait: 500 },
-  { key: 'Meta+Enter' },
-  { wait: 500 },
-  { eval: `check.keys({ value: 'plum', text: 'Plum', open: false, out: 1 })` },
-  { eval: 'check.focusTyped()' },
-  ...[...'mine'].map((key) => ({ key })),
-  { wait: 500 },
-  { key: 'Enter' },
-  { wait: 500 },
-  { eval: `check.typed({ value: 'mine', text: 'mine', open: false })` },
-  { eval: 'check.focusTyped()' },
-  ...[...'cla'].map((key) => ({ key })),
-  { wait: 500 },
-  { key: 'Enter' },
-  { wait: 500 },
-  { eval: `check.typed({ value: 'cla', text: 'cla', open: false })` },
-  { eval: 'check.focusTyped()' },
-  ...[...'cla'].map((key) => ({ key })),
-  { wait: 500 },
-  { key: 'ArrowDown' },
-  { key: 'Enter' },
-  { wait: 500 },
-  { eval: `check.typed({ value: 'claude-a', text: 'claude-a', open: false })` },
-  { eval: 'check.focusTyped()' },
-  ...[...'claude-b'].map((key) => ({ key })),
-  { wait: 500 },
-  { key: 'Enter' },
-  { wait: 500 },
-  { eval: `check.typed({ value: 'claude-b', text: 'claude-b', open: false })` },
-  { key: 'z' },
-  { key: 'z' },
-  { wait: 500 },
-  { key: 'Escape' },
-  { wait: 500 },
-  { eval: `check.typed({ value: 'claude-b', text: 'claude-b', open: false })` },
-  { eval: 'check.focusTyped()' },
-  ...[...'other'].map((key) => ({ key })),
-  { wait: 500 },
-  { key: 'Tab' },
-  { wait: 500 },
-  { eval: `check.typed({ value: 'claude-b', text: 'claude-b', open: false })` },
-  { eval: 'check.labelled()' },
-  { eval: 'check.blur()' },
-  { rclick: rowPoint(1) },
-  { wait: 500 },
-  { eval: `check.menuAt('${SUBJECTS[1]!.id}', ${JSON.stringify(rowPoint(1))}, 'Open')` },
-  { key: 'ArrowDown' },
-  { key: 'ArrowDown' },
-  { key: 'ArrowDown' },
-  { key: 'ArrowRight' },
-  { wait: 500 },
-  { eval: `check.submenu(['Drafts', 'Reviews'])` },
-  ...shots('menu'),
-  { key: 'Enter' },
-  { wait: 500 },
-  { eval: `check.acted('${SUBJECTS[1]!.id}/drafts')` },
-  { eval: 'check.focusButton(0)' },
-  { key: 'Enter' },
-  { wait: 500 },
-  { eval: `check.menuAt('${SUBJECTS[0]!.id}', null, 'New worker')` },
-  { eval: 'check.anchored(0)' },
-  ...shots('button'),
-  { key: 'Escape' },
-  { wait: 500 },
-  { eval: 'check.closedTo(0)' },
-  { key: 'Enter' },
-  { wait: 500 },
-  { key: 'End' },
-  { key: 'Enter' },
-  { wait: 500 },
-  { eval: `check.checked('${SUBJECTS[0]!.id}/open')` },
-  { rclick: rowPoint(3) },
-  { wait: 500 },
-  { eval: `check.menuAt('${SUBJECTS[3]!.id}', ${JSON.stringify(rowPoint(3))}, 'Open')` },
-  { rclick: rowPoint(2) },
-  { wait: 500 },
-  { eval: `check.menuAt('${SUBJECTS[2]!.id}', ${JSON.stringify(rowPoint(2))}, 'Open')` },
-  { eval: 'check.openAt(1)' },
-  { wait: 500 },
-  { eval: `check.menuAt('${SUBJECTS[1]!.id}', null, 'Open')` },
-  { key: 'Escape' },
-  { wait: 300 },
-  { eval: 'check.said()' },
-  { eval: 'check.openAt(1)' },
-  { wait: 500 },
-  { eval: `check.saidAgain('${SUBJECTS[1]!.id}')` },
-  { key: 'Escape' },
-  { wait: 300 },
-  { eval: 'check.stop()' },
-  { eval: 'check.ownAttributes()' },
-  { eval: 'check.errors()' },
-]
+const SPLIT = (shots: (name: string) => Step[]): Step[] => {
+  const s = (step: string, ...args: unknown[]) => act('split', step, ...args)
+  return [
+    READY,
+    s('start'),
+    { wait: 300 },
+    s('sized', 'files', 160, []),
+    s('sized', 'log', 60, []),
+    s('focus', 'files'),
+    { key: 'ArrowRight' },
+    { wait: 500 },
+    s('sized', 'files', 184, [184]),
+    { key: 'Shift+ArrowRight' },
+    { wait: 500 },
+    s('sized', 'files', 298, [184, 298]),
+    s('focus', 'log'),
+    { key: 'ArrowUp' },
+    { wait: 500 },
+    s('sized', 'log', 84, [84]),
+    s('width', 360),
+    { wait: 500 },
+    s('sized', 'files', 238, [184, 298]),
+    s('width', 420),
+    { wait: 500 },
+    s('sized', 'files', 298, [184, 298]),
+    ...shots('split'),
+    s('stop'),
+    s('ownAttributes'),
+    s('errors'),
+  ]
+}
 
-/** Serves the page, the design and every module it reaches. */
+const ESCAPE_OUT = (shots: (name: string) => Step[]): Step[] => {
+  const e = (step: string, ...args: unknown[]) => act('escape-out', step, ...args)
+  return [READY, e('open'), { wait: 300 }, e('opened'), ...shots('escape-out'), { key: 'Escape' }, { wait: 500 }, e('closed')]
+}
+
+const POPOVER = (shots: (name: string) => Step[]): Step[] => {
+  const p = (step: string, ...args: unknown[]) => act('popover', step, ...args)
+  return [
+    READY,
+    p('start'),
+    p('focusButton'),
+    { key: 'Enter' },
+    { wait: 500 },
+    p('opened', 'trigger-press'),
+    ...shots('popover'),
+    p('redraw'),
+    { wait: 300 },
+    p('opened', 'trigger-press'),
+    { key: 'Escape' },
+    { wait: 500 },
+    p('closed', ['escape-key'], true),
+    { click: POINTS.button },
+    { wait: 500 },
+    p('opened', 'trigger-press'),
+    { click: POINTS.button },
+    { wait: 500 },
+    p('closed', ['trigger-press'], true),
+    { click: POINTS.button },
+    { wait: 500 },
+    p('opened', 'trigger-press'),
+    { click: POINTS.frame },
+    { wait: 500 },
+    p('closed', ['window-blur', 'focus-out'], false),
+    { click: POINTS.button },
+    { wait: 500 },
+    p('opened', 'trigger-press'),
+    { click: POINTS.empty },
+    { wait: 500 },
+    p('closed', ['outside-press'], false),
+    p('drawAnew'),
+    { wait: 300 },
+    p('bound'),
+    p('focusButton'),
+    { key: 'Enter' },
+    { wait: 500 },
+    p('opened', 'trigger-press'),
+    { key: 'Escape' },
+    { wait: 500 },
+    p('closed', ['escape-key'], true),
+    p('stop'),
+    p('ownAttributes'),
+    p('errors'),
+  ]
+}
+
+const COLLAPSIBLE = (shots: (name: string) => Step[]): Step[] => {
+  const f = (step: string, ...args: unknown[]) => act('collapsible', step, ...args)
+  return [
+    READY,
+    f('start'),
+    { wait: 300 },
+    f('closed', null, false),
+    f('focusButton'),
+    { key: 'Enter' },
+    { wait: 500 },
+    f('opened', 'trigger-press'),
+    ...shots('collapsible'),
+    f('redraw'),
+    { wait: 300 },
+    f('opened', 'trigger-press'),
+    { key: 'Enter' },
+    { wait: 500 },
+    f('closed', 'trigger-press', true),
+    { click: FOLD_POINTS.button },
+    { wait: 500 },
+    f('opened', 'trigger-press'),
+    f('focusInside'),
+    f('setOpen', false),
+    { wait: 500 },
+    f('closed', null, true),
+    f('setOpen', true),
+    { wait: 500 },
+    f('opened', null),
+    { click: FOLD_POINTS.button },
+    { wait: 500 },
+    f('closed', 'trigger-press', true),
+    f('stop'),
+    f('ownAttributes'),
+    f('errors'),
+  ]
+}
+
+const CHOICE = (shots: (name: string) => Step[]): Step[] => {
+  const c = (step: string, ...args: unknown[]) => act('choice', step, ...args)
+  return [
+    READY,
+    c('start'),
+    c('focusBefore'),
+    c('chosen', 'm'),
+    c('oneStop'),
+    { key: 'Tab' },
+    { wait: 200 },
+    c('focused', 'm'),
+    { key: 'ArrowRight' },
+    { wait: 300 },
+    c('chosen', 'l', 'list-navigation'),
+    c('focused', 'l'),
+    c('oneStop'),
+    { key: 'ArrowRight' },
+    { wait: 300 },
+    c('chosen', 's', 'list-navigation'),
+    { key: 'ArrowLeft' },
+    { wait: 300 },
+    c('chosen', 'l', 'list-navigation'),
+    { key: 'ArrowLeft' },
+    { wait: 300 },
+    c('chosen', 'm', 'list-navigation'),
+    ...shots('choice'),
+    { key: 'Tab' },
+    { wait: 200 },
+    c('focused', 'after'),
+    { key: 'Shift+Tab' },
+    { wait: 200 },
+    c('focused', 'm'),
+    { click: CHOICE_POINTS.small },
+    { wait: 300 },
+    c('chosen', 's', 'item-press'),
+    c('clicks', ['s']),
+    c('icons'),
+    c('stop'),
+    c('ownAttributes'),
+    c('errors'),
+  ]
+}
+
+const TOASTS = (shots: (name: string) => Step[]): Step[] => {
+  const t = (step: string, ...args: unknown[]) => act('toasts', step, ...args)
+  return [READY, t('visible'), ...shots('toasts'), { wait: 4500 }, t('visible')]
+}
+
+const TABS = (shots: (name: string) => Step[]): Step[] => {
+  const t = (step: string, ...args: unknown[]) => act('tabs', step, ...args)
+  return [
+    READY,
+    t('focusBefore'),
+    t('shown', 'look', null),
+    { key: 'Tab' },
+    { wait: 200 },
+    t('focused', 'look'),
+    { key: 'ArrowDown' },
+    { wait: 300 },
+    t('focused', 'frame'),
+    t('shown', 'look', null),
+    { key: 'Enter' },
+    { wait: 300 },
+    t('shown', 'frame', ['frame', 'item-press']),
+    t('sameFrame'),
+    ...shots('tabs'),
+    { key: 'End' },
+    { wait: 200 },
+    t('focused', 'alerts'),
+    { key: ' ' },
+    { wait: 300 },
+    t('shown', 'alerts', ['alerts', 'item-press']),
+    t('choiceInPanel'),
+    { key: 'Home' },
+    { wait: 200 },
+    t('focused', 'look'),
+    { key: 'Enter' },
+    { wait: 300 },
+    t('shown', 'look', ['look', 'item-press']),
+    { key: 'Tab' },
+    { wait: 200 },
+    t('focused', 'inside'),
+    t('openAt', 'frame'),
+    { wait: 300 },
+    t('shown', 'frame', ['look', 'item-press']),
+    t('sameFrame'),
+    t('addTab'),
+    { wait: 200 },
+    t('sameFrame'),
+    t('row'),
+    t('ownAttributes'),
+    t('errors'),
+  ]
+}
+
+const SETTINGS = (shots: (name: string) => Step[]): Step[] => {
+  const t = (step: string, ...args: unknown[]) => act('settings', step, ...args)
+  return [
+    READY,
+    t('ready'),
+    t('sidebar'),
+    t('rows', 'extensions', ['tidy', 'every']),
+    t('rows', 'alerts', ['chime', 'pace']),
+    t('choices', 'alerts', 'chime', [['soft', null], ['bright', null], ['none', null]]),
+    t('choices', 'alerts', 'pace', [['Calm', 'Every ten minutes.'], ['Busy', 'Every minute.']]),
+    t('floorSet'),
+    t('refuse'),
+    t('clear'),
+    t('choose'),
+    t('displayAt', 'alerts'),
+    t('focusTab'),
+    { key: 'ArrowDown' },
+    { wait: 200 },
+    { key: 'Enter' },
+    { wait: 300 },
+    t('shown', 'layout'),
+    ...shots('settings'),
+    t('docSides', ['left', 'right']),
+    t('focusDocSide', 'contents'),
+    { key: 'ArrowRight' },
+    { wait: 200 },
+    t('docSides', ['right', 'right']),
+    t('focusDocSide', 'gutter'),
+    { key: 'ArrowLeft' },
+    { wait: 200 },
+    t('docSides', ['right', 'left']),
+    ...shots('settings-documents'),
+    t('focusTermSize'),
+    { key: '1' },
+    { wait: 100 },
+    t('termPreview', 9, 13),
+    { key: '8' },
+    { wait: 100 },
+    t('termPreview', 18, 13),
+    t('focusFace', 'mono'),
+    { key: 'Q' },
+    { key: 'Enter' },
+    { wait: 200 },
+    t('face', 'mono', 'Q'),
+    { key: 'Z' },
+    { key: 'Tab' },
+    { wait: 200 },
+    t('face', 'mono', 'Q'),
+    t('focusFace', 'mono'),
+    { key: 'Backspace' },
+    { key: 'Tab' },
+    { wait: 200 },
+    t('face', 'mono', 'Q'),
+    t('focusFace', 'mono'),
+    { key: 'Backspace' },
+    { key: 'Enter' },
+    { wait: 200 },
+    t('face', 'mono', ''),
+    { eval: `playground.act('settings', 'previewAt', 380, 300).then((r) => (window.previewTop = r[0].value))` },
+    { wheel: [380, 300, 2] },
+    { wait: 500 },
+    { eval: `playground.act('settings', 'scrolledFrom', window.previewTop).then((r) => r[0].value)` },
+    t('errors'),
+  ]
+}
+
+const TOOLBAR = (shots: (name: string) => Step[]): Step[] => {
+  const t = (step: string, ...args: unknown[]) => act('toolbar', step, ...args)
+  return [
+    READY,
+    t('start'),
+    t('drawn'),
+    t('focusBefore'),
+    { key: 'Tab' },
+    { wait: 300 },
+    t('at', 'Ask'),
+    t('tipStands', 'top'),
+    ...shots('toolbar-tip-top'),
+    t('tipSide', 'bottom'),
+    { key: 'ArrowRight' },
+    { wait: 300 },
+    t('at', 'Listen'),
+    t('tipStands', 'bottom'),
+    ...shots('toolbar'),
+    { key: 'ArrowRight' },
+    { key: 'ArrowRight' },
+    { wait: 300 },
+    t('at', 'Ask'),
+    { key: 'ArrowLeft' },
+    { wait: 300 },
+    t('at', 'Summarize'),
+    { key: 'Tab' },
+    { wait: 300 },
+    t('at', 'after'),
+    { key: 'Shift+Tab' },
+    { wait: 300 },
+    t('at', 'Summarize'),
+    { key: 'Enter' },
+    { wait: 300 },
+    { eval: `playground.act('toolbar', 'pressed').then((r) => { const p = r[0].value; if (p.at(-1) !== 'Summarize') throw new Error('Enter should press Summarize: ' + JSON.stringify(p)); return p })` },
+    t('stop'),
+    { eval: `playground.act('toolbar', 'errors').then((r) => { if (r[0].value.length) throw new Error(JSON.stringify(r[0].value)); return r[0].value })` },
+  ]
+}
+
+const DEFINED = (): Step[] => {
+  const d = (step: string, ...args: unknown[]) => act('defined', step, ...args)
+  return [READY, d('drawn', 'once'), d('focus'), { key: 'ArrowRight' }, { wait: 300 }, d('chose', 'remind')]
+}
+
+const BRIEF = (shots: (name: string) => Step[]): Step[] => {
+  const b = (step: string, ...args: unknown[]) => act('brief', step, ...args)
+  return [
+    READY,
+    b('closed'),
+    b('openFold'),
+    b('closeFold'),
+    b('openFold'),
+    b('closeFold'),
+    b('following'),
+    b('openLast'),
+    b('following'),
+    { wheel: [195, 260, -4] },
+    { wait: 300 },
+    b('add'),
+    b('reading', 4),
+    ...shots('brief'),
+    { click: [195, 502] },
+    { wait: 300 },
+    b('following'),
+  ]
+}
+
+/** In the markdown editor's scene: the first task's box, and the toolbar's Bold over the paragraph's first word selected. */
+const TASK_BOX: [number, number] = [35, 336]
+const BOLD: [number, number] = [47, 94]
+/** In the markdown editor's scene, the document reset: the grips by the quote, the paragraph and the checked task, and where each is dropped (the top of the text, its end, above the first task). */
+const QUOTE_GRIP: [number, number] = [20, 222]
+const PARAGRAPH_GRIP: [number, number] = [20, 126]
+const DONE_GRIP: [number, number] = [20, 357]
+const TEXT_TOP: [number, number] = [200, 68]
+const TEXT_END: [number, number] = [200, 441]
+const FIRST_TASK: [number, number] = [200, 331]
+/** The search panel's Whole word switch. */
+const WHOLE_WORD: [number, number] = [754, 70]
+const TEXT_PARAGRAPH = 'Some **bold** words, *emphasis*, `code` and a [link](https://example.com).'
+/** In the markdown editor's scene, the document reset: the table grid's cell "2". */
+const TABLE_CELL: [number, number] = [94, 289]
+/** In the markdown editor's scene, `MERGE` set: the intro line's grip, and the end of the text, below the last paragraph. */
+const INTRO_GRIP: [number, number] = [20, 126]
+const MERGE_END: [number, number] = [200, 300]
+const MERGE = '# Title\n\nIntro line\n- a\n- b\n\nLast paragraph'
+const COLUMNS = ['1 column', '2 columns', '3 columns', '4 columns', '5 columns']
+const ROWS = ['1 row', '2 rows', '3 rows', '4 rows', '5 rows']
+/** Every slash command, in the order offered. */
+const SLASH_LABELS = ['Heading 1', 'Heading 2', 'Heading 3', 'Bulleted list', 'Numbered list', 'Task', 'Quote', 'Code block', 'Table', 'Divider']
+
+const MARKDOWN_EDITOR = (shots: (name: string) => Step[]): Step[] => {
+  const m = (step: string, ...args: unknown[]) => act('markdown-editor', step, ...args)
+  return [
+    READY,
+    m('untouched'),
+    m('start'),
+    m('focus'),
+    { key: 'h' },
+    { key: 'i' },
+    { wait: 500 },
+    m('typed', 'hi'),
+    m('previewed'),
+    { key: 'Meta+z' },
+    { wait: 300 },
+    m('undone'),
+    ...shots('markdown-editor'),
+    { key: 'x' },
+    { wait: 300 },
+    m('typed', 'x'),
+    m('focusAfter'),
+    { wait: 300 },
+    m('changed', 1),
+    m('replace', 'Replaced'),
+    m('focus'),
+    m('focusAfter'),
+    { wait: 300 },
+    { eval: `playground.act('markdown-editor', 'events').then((r) => { const n = r[0].value.filter((e) => e.t === 'change').length; if (n !== 1) throw new Error('a focus leaving with nothing typed should fire no change: ' + n); return n })` },
+    m('focus'),
+    m('lock', true),
+    { eval: `playground.act('markdown-editor', 'focused').then((r) => { if (!r[0].value) throw new Error('the focus should stay in the editor made readonly, or the key below reaches nothing'); return r[0].value })` },
+    { key: 'q' },
+    { wait: 300 },
+    { eval: `playground.act('markdown-editor', 'value').then((r) => { if (r[0].value !== 'Replaced') throw new Error('readonly should keep keys out: ' + JSON.stringify(r[0].value)); return r[0].value })` },
+    m('lock', false),
+    m('reset'),
+    m('focus'),
+    m('blocks'),
+    m('taskBox', TASK_BOX),
+    { click: TASK_BOX },
+    { wait: 300 },
+    m('toggled'),
+    { key: 'Meta+z' },
+    { wait: 300 },
+    m('undone'),
+    { key: 'ArrowDown' },
+    { key: 'ArrowDown' },
+    ...Array.from({ length: 4 }, (): Step => ({ key: 'Shift+ArrowRight' })),
+    { wait: 300 },
+    m('formatButton', 'Bold', BOLD),
+    ...shots('markdown-editor-toolbar'),
+    { click: BOLD },
+    { wait: 300 },
+    m('formatted', '**Some**'),
+    m('formatButton', 'Bold', BOLD),
+    { click: BOLD },
+    { wait: 300 },
+    m('undone'),
+    { key: 'ArrowRight' },
+    { key: 'Shift+ArrowDown' },
+    { key: 'Shift+ArrowDown' },
+    { wait: 300 },
+    m('anchored'),
+    { key: 'Meta+ArrowDown' },
+    { key: 'Enter' },
+    { key: '/' },
+    { wait: 200 },
+    m('slash', SLASH_LABELS),
+    ...shots('markdown-editor-slash'),
+    { key: 'q' },
+    { key: 'u' },
+    { wait: 200 },
+    m('slash', ['Quote']),
+    { key: 'Enter' },
+    { wait: 200 },
+    m('slash', null),
+    m('ends', '```\n> '),
+    { key: 'Enter' },
+    { key: '/' },
+    { key: 'Escape' },
+    { key: 'h' },
+    { wait: 200 },
+    m('slash', null),
+    m('ends', '\n/h'),
+    { key: 'Home' },
+    { key: '/' },
+    { wait: 200 },
+    m('slash', null),
+    { key: 'End' },
+    { key: 'Enter' },
+    ...[...'/div'].map((key): Step => ({ key })),
+    { key: 'Enter' },
+    { wait: 200 },
+    m('ends', '\n//h\n***\n'),
+    ...[' ', ' ', ...'/code'].map((key): Step => ({ key })),
+    { wait: 200 },
+    m('slash', ['Code block']),
+    { key: 'Enter' },
+    { wait: 200 },
+    m('ends', '***\n  ```\n  \n  ```'),
+    m('reset'),
+    m('focus'),
+    { key: 'Meta+ArrowDown' },
+    { key: 'Enter' },
+    ...[...'/tab'].map((key): Step => ({ key })),
+    { wait: 200 },
+    m('slash', ['Table']),
+    { key: 'Enter' },
+    { wait: 200 },
+    m('slash', COLUMNS, 'Slash/Table/Columns', '1 column'),
+    { key: 'ArrowDown' },
+    { key: 'Enter' },
+    { wait: 200 },
+    m('slash', ROWS, 'Slash/Table/Columns/Rows', '1 row'),
+    { key: 'ArrowDown' },
+    ...shots('markdown-editor-table-rows'),
+    { key: 'Escape' },
+    { wait: 200 },
+    m('slash', COLUMNS, 'Slash/Table/Columns', '2 columns'),
+    { key: 'Escape' },
+    { wait: 200 },
+    m('slash', ['Table'], '', 'Table'),
+    { key: 'Enter' },
+    { key: 'ArrowDown' },
+    { key: 'Enter' },
+    { key: 'ArrowDown' },
+    { key: 'ArrowDown' },
+    { key: 'Enter' },
+    { wait: 200 },
+    m('slash', null),
+    m('ends', '```\n| Column | Column |\n| --- | --- |\n|  |  |\n|  |  |\n|  |  |'),
+    { key: 'x' },
+    { wait: 200 },
+    m('ends', '| --- | --- |\n| x |  |\n|  |  |\n|  |  |'),
+    { key: 'Meta+ArrowDown' },
+    { key: 'Enter' },
+    ...[...'/tab'].map((key): Step => ({ key })),
+    { key: 'Enter' },
+    { key: 'Escape' },
+    { key: 'Escape' },
+    { key: 'Escape' },
+    { wait: 200 },
+    m('slash', null),
+    m('ends', '\n/tab'),
+    m('reset'),
+    m('focus'),
+    { key: 'Meta+ArrowDown' },
+    { key: 'Enter' },
+    ...[...'- foo'].map((key): Step => ({ key })),
+    { key: 'Enter' },
+    { wait: 200 },
+    m('ends', '```\n- foo\n- '),
+    { key: 'Enter' },
+    { wait: 200 },
+    m('ends', '```\n- foo\n'),
+    { key: 'Enter' },
+    ...[...'3. x'].map((key): Step => ({ key })),
+    { key: 'Enter' },
+    { wait: 200 },
+    m('ends', '- foo\n\n3. x\n4. '),
+    { key: 'Enter' },
+    { key: 'Enter' },
+    ...[...'- [ ] t'].map((key): Step => ({ key })),
+    { key: 'Enter' },
+    { wait: 200 },
+    m('ends', '3. x\n\n- [ ] t\n- [ ] '),
+    m('reset'),
+    m('grid', [['a', 'b'], ['1', '2']]),
+    m('cell', '2', TABLE_CELL),
+    { click: TABLE_CELL },
+    { wait: 300 },
+    m('grid', null),
+    { key: '9' },
+    { wait: 200 },
+    m('has', '| 92 |'),
+    m('reset'),
+    m('focus'),
+    { key: 'ArrowDown' },
+    { key: 'ArrowDown' },
+    ...Array.from({ length: 4 }, (): Step => ({ key: 'Shift+ArrowRight' })),
+    { key: 'Meta+b' },
+    { wait: 200 },
+    m('has', '**Some**'),
+    m('chord', 'b', true),
+    { key: 'Meta+i' },
+    { key: 'Meta+e' },
+    { wait: 200 },
+    m('has', '***`Some`***'),
+    m('chord', 'i', true),
+    m('chord', 'e', true),
+    { key: 'Meta+k' },
+    m('chord', 'k', false),
+    m('reset'),
+    m('focus'),
+    { key: 'N' },
+    { key: 'Escape' },
+    { wait: 200 },
+    m('stayed', ['N', 'Escape'], 'N'),
+    // `tool:webkit` has no key code for `?`.
+    { chrome: [{ key: '?' }, { wait: 200 }, m('stayed', ['?'], 'N?')] },
+    m('reset'),
+    m('focus'),
+    { key: 'Meta+f' },
+    { wait: 300 },
+    m('find', { field: 'search', count: '', pressed: [] }),
+    ...[...'one'].map((key): Step => ({ key })),
+    { key: 'Enter' },
+    { wait: 200 },
+    m('find', { field: 'search', count: '1 of 2', pressed: [] }),
+    ...shots('markdown-editor-find'),
+    { click: WHOLE_WORD },
+    { wait: 200 },
+    m('find', { count: '1 of 1', pressed: ['wholeWord'] }),
+    m('replaceField'),
+    ...[...'two'].map((key): Step => ({ key })),
+    { key: 'Meta+Enter' },
+    { wait: 200 },
+    m('has', '- two\n'),
+    m('has', '- [x] done'),
+    { key: 'Escape' },
+    { wait: 200 },
+    m('find', null),
+    m('reset'),
+    { chrome: [...grab(QUOTE_GRIP), ...glide(QUOTE_GRIP, TEXT_TOP), ...shots('markdown-editor-drag'), { button: 'up' }, m('reset')] },
+    { hover: QUOTE_GRIP },
+    { wait: 200 },
+    m('grip', 'a quote', QUOTE_GRIP),
+    { drag: [QUOTE_GRIP, TEXT_TOP] },
+    { wait: 300 },
+    m('moved', '> a quote', '\n\n', '# Notes'),
+    m('focus'),
+    { key: 'Meta+z' },
+    { wait: 300 },
+    m('undone'),
+    m('reset'),
+    { hover: PARAGRAPH_GRIP },
+    { wait: 200 },
+    m('grip', 'Some', PARAGRAPH_GRIP),
+    { drag: [PARAGRAPH_GRIP, TEXT_END] },
+    { wait: 300 },
+    m('moved', TEXT_PARAGRAPH, '\n\n', null),
+    m('reset'),
+    { hover: DONE_GRIP },
+    { wait: 200 },
+    m('grip', 'done', DONE_GRIP),
+    { drag: [DONE_GRIP, FIRST_TASK] },
+    { wait: 300 },
+    m('moved', '- [x] done', '\n', '- [ ] a task'),
+    m('replace', MERGE),
+    { hover: INTRO_GRIP },
+    { wait: 200 },
+    m('grip', 'Intro', INTRO_GRIP),
+    { drag: [INTRO_GRIP, MERGE_END] },
+    { wait: 300 },
+    m('is', '# Title\n\n- a\n- b\n\nLast paragraph\n\nIntro line'),
+    m('stop'),
+    { eval: `playground.act('markdown-editor', 'errors').then((r) => { if (r[0].value.length) throw new Error(JSON.stringify(r[0].value)); return r[0].value })` },
+  ]
+}
+
+/** The scenes checked, each on a page of its own, with its steps. */
+const DOCUMENT = (shots: (name: string) => Step[]): Step[] => {
+  const d = (step: string, ...args: unknown[]) => act('document', step, ...args)
+  return [READY, d('ready'), d('subjects'), ...shots('document')]
+}
+
+const RUNS = { combobox: COMBOBOX, menu: MENU, split: SPLIT, 'escape-out': ESCAPE_OUT, popover: POPOVER, toolbar: TOOLBAR, collapsible: COLLAPSIBLE, toasts: TOASTS, choice: CHOICE, tabs: TABS, 'markdown-editor': MARKDOWN_EDITOR, settings: SETTINGS, document: DOCUMENT, defined: DEFINED, brief: BRIEF }
+
+/** Serves the playground, the design and every module it reaches. */
 async function serve() {
   const server = createServer(async (req, res) => {
     const url = (req.url ?? '/').split('?')[0]!
     try {
-      if (url === '/') return res.writeHead(200, { 'content-type': 'text/html' }).end(PAGE)
+      const own = path.join(PLAYGROUND, url === '/' ? 'index.html' : url)
+      if (own.startsWith(PLAYGROUND + path.sep) && existsSync(own) && statSync(own).isFile())
+        return res.writeHead(200, { 'content-type': own.endsWith('.html') ? 'text/html' : 'text/javascript' }).end(readFileSync(own))
       if (url === '/design.css') return res.writeHead(200, { 'content-type': 'text/css' }).end(designCss())
       const font = fonts.find((f) => url === `/fonts/${f.file}`)
       if (font) return res.writeHead(200, { 'content-type': 'font/woff2' }).end(readFileSync(fontFile(font)))
@@ -367,26 +943,46 @@ async function serve() {
 /** Runs the steps in headless Chrome, a failed check throwing. */
 async function inChrome(url: string, steps: Step[]) {
   await withPage(url, { width: 900, height: 600, scale: 2 }, async (page) => {
-    for (const step of steps) {
-      if ('eval' in step) console.log(`✔ ${step.eval}  ${JSON.stringify(await page.eval(step.eval))}`)
-      else if ('rclick' in step) {
-        await page.mouse(...step.rclick)
-        await page.press('right', true)
-        await page.press('right', false)
-      } else if ('key' in step) await page.key(step.key)
-      else if ('wait' in step) await sleep(step.wait)
-      else await page.shot(step.shot)
+    const run = async (steps: Step[]) => {
+      for (const step of steps) {
+        if ('eval' in step) console.log(`✔ ${step.eval}  ${JSON.stringify(await page.eval(step.eval))}`)
+        else if ('click' in step) {
+          await page.mouse(...step.click)
+          await page.press('left', true)
+          await page.press('left', false)
+        } else if ('rclick' in step) {
+          await page.mouse(...step.rclick)
+          await page.press('right', true)
+          await page.press('right', false)
+        } else if ('wheel' in step) {
+          const [x, y, notches] = step.wheel
+          await page.mouse(x, y)
+          await page.wheel(notches * 100)
+        } else if ('hover' in step) await page.mouse(...step.hover)
+        else if ('button' in step) await page.press('left', step.button === 'down')
+        else if ('drag' in step) await run([...grab(step.drag[0]), ...glide(...step.drag), { button: 'up' }])
+        else if ('key' in step) await page.key(step.key)
+        else if ('wait' in step) await sleep(step.wait)
+        else if ('chrome' in step) await run(step.chrome)
+        else await page.shot(step.shot)
+      }
     }
+    await run(steps)
     if (page.errors.length) throw new Error(`the page reported ${page.errors.length} errors`)
   })
 }
 
 /** Runs the steps in WebKit through `tool:webkit`, which fails at the first check that throws. */
 async function inWebKit(url: string, steps: Step[]) {
-  const args = steps.flatMap((step) =>
-    'eval' in step ? ['--eval', step.eval]
+  const args = steps.flatMap((step): string[] =>
+    'chrome' in step || 'button' in step ? []
+    : 'hover' in step ? ['--drag', [...step.hover, ...step.hover].join(',')]
+    : 'drag' in step ? ['--drag', step.drag.flat().join(',')]
+    : 'eval' in step ? ['--eval', step.eval]
+    : 'click' in step ? ['--click', step.click.join(',')]
     : 'rclick' in step ? ['--rclick', step.rclick.join(',')]
-    : 'key' in step ? ['--key', step.key]
+    : 'wheel' in step ? ['--wheel', step.wheel.join(',')]
+    : 'key' in step ? ['--key', step.key === ' ' ? 'Space' : step.key]
     : 'wait' in step ? ['--wait', String(step.wait)]
     : ['--shot', step.shot],
   )
@@ -397,12 +993,12 @@ async function inWebKit(url: string, steps: Step[]) {
 
 async function main() {
   const [engine, flag, dir] = process.argv.slice(2) as [Engine | 'serve', string | undefined, string | undefined]
-  if (engine === 'serve') return console.log((await serve()).url)
+  if (engine === 'serve') return console.log(`${(await serve()).url}?alone`)
   if (!ENGINES.includes(engine) || (flag && (flag !== '--shots' || !dir))) throw new Error(`usage: tsx scripts/lib-ui-check.ts ${ENGINES.join('|')} [--shots <dir>]`)
   const shots = (name: string): Step[] => (dir ? [{ shot: path.resolve(dir, `${engine}-${name}.png`) }] : [])
   const served = await serve()
   try {
-    await (engine === 'chrome' ? inChrome : inWebKit)(served.url, STEPS(shots))
+    for (const [scene, steps] of Object.entries(RUNS)) await (engine === 'chrome' ? inChrome : inWebKit)(sceneUrl(served.url, scene), steps(shots))
     console.log(`\n${engine}: every check passed`)
   } finally {
     served.close()

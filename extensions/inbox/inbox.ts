@@ -1,0 +1,128 @@
+/**
+ * The Inbox: what wants the viewer and what is new to them, derived from the board and their marks (`marks.ts`), nothing
+ * stored of its own. What needs them comes first, in the board's order: a worker's ask or failure (`board.waiting`), an
+ * extension's ask (`board.asks`, added by the client's `inboxOf`), a worker stranded on duty. What is new follows, newest
+ * first: a worker's answers past their mark, a document a worker showed after they last read it, a review note someone
+ * else left. What they are done with is left out, and so is what workers long gone home left but a pinned document
+ * (`retention.ts`). Pure.
+ */
+import type { Board, Card, CardShown, Floor } from '/lib/board.js'
+import { cardsOf, workerKeyOf } from '/lib/board.js'
+import { shownKey } from '/lib/cards.js'
+import { isNews, readSince, unreadOf, type Marks, type Read } from './marks.ts'
+import type { Forgotten } from './retention.ts'
+
+/**
+ * One item of the Inbox. Every item has `key`, which names it alone and is what Done keeps; `at`, when it happened (epoch
+ * ms); and `subject`, the key of the subject opening it shows (`card:<id>`, `shown:<card>/<at>`,
+ * `reviews.thread:floor:<project>/<thread>`, an extension ask's). `ask`: a worker waits on an answer or a screen, `key`
+ * its wait's. `failed`: its turn failed. `offer`: an extension asks, `key` the ask's (`<cap>:<key>`). `stranded`: a
+ * worker on duty stopped while nobody meant it to. `answer`: turns of a worker the viewer hasn't read, `unread` of them,
+ * up to `turns`. `shown`: a document a worker showed after the viewer last read it. `note`: the newest note `n` on a live
+ * review thread, by `author`, someone other than the user.
+ */
+export type InboxItem =
+  | { t: 'ask' | 'failed' | 'offer' | 'stranded' | 'shown'; key: string; at: number; subject: string }
+  | { t: 'answer'; key: string; at: number; subject: string; unread: number; turns: number }
+  | { t: 'note'; key: string; at: number; subject: string; n: number; author: string }
+
+/** Whether `item` waits on the viewer, as against news they read when they like. */
+export const needsYou = (item: InboxItem) => item.t === 'ask' || item.t === 'failed' || item.t === 'offer' || item.t === 'stranded'
+
+/** The key of a worker's unread answers up to `turns`: Done on it reads the worker up to them. */
+export const answerKey = (workerKey: string, turns: number) => `answer:${workerKey}@${turns}`
+
+/** The read an answer's key stands for, `undefined` for any other key. */
+export const answerRead = (key: string): { worker: string; turns: number } | undefined => {
+  const m = /^answer:(.+)@(\d+)$/.exec(key)
+  return m ? { worker: m[1], turns: Number(m[2]) } : undefined
+}
+
+/** A review thread as the reviews extension's floor part carries it (`floor.x.reviews.threads[]`), what the Inbox reads of it. */
+type Thread = { key: string; landed: boolean; last?: { author: string; at: string; n: number } }
+
+const threadsOf = (f: Floor): Thread[] => (f.x?.reviews as { threads?: Thread[] } | undefined)?.threads ?? []
+
+/** A message heading's local time, `2026-12-04 13:30`, as epoch ms. */
+const noteAt = (at: string) => Date.parse(at.replace(' ', 'T'))
+
+const cardKey = (c: Card) => `card:${c.id}`
+const shownItemKey = (s: CardShown) => `shown:${shownKey(s)}`
+
+const waitItems = (board: Board, byId: Map<string, Card>): InboxItem[] =>
+  board.waiting.flatMap((w): InboxItem[] => {
+    const card = byId.get(w.id)
+    return !card || w.reason === 'done' ? [] : [{ t: w.reason === 'failed' ? 'failed' : 'ask', key: w.key, at: w.since, subject: cardKey(card) }]
+  })
+
+const strandedItems = (cards: Card[], waiting: Set<string>): InboxItem[] =>
+  cards.filter((c) => c.stranded && c.onDuty && !waiting.has(c.id)).map((c) => ({ t: 'stranded', key: `stranded:${c.id}`, at: c.enteredAt, subject: cardKey(c) }))
+
+/**
+ * The news of `c` past the viewer's mark: its unread answers, left out while it waits on them, and what it showed since;
+ * of a worker `forgotten`, only the showings it keeps.
+ */
+const newsOf = (c: Card, marks: Marks, waits: boolean, forgotten: Forgotten): InboxItem[] => {
+  const gone = forgotten.workers.has(workerKeyOf(c))
+  const unread = gone ? 0 : unreadOf(marks, c)
+  const answer: InboxItem[] = unread && !waits ? [{ t: 'answer', key: answerKey(workerKeyOf(c), c.turns), at: c.heardAt ?? c.enteredAt, subject: cardKey(c), unread, turns: c.turns }] : []
+  const shown = c.shown.filter((s) => (!gone || forgotten.kept.has(shownKey(s))) && !readSince(marks, c, s.at)).map((s): InboxItem => ({ t: 'shown', key: shownItemKey(s), at: s.at, subject: `shown:${c.id}/${s.at}` }))
+  return [...answer, ...shown]
+}
+
+/** The newest note of each live thread on `board` that someone other than `user` left, of the threads `held`. */
+const noteItems = (board: Board, user: string, held: (t: Thread) => boolean): InboxItem[] =>
+  board.floors.flatMap((f) =>
+    threadsOf(f).flatMap((t): InboxItem[] =>
+      !t.landed && t.last && t.last.author !== user && held(t)
+        ? [{ t: 'note', key: `note:${t.key}#${t.last.n}`, at: noteAt(t.last.at), subject: `reviews.thread:floor:${f.id}/${t.key}`, n: t.last.n, author: t.last.author }]
+        : [],
+    ),
+  )
+
+/**
+ * The Inbox on `board` but the extensions' asks, which a board fold doesn't see: needs first in the board's order, then
+ * news newest first, what the viewer is done with left out, and the news of the workers and checkouts `forgotten`. Review
+ * notes come from the reviews extension's floor part, none while it doesn't run.
+ */
+export const itemsOf = (board: Board, marks: Marks, forgotten: Forgotten): InboxItem[] => {
+  const cards = cardsOf(board)
+  const waits = waitItems(board, new Map(cards.map((c) => [c.id, c])))
+  const waiting = new Set(waits.map((i) => i.subject.slice('card:'.length)))
+  const notes = noteItems(board, board.user.name, (t) => !forgotten.checkouts.has(t.key))
+  const news = [...cards.flatMap((c) => newsOf(c, marks, waiting.has(c.id), forgotten)), ...notes].sort((a, b) => b.at - a.at)
+  return [...waits, ...strandedItems(cards, waiting), ...news].filter((i) => !(i.key in marks.done))
+}
+
+/** What clearing takes: the workers to see, each by its key up to the turns the viewer saw, and the review notes to mark done. */
+export type Clearing = { workers: Record<string, number>; notes: string[] }
+
+/**
+ * What clears `news`, Inbox items as the viewer saw them on `board`: each worker they are about, up to its turns as the
+ * board gave them, and each review note.
+ */
+export const clearingInputOf = (board: Board, news: InboxItem[]): Clearing => {
+  const cards = cardsOf(board)
+  const cardOf = (i: InboxItem) => cards.find((c) => i.subject === cardKey(c) || i.subject.startsWith(`shown:${c.id}/`))
+  const about = news.flatMap((i) => (i.t === 'answer' || i.t === 'shown' ? (cardOf(i) ?? []) : []))
+  return { workers: Object.fromEntries(about.map((c) => [workerKeyOf(c), c.turns])), notes: news.flatMap((i) => (i.t === 'note' ? [i.key] : [])) }
+}
+
+/**
+ * What a clear writes on `board` now, of what the viewer asked to clear (`asked`): each worker still on the board whose
+ * seeing up to the turns they saw tells something, and each review note still in the Inbox. A turn or a note that came
+ * after they looked stays news; a worker gone from the board, or a note done, followed or forgotten since, has nothing
+ * to clear.
+ */
+export const clearingOf = (board: Board, marks: Marks, forgotten: Forgotten, asked: Clearing): { seen: Read; notes: string[] } => {
+  const byKey = new Map(cardsOf(board).map((c) => [workerKeyOf(c), c]))
+  const workers = Object.entries(asked.workers).filter(([key, turns]) => {
+    const c = byKey.get(key)
+    return c !== undefined && isNews(marks, c, turns)
+  })
+  const open = new Set(itemsOf(board, marks, forgotten).flatMap((i) => (i.t === 'note' ? [i.key] : [])))
+  return { seen: { workers: Object.fromEntries(workers) }, notes: asked.notes.filter((key) => open.has(key)) }
+}
+
+/** The keys of the review notes now on `board`: the baseline marks them done, so a new Inbox starts with no old notes. */
+export const noteKeysOf = (board: Board): string[] => noteItems(board, board.user.name, () => true).map((i) => i.key)

@@ -1,15 +1,21 @@
 import type { Board } from '../bridge/board.ts'
-import { commandUrl } from './adds.ts'
+import { actionId, actionWords, addedActions, commandUrl, glyphHtml, glyphOf, heldActions, isCommand, rankedActions, runVerb, viewGlyphOf } from './adds.ts'
 import { esc } from './cards.ts'
+import { toolbarButtonHtml, toolbarHtml } from './elements.ts'
+import type { Action, Added } from './extensions.ts'
 import { importServed } from './import-served.ts'
 import { loop, timers, type Handlers, type StateEffect, type TimerEffect } from './loop.ts'
+import { morph } from './morph.ts'
 import type { KitMember, Layout, Region, Scale } from './regions.ts'
 import { NO_KIT } from './run-command.ts'
 import type { Tower } from './shelf-page.ts'
 import type { Subject } from './subjects.ts'
 import type { TermViewHandle } from './term-view.ts'
 import { unlent } from './unlent.ts'
-import { offeredIn, pickView, type Kit, type Mount, type Mounted, type RegionHandle, type RegionOptions, type View } from './views.ts'
+import { offeredIn, ordered, pickView, type Kit, type Mount, type Mounted, type RegionHandle, type RegionOptions, type View } from './views.ts'
+
+/** What takes the focus in a view: its fields and controls, less those turned off. */
+const FOCUSABLE = 'textarea:not([disabled]), input:not([disabled]), select:not([disabled]), button:not([disabled]), [tabindex]:not([tabindex="-1"]), a[href]'
 
 /** How long a view's mount may take before its region says it failed. */
 const MOUNT_MS = 10_000
@@ -22,7 +28,7 @@ let mounts = 0
  * if a view calls it. `spawn` is told `open`, whether the view that asked still stands. The host makes `region` and
  * `showing`, and keeps `terminal` and `bus` to close what a view opened with them.
  */
-export type Lent = Partial<Pick<Kit, 'terminal' | 'display' | 'toast' | 'notice' | 'confirm' | 'run' | 'go' | 'bus' | 'href' | 'location' | 'now'>> & {
+export type Lent = Partial<Pick<Kit, 'terminal' | 'display' | 'displays' | 'toast' | 'notice' | 'confirm' | 'run' | 'go' | 'bus' | 'href' | 'location' | 'now'>> & {
   spawn?(on: Subject, open: () => boolean): Promise<string | undefined>
 }
 
@@ -238,12 +244,13 @@ export function viewHost(deps: HostDeps) {
   })
 
   /**
-   * A view mounted into `el` on `subject`: its kit lends the renderer's terminals and regions, each closed with it, and
+   * A view mounted into `el` on `subject`, `el` fitting the pane it sits in (`.tower-fit`): its kit lends the renderer's terminals and regions, each closed with it, and
    * `showing`; `show` handed before the mount settles waits for it; new options are handed to its `options`, else it is
    * mounted afresh.
    */
   function mountView(view: View, el: HTMLElement, subject: Subject, { scale, options, showing, args }: Placed) {
     el.dataset.view = view.id
+    el.classList.add('tower-fit')
     const scope = `v${++mounts}`
     el.dataset.scope = scope
     const own = new Set<TermViewHandle>()
@@ -363,6 +370,11 @@ export function viewHost(deps: HostDeps) {
         const now = machine.state()
         return now.t === 'mounted' ? now.done.tab?.() : undefined
       },
+      /** Whether it is mounted and answers `tab()` itself, so `tab` says what the view read rather than nothing yet. */
+      tallies: () => {
+        const now = machine.state()
+        return now.t === 'mounted' && typeof now.done.tab === 'function'
+      },
       /** The first terminal its kit opened, as a press of its tab's chord focuses it. */
       terminal: () => [...own][0]?.term(),
       close: () => machine.dispatch({ type: 'close' }),
@@ -377,7 +389,9 @@ export function viewHost(deps: HostDeps) {
     const region = declared().find((r) => r.id === id)
     if (!region?.holds.includes('views')) return fills.contributions(host, id, subject, options)
     const byView = options as Record<string, Record<string, unknown>>
+    if (region.arity === 'toolbar') return toolbar(host, region, subject, byView)
     if (region.holds.some((h) => h !== 'views')) return beside(host, region, subject, byView)
+    if (region.arity === 'all') return stack(host, region, subject, byView)
     if (region.arity !== 'tabs') return one(host, region, subject, byView)
     if (!fills.tabs) throw new Error(`this renderer draws no tabs region: ${id} needs fills.tabs`)
     return fills.tabs(host, id, subject, byView)
@@ -453,6 +467,168 @@ export function viewHost(deps: HostDeps) {
       show: (s) => held?.show?.(s) ?? false,
       visible: (on) => held?.visible?.(on),
       close: () => (held?.close(), added.close(), host.replaceChildren(), (host.hidden = false)),
+    }
+  }
+
+  /**
+   * Focuses the first element in `el` that takes the focus, now or once the view mounting in it draws one. Returns
+   * what stops waiting, for a view that draws none.
+   */
+  function focusFirst(el: HTMLElement): () => void {
+    const first = () => el.querySelector<HTMLElement>(FOCUSABLE)
+    const now = first()
+    if (now) return (now.focus(), () => {})
+    const drawn = new MutationObserver(() => {
+      const found = first()
+      if (!found) return
+      drawn.disconnect()
+      found.focus()
+    })
+    drawn.observe(el, { childList: true, subtree: true })
+    return () => drawn.disconnect()
+  }
+
+  /**
+   * A region of arity `toolbar` a view asks for (`passage.acts`: what acts on picked text): a `<tower-toolbar>` holding
+   * a button for every view it offers on its subject, in the layout's `order`, then one for every action it holds, as
+   * the layout ranks them. Each button is its glyph, or its label where it names none, the label its tip. A press on
+   * an action runs it, as the renderer runs one (`run`), and fires `done` on the host: a toolbar's action acts once,
+   * and is let go of as it starts. A press on a view mounts that view in the toolbar's place, until the region closes,
+   * and puts the focus on the first thing in it that takes the focus as it is drawn: the press asked for it.
+   * The host is hidden while it has nothing to draw.
+   */
+  function toolbar(host: HTMLElement, region: Region, subject: Subject, options: Record<string, Record<string, unknown>>): RegionHandle {
+    host.dataset.region = region.id
+    let at = subject
+    let seen = true
+    let asked = options
+    /** The view a press mounted in the toolbar's place, or none while the toolbar shows. */
+    let opened: { view: View; hosted: Hosted; unfocus: () => void } | undefined
+    const offered = () => ordered(offeredIn(views(), region, layout(), deps.kit, at), layout()[region.id]?.order)
+    const actions = () => rankedActions(heldActions(region.holds, addedActions(board(), at)), layout()[region.id]).map((r) => r.action)
+    const run = lent.run ?? unlent('run')
+
+    host.innerHTML = toolbarHtml(`On the ${at.kind}`)
+    const bar = host.querySelector<HTMLElement & { body: HTMLElement }>('tower-toolbar')!
+
+    /** A button of the toolbar: what it opens or runs (`data-toolbar-view` or `data-toolbar-act`), its glyph or label, its label the tip. */
+    const button = (attr: string, label: string, glyph: string | undefined) =>
+      toolbarButtonHtml(`<button type="button" class="icon-btn" data-owned="attributes" ${attr} aria-label="${esc(label)}" data-tip="${esc(label)}">${glyph ?? `<small>${esc(label)}</small>`}</button>`)
+
+    const draw = () => {
+      if (opened) return
+      const shown = offered()
+      const acts = actions()
+      host.hidden = !shown.length && !acts.length
+      morph(
+        bar.body,
+        [
+          ...shown.map((v) => {
+            const glyph = viewGlyphOf(v)
+            return button(`data-toolbar-view="${esc(v.id)}"`, v.words.label, glyph && glyphHtml(glyph))
+          }),
+          ...acts.map((a) => {
+            const glyph = glyphOf(board(), a)
+            return button(`data-toolbar-act="${esc(actionId(a))}"`, actionWords(board(), a).label, glyph && glyphHtml(glyph))
+          }),
+        ].join(''),
+      )
+    }
+
+    const open = (view: View) => {
+      const el = document.createElement('div')
+      el.className = 'view-root'
+      host.replaceChildren(el)
+      host.hidden = false
+      const hosted = mountView(view, el, at, { scale: region.scale, options: { ...layout()[region.id]?.options?.[view.id], ...asked[view.id] } })
+      if (!seen) hosted.visible(false)
+      opened = { view, hosted, unfocus: focusFirst(el) }
+    }
+
+    const act = (action: Added<Action>) => {
+      if (isCommand(action)) void run(actionId(action), at)
+      else void runVerb(action)
+      host.dispatchEvent(new Event('done', { bubbles: true }))
+    }
+
+    bar.addEventListener('click', (e) => {
+      const pressed = (e.target as Element).closest<HTMLElement>('[data-toolbar-view], [data-toolbar-act]')
+      if (!pressed) return
+      const viewId = pressed.dataset.toolbarView
+      if (viewId !== undefined) {
+        const view = offered().find((v) => v.id === viewId)
+        if (!view) throw new Error(`${viewId} is no longer offered on ${at.key}`)
+        return open(view)
+      }
+      const action = actions().find((a) => actionId(a) === pressed.dataset.toolbarAct)
+      if (!action) throw new Error(`${pressed.dataset.toolbarAct} is no longer offered on ${at.key}`)
+      act(action)
+    })
+
+    host.dataset.subject = at.key
+    draw()
+    return {
+      update: (next) => {
+        at = next
+        host.dataset.subject = next.key
+        if (opened) opened.hosted.update(next)
+        else draw()
+      },
+      options: (next) => {
+        asked = next as Record<string, Record<string, unknown>>
+        if (opened) opened.hosted.options({ ...layout()[region.id]?.options?.[opened.view.id], ...asked[opened.view.id] })
+      },
+      show: (s) => opened?.hosted.show(s) ?? false,
+      visible: (on) => ((seen = on), opened?.hosted.visible(on)),
+      close: () => (opened?.unfocus(), opened?.hosted.close(), host.replaceChildren(), (host.hidden = false), delete host.dataset.region, delete host.dataset.subject),
+    }
+  }
+
+  /**
+   * A region of arity `all` a view asks for (`settings.alerts` in `tower/settings`): every view it offers on its subject,
+   * each mounted in an element of its own, in the layout's `order`, the rest after in their own. Each update offers them
+   * again: a view no longer offered is closed, a newly offered one mounted in its place, the rest updated.
+   */
+  function stack(host: HTMLElement, region: Region, subject: Subject, options: Record<string, Record<string, unknown>>): RegionHandle {
+    host.dataset.region = region.id
+    let at = subject
+    let asked = options
+    let seen = true
+    const held = new Map<string, { el: HTMLElement; hosted: Hosted }>()
+    const optionsOf = (id: string) => ({ ...layout()[region.id]?.options?.[id], ...asked[id] })
+    const offered = () => ordered(offeredIn(views(), region, layout(), deps.kit, at), layout()[region.id]?.order).filter((v) => v.module)
+
+    function place() {
+      const now = offered()
+      for (const [id, { hosted }] of held) if (!now.some((v) => v.id === id)) (hosted.close(), held.delete(id))
+      const els = now.map((view) => {
+        const kept = held.get(view.id)
+        if (kept) return (kept.hosted.update(at), kept.el)
+        const el = document.createElement('div')
+        el.className = 'view-root'
+        const hosted = mountView(view, el, at, { scale: region.scale, options: optionsOf(view.id) })
+        if (!seen) hosted.visible(false)
+        held.set(view.id, { el, hosted })
+        return el
+      })
+      els.forEach((el, i) => host.children[i] !== el && host.insertBefore(el, host.children[i] ?? null))
+    }
+
+    host.dataset.subject = at.key
+    place()
+    return {
+      update: (next) => {
+        at = next
+        host.dataset.subject = next.key
+        place()
+      },
+      options: (next) => {
+        asked = next as Record<string, Record<string, unknown>>
+        for (const [id, { hosted }] of held) hosted.options(optionsOf(id))
+      },
+      show: (s) => [...held.values()].some(({ hosted }) => hosted.show(s)),
+      visible: (on) => ((seen = on), held.forEach(({ hosted }) => hosted.visible(on))),
+      close: () => (held.forEach(({ hosted }) => hosted.close()), held.clear(), host.replaceChildren(), delete host.dataset.region, delete host.dataset.subject),
     }
   }
 

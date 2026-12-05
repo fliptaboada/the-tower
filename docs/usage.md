@@ -174,8 +174,8 @@ held (after each `/clear`, and across resumes), without scrolling its terminal. 
 Every session's log is kept, so a worker that ended (killed, sent home, its terminal closed) can be **resumed**: a
 new session continuing the same Claude conversation. A floor's past workers are in its archive, by crew, each
 resumable. When the host stops while workers are mid-turn (a restart, a crash), they show as stranded (stopped mid-turn, on
-hover) and offer **carry on**: a resume with a prompt to pick up where they were, or **let go**: off duty without
-resuming, still resumable from the archive (`tower let-go <CALLSIGN>`).
+hover) and offer **carry on**: a resume with a prompt to pick up where they were, or **let go** (⌥W for the selected
+one, as Send home): off duty without resuming, still resumable from the archive (`tower let-go <CALLSIGN>`).
 
 > "Resume ODIN-07 and ask it to finish the migration."
 
@@ -200,8 +200,9 @@ shell keeps running until you end it or it exits.
 
 ## Stats and The Week
 
-**Stats** in the sidebar reads the logs over any window: spend, tokens, turns, how long workers waited on you, how
-many ran at once, the weekly budget's pace, and what landed on each project's default branch. **The Week**
+**Stats**, an entry in the sidebar's row above the floors, opens in the main pane on every floor (a floor's own from
+its menu or the palette, "Open Stats") and reads the logs over any window: spend, tokens, turns, how long workers
+waited on you, how many ran at once, the weekly budget's pace, and what landed on each project's default branch. **The Week**
 (`/r/week/`) reads the budget week as a yearbook: totals, every worker by floor, the hours' rhythm, superlatives.
 
 > "How much did this floor spend this week, and on what?"

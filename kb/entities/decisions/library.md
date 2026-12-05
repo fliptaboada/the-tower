@@ -6,7 +6,7 @@
   "in": "tower",
   "status": "accepted",
   "date": "2026-11-05",
-  "reviewed": "2026-11-23",
+  "reviewed": "2026-12-04",
   "refs": ["hub/src/lib/words.ts", "hub/src/shared/view-parts.ts", "hub/src/lib/extension.ts", "hub/src/tower/served.ts#LIBRARY", "hub/src/tower/served.ts#SERVER_ONLY", "hub/src/tower/served.ts#serverOnlyModule", "hub/src/lent-modules.ts", "hub/src/types.ts#writeTypes", "hub/test/types.test.ts", "hub/tsconfig.types.json", "hub/test/library.ts#shapeOf", "hub/test/library.ts#reachNow", "hub/test/library.ts#libraryInCore", "hub/test/library.test.ts", "hub/test/runtimes/generic.json"]
 }
 ---
@@ -22,7 +22,11 @@ contract if authors can find everything they need on it.
 **How.**
 - **Files that only name.** Each `src/lib/<module>.ts` holds named re-exports and named re-exports of types; a name on its way
   out stays there as a deprecated alias with the import it needs, until the major that removes it. Adding an export to a source file changes no library name until someone writes it
-  into a library file. A name stands in one module.
+  into a library file. A name stands in one module. A browser module that draws a tower element is served with that
+  element's module imported ahead of it ([`LIB_DEFINES`](ref:hub/src/tower/served.ts#LIB_DEFINES)), so a page that
+  imports it alone draws the element defined while the file stays only names; `lib-ui.test.ts` names an entry missing
+  from the table, reading what each module's exports reach, and holds the library to reaching `/lib-ui/` by the table
+  alone ([[tower-elements]]).
 - **One specifier.** `/lib/<module>.js` is a URL in a browser ([`LIBRARY`](ref:hub/src/tower/served.ts#LIBRARY) in
   `SOURCE_DIRS`, so a library file is served like any other, once, with its imports as URLs, and a page's import map and
   preloads cover it). [`lent-modules.ts`](ref:hub/src/lent-modules.ts) maps the prefix to the source in node, and
@@ -62,9 +66,12 @@ contract if authors can find everything they need on it.
 - **The old way out is closed.** The modules served before the library answer `not_found`;
   `docs/migrating-to-2.md` maps each, and every 1.x name the library no longer exports, to what replaces it.
 - **Types outside the checkout.** `tower types <dir>` ([`writeTypes`](ref:hub/src/types.ts#writeTypes)) writes the
-  declarations the checkout's TypeScript emits for the library and the bundled clients (`tsconfig.types.json`, comments
-  kept so `@deprecated` reaches editors) into `<dir>/.tower/types/`, with a tsconfig to extend that maps `/lib/*.js`,
-  `/tower.js` and `/x/<cap>/*.js`. Every package the tree names is vendored, worked out from the declarations, and the
+  declarations the checkout's TypeScript emits for the library, the markdown editor and the bundled clients
+  (`tsconfig.types.json`, comments kept so `@deprecated` reaches editors) into `<dir>/.tower/types/`, with a tsconfig to
+  extend that maps `/lib/*.js`, `/lib-ui/markdown-editor.js`, `/tower.js` and `/x/<cap>/*.js`. The other elements' declarations
+  name the UI SDK's types, which are internal, so every element module's declarations but the editor's leave the tree,
+  its engine's and the popover and toolbar it draws among them, with the imports in it that only define them: only its
+  element is contract. Every package the tree names is vendored, worked out from the declarations, and the
   written tsconfig leaves `skipLibCheck` off, since with it on a missing package turns what it reaches into `any`
   unsaid. A fixture in `test/outside/`,
   importing from every module, typechecks in a temporary folder against that tree alone.

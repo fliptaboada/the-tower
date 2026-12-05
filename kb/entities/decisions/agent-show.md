@@ -6,8 +6,8 @@
   "in": "tower",
   "status": "accepted",
   "date": "2026-10-04",
-  "reviewed": "2026-11-23",
-  "refs": ["hub/src/directory.ts#shownOf", "hub/src/tower/dispatch.ts#logFact", "hub/src/shared/api.ts#VERBS", "hub/src/bridge/facts.ts#Shown", "hub/src/bridge/facts.ts#factsAfter", "hub/src/bridge/board.ts#Card", "hub/src/bridge/board.ts#shownBy", "hub/src/bridge/chains.ts#lineage", "hub/src/shelf.ts#shownServes", "hub/src/tower/http.ts#shownFile", "hub/src/shared/worker-details.ts#shownTitle", "hub/src/shared/launch.ts#towerBrief", "hub/src/mod/skills/handbook/SKILL.md", "hub/renderers/page/index.html", "hub/renderers/page/page.js", "hub/src/shared/view-item.ts#typeView", "hub/src/shared/view-item.ts#versionedRead", "hub/src/tower/http.ts#versionStream", "hub/src/views/link.ts#mount", "hub/src/shared/subjects.ts#shownSubject", "hub/renderers/tower3d/src/showing.ts#posterOf", "hub/renderers/tower3d/src/desk.ts#holdUp", "hub/renderers/tower3d/src/gallery.ts", "hub/test/fixtures/shown.jsonl", "hub/test/fixtures/lineage-heir.jsonl"]
+  "reviewed": "2026-12-05",
+  "refs": ["hub/src/shared/shown-tab.ts#shownTabHref", "hub/src/directory.ts#shownOf", "hub/src/tower/dispatch.ts#logFact", "hub/src/shared/api.ts#VERBS", "hub/src/bridge/facts.ts#Shown", "hub/src/bridge/facts.ts#factsAfter", "hub/src/bridge/board.ts#Card", "hub/src/bridge/board.ts#shownBy", "hub/src/bridge/chains.ts#lineage", "hub/src/shelf.ts#shownServes", "hub/src/tower/http.ts#shownFile", "hub/src/shared/worker-details.ts#shownTitle", "hub/src/shared/launch.ts#towerBrief", "hub/src/mod/skills/handbook/SKILL.md", "hub/renderers/page/index.html", "hub/renderers/page/page.js", "hub/src/shared/view-item.ts#typeView", "hub/src/shared/view-item.ts#versionedRead", "hub/src/tower/http.ts#versionStream", "hub/src/views/link.ts#mount", "hub/src/shared/subjects.ts#shownSubject", "hub/renderers/tower3d/src/showing.ts#posterOf", "hub/renderers/tower3d/src/desk.ts#holdUp", "hub/renderers/tower3d/src/gallery.ts", "hub/test/fixtures/shown.jsonl", "hub/test/fixtures/lineage-heir.jsonl"]
 }
 ---
 **Problem.** A worker that wrote a report, a plan or a page had no way to put it in front of the user except
@@ -56,7 +56,7 @@ worker that made it.
   linked in from elsewhere still load.
 - The tower page adds a tab per showing beside the worker's other tabs, opening a new one when you are on that
   worker and notifying when you are not. Each tab is drawn by the view its type picks, the same views by type as a
-  kept item's ([[ui-model]]): markdown renders, its sections taking commands in a gutter beside it, an image fits the pane, text is drawn as written, a
+  kept item's ([[ui-model]]): markdown renders, each of its sections offering what acts on it from a ⋯ on its heading, an image opens fitted to the pane and zooms in it (`<tower-zoom>`, [[tower-elements]]), text is drawn as written, a
   page is framed as served, a file the tower draws nothing of is left to Finder and the editor, and an address is
   `tower/link`'s: a `url` framed, a `link` one Open ↗, since a browser opens no tab by itself. A user's view for a
   type takes those showings over through the layout. × closes a showing for this viewer
@@ -65,8 +65,13 @@ worker that made it.
   last, in this browser tab). A hidden video is paused; a hidden page keeps running, its timers, requests and sound
   included, since a sandboxed frame can only be dropped, not paused. A showing is a subject, `shown:<card>/<at>`,
   a file's carrying its read path and media type, an address itself as its body and `text/uri-list` ([[extensions]]): what extensions add to it is drawn beside the tabs while it is open.
+- "Open in a browser tab", the showing's `out` line, opens a markdown file in the doc renderer, drawn as the page
+  draws it, section menus and toolbar included ([`shownTabHref`](ref:hub/src/shared/shown-tab.ts#shownTabHref),
+  [[renderers-in-config]]); any other showing at its own address, the file's read under the sandbox CSP.
 - Text picked in a shown markdown file is a `passage` of the showing, and the bundled `quote` extension types a
   prompt about it into the worker that showed it ([[passage-picks]]).
+- The brief draws each showing where it happened, among its turn's steps, a chip a tap opens ([[brief-turns]]), in
+  the tower page, the phone and Tower 3D's logbooks alike; the page keeps its tabs too.
 - Tower 3D draws the latest on a second monitor on the worker's desk and opens every showing as a tab of the desk
   panel ([[tower3d]]); each floor's gallery hangs its latest showings, off-duty workers' included ([[shared-wall]]).
 

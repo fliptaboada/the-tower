@@ -3,9 +3,11 @@ export {
   actionId,
   actionWords,
   addedActions,
+  /** @provisional */ badgeGlyphOf,
   badgesOf,
   /** @provisional */ exemptionsOf,
   /** @provisional */ glyphOf,
+  glyphHtml,
   /** @provisional */ headRanked,
   /** @provisional */ isCommand,
   isFresh,
@@ -15,10 +17,20 @@ export {
   rankedActions,
   /** @provisional */ rankedBadges,
   rankedLines,
+  viewGlyphOf,
 } from '../shared/adds.ts'
+export {
+  actionRegion,
+  addedButtonHtml,
+  drawnActions,
+} from '../shared/action-region.ts'
+export type { ActionRegionOf } from '../shared/action-region.ts'
 export {
   fill,
 } from '../shared/fill.ts'
+export {
+  shownTabHref,
+} from '../shared/shown-tab.ts'
 export {
   /** @provisional */ overflowOf,
   /** @provisional */ isOnScreen,
@@ -41,11 +53,24 @@ export {
   /** @provisional */ ordered,
   /** @provisional */ paneShows,
   /** @provisional */ pickView,
+  /** @provisional */ placedEntries,
+  /** @provisional */ sectionViews,
   /** @provisional */ shownOf,
   usableConfigLayout,
   /** @provisional */ viewOn,
   viewsOf,
 } from '../shared/views.ts'
+export {
+  /** @provisional */ layoutBelow,
+  /** @provisional */ layoutWith,
+  /** @provisional */ regionsOf,
+  /** @provisional */ screenGroups,
+  /** @provisional */ sectionChoices,
+  /** @provisional */ sectionRegions,
+  /** @provisional */ withFolded,
+  /** @provisional */ withOnScreen,
+  /** @provisional */ withShown,
+} from '../shared/layout-choices.ts'
 export type {
   /** @provisional */ Glyph,
   /** @provisional */ HeadItem,

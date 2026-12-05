@@ -64,9 +64,9 @@ writes, and the config adds the extension by its folder. `renderer` names the on
 - `settings` is your renderer's own configuration. The tower passes it through unread; your page reads it with
   `await tower.renderer()`, which answers `{ name, root, entry, available, settings }`, and what its `renderer.json`
   declares.
-- A renderer is available while its entry exists. `GET /renderers` lists every one, and the tower page lists them at
-  the foot of its sidebar.
-- A name the core declares (`page`, `week`, `tower3d`) overrides that renderer's fields: `{ "tower3d": { "settings": … } }`
+- A renderer is available while its entry exists. `GET /renderers` lists every one; the tower page lists them at the
+  foot of its sidebar, and Tower 3D in its panel, each but those whose `renderer.json` sets `listed: false`.
+- A name the core declares (`page`, `week`, `tower3d`, `doc`, `phone`) overrides that renderer's fields: `{ "tower3d": { "settings": … } }`
   keeps its root. No extension may take one of those names.
 
 A renderer says where it draws in `renderer.json` at its root, and `GET /renderers` serves what it
@@ -76,7 +76,7 @@ declares beside its fields; a renderer with no file declares nothing. The tower 
 ```json
 {
   "regions": [{ "id": "card.head", "subject": "card", "holds": ["badges", "lines", "verbs", "commands"], "description": "the worker's header" }],
-  "kit": ["terminal", "region", "run", "display", "go", "bus", "toast", "notice", "confirm", "href", "showing", "location", "spawn", "now"],
+  "kit": ["terminal", "region", "run", "display", "displays", "go", "bus", "toast", "notice", "confirm", "href", "showing", "location", "spawn", "now"],
   "keeps": [],
   "layout": { "floor.section": { "hidden": ["policies/policies"] } }
 }
@@ -84,11 +84,15 @@ declares beside its fields; a renderer with no file declares nothing. The tower 
 
 - `regions`: each place it draws for one subject kind, named `<kind>.<place>` (`item.*` is every collection's items),
   with what it `holds` (`verbs`, `commands`, `badges`, `lines`, `marks`, `tidy`, `asks`, `views`), and for one that
-  holds views the room each gets (`scale`: `chip`, `row`, `cell`, `pane`) and whether it shows `one` or `tabs`, and
-  the forms it draws it in when it is full, its default first (`overflows`: [When a region is
-  full](#when-a-region-is-full)). Only `regions` is required. `tower extensions check` and the table under
+  holds views the room each gets (`scale`: `chip`, `row`, `cell`, `pane`, `dialog`, `list`) and whether it shows `one`,
+  `tabs`, `all` or `toolbar` (API 2.49: each view and each action it holds as a button of a `<tower-toolbar>`, its
+  glyph or its label, the label its tip; a press on a view mounts it in the toolbar's place and focuses its first
+  field, a press on an action runs it and fires `done` on the region's host), the region its views open in when it draws them as entries (`opens`, on a region of arity `all`:
+  `board.nav` opens in `board.main`), whether it offers only the views that ask for it (`optIn`: [The sidebar's
+  entries](#views)), and the forms it draws it in when it is full, its default first (`overflows`:
+  [When a region is full](#when-a-region-is-full)). Only `regions` is required. `tower extensions check` and the table under
   [Extensions](#extensions) are read from them.
-- `kit`: what it lends the views it hosts (`terminal`, `region`, `run`, `display`, `go`, `bus`, `toast`, `notice`, `confirm`, `href`,
+- `kit`: what it lends the views it hosts (`terminal`, `region`, `run`, `display`, `displays`, `go`, `bus`, `toast`, `notice`, `confirm`, `href`,
   `showing`, `location`, `spawn`, `now`): a
   view is offered only where the kit holds every member it `needs` ([Views](#views)).
 - `keeps`: the chords it takes for itself, as the config's `keys` writes them (Tower 3D's movement keys): no
@@ -96,7 +100,7 @@ declares beside its fields; a renderer with no file declares nothing. The tower 
 - `layout`: its own default arrangement of its regions, by region id: `order` (view ids first, in this order; the
   rest after), `hidden` (not offered there: views, actions and an extension's lines), `open` (the
   tab a tabs region opens on), `options` (each view's own settings there), and `pinned`, `unpinned`,
-  `overflow` and the budgets `lines`, `badges` and `actions` ([When a region is full](#when-a-region-is-full)). The
+  `overflow` and the budgets `lines`, `badges`, `actions` and `views` ([When a region is full](#when-a-region-is-full)). The
   config's `renderers.<name>.layout` lies over it, and the viewer's, kept in `tower.store` under `layoutKey(name)`
   (`layout.<name>`), over both: `layoutOf(declared, configured, stored)` in `/lib/layout.js` takes each field from the highest layer that sets it;
   `hidden` from all of them, less an id a higher layer names in its `order`, or pins where that pin stands; and
@@ -105,6 +109,18 @@ declares beside its fields; a renderer with no file declares nothing. The tower 
   config entry has a `fail` among them is drawn by its default: pass `usableConfigLayout(renderer)` as `configured`,
   the config's layout less each such region, never `configLayout` itself (`layoutKey` and `usableConfigLayout` in
   `/lib/layout.js`).
+- `themeSample`: a module in its root whose `sample()` returns `{ html, bodyClass }`: the html of its own parts on
+  sample data (a floor's plate, a worker row), drawn with its own functions, and the class the frame's body takes for
+  them to draw (the page's `drawer`, its sidebar open in a frame that narrow): the Theme dialog (`tower/themes`, and the same frames in the settings dialog's Appearance tab, `tower/settings-theme`) frames it with the page's
+  stylesheets and each theme, beside the shared parts (buttons, a menu, a terminal strip). A renderer without one
+  previews those alone.
+- `themesOf`: the name of another renderer whose themes it draws in, in place of its own: the theme the config's
+  `renderers.<that>.theme` picks, its `themes`, and the screen's own choice of theme for that renderer, followed live, its
+  frames' included (`tower.theme`, `tower.onThemes`). The doc renderer names `page`, so a document in its own tab looks as
+  the page does. A name no renderer has loads no themes.
+- `listed`: `false` leaves it out of the lists of renderers drawn to the user (the tower page's sidebar, Tower 3D's
+  panel), for a renderer that only makes sense opened on a subject: the doc renderer opens on a document from its
+  hash, so it sets it. `GET /renderers` serves it all the same, with the field. Listed unless set.
 - `entry`: the page the file declares for, `index.html` unless set. Two renderers may share a root with different
   entries (Tower 3D's Lab is its `out/` with `lab.html`): only the one whose `entry` matches reads the file.
 
@@ -138,6 +154,15 @@ The ranking is shared code in `/lib/layout.js`, so every renderer orders a regio
 - `rankedActions(actions, entry)`: less the hidden, the pinned first in their order, then board order. Pass what you
   draw, after leaving out the commands (`<cap>/<name>`) the holder omits:
   ``rankedActions(heldActions(region.holds, addedActions(board, s)).filter((a) => !(isCommand(a) && omit.includes(`${a.cap}/${a.command}`))), entry)``.
+- `drawnActions(entry, actions)`: what a region draws of ranked `actions` under `entry`, its pins alone when the
+  entry is in the menu only (`onScreen: false`).
+- `addedButtonHtml(board, key, action, classes, more)`: one action as the button every renderer draws it as, its words
+  the board's, a destructive one `danger`, what its press runs on it as `data-added` (`{subject, action}`).
+- `actionRegion(el, subject, {board, entry, holds}, kit)`: a whole region of actions in the `wrap` form, for a
+  renderer's `kit.region` to hand a region that offers only `wrap` (a document's `section.acts`): the actions
+  `holds` takes, drawn by `drawnActions` and `addedButtonHtml` and redrawn on `update`; a press confirms a destructive
+  one, runs a command through `runCommandWith` with `kit` or a verb as the tower's call, busy meanwhile, a failure
+  toasted. It draws no menu, badges, lines or mark of what is new, and takes no `omit`.
 - `menuPins(menu, holds)`, in `/lib/palette.js`: what a region beside a subject can pin of the subject's menu
   (`subjectMenu`): an extension's action by its `actionId` where the region holds its kind, and the menu's own lines by
   their id, the same on every subject of a kind (`out`, a file's `reveal` and `edit`, and `worker` on a showing, `MENU_LINE_IDS`). Draw a pinned line
@@ -149,6 +174,9 @@ The ranking is shared code in `/lib/layout.js`, so every renderer orders a regio
   apart (`exemptionsOf`): draw them with its identity and never tuck them. `badgesOf(board, subject)` is the two
   together, exemptions first: the order a region that draws all of a subject's badges draws them in.
 - `rankedLines(board, card, entry)`: a card's lines, pinned capabilities first, then fold order.
+- `placedEntries(placing, region)`: in a region that opens its views elsewhere (`opens`), the entries in place and
+  those behind its menu: the pinned first in their order, then the region's order; under `menu`, the pinned and
+  `views` of the rest in place.
 - `headRanked(badges, ranked)`: a head's fill order, the severe badges, the pinned actions, the other badges, the other
   actions.
 
@@ -158,7 +186,8 @@ place: fewer as soon as they don't fit, more only with `margin` to spare. Pass t
 of the region's inline size or of what it paints, never on a clock tick.
 
 The budgets `lines`, `badges` and `actions` say how many of each a `menu` region draws at most, or a `count` region
-exactly:
+exactly, and `views` how many entries a region that opens its views elsewhere draws in place under `menu`, pinned by
+view id:
 
 - pins don't count against a budget, and are drawn while there is room;
 - the region's own controls never count;
@@ -244,6 +273,24 @@ with its `call` when it is a request of the API: `tower.run(card.actions.find((a
 `callOf(card, 'resume')` and `can(card, 'resume')` of `/lib/board.js`. `/tower.js` documents its every member in its header
 (`curl http://127.0.0.1:4317/tower.js | head -60`).
 
+**The board is read-only.** `/tower.js` reads the board as changes (`GET /board/changes`) and folds each into the board
+it holds, so every part a change didn't touch is the same object as in the board before it, and every board it hands
+out is frozen: a write to one throws in a module. Skip work by identity: `board.floors[i] === prev.floors[j]` means that
+floor didn't change. `tower.onChange((change, board, prev) => …)` hears what moved, before `subscribe`'s callbacks, for a
+page that wants the change itself. A change (`Change` in `/lib/board.js`, whose `changedBoard(board, change)` applies
+one) is a node of one of three shapes:
+
+- `{ to: value }`: the value replaced whole (or added, inside `keys` or `items`);
+- `{ keys: { [key]: change }, gone?: [key] }`: an object, each key in `keys` changed as its node says, each in `gone`
+  removed;
+- `{ items: { [id]: change }, order?: [id] }`: a list of objects with unique string `id`s, each item named changed (or
+  new, as `{ to }`), `order` the new order of ids when it moved, an id missing from it removed.
+
+A board's change is a `keys` node, and parts not named are unchanged. One rule reads the data: a list whose every
+element has a unique string `id` is diffed by id, any other object by key, anything else replaced; so take `{ to }` at
+any node. `onChange` isn't called for a whole board (the first, after an error or a reconnect, or once a page that fell
+behind caught up), nor in a framed page, whose boards come whole.
+
 **Pin the version you wrote against.** `/tower.js?v=2.0` refuses to load into a tower of another major or an older
 minor: `window.tower` is never defined and the console says which versions met, in place of a page drawing a board
 it misreads. A page that names no version
@@ -263,26 +310,43 @@ with that tip in place of one that vanishes. It answers `resume`, `carry-on` and
 ### Write a theme
 
 A theme is a stylesheet the tower loads into a renderer's pages after the renderer's own sheet and its views' styles.
-It restyles a renderer without copying it, so taking a release never touches it. Name it in the config, by the
-absolute path of its file:
+It restyles a renderer without copying it, so taking a release never touches it.
+
+An extension offers themes, by renderer and name, each a path inside the extension with the title a picker shows
+(since 2.34):
 
 ```json
-{ "renderers": { "page": { "themes": ["/Users/you/code/my-theme/theme.css"] } } }
+{ "id": "my-theme", "version": "1.0", "title": "My theme", "requires": { "tower": "2.34" },
+  "themes": { "page": { "dusk": { "title": "Dusk", "file": "dusk.css" } } } }
 ```
 
-or ship it in an extension, by renderer, as a path inside the extension (since 2.30):
+An offered theme loads nothing until the config picks it: `renderers.<name>.theme` takes one theme's id,
+`<provides>/<name>` (the extension's capability, its id unless it sets `provides`, then the theme's name). Leave it
+unset for the renderer's own look. The board lists what is offered (`board.offeredThemes`, by renderer), so a picker
+reads the choices from it.
 
 ```json
-{ "id": "my-theme", "version": "1.0", "title": "My theme", "requires": { "tower": "2.30" },
-  "themes": { "page": ["theme.css"] } }
+{ "renderers": { "page": { "theme": "my-theme/dusk" } } }
 ```
 
-[`examples/extensions/harbor/`](../examples/extensions/harbor/) is one, loaded either way: a palette in both schemes
-and in more contrast, rounder corners, and headings in sentence case.
+The config can also load stylesheets of its own, by the absolute path of each file, after the active theme: a tweak
+over it, or a whole theme kept outside any extension.
+
+```json
+{ "renderers": { "page": { "theme": "my-theme/dusk", "themes": ["/Users/you/code/my-tweaks.css"] } } }
+```
+
+From 2.30 to 2.33 a manifest's `themes` was a list of files per renderer, all loaded while the extension was accepted.
+Since 2.34 a manifest names each theme and the config picks one: an author moves its list into named entries and tells
+its users to set `renderers.<name>.theme`. A manifest still in the list form is refused, saying what to write instead.
+
+The bundled [`themes`](../extensions/themes/README.md) extension offers two, `themes/aqua` and `themes/flamingo`.
+[`examples/extensions/harbor/`](../examples/extensions/harbor/) is one to start from, offered as `harbor/harbor` or loaded by path:
+a palette in both schemes and in more contrast, rounder corners, and headings in sentence case.
 
 - **Set tokens.** The palette (`--panel`, `--ink`, `--accent`…), the scales, and the character tokens
   ([Character](#beside-the-library)) are what a theme is for: every renderer, view and element reads them, the
-  terminal too (`--enamel`, `--term-fg`). The design's tokens are the promise: a token keeps its name and meaning
+  terminal too (`--enamel`, `--term-fg`, `--ansi-*`). The design's tokens are the promise: a token keeps its name and meaning
   within a major.
 - **Write the schemes yourself.** A theme that sets the palette sets it per scheme, as `/design.css` does: the
   viewer's choice is `data-scheme` on the root (`light`, `dark`, or none to follow the system), and more contrast is
@@ -293,15 +357,26 @@ and in more contrast, rounder corners, and headings in sentence case.
   outweighs the tower's, whatever its selector weighs: a plain `.bar-info .call` beats the view's own rule.
 - **What the tower hides stays hidden,** and so does what it sets `!important` (reduced motion, a tucked control):
   a theme can't show an element the tower marks `hidden`.
-- **The order.** Each theme is imported into a cascade layer of its own, the accepted extensions' first in their
-  order, then the config's, so a later theme outweighs an earlier one. A theme names no layer: the tower wraps it,
+- **The order.** Each theme is imported into a cascade layer of its own, the active one first, then the config's
+  in their order, so a later theme outweighs an earlier one. A theme names no layer: the tower wraps it,
   and the layers' names are not part of the API.
 - **One file.** The tower serves a theme's stylesheet alone, at its own origin only: nothing beside it, so a theme
   kept among other files shows none of them. A face or a picture it needs goes in as a `data:` URL, or is a face the
   viewer has installed.
-- **Live.** A page loads with its themes, and follows a change of them (the config's list, an extension accepted or
-  turned off) as the board says it: `tower.onThemes` tells it when the new ones have loaded. An edit to a theme's
+- **Live.** A page loads with its themes, and follows a change of them (the config's `theme` or list, the active theme's
+  extension accepted or turned off) as the board says it: `tower.onThemes` tells it when the new ones have loaded. An edit to a theme's
   file shows on the next load.
+
+**A screen's own theme.** The config's `theme` is the tower's. A viewer can draw another on their own screen from the
+palette's **Theme…**, which opens the settings dialog at Appearance, where `tower/settings-theme` previews every offered theme and the renderer's own look
+on real parts, in either scheme, and makes one the tower's too. `tower.theme` (since 2.39) is the same for any page:
+`get()` says `{ screen, tower, drawn }`, `use(id)` draws one here (`null` the renderer's own look), `follow()` the
+tower's again, `pick(id)` writes the config's `theme` through the config verbs, and `sheet(id)` is the stylesheet a
+frame links to preview one, `/renderers/<name>/themes.css?theme=<id>`, with the config's tweak sheets still over it.
+The screen's choice is kept per renderer in `tower.store`; a choice no extension offers any more draws the tower's. A
+document the tower draws in a frame (a markdown file, a kept item) takes the theme drawn: `frameLook(tower)` in
+`/lib/design.js` gives its root's attributes and the stylesheets to link. `tower/themes`, the same frames as a dialog or a pane of their own, stays for any renderer; the tower page hides it
+(its `renderer.json` layout), since Appearance holds them.
 
 Every renderer the tower serves at `/r/<name>/` takes its themes, a renderer of your own included: the tower links
 `/renderers/<name>/themes.css`, the stylesheet importing them, into the page it serves, and the board carries each
@@ -386,6 +461,25 @@ Everything a renderer can do is an HTTP route on `http://127.0.0.1:<port>`:
   `not_plain` for text opening with `/` or `!` (Claude's composer runs it as a command or a shell line: the message names the
   worker's terminal), `not_at_prompt` or `composer_holds` as the call arrives, and `moved` when the worker moved while the text was typed:
   Enter is not pressed, and the text waits in the composer. A composer for people calls this one.
+- **Answering a waiting worker** (2.63): a worker blocked on a dialog is a `board.waiting` entry whose `ask` says what
+  it asks (`permission`, `question`, `plan`) and whose `call` names the tool call; `/conversations/<id>/tool/<call>`
+  reads what it asks as `ask` (2.64), one shape for every runtime, whose `t` is the wait's `ask`: a permission
+  `{t: 'permission', tool, touches: {t: 'command' | 'path' | 'url' | 'pattern' | 'input', value}, description?}`
+  (`input`: the whole input as JSON, for a tool whose input names none of the others), a question
+  tool `{t: 'question', questions: [{header?, text, options: [{label, description?}], many, typed}]}` (`many`: it
+  takes several answers; `typed`: it offers an answer of one's own), a plan `{t: 'plan', plan}` (its markdown). A
+  renderer draws from it and never reads a runtime's own input fields. A question or plan whose input holds none has no
+  `ask`: only its terminal can answer it. `POST /ask/answer {id, call, answer}`
+  answers it by keys into its dialog, as its user would at its terminal, the answer an intent: `{t: 'allow'}`,
+  `{t: 'deny', reason?}`, `{t: 'pick', answers: [{labels, other?}]}` (one per question, in the order asked, labels as
+  the ask's options name them), `{t: 'approve', mode: 'auto' | 'manual'}`, `{t: 'revise', feedback}`. Typed text is
+  one line with no control characters. Each key is chosen from the screen read again, and the key that sends is pressed
+  only once the screen shows the answer and the worker still waits on `call`. Refused, with what was typed undone:
+  `moved` (it no longer waits on that call), `not_shown` (its screen doesn't draw the dialog in full: widen its
+  terminal), `no_option` (no option the answer names; the message lists those offered), `not_offered` (an answer its
+  runtime can't give by keys, such as a reason with an opencode denial), `mismatch` (the screen doesn't come to show
+  the answer). "Always allow" is left to the terminal. `POST /ask/trust {id}` trusts the folder on Claude's trust
+  screen, refused `moved` unless the worker is blocked on it: its default is to exit, so a blind Enter quits the worker.
 - **Which page the user is at**: a page names itself and its renderer on its board stream,
   `GET /board?viewer=<id>&renderer=<name>` (its own id, 8 to 64 letters, digits and dashes, new on every load), and
   calls `POST /viewer/active {viewer}` when it gains focus and as the user acts. The board's `viewers.active` is the
@@ -401,10 +495,12 @@ Everything a renderer can do is an HTTP route on `http://127.0.0.1:<port>`:
   too while no tower page has been acted on since the tower started (`last` comes from `viewer/active` alone, and
   after a restart only the page with focus says it): a consumer that wants an answer then can take the one entry of
   `viewers.selected` when it holds exactly one, which today is a tower page's, since no other renderer says a selection.
-- **Reads**: `GET /board` (SSE: `{v, board}`, again on every change), `/renderers`, `/stats`, `/changes/<id>` (`?scope=all`, the default, `uncommitted` or a commit),
+- **Reads**: `GET /board` (SSE: `{v, board}`, again on every change), `GET /board/changes` (SSE: `/board`'s first event, then `{v, served, change}` per change, a whole board again starting the chain over), `/renderers`, `/stats`, `/changes/<id>` (`?scope=all`, the default, `uncommitted` or a commit),
   `/conversations/<id>` (each turn with Claude's `steps`: its words, its tool calls and the messages it sent), `/conversations/<id>/<conversation>` (one
   conversation, every turn) and `/conversations/<id>/tool/<call>` (one tool call: its input, its permission check, how
-  it ended), `/archive/<project>`, `/collection/<project>/<collection>/<item>`, the bundled extensions' reads
+  it ended), `/archive/<project>`, `/collection/<project>/<collection>/<item>`, `/titles/collection/<project>/<collection>`
+  and `/titles/shelf/<project>/<n>` (each file's title, its first line after the title and when it last changed, read from
+  the files, to list and search them: 2.71), the bundled extensions' reads
   (`/reviews/history/<project>`, `/quota/reads`, and `/policies/runs/<project>?policy&limit`, a policy's runs, newest
   first, each with its worker as it is now), `/landing?project&branch` (what
   landing changed on a branch: each commit landed as an edited copy, with `git range-diff`), `/origins`, `/patterns` (what users found doing with the tower, one story each, from the checkout's `docs/patterns/`), `/extensions` (the extensions the tower runs, none yet, and its resources as braided orders them: layers, start and halt order, dependents, and the graph as Mermaid text; the chain around each verb or hook, each hook's answerers, and the verbs the core's composites call). `/stats?from&to&bucket&project` (epoch ms, `bucket` `hour` or `day`) answers `Stats`
@@ -434,7 +530,7 @@ do. The tower makes a best effort to avoid majors.
 **View state** (marks, a remembered tab, a viewer's preference) goes in `tower.store`: `tower.store.set(key, value)`,
 `await tower.store.get(key)`. It lives in the viewer's browser under keys every page shares, the tower page
 included, so the files you mark viewed in one renderer are viewed in the next; `tower.store.on((key) => …)` hears each
-key the page sets, a page it relays included. `tower.remember` and `tower.recall`
+key the page sets, a page it relays included, and (API 2.32, a page outside a frame) each key another window of the viewer's sets. `tower.remember` and `tower.recall`
 keep one value for the page alone.
 
 **The viewer's appearance** is `tower.prefs`: the scheme, the text, heading and code faces (any face installed on the
@@ -448,6 +544,13 @@ changes with `tower.prefs.on(fn)`, change it with `tower.prefs.set({ mono: 'Fira
 frame without scripts takes it as `<html ${tower.prefs.attributes()}>`. A terminal takes its face and size from it with
 `terminalFont` of `/lib/terminal.js`. Offer its settings with `prefSections` and `wirePrefs` of `/lib/settings.js`: a setting the tower adds
 later reaches your popover with nothing to wire.
+
+The settings sections of `/lib/settings.js` draw each choice as a `<tower-choice>`, which importing `/lib/settings.js`
+defines for you. The choice carries the section's mark (`data-ring-choice`) and says the viewer's
+choice in `valuechange`'s `detail.value`, which `wirePrefs` already listens for. Each item still carries the mark with
+its own value (`data-ring-choice="once"`), so a click wiring written for the buttons the sections drew before reads a
+press, but a choice made with the arrow keys fires no click: listen for `valuechange` to take keyboard choices. `choice`,
+which drew one of those buttons, is deprecated until 3.0 in favour of `choiceHtml` of `/lib/elements.js`.
 
 Which store, then: the **config** holds intent, the same in every browser (projects, the editor, the user's name); a
 renderer's **`settings`** in the config hold that renderer's own art or behaviour (Tower 3D's cats); **`tower.prefs`**
@@ -490,12 +593,13 @@ joins as a minor the day something uses it.
 | `/lib/words.js` | generic | authors | text: escaping, plurals, spans, times, tags and item titles |
 | `/lib/view.js` | browser | authors | a view's types and chrome, the cascade layers a renderer's and a view's CSS go in, the clipboard, panels drawn and kept, controls pressed, files and items, icons, highlighted code |
 | `/lib/markdown.js` | generic | authors | markdown as safe html, and its stylesheet |
+| `/lib/diff.js` | generic | authors | a line diff of two texts, and what a permission writes drawn as one, with its stylesheet |
 | `/lib/machine.js` | generic | authors | the loop machines run on, and held reads |
 | `/lib/time.js` | generic | authors | crons and periods: slots and their words |
 | `/lib/files.js` | generic | authors | media types, a floor's checkouts and repo names |
 | `/lib/keys.js` | browser | authors | the keymap: commands, chords and their labels |
 | `/lib/morph.js` | browser | authors | new html morphed into an element, keeping the nodes it still describes and the nodes others own |
-| `/lib/elements.js` | generic | authors | the html of the tower's elements (`/lib-ui/`): a combobox, the subject menu and a subject's place to open it |
+| `/lib/elements.js` | generic | authors | the html of the tower's elements (`/lib-ui/`): a combobox, a choice, tabs, the subject menu and a subject's place to open it |
 | `/lib/design.js` | generic | authors | palettes, type, the terminal theme, the sky |
 | `/lib/cards.js` | generic | renderers | a worker and a floor in words: status, health, duty, waits, rings, tidy, worktrees, limits |
 | `/lib/layout.js` | browser | renderers | regions, contributions ranked and fitted, views picked, locations and display |
@@ -506,10 +610,11 @@ joins as a minor the day something uses it.
 | `/lib/terminal.js` | browser | renderers | a browser terminal: face, size, keys, the view machine, a shell's stream |
 | `/lib/spawn.js` | browser | renderers | the new-worker dialog and its form |
 | `/lib/attend.js` | browser | renderers | what a viewer is told about waits |
-| `/lib/settings.js` | browser | renderers | the settings popover |
+| `/lib/settings.js` | browser | renderers | the settings sections, for a popover or the settings dialog |
 | `/lib/palette.js` | browser | renderers | the command palette |
-| `/lib/chrome.js` | browser | renderers | toasts and tooltips |
+| `/lib/chrome.js` | browser | renderers | toasts, tooltips, the confirm dialog, popovers closed by a press in a frame and an Escape passed out of one |
 | `/lib/viewer.js` | browser | renderers | what a viewer keeps, and their appearance |
+| `/lib/history.js` | browser | renderers | a renderer's place in the tab's history: each screen as the viewer left it, sheets as entries |
 | `/lib/capabilities.js` | generic | renderers | what the tower can teach, as tips |
 | `/lib/client.js` | browser | renderers | window.tower's types, the /tower.js client |
 
@@ -540,7 +645,15 @@ clipboard API is undefined there, and `copyText` falls back to the document's co
 
 A renderer that draws any of the library's views installs the shared tooltip once, `watchTips(document)` from
 `/lib/chrome.js`: the views explain their controls with `data-tip` (the Stats bars their readouts), and the settings
-popover stays hidden until it is placed.
+popover stays hidden until it is placed. A tip stands below its element unless only above has room;
+`data-tip-side="top"` on the element or any element around it stands it above unless only below has room, and
+`data-tip-side="bottom"` keeps it below inside one that says `top`. The toolbar over a picked passage carries the side it
+opens on, so its tips stand away from the passage.
+
+A key pressed in a frame never reaches the page around it. A view that holds a frame of the tower's origin in a dialog
+or popover calls `passEscapeOut(frame)` from `/lib/chrome.js` once per frame: an Escape pressed inside it is passed on
+from the frame's element, so what holds the frame closes as it does with focus anywhere else in it. It follows the
+frame across loads and returns a stop; a frame of another origin passes nothing. The Theme dialog's frames use it.
 
 To redraw a view from html without losing what the viewer holds in it, use `morph(el, html)` of `/lib/morph.js`
 (provisional): it makes `el`'s children what `html` describes and keeps every node that still matches, so text typed,
@@ -548,15 +661,20 @@ a caret, a selection, focus and scroll survive. Nodes are matched by id, then by
 node that must stay itself while its siblings come, go or move. Mark a node another piece of code fills (a region you
 mount, a frame, a terminal, an element with its own state) `data-owned` to have the morph leave it whole, its
 attributes and the mark itself included, or
-`data-owned="children"` to have it update the node's attributes and leave its children; ids inside an owned node take
-no part in matching. The mark is plain html, so a pure function drawing the view can emit it. A view that redraws one
+`data-owned="children"` to have it update the node's attributes and leave its children; ids inside those take no part
+in matching. `data-owned="attributes"` is the inverse, for a node your html draws that another piece of code writes
+attributes on (a button the UI SDK binds as a trigger writes its ARIA and a CSS anchor in its `style`): the morph sets
+the attributes the html names, keeps the ones it doesn't (an id the SDK gave it too, which doesn't stop the node
+matching html that names none), and morphs the children as usual. It keeps an attribute your
+html stops naming too, so draw such a node's changing attributes with a value every time (`aria-disabled="true"` and
+`"false"`, not present and absent), and leave out what the other code writes (no `style` on an SDK trigger). The mark is plain html, so a pure function drawing the view can emit it. A view that redraws one
 element from a pure render on every board can call `morphPanel(el, html)` of `/lib/view.js` (provisional, since 2.19)
 instead: it morphs only when the html differs from what it last put there, and gives focus back by identity to a
 control the morph had to make anew.
 
 The morph makes a kept node's attributes what the new html says, so an attribute your script writes onto a node the
-html draws is gone on the next redraw. Render that state into the html instead, or mark the node `data-owned` and give
-it an id: an owned node without an id matches only a new owned node (decision `drawn-or-owned`). The library's own
+html draws is gone on the next redraw. Render that state into the html instead, mark it `data-owned="attributes"`, or
+mark the node `data-owned` and give it an id: an owned node without an id matches only a new owned node (decision `drawn-or-owned`). The library's own
 writers already hold: a control `pressing` marks stays `aria-busy`, and a shown tip stays its control's
 `aria-describedby`.
 
@@ -571,8 +689,10 @@ a field's name. Find an element by its id with `getElementById`, and never parse
 
 `/lib-ui/<module>.js` is the library's half for what a page draws as a tag (API 2.15): importing a module defines its
 `tower-*` elements, which build their own parts inside themselves, with the keyboard, focus, placement and dismissal
-of the UI SDK (`@ui-sdk/web`, pinned at an exact version). Import a module once, from your page or your extension's
-client, then draw the tags as html:
+of the UI SDK (`@ui-sdk/web`, pinned at an exact version). A library module that draws an element defines it as you
+import it: `/lib/settings.js` and `/lib/brief.js` their choices, `/lib/spawn.js` its combobox, and `/lib/view.js` what
+the core's views draw (a choice, a combobox, a menu, a popover). For a tag you draw yourself, import its module once,
+from your page or your extension's client, then draw the tags as html:
 
 ```js
 import '/lib-ui/combobox.js'
@@ -581,6 +701,10 @@ import { comboboxHtml } from '/lib/elements.js'
 host.innerHTML = comboboxHtml({ place: 'my-form', name: 'model', label: 'Model', value: 'opus', options: [{ value: 'opus', label: 'Opus' }, { value: 'haiku', label: 'Haiku' }] })
 host.addEventListener('valuechange', (e) => keep(e.detail.value))
 ```
+
+To see every element and shared behavior at work in each theme and scheme the page is offered, run a sandbox
+(`npm run sandbox -- up`) and open `/r/playground/` on it: each scene is drawn from fixtures, and `window.playground`
+lets a script open one and act on it (`renderers/playground/playground.js` says how).
 
 - **The contract is the outer tag.** Each `tower-*` element with its attributes, properties, events and states is the
   contract. The `ui-*` elements it builds inside itself are implementation, which any SDK pin may change, styling them
@@ -608,15 +732,137 @@ host.addEventListener('valuechange', (e) => keep(e.detail.value))
   `payloadchange`, set the menu's `items` for `detail.value`, the subject's key; on `action`, run `detail.value`, and on
   `checkedchange` too for a checkbox item. `subjectMenu(board, key, context)` of `/lib/palette.js` says what the core's
   subjects offer (`floor:<project>`, `card:<id>`, `shown:<card>/<at>`), each line's `does` run as a palette entry's is.
+- **A split holds pixels.** `<tower-split>` takes two panes, its first and last element children, and moves them into
+  its parts at connect; give it a size, as the panes fill it. Marked `data-owned="children"`, it keeps the morph out
+  of its panes too: give each an id and redraw into it on its own (`morphPanel(pane, html)`). One pane is sized (`sized`, the first by default) and
+  holds its px as the window resizes, the other takes the rest. `min`, `max` and `default-size` are CSS lengths,
+  resolved again as the split resizes, so `max="calc(100% - 480px)"` keeps 480px for the other pane and a
+  `default-size` in `vw` follows the window until the viewer drags. Keep `sizecommit`'s px as the viewer's, in
+  `tower.store`, and write it back as `size`; on a `null`, a double-click that returned to `default-size`, forget it.
+  Its grip, named by `label`, says the sized pane's px to a screen reader, and `tip` is its `data-tip`. Nested
+  splits' events bubble through each other: check `e.target`. `disabled` takes the grip away for a layout
+  that sizes the pane itself (a rail, a closed dock): the sized pane then takes its content's size. While a grip is
+  dragged, frames in the page let the pointer through.
+
+```js
+import '/lib-ui/split.js'
+
+host.innerHTML = `<tower-split data-owned="children" label="list width" default-size="18rem" min="12rem" max="calc(100% - 20rem)"><nav>…</nav><article>…</article></tower-split>`
+const split = host.querySelector('tower-split')
+const kept = await tower.store.get('my-view.list')
+if (typeof kept === 'number') split.setAttribute('size', `${kept}px`)
+split.addEventListener('sizecommit', (e) => e.target === split && tower.store.set('my-view.list', e.detail.value))
+```
+- **A popover beside its button.** Draw `popoverHtml(id, label, place)` once and fill its `body` (the element it
+  shows, drawn whether it is open or not; morph into it like any part of your view), and wrap your own button with
+  `popoverButtonHtml(id, button)`, the button marked `data-owned="attributes"`: a press, Enter or Space on the button
+  opens it beside the button and a second one closes it; Escape, a press outside, a press into a frame (one that runs
+  no script too) and focus leaving it close it, and focus inside goes back to the button. The button stays yours,
+  redrawn like the rest of your view; the SDK binds it as the popover's trigger and writes `aria-haspopup`,
+  `aria-expanded`, `aria-controls`, an id if it has none and its CSS anchor on it, which the mark keeps through a
+  redraw, so don't draw a `style` on it. `[aria-expanded="true"]` shows which button it is open beside. A button
+  without the mark is refused, said in the console. `openFrom(element)` opens it beside any element; `open = false`
+  closes it. A popover with no button opens with `openAt(anchor)`: beside an element, or anything with a
+  `getBoundingClientRect()`, such as a text selection's place, read again every frame while it is open so it follows
+  what moves; set `initial-focus="none"` so opening it leaves the focus (and a selection) where it is, and `offset` for
+  its gap in pixels (4 by default). For a list of things to choose from, draw a menu
+  (`menuHtml(id)`, filled with `items` and opened with `openAt`), not a popover of buttons.
+- **A row of buttons as one tab stop.** Draw `toolbarHtml(label)` once and fill its `body` with your buttons, each
+  wrapped by `toolbarButtonHtml(button)` and marked `data-owned="attributes"`: Tab enters on the first, the arrow keys,
+  Home and End move between them (wrapping at the ends), and Tab again leaves, coming back later to the one focused
+  last. The SDK writes each button's `tabindex`, which the mark keeps through a redraw; a button without the mark is
+  refused, said in the console. `focus()` moves the focus to its tab stop. The row wraps where the toolbar is narrower
+  than its buttons: give it a `max-width`.
+- **A part that folds away.** Draw `<tower-collapsible data-owned="children">` holding the part that always shows,
+  then its panel as its last element child; somewhere in the part that shows, wrap your own button in
+  `<tower-collapsible-button>`, the button marked `data-owned="attributes"`. A press, Enter or Space on the button
+  folds and unfolds the panel, its height animated unless the viewer reduces motion, and focus inside a panel that folds
+  goes back to the button. The element moves its children into its parts once, at connect, and keeps them: redraw each
+  part by its id, like a split's panes. The SDK writes `aria-expanded` and `aria-controls` on your button, which the mark
+  keeps through a redraw; a button without the mark is refused as it is drawn, said in the console. It starts unfolded with
+  `open`; keep the viewer's choice from `openchange` in `tower.store`, and `:state(open)` styles what shows while it is.
+
+```js
+import '/lib-ui/collapsible.js'
+
+host.innerHTML = `<tower-collapsible data-owned="children"><div class="line">Status
+  <tower-collapsible-button><button type="button" data-owned="attributes">details</button></tower-collapsible-button></div>
+  <div class="details">…</div></tower-collapsible>`
+const fold = host.querySelector('tower-collapsible')
+fold.open = (await tower.store.get('my-view.details')) === true
+fold.addEventListener('openchange', (e) => e.target === fold && tower.store.set('my-view.details', e.detail.value))
+```
+- **One choice among a few.** `choiceHtml({ label, value, options, attrs })` draws a `<tower-choice>`: a row of
+  buttons, the chosen one raised, one Tab stop whose arrow keys move and choose (wrapping at the ends, as a radio
+  group's do). An option is `{ value, label, tip?, icon?, disabled?, data? }`: `tip` is its `data-tip`, `icon` an svg's
+  html drawn before its words, and each key of `data` a `data-<key>` attribute on its item. Keep `valuechange`'s
+  `detail.value` and draw it back as `value`, which applies with no event; `attrs` carries your own mark to find the
+  element by (`data-ring-choice`). Read a viewer's choices in `valuechange`: a press also clicks the item, which a
+  click wiring reading `data` sees, but a key fires no click.
+
+```js
+import '/lib-ui/choice.js'
+import { choiceHtml } from '/lib/elements.js'
+
+host.innerHTML = choiceHtml({ label: 'Range', value: range, attrs: 'data-range', options: [{ value: 'day', label: 'Day' }, { value: 'week', label: 'Week' }] })
+host.addEventListener('valuechange', (e) => e.target.matches('[data-range]') && keep(e.detail.value))
+```
+- **Tabs that keep their panels.** `tabsHtml(id, label, tabs, value, orientation)` draws a `<tower-tabs>`, a row of
+  tabs over its panels or, `vertical`, a column beside them. Activation is manual: the arrow keys, Home and End move
+  focus along the tabs and Enter or Space shows the focused one, so a panel that loads a view loads only when asked.
+  Fill each panel through `panel(value)` and redraw into it on its own, as the element is `data-owned="children"`. A
+  closed panel stays in the page, hidden, so a frame inside keeps its page across a switch; a tab kept across a change
+  of `tabs` keeps its panel, though a frame in a panel moved to another place loads again. Set `value` to open at a
+  tab (no event), and keep `valuechange`'s to draw it back.
+- **A menu from your own button.** A `<tower-menu-button for="<menu id>">` drawn with a `<button>` of yours inside it
+  opens the menu from that button instead of drawing a ⋯ of its own: the button's text and look stay yours, and the SDK
+  writes the menu's `aria-haspopup`, `aria-expanded`, `aria-controls` and its anchor on it, so draw it once, mark the
+  `<tower-menu-button>` `data-owned="children"`, and change its text by hand rather than through a redraw. Enter, Space
+  and ↓ open it on its first item, ↑ on its last; Escape and a choice give focus back to your button. Without a `label`
+  your button keeps its own name.
+- **Markdown written in place.** A `<tower-markdown-editor>` takes markdown in `value` and gives it back byte for
+  byte, changed only where the user typed: headings, emphasis, code and links are styled as they are written, their
+  markers shown only on the lines the caret is on; off them a list's dash draws as a bullet, a task as a box a click
+  checks, a quote with a bar. A selection opens a toolbar over it (bold, italic, strikethrough, code, a link, a
+  heading), and `/` at the start of a line offers blocks to write there (headings, lists, a task, a quote, a code
+  block, a table of the columns and rows chosen next, a divider). A table off the caret draws as a grid, its
+  markdown shown again as the caret enters it, and Enter on a list item starts the next one. ⌘B, ⌘I and ⌘E format while the focus is in it, and never reach your page's chords. A
+  grip beside a block drags it to another place among its siblings, the text changing only by the lines moved, and a
+  blank line where it would otherwise join the block beside it. Its
+  buttons' names are their tips, which your page shows with `watchTips` (`/lib/chrome.js`). Find and replace is ⌘F,
+  with case, whole-word and regular-expression switches and a count of the matches. Draw it once with its first text, marked
+  `data-owned="children"`, and read `detail.value` on `input` to save; set `value` only to replace the text with
+  another (a version saved elsewhere), which fires no `input`. Its engine loads only on a page that imports it.
+
+```js
+import '/lib-ui/markdown-editor.js'
+
+host.innerHTML = `<tower-markdown-editor data-owned="children" label="Notes" placeholder="Write…"></tower-markdown-editor>`
+const editor = host.querySelector('tower-markdown-editor')
+editor.value = await tower.text(path)
+editor.addEventListener('input', (e) => save(e.detail.value))
+```
 
 <!-- lib-ui: generated by `npm run served:update` from each /lib-ui/ module's `elements` -->
 | Element | Attributes | Properties | Events | States |
 |---|---|---|---|---|
-| `<tower-combobox>`, `/lib-ui/combobox.js` | `options`: The options, as JSON of the SDK's `ListData`: items (`{value, label, keywords?, disabled?}`), groups (`{type: 'group', label, items}`) and separators. They may change while the list is open; the selection and the highlight stay on their items.<br>`value`: The value of the option chosen; absent, none is. Written back from `valuechange`, it is applied with no event.<br>`name`: The name its value submits under in a form.<br>`label`: The visible label that names it.<br>`labelledby`: The id of an element elsewhere on the page that names it, for a label that holds more than words: set, it draws no label of its own.<br>`placeholder`: The text the empty box shows.<br>`empty`: What the list says when no option matches.<br>`disabled`: It can be neither focused nor changed, and submits nothing.<br>`required`: A form will not submit until an option is chosen.<br>`custom`: Text typed is chosen too, by Enter (⌘↵ too): typing highlights no option, so Enter takes the text, the option an arrow key moved to, or the one labelled exactly the text; leaving the box without choosing still shows what was chosen. | `value`: The value of the option chosen, or null.<br>`open`: Whether the list is open.<br>`api`: The SDK's combobox controller. | `valuechange`: `detail.value`: the value chosen, null when the text was cleared; `detail.reason` why. `preventDefault()` refuses it.<br>`openchange`: `detail.value`: whether the list opens or closes, `detail.reason` why. `preventDefault()` keeps it as it is. | none |
+| `<tower-choice>`, `/lib-ui/choice.js` | `options`: The options, as JSON: each `{value, label, tip?, icon?, disabled?, data?}`. `label` is its words, `icon` the html of a mark drawn before them (an `<svg>`), `tip` written as the item's `data-tip`, and each key of `data` written on the item as a `data-<key>` attribute, for a page whose wiring reads a pressed item.<br>`value`: The value of the option chosen; absent, none is. Written back from `valuechange`, it is applied with no event.<br>`label`: Its accessible name.<br>`name`: The name its value submits under in a form.<br>`disabled`: No option can be focused or chosen, and it submits nothing. | `value`: The value of the option chosen, or null.<br>`api`: The SDK's segmented control controller. | `valuechange`: `detail.value`: the value chosen, by a press (`detail.reason` `item-press`) or a key (`list-navigation`). `preventDefault()` refuses it. A key fires no `click`, so a page reads a viewer's choices here. | none |
+| `<tower-collapsible>`, `/lib-ui/collapsible.js` | `open`: Present while it is unfolded: where it starts, and live. A render that writes it follows `openchange`, as a viewer folds and unfolds it. | `open`: Whether it is unfolded. Setting it folds or unfolds it and fires no `openchange`. | `openchange`: `detail.value`: whether it unfolds or folds, `detail.reason` why (`trigger-press`, `find-in-page`). `preventDefault()` keeps it as it is. | `open`: While it is unfolded. |
+| `<tower-collapsible-button>`, `/lib-ui/collapsible.js` | none | none | none | none |
+| `<tower-combobox>`, `/lib-ui/combobox.js` | `options`: The options, as JSON of the SDK's `ListData`: items (`{value, label, keywords?, disabled?}`), groups (`{type: 'group', label, items}`) and separators. They may change while the list is open; the selection and the highlight stay on their items.<br>`value`: The value of the option chosen; absent, none is. Written back from `valuechange`, it is applied with no event.<br>`name`: The name its value submits under in a form.<br>`label`: The visible label that names it.<br>`labelledby`: The id of an element elsewhere on the page that names it, for a label that holds more than words: set, it draws no label of its own.<br>`placeholder`: The text the empty box shows.<br>`empty`: What the list says when no option matches.<br>`disabled`: It can be neither focused nor changed, and submits nothing.<br>`required`: A form will not submit until an option is chosen.<br>`custom`: Text typed is chosen too, by Enter (⌘↵ too): typing highlights no option, so Enter takes the text, the option an arrow key moved to, or the one labelled exactly the text, and on an empty box none; emptying the box chooses nothing until then, and leaving the box without choosing still shows what was chosen. | `value`: The value of the option chosen, or null.<br>`open`: Whether the list is open.<br>`api`: The SDK's combobox controller. | `valuechange`: `detail.value`: the value chosen, null when the text was cleared; `detail.reason` why. `preventDefault()` refuses it.<br>`openchange`: `detail.value`: whether the list opens or closes, `detail.reason` why. `preventDefault()` keeps it as it is. | none |
 | `<tower-dialog>`, `/lib-ui/dialog.js` | `label`: Its title, drawn at its top, which names it to a screen reader. | `open`: Whether it is open. Set it to open or close it: opened, it takes focus itself, Tab going on to its body; closed, focus goes back to where it was.<br>`body`: The element it shows: put its content here. It fills the dialog under the title and scrolls inside it when its content is taller. | `openchange`: `detail.value`: whether it opens or closes, `detail.reason` why (`escape-key`, `outside-press`, `close-press`). `preventDefault()` keeps it as it is. Setting `open` fires none. | none |
-| `<tower-menu>`, `/lib-ui/menu.js` | `id`: Required: the name its buttons and areas give in `for`.<br>`modal`: `pointer`, the default: a press outside closes it and goes no further. `true` also makes the rest of the page inert; `false` lets the press through.<br>`loop`: Arrow keys wrap from the last item to the first.<br>`presentation`: `auto`: a sheet from the bottom of a small touch screen, a popover elsewhere; `sheet`: always a sheet. | `items`: What it offers, as the SDK's `MenuData`: items (`{value, label}`), groups, separators, checkboxes, radio groups and submenus. Set it on `payloadchange`. An item's, checkbox's or radio item's `hint`, the tower's own, shows as a muted line under its label, at most two lines (its backtick spans drawn as code), and describes it whole to a screen reader without naming it; hints are found by value, so items sharing a value share one.<br>`open`: Whether it is open.<br>`api`: The SDK's menu controller.<br>`openAt`: `openAt(payload, anchor)`: opens it for a subject at an element or a point (`{x, y}`), as a right-click on an area does; resolves once it closes. | `payloadchange`: `detail.value`: the subject it is about to open for, on every opening, the same subject again included. Set `items` for it here.<br>`action`: `detail.value`: the value of the item chosen. It closes after.<br>`checkedchange`: A checkbox item of `items` chosen: `detail.value`, the item's value; `detail.checked`, whether it turns on. `preventDefault()` refuses it. It closes after where the item sets `closeOnSelect`.<br>`openchange`: `detail.value`: whether it opens or closes, `detail.reason` why. `preventDefault()` keeps it as it is. | none |
-| `<tower-menu-button>`, `/lib-ui/menu.js` | `for`: The id of the `<tower-menu>` it opens.<br>`payload`: The subject it opens the menu for.<br>`label`: The button's accessible name, `Menu` when absent. | none | none | none |
+| `<tower-drawer>`, `/lib-ui/drawer.js` | `label`: Its title, drawn at its top, which names it to a screen reader.<br>`side`: The edge it comes from: `bottom`, the default, `top`, `left` or `right`. A bottom or top sheet is as tall as what it holds, at most most of the window; a side one is the window’s height. | `open`: Whether it is open. Set it to open or close it: opened, it takes focus itself, Tab going on to its body; closed, focus goes back to where it was.<br>`body`: The element it shows: put its content here. It fills the sheet under the title and scrolls inside it when its content is taller; a drag that starts on it scrolls it first, then moves the sheet. | `openchange`: `detail.value`: whether it opens or closes, `detail.reason` why (`escape-key`, `outside-press`, `swipe`, `close-press`). `preventDefault()` keeps it as it is. Setting `open` fires none. | none |
+| `<tower-markdown-editor>`, `/lib-ui/markdown-editor.js` | `value`: The markdown it starts with; a new value written later replaces the text, as `value` set does.<br>`placeholder`: What it shows while it is empty.<br>`readonly`: Present, the text can be read, selected and searched but not changed.<br>`label`: Its accessible name. | `value`: The markdown as it is now. Set, it replaces the whole text and fires no `input`; its undo history starts afresh, as a text field does.<br>`focus`: `focus()`: moves the focus into the text, where its caret was. | `input`: Each change the user makes, `detail.value` the markdown after it.<br>`change`: The focus leaving it after the user changed it, `detail.value` the markdown then. | none |
+| `<tower-menu>`, `/lib-ui/menu.js` | `id`: Required: the name its buttons and areas give in `for`.<br>`modal`: `pointer`, the default: a press outside closes it and goes no further. `true` also makes the rest of the page inert; `false` lets the press through.<br>`loop`: Arrow keys wrap from the last item to the first.<br>`presentation`: `auto`: a sheet from the bottom of a small touch screen, a popover elsewhere; `sheet`: always a sheet. | `items`: What it offers, as the SDK's `MenuData`: items (`{value, label}`), groups, separators, checkboxes, radio groups and submenus. Set it on `payloadchange`. An item's, checkbox's or radio item's `hint`, the tower's own, shows as a muted line under its label, at most two lines (its backtick spans drawn as code), and describes it whole to a screen reader without naming it; hints are found by value, so items sharing a value share one.<br>`open`: Whether it is open.<br>`api`: The SDK's menu controller.<br>`openAt`: `openAt(payload, anchor)`: opens it for a subject at an element or a point (`{x, y}`), as a right-click on an area does; resolves once it closes. | `payloadchange`: `detail.value`: the subject it is about to open for, on every opening, the same subject again included. Set `items` for it here.<br>`action`: `detail.value`: the value of the item chosen. It closes after.<br>`checkedchange`: A checkbox item of `items` chosen: `detail.value`, the item's value; `detail.checked`, whether it turns on. `preventDefault()` refuses it. It closes after where the item sets `closeOnSelect`.<br>`valuechange`: A radio item of `items` chosen: `detail.value`, the item's value, which its radio group now holds and checks. `preventDefault()` refuses it.<br>`openchange`: `detail.value`: whether it opens or closes, `detail.reason` why. `preventDefault()` keeps it as it is. | none |
+| `<tower-menu-button>`, `/lib-ui/menu.js` | `for`: The id of the `<tower-menu>` it opens.<br>`payload`: The subject it opens the menu for.<br>`label`: The button's accessible name: `Menu` when absent on its own ⋯; a page's button keeps its own when absent. | none | none | none |
 | `<tower-menu-area>`, `/lib-ui/menu.js` | `for`: The id of the `<tower-menu>` it opens.<br>`payload`: The subject it opens the menu for. | none | none | `open`: While its menu is open for its subject, however it was opened. |
+| `<tower-popover>`, `/lib-ui/popover.js` | `id`: Required: the name its buttons give in `for`.<br>`label`: Its accessible name.<br>`side`: The side of its button it opens on: `bottom`, the default, `top`, `left` or `right`. It flips when there is no room.<br>`align`: How it lines up with its button along that side: `start`, `center`, the default, or `end`.<br>`offset`: The gap between it and what it opens beside, in pixels: 4 when absent.<br>`initial-focus`: Where the focus goes as it opens: `none` leaves it where it is, as a popover over a selection must; absent, its first focusable element, or itself. | `open`: Whether it is open. Set it to open it beside its first button drawn, or to close it; setting it fires no `openchange`.<br>`body`: The element it shows: put its content here, drawn whether it is open or not. It scrolls inside the popover when its content is taller than the room beside its button.<br>`openFrom`: `openFrom(element)`: opens it beside `element`, any element in the page; resolves once it closes.<br>`openAt`: `openAt(anchor)`: opens it beside `anchor`, an element or anything with a `getBoundingClientRect()` (a text selection's place), read again on every animation frame while it is open, so it follows what moves; resolves once it closes. A popover opened only this way needs no button. | `openchange`: `detail.value`: whether it opens or closes, `detail.reason` why (`trigger-press`, `escape-key`, `outside-press`, `focus-out`, `window-blur`, `anchor-hidden`). `preventDefault()` keeps it as it is. | none |
+| `<tower-popover-button>`, `/lib-ui/popover.js` | `for`: The id of the `<tower-popover>` it opens. Its button, the first inside it, is marked `data-owned="attributes"`; while the popover is open beside it, the button has `aria-expanded="true"`. | none | none | none |
+| `<tower-split>`, `/lib-ui/split.js` | `orientation`: `horizontal`, the default: the panes side by side; `vertical`: stacked.<br>`sized`: `first`, the default, or `last`: the pane whose size the split holds in px as it resizes; the other takes the rest.<br>`size`: The sized pane's size, a CSS length: the px a viewer kept. Absent, it is `default-size`.<br>`default-size`: Its size until a viewer drags, a CSS length (`clamp(20rem, 22vw, 28rem)`, `38vh`), resolved again as the split resizes. A double-click on the grip goes back to it.<br>`min`: The sized pane's least size, a CSS length, `0px` when absent.<br>`max`: Its greatest, a CSS length whose `%` is of the whole split: `calc(100% - 480px)` keeps 480px for the other pane.<br>`step`: Px an arrow key moves the grip, 24 when absent; Shift moves ten steps.<br>`label`: The grip's accessible name (`sidebar width`).<br>`tip`: The grip's tip, written as its `data-tip` for a page whose tips read that (the tower page's do): how to use it, since the grip draws nothing until it is pointed at.<br>`disabled`: The grip is gone: the sized pane takes its content's size, the other the rest, and `size` waits for the grip's return. | none | `sizechange`: `detail.value`: the sized pane's size in px, on every move of a drag or a key. `preventDefault()` keeps the size it had.<br>`sizecommit`: `detail.value`: the size in px once a drag or a key ends, or `null` once a double-click returned it to `default-size`. Keep it as the viewer's (`tower.store`) and write it back as `size`; forget it on `null`. | `dragging`: While the grip is dragged. |
+| `<tower-tabs>`, `/lib-ui/tabs.js` | `tabs`: The tabs, as JSON: each `{value, label, disabled?}`, in order. A tab added gets an empty panel; a tab gone takes its panel with it; a tab kept keeps its panel and what it holds, though a frame in a panel moved to another place loads its page again.<br>`value`: The value of the tab shown; absent, the first. Written back from `valuechange`, or set to open at a tab, it is applied with no event.<br>`label`: The list's accessible name.<br>`orientation`: `horizontal`, the default: the tabs in a row above the panels; `vertical`: a column beside them, moved along by the up and down arrows. | `value`: The value of the tab shown, or null.<br>`panel`: `panel(value)`: the element of the tab `value`'s panel, to fill; it throws for a value no tab has.<br>`api`: The SDK's tabs controller. | `valuechange`: `detail.value`: the value of the tab a viewer showed, `detail.reason` why (`item-press`, `list-navigation`). `preventDefault()` keeps the tab shown. | none |
+| `<tower-toolbar>`, `/lib-ui/toolbar.js` | `label`: Its accessible name. | `body`: The element its buttons go in, each inside a `<tower-toolbar-button>`. It lays them out in a row that wraps.<br>`focus`: `focus()`: moves the focus to its button that holds its tab stop: the one focused last, or the first. | none | none |
+| `<tower-toolbar-button>`, `/lib-ui/toolbar.js` | none | none | none | none |
+| `<tower-zoom>`, `/lib-ui/zoom.js` | `label`: What the frame is called, read as it takes the focus (an image's title).<br>`upscale`: The most a fit enlarges content smaller than the frame, a number of times (8 when left out; 1 to never enlarge it). | none | none | none |
 <!-- /lib-ui -->
 
 **The look.** `/lib-ui/` ships the tower's stylesheet for the parts inside its elements, built on the design's tokens.
@@ -630,8 +876,15 @@ element by setting one of them on it: `--ui-background` (`--panel`), `--ui-foreg
 button under the pointer read `--hover`. The outer elements are yours to lay
 out: `<tower-combobox>` is a block, `<tower-menu>` is out of the page's flow (`position: fixed`, its content in the top
 layer), `<tower-dialog>` is out of it too, its backdrop and box in the top layer (the backdrop reads `--backdrop`, the
-box `--radius-card`, its title the display face and the heading tokens), `<tower-menu-area>` turns off iOS's long-press
-callout, and the rest keep the browser's defaults.
+box `--radius-card`, its title the display face and the heading tokens), `<tower-drawer>` is out of it too, its
+backdrop (`--backdrop`) and sheet (`--radius-card` on its inner corners, a `--line-strong` grip on a bottom or top one)
+in the top layer, `<tower-popover>` is out of it too, its box
+(`--radius-card`) in the top layer and its body padded by `--sp-l`, `<tower-popover-button>`, `<tower-toolbar-button>` and `<tower-collapsible-button>` are `display: contents`, so
+your button lays out where it is drawn, `<tower-toolbar>` is a block, its buttons a row that wraps with 2px between them, `<tower-collapsible>` is a block, its panel a block under the part that shows, `<tower-menu-area>` turns off iOS's long-press
+callout, `<tower-split>` is a grid its panes fill, its grip an 8px box that takes no room, a line drawn in its middle (`--line-strong` under the pointer
+and while dragged, `--accent` focused), `<tower-choice>` is an inline flex row, a sunk track (`--sunk`) its options share, the chosen one raised on a
+`--ui-background` box that slides to a new choice (not under reduced motion), `<tower-tabs>` is a block whose list and
+panels fill it, a panel scrolling inside its room, the tab shown on `--sunk`, and the rest keep the browser's defaults.
 Only these variables and the design's tokens are promised inside a `tower-*` element: its parts' `data-slot`
 attributes, like the page's own classes and state classes, are reached by selectors at best effort and may change in
 any release.
@@ -648,8 +901,8 @@ The tower serves a few things next to the library, each on its own terms:
 | URL | What it is | Its contract |
 |---|---|---|
 | `/tower.js` | the client: the board, every verb and read, streams, `tower.store`, the viewer's appearance (`tower.prefs`) | the API's: removing or renaming a `tower` member is a major |
-| `/design.css` | the design's tokens as custom properties (colours in both schemes, the type and spacing scales, corners), the faces, a few classes (`.needs`, `.pill`, `.eyebrow`…), and every button's pressed, held (`disabled`, `aria-disabled`) and busy (`aria-busy`) states | the API's: removing or renaming a token or a class is a major |
-| `/x/<cap>/<module>.js` | an extension's client modules; the bundled ones are under `/x/drafts/`, `/x/floors/`, `/x/policies/`, `/x/quota/` and `/x/reviews/` | the extension's own `contract.json`, at its major ([the author's loop](#extensions)) |
+| `/design.css` | the design's tokens as custom properties (colours in both schemes, the type and spacing scales, corners), the faces, a few classes (`.needs`, `.pill`, `.eyebrow`, `.tree`…), and every button's pressed, held (`disabled`, `aria-disabled`) and busy (`aria-busy`) states | the API's: removing or renaming a token or a class is a major |
+| `/x/<cap>/<module>.js` | an extension's client modules; the bundled ones are under `/x/drafts/`, `/x/floors/`, `/x/guides/`, `/x/pins/`, `/x/policies/`, `/x/quota/` and `/x/reviews/` | the extension's own `contract.json`, at its major ([the author's loop](#extensions)) |
 | `/x/tower/<name>.js` | the core's views, which a renderer mounts by id ([Views](#views)) | the view's id and what it `needs`, which a renderer relies on; the library holds no types for these modules |
 | `/xterm.js`, `/xterm.css`, `/addon-fit.js`, `/addon-web-links.js`, `/addon-unicode-graphemes.js`, `/marked.js` | the libraries the tower's own page uses, at the version it depends on | none: those are the libraries' APIs. Vendor your own copy when you need one to stay put |
 
@@ -662,14 +915,42 @@ renderer at once, each defaulting to an existing token or a fixed value, alike i
 | `--hover` | the fill under the pointer: rows, menu and palette items | `var(--panel-2)` |
 | `--radius-card` | corners of cards, panels, popovers, dialogs, toasts and the terminal | `var(--radius)` |
 | `--radius-control` | corners of buttons, fields, tabs, segments and rows | `var(--radius)` |
-| `--shadow-card` | a worker's card at rest (`--shadow` raises it under the pointer, and raises the heads of views) | `none` |
-| `--display-weight` | the display face's weight, as a number (100 to 900, not a keyword): headings, signs, callsigns, labels; the brand, the greeting and a sign's number draw 100 heavier | `800` |
+| `--radius-primary` | corners of the one emphasized action, `button.primary` (since 2.38) | `var(--radius-control)` |
+| `--button-pad` | a button's padding where its place sets none of its own (since 2.38) | `var(--sp-xs) var(--sp-l)` |
+| `--card-surface`, `--card-hover` | a worker's card, at rest and under the pointer: a card apart from the sidebar it sits on (since 2.38) | `var(--panel)`, `var(--card-surface)` |
+| `--shadow-card` | a worker's card at rest | `none` |
+| `--shadow-lift`, `--shadow-head` | a worker's card under the pointer, and the heads of views (a worker's head, a shelf's, the greeting), apart (since 2.38) | `var(--shadow)` both |
+| `--heading` | the colour of headings, signs, the brand and the greeting (since 2.38) | `var(--ink)` |
+| `--display-weight` | the display face's weight, as a number (100 to 900, not a keyword): headings and signs; a sign's number draws 100 heavier | `800` |
+| `--name-weight`, `--label-weight`, `--brand-weight` | names, labels (chips and pills too) and the brand and the greeting, each a number (since 2.38) | `var(--display-weight)`, `var(--display-weight)`, `calc(var(--display-weight) + 100)` |
 | `--heading-case`, `--heading-tracking` | headings and signs | `uppercase`, `.06em` |
 | `--name-tracking` | names: callsigns wherever they are drawn | `.04em` |
 | `--label-case`, `--label-tracking` | labels: `.eyebrow`, menu group labels, the heads of lists | `uppercase`, `.08em` |
+| `--body-tracking`, `--body-leading` | the page's body text: its letter-spacing and its line height (since 2.38) | `normal`, `1.45` |
+| `--p-plate-mix`, `--p-plate-edge-mix`, `--p-plate-text-mix` | a floor sign: how much of its project's colour fills its plate and edges it (the rest panel), and colours its name (the rest `--heading`), each a percent; `0%` all three draws a quiet sign in the panel's colours | `16%`, `45%`, `45%` |
+| `--sign-bar`, `--sign-badge` | a floor sign's inset bar in its project's colour, its width (`0px` for none), and the height of the badge its number sits on (since 2.38) | `5px`, `22px` |
+| `--side-surface`, `--side-rule` | the sidebar's fill, and the rule between it and the main pane (since 2.34) | `var(--panel)`, `var(--line)` |
+| `--main-surface`, `--main-inset`, `--main-radius`, `--main-shadow` | the main pane's fill, its margin on every side, its corners and its elevation: a transparent sidebar and a panel main pane set in, rounded and raised float it over one ground (since 2.34) | `transparent`, `0px`, `0px`, `none` |
+| `--main-pad` | how far what the main pane holds (a view's head and body, the shells) sits from its edges and above its foot; it is never rounder than that gap, so `0px` runs it to the pane's edges, its corners the pane's where they meet. The page lends it to the views it holds as `--pane-pad`, which a view's head and body read (`var(--sp-xl)` where nothing lends it, as in a dialog) (since 2.41) | `var(--sp-xl)` |
+| `--dock-surface` | the main pane's foot, the shells' strip and their pane: its corners follow `--main-radius`, so on a raised main pane `transparent` lets it belong to the pane (since 2.38) | `var(--panel)` |
+| `--status-edge`, `--status-ring-mix` | a worker card's status: the stroke's width on its leading side, and how much of the status colour its other sides mix into the line, a percent; `100%` with a thin edge is a full status border (since 2.34) | `4px`, `0%` |
+| `--card-glow`, `--card-glow-mix` | a worker card's glow at rest: its blur, and how much of the card's status colour it is, a percent (a glow is a blur and a percent, not a colour, for the reason the status ring is) (since 2.38) | `0px`, `0%` |
+| `--card-glow-hover`, `--card-glow-hover-mix`, `--card-glow-active`, `--card-glow-active-mix` | the same under the pointer, and on the selected worker's card: emphasis on what is active (since 2.38) | the resting glow |
+| `--main-glow`, `--main-glow-mix`, `--main-glow-active`, `--main-glow-active-mix` | the main pane's glow, in the accent, at rest and while focus is in it (since 2.38) | `0px`, `0%`, then the resting glow |
+| `--tree-line`, `--tree-radius` | a `.tree`'s lines (a crew hung from its head): their colour, and the rounding of each elbow (since 2.40) | `color-mix(in oklab, var(--line-strong) 75%, transparent)`, `7px` |
 
-A page's terminal takes `--enamel` (its background) and `--term-fg` (its text) as the page computes them, so a
-stylesheet that sets them recolours it; its sixteen ANSI colours stay the design's. `npm run tool:contrast` measures
+`.tree` (since 2.40) draws a list hung from the row above it, as the page draws a crew under its head: a trunk, and a rounded elbow
+into each item. It takes its geometry from the renderer, which sets it on the list: `--tree-indent` (the trunk's place,
+in from the list's edge), `--tree-x` (from the trunk to the items) and `--tree-gap` (between items); and on each item
+`--tree-y` (where its elbow turns in, from its top), with `--tree-edge` and `--tree-rim` for an item with borders (its
+left border's width, and its top and bottom borders'), and `--tree-style: dashed` with a `--tree-branch` image for a
+dashed elbow. An item keeps its `::after`; the tree draws with its `::before`.
+
+A page's terminal takes `--enamel` (its background), `--term-fg` (its text) and its sixteen ANSI colours
+(`--ansi-black`, `--ansi-red`, `--ansi-green`, `--ansi-yellow`, `--ansi-blue`, `--ansi-magenta`, `--ansi-cyan`,
+`--ansi-white`, and each as `--ansi-bright-<name>`) as the page computes them, so a stylesheet that sets them
+recolours it (since 2.34). The ANSI colours are alike in both schemes: a theme that wants them per scheme sets them in
+its scheme's block. `npm run tool:contrast` measures
 the role pairs (`roles` in `src/shared/design.ts`) as it does the palette's.
 
 A bundled extension's client holds what a renderer draws of that extension. `/x/drafts/drafts.js` edits a floor's
@@ -690,15 +971,16 @@ running tower:
 tower types .
 ```
 
-It writes `<dir>/.tower/`: the declarations TypeScript emits for the library and the bundled extensions' clients, those
-of every package they name (zod and xterm today, worked out from the declarations), and a `tsconfig.json` to extend.
+It writes `<dir>/.tower/`: the declarations TypeScript emits for the library, the markdown editor and the bundled
+extensions' clients, those of every package they name (zod and xterm today, worked out from the declarations), and a `tsconfig.json` to extend.
 Add this to the folder's own `tsconfig.json`, which `tower types` also prints:
 
 ```json
 { "extends": "./.tower/tsconfig.json" }
 ```
 
-- **What it maps:** `/lib/*.js`, `/tower.js` (`window.tower`, with its `tower` global) and `/x/<cap>/*.js` for each
+- **What it maps:** `/lib/*.js`, `/lib-ui/markdown-editor.js` (the other elements' declarations name the UI SDK's types,
+  which are internal; the editor's engine stays out too), `/tower.js` (`window.tower`, with its `tower` global) and `/x/<cap>/*.js` for each
   bundled extension's client, so an extension that `wants` drafts is typed against drafts' client.
 - **What you bring:** `@types/node`, in the folder. Server code needs it anyway, and the tsconfig names it.
 - **`paths` of your own** replace the ones you extend, as a tsconfig's `paths` always do. `tower types` warns when your
@@ -1024,13 +1306,13 @@ own kind's entry to the subject it was found in; `subjectAt(board, key)` finds a
 declares, per subject kind, the `x` schema of its own part and the `adds` it contributes (`actions`, `badges`, `tidy`
 on a floor, `lines` and `marks` on a card, `asks`), both optional: a fold that only contributes declares `adds` alone, with no
 part of its own, and is the common case. `start` returns a fold for each but a card's the manifest projects ([writable facts](#extensions)), `(subject, ctx) => part`, pure and synchronous
-over frozen inputs, `ctx` holding `now`, the floor's `settings`, the core's `board`, `callsignOf(session)` (the callsign of the worker any session the tower has known ran as, archived ones too, `undefined` for an id no log holds) and `own`, its stores as `ctx.own`
+over frozen inputs, `ctx` holding `now`, the floor's `settings`, the core's `board`, `callsignOf(session)` (the callsign of the worker any session the tower has known ran as, archived ones too, `undefined` for an id no log holds), `cards()` (every card the system holds, the ones the board leaves out included, as the core built them, frozen: when a worker gone from the board went home, since 2.75) and `own`, its stores as `ctx.own`
 reads them (on a card, its facts over the worker's lineage). After the core's board is built, each running extension
 folds in dependency order (card, conversations, showings, items, collections, shelf entries, floor, its own kinds,
 board), on floors where it is on, seeing
 only the parts of what it `requires` or `wants`. Its part lands at `subject.x.<cap>` (a card, a floor, the board, or
 an item of a collection it declares), checked by its schema; its actions (`{verb: '<cap>/<verb>', call}`, the verb
-qualified, or `{command, args?}`, the command bare: its own, `"command": "speak"`), badges (`{label, tone?, hint?, href?}`), tidy entries, lines and marks at `board.adds[<subject key>]`, each tagged
+qualified, or `{command, args?}`, the command bare: its own, `"command": "speak"`), badges (`{label, tone?, hint?, href?, icon?}`, `icon` a glyph drawn before the label in its ink, named as a command's `words.icon` is: `badgeGlyphOf(badge)` in `/lib/layout.js`), tidy entries, lines and marks at `board.adds[<subject key>]`, each tagged
 with its `cap`; a mark (`marksOf(board, card)` in `/lib/layout.js`) is `{repo, path, line, to?, label, tone?,
 hint?, display?}` on lines the card's worker changed, `repo` named as its Changes name it (the main checkout's folder),
 and the Changes draw it on those lines, saying its `hint` (the reviews extension marks the lines each note of the
@@ -1051,7 +1333,8 @@ so it shares one instance with the page. An import of the library (`/lib/…`), 
 of `commands` is one of its modules' exports, with `words`, which may name its `icon`: one of the core's
 icons by name (`ICON` in `/lib/view.js`, `"play"`), or an SVG of its client folder by its path there (`"speaker.svg"`),
 which renderers draw as a mask in the ink of the control, so one glyph serves both palettes; a path to no file there
-refuses the extension. A region drawing commands as glyphs alone (the tower page's `shown.tab`, inside an open shown
+refuses the extension. A view's `words` may name an `icon` the same way (API 2.49), drawn where a region of arity
+`toolbar` offers the view as a button (`viewGlyphOf(view)` in `/lib/layout.js`; `glyphHtml(glyph)` draws either). A region drawing commands as glyphs alone (the tower page's `shown.tab`, inside an open shown
 tab) takes the label and hint as the tip, and draws the label of one without an icon; `glyphOf(board, action)` in
 `/lib/layout.js` answers `{t: 'core', name}` or `{t: 'svg', href}`. Its `on` offers it on every subject of those kinds with
 no fold needed (`"on": ["item.drafts"]`, or `"item.*"` for every collection's items, or `"lines"`, lines picked in a
@@ -1103,12 +1386,13 @@ config declares; this table says it for the ones that ship, generated from their
 | `shown` | `shown.head`, beside the worker's tabs while the showing is open: badges, verbs<br>`shown.tab`, inside the showing's tab while it is open, before its ⋯: what is pinned of its menu, an extension's command or one of the menu's own lines (out, a file's reveal and edit, worker; a link's tab no out), each its icon alone, its label and hint the tip; the rest tucked in the ⋯, which pins them: commands | not drawn | not drawn | not drawn |
 | `lines` | `lines.acts`, under lines picked in a worker's Changes: what acts on them, a review's note box among them: commands, views | `lines.acts`, under lines picked in a worker's Changes at its desk: what writes a note on them: views | not drawn | not drawn |
 | `said` | `said.acts`, beside a prompt's or an answer's copy in the Brief: commands | not drawn | not drawn | not drawn |
-| `section` | `section.acts`, in a gutter beside a markdown document, level with each of its sections: commands | not drawn | not drawn | not drawn |
-| `passage` | `passage.acts`, over a markdown document, a text file or a page a worker showed, under text picked in it: what acts on the passage, asking its worker about it among them: commands, views | not drawn | not drawn | not drawn |
+| `section` | `section.acts`, in a menu from a ⋯ level with each section of a markdown document: what acts on that section, as a toolbar: commands, views | not drawn | not drawn | not drawn |
+| `subsection` | `subsection.acts`, in a menu from a ⋯ level with each heading below a markdown document's sections: what acts on that sub-section, from its heading to the next at its level or above, as a toolbar: commands, views | not drawn | not drawn | not drawn |
+| `passage` | `passage.acts`, over a markdown document, a text file or a page a worker showed, at text picked in it: what acts on the passage, asking its worker about it among them, as a toolbar: commands, views | not drawn | not drawn | not drawn |
 | `item.*` | `item.head`, the item's view, the drafts editor for a draft, and the palette: badges, verbs, commands | not drawn | not drawn | not drawn |
 | `collection` | `floor.trays`, a floor's row of trays in the sidebar, one view for each of its collections: the id names where it sits, its subject is the collection: views | not drawn | not drawn | not drawn |
 | `shelf` | not drawn | not drawn | not drawn | not drawn |
-| `board` | `board.main`, the main pane (a worker, the skyline, a floor's archive, a collection, a shelf entry): views<br>`board.dialog`, over the page, modal: a view to read or act in while the page goes on behind it, opened by display with that view, closed by its close button, Escape or a press outside: views<br>`board.strip`, a strip at the top of the sidebar, its view mounted for as long as the page is open: what an extension keeps in sight, or plays, whatever the main pane shows: views<br>`board.sign`, beside the sidebar's Floors and Stats, and the palette: commands about no one floor, such as a new floor, each its icon alone, its label and hint the tip: commands<br>`board.skyline`, in the skyline's greeting, the welcome on a new tower included: commands about no one floor, each its icon and label: commands<br>`board.notes`, the notes at the top of the sidebar, for asks about no floor: asks | not drawn | not drawn | not drawn |
+| `board` | `board.main`, the main pane (a worker, the skyline, a floor's archive, a collection, a shelf entry): views<br>`board.dialog`, over the page, modal: a view to read or act in while the page goes on behind it, opened by display with that view, closed by its close button, Escape or a press outside: views<br>`board.strip`, a strip at the top of the sidebar, its view mounted for as long as the page is open: what an extension keeps in sight, or plays, whatever the main pane shows: views<br>`board.sections`, the sidebar's sections, between the limits and the floors: every view offered, each under a heading with its tally, folded to it or open, in the layout's order: views<br>`board.nav`, the sidebar's row above the floors: Floors first, then an entry per view on the board the main pane draws that asks for the row, each opening it there, marked while it is open; past its budget or its one line, the rest behind More…: views<br>`board.sign`, at the end of the sidebar's entries row, and the palette: commands about no one floor, such as a new floor, each its icon alone, its label and hint the tip: commands<br>`board.skyline`, in the skyline's greeting, the welcome on a new tower included: commands about no one floor, each its icon and label: commands<br>`board.notes`, the notes at the top of the sidebar, for asks about no floor: asks | not drawn | not drawn | not drawn |
 <!-- /regions -->
 
 An extension's own kinds are drawn by none of them (`subjectAt` finds one, for a renderer of your own). A renderer
@@ -1235,7 +1519,10 @@ nothing once the form closed without one or the view closed first (the renderer 
 `on` is of no floor on the board; a form already open is brought back, answering nothing; where `run('spawn', on)`
 goes to the worker, it stays; optional as `href` is), `now()` (the renderer's clock, in ms since the epoch, which a
 view stamps what it reads with, so a renderer whose clock is pinned shows how long ago it read the same on every
-load; optional as `href` is), `display(subject, { view? })`,
+load; optional as `href` is), `display(subject, { view? })`, `displays(subject, { view? })` (whether `display`
+with the same arguments would show the subject in this renderer, for a view that offers a way somewhere only where
+the renderer has it: `chat`'s composer offers a worker's terminal only where `displays` says it opens; API 2.67;
+optional as `href` is),
 `go(location)`, `bus` (below), `toast(text, action?)`, `notice(text, action?)` (a toast standing
 until closed) and `confirm(text, verb)`. The renderer calls `update` on each
 board, `show` with a subject below the one it is on (true when it took it), and `close` as its location leaves or its
@@ -1244,10 +1531,18 @@ subject leaves the board. A view draws only inside its host, which carries `data
 `viewLayer` for rules it writes whole and `componentsLayer` for the shared components it draws (`panelsCss`,
 `itemsCss`, `markdownCss`): they put the view's rules over the renderer's own sheet when the renderer brings it
 through `rendererLayer`, and the shared components under it, whatever their selectors weigh; a `<style>` with neither
-outweighs both; it never imports another view; it keeps its state in `ctx.state`; it wires its own presses; and it calls verbs only on a press inside
-it. A view whose module doesn't load, lacks its export, throws or hasn't mounted in 10 s is one line where it would
-draw, and the page goes on. A view that keeps something in the viewer's record (a dismissal) sets it with
-`tower.store.set`, and every renderer that keeps that record hears it through `tower.store.on`.
+outweighs both. A pane may run what it holds to its edges (a theme's `--main-pad: 0px`): a view's body that meets
+them, the panel that fills it, draws its border `--fit-hair` wide and its corners `--fit-inner`, and whatever meets
+the pane's top (a head, or the body when there is none) takes `--fit-outer` on its top corners. There they vanish,
+square off and take the pane's radius; elsewhere they are today's 1px and `--radius-card`. They come with the view's
+element: the view host gives every view it mounts the class `.tower-fit` (from `/design.css`), which declares them, so
+a view only reads them. A renderer that mounts views without the view host gives their elements the class itself;
+`viewCss` declares them too, and `PANE_FIT` (since 2.41) is the same declarations as a string. What sits inside the body (a
+card, a field, a tile) keeps its own look. A view never imports another view; it keeps its state in `ctx.state`; it
+wires its own presses; and it calls verbs only on a press inside it. A view whose module doesn't load, lacks its export,
+throws or hasn't mounted in 10 s is one line where it would draw, and the page goes on. A view that keeps something in
+the viewer's record (a dismissal) sets it with `tower.store.set`, and every renderer that keeps that record hears it
+through `tower.store.on`.
 
 **The core's views** are modules too, served at `/x/tower/<name>.js`: `tower/skyline` on the board,
 `tower/archive` on a floor, `tower/collection` on a collection, `tower/tray` on one at `row` and
@@ -1322,7 +1617,7 @@ command `on: ["lines"]` runs on the lines, and a view `on: ["lines"]` is drawn t
 `reviews/composer` writes a note on them. A view there that is done with the lines (a note added, or cancelled)
 dispatches a bubbling `done` event on its host, and the Changes let the pick go. Lines can be picked while the
 worker's checkout is live and something is offered on lines, a view or a command; nothing else in the Changes knows
-what acts on them. A viewer kind, `lines`, `file`, `said` or `section`, is one a view, a command or a region may be on; a fold on one is
+what acts on them. A viewer kind, `lines`, `file`, `said`, `section`, `subsection` (API 2.73), `passage` or `settings`, is one a view, a command or a region may be on; a fold on one is
 refused, since the board never carries the subject to fold.
 
 **The composer region.** At the foot of a worker's Brief, under its latest turn, the tower page asks the
@@ -1331,8 +1626,9 @@ kit for `card.composer`, a region holding one view on the card at `row` scale: w
 Brief, then scrolls inside; with none offered, or the layout hiding it (`layout["card.composer"].hidden`), the Brief
 keeps no room for it. Whether the worker takes a prompt is the card's `prompt` verb (`callOf(card, 'prompt')`), and
 the call is `submit/at-prompt`, which says why it refused ([The API](#the-api)). A draft kept across reloads goes in
-`tower.store`, by card. Tower 3D draws no `card.composer`. [`examples/extensions/chat`](../examples/extensions/chat/) is one to copy: a
-text box that sends with the keymap's `submit` chord and says each refusal's message under it, keeping the text.
+`tower.store`, by card. Tower 3D draws no `card.composer`. The bundled [`chat`](../extensions/chat/) fills it on the page and the phone, and
+is the one to read for writing your own: a text box that sends with the keymap's `submit` chord and says each
+refusal's message under it, keeping the text.
 
 **The dialog region.** Over the tower page, `board.dialog` holds one view on the board at `dialog` scale (API 2.31): a
 modal for reading or acting in while the page goes on behind it, a worker's terminal still running under it. A view
@@ -1351,9 +1647,100 @@ title and a close of its own. A renderer that draws no dialog, Tower 3D or one o
 in its main region instead, which is why a dialog view lists `pane` too: one with `dialog` alone is offered nowhere
 there. [`extensions/guides`](../extensions/guides/) is one to copy.
 
+**The sidebar's sections.** Between the limits and the floors, the tower page draws `board.sections`, a region of
+arity `all` at `list` scale (API 2.32): every view on the board it offers, each a section of its own under a heading
+with its label and tally, in the layout's `order`, less its `hidden`. `tower/waiting` (who waits on you and what asks,
+the list N walks) is the first; a view of yours lands after it by declaring the scale:
+
+```json
+"queue": { "module": "queue.js", "export": "mount", "on": ["board"], "scales": ["list"], "needs": ["display"], "words": { "label": "Queue", "hint": "…" }, "tab": "tab" }
+```
+
+Its heading's tally is its `tab`, the same words a worker's tab reads: the module's export from the board alone, then
+the mounted view's `tab()` when it has one, drawn again on its bubbling `tab` event. A `tab` that answers `undefined` leaves the
+section undrawn for now (Waiting with nobody waiting), its view still mounted; a view with no `tab` export is always
+drawn. Each view is mounted once and kept while offered; the page caps a section's height, so a view scrolls inside
+its host. The viewer folds a section to its heading, which tells the view `visible(false)`, and turns one off in
+Settings → Layout; both go to their layer of the layout (`folded`, `hidden`), and the config's
+`renderers.page.layout["board.sections"].folded` folds one by default. `list` is no row: `board.strip` never offers a
+`list` view, and a renderer with no `list` region offers it nowhere (`sectionViews(placing, region)` in
+`/lib/layout.js` lists what a region of arity `all` draws, for a renderer of your own). A tower older than 2.32
+refuses the scale, so declare `requires.tower: "2.32"`. An extension's own regions are `one` or `tabs`.
+
+**The sidebar's entries.** Above the floors, the tower page draws `board.nav`, a region of arity `all` at `pane` scale
+that `opens` in `board.main`: Floors first, the way home to the skyline, then an entry per view that asks for the row.
+To get an entry, give a view on `board` at `pane` the key `"optsInto": ["board.nav"]` (and `requires.tower: "2.35"`).
+The region is `optIn`: it offers only the views that name it in their `optsInto`, so the row isn't crowded by every
+board view an extension declares; the palette still offers each one as "Open <label>". A press displays the view in
+the main pane, and the entry is marked while the main pane shows it; the view's `tab` export, read on the board, is
+the entry's tally. `tower/stats` and the Learning center are entries by default. The row draws its `views` budget in
+place (4) after any pins, as many of those as fit on its one line, and the rest behind More…, which opens any of them
+and pins any entry to the row; More… is marked while one behind it is open. The layout's `order`, `hidden`, `pinned` and `views`, in the config's or the
+viewer's `renderers.page.layout["board.nav"]`, arrange it, and `overflow: "wrap"` draws every entry. A renderer of your
+own lists the entries with `placedEntries(placing, region)`, and reads `opens` for where they go and `optIn` for a
+region that offers only the views asking for it (`offeredIn` already applies it).
+
+**The settings dialog.** `tower/settings` (API 2.47) is a core view in `board.dialog`, opened by the gear: one place
+for every setting, a column of tabs (Appearance, Accessibility, Alerts, Layout, Extensions), each tab a region the
+view declares, `settings.appearance`, `settings.access`, `settings.alerts`, `settings.layout` and
+`settings.extensions`. Each is of arity `all` at `list` scale and `optIn`: a stack of the views that ask for it by name,
+the core's sections and yours, each heading saying where what it sets is kept ("this browser" for the viewer's own,
+"the tower, every screen" for the config). Such a region is on a `settings` subject, a viewer kind: one tab of the
+dialog, keyed `settings:<tab>`, a child of the board (`settingsSubject(tab)` in `/lib/board.js`, its tab in
+`value.tab`). It is a subject so that a view on it is offered nowhere else: a view on the board at `list` would also
+be a section of the sidebar. A section of your own is a view on it that names its tab:
+
+```json
+"voice": { "module": "voice.js", "export": "mount", "on": ["settings"], "scales": ["list"], "optsInto": ["settings.alerts"], "words": { "label": "Voice", "hint": "…" } }
+```
+
+It draws its own heading; `/lib/settings.js`' `section(title, aside, body)` draws one as the core's do, under the
+dialog's `.settings` look. Declare `requires.tower: "2.47"`. To open the dialog at a tab, display it with that tab in
+its options: `kit.display('board', { view: 'tower/settings', options: { tab: 'appearance' } })`; displayed again while
+open, it moves to that tab. The core's sections are `tower/settings-<name>` (`scheme`, `type`, `size`, `access`,
+`notifications`, `sound`, `tips`, `sections`, `screen`, `brief`, `changes`), each writing what it sets where the
+renderer already reads it: `tower.prefs`, the viewer's record in `tower.store`, and the viewer's layer of the
+renderer's layout (`layoutKey(name)`, written anew by `withShown`, `withFolded` and `withOnScreen` of
+`/lib/layout.js`). The Layout tab's sections are read from the renderer's `renderer.json`: one for each labelled region of arity `all`
+that is neither `optIn` nor `opens` (`sectionRegions`), and the buttons of each labelled region (`screenGroups`). A
+renderer offering the dialog declares the five regions in its `renderer.json`, as the tower page does; Tower 3D keeps
+its own popover, drawn from `/lib/settings.js`.
+
+**Your settings in the dialog.** A setting appears in the dialog only when your schema marks it: give the property
+`"x-settings": "<tab>"` (`appearance`, `access`, `alerts`, `layout` or `extensions`), and it is drawn in that tab in a
+section headed by your extension's title; a property without it never appears, so nothing a user shouldn't touch from a
+screen is offered there.
+
+```json
+"settings": { "type": "object", "additionalProperties": false, "properties": {
+  "every": { "type": "string", "pattern": "^[1-9]\\d*m$", "default": "10m", "x-settings": "alerts", "title": "Read every", "description": "How often it reads." },
+  "ring": { "type": "string", "default": "once", "x-settings": "alerts", "title": "Ring", "oneOf": [
+    { "const": "once", "title": "Once", "description": "A sound as a read first fails." },
+    { "const": "off", "title": "Off", "description": "No sound: a failed read shows on its lamp only." } ] },
+  "token_cmd": { "type": "string", "description": "The command that prints the token." } } }
+```
+
+`title` is the label (the key without one), `description` the line under it. A boolean, an `enum` or a `oneOf` of
+`const`s draws as a `<tower-choice>`: a boolean as Off and On, an `enum` as its values with no tip, and a `oneOf` as
+described choices, each member's `title` its label and its `description` its tip, saying what choosing it does (the
+standard JSON Schema way to describe values, which the config's parse reads as it reads an `enum`; a `oneOf` of anything
+but scalar `const`s, or beside an `enum`, refuses the extension; a string value refused names the values it takes). Prefer described choices: a value's name alone rarely says what it changes. A
+string or a number draws as a field checked by its property in your whole settings schema (`$ref`s
+included), as the config's parse checks it, before it is written; a refusal is said under it. An emptied field takes the key out of the config (`config/remove`),
+back to the schema's default, unless the schema's `required` names it, which refuses empty text. The dialog writes the
+system's value, `extensions.<id>.settings.<key>`, through `config/set` (or `config/add` while the config doesn't hold it); a floor that
+sets the key of its own shows "set on <floor>" and the key path to change it in the config. `x-settings` on an object or
+an array, or naming no tab, refuses the extension, said by `tower config check` at the key with the fix. Older towers
+read past the keyword. A richer section is a view of your own asking for the tab (above); `/lib/settings.js` draws the
+same rows with `settingsFormHtml(id, offered, values, floorSets(config, id))`, the marked properties being
+`offeredSettings(schema).offered` (also on the board, as each extension's `offeredSettings`), `checkedSetting` checks a
+field's text (awaited: it loads the schema parser on its first check) and says whether it sets the key or unsets it,
+and `settingWrite(config, id, key, value)` or `settingUnset(config, id, key)` is the config verb to call. The config never holds a
+credential ([the config](config.md)): mark only what a user may set from a screen.
+
 **The bus.** What a view draws that the board never carries, and that a user can still point at, is a
-viewer subject: a prompt or an answer in the Brief (`said`), a section of a markdown document (`section`), lines
-picked in Changes. A view publishes one on `kit.bus`, `{ publish(subject, of), clear(key), at(key), under(of, kind?),
+viewer subject: a prompt or an answer in the Brief (`said`), a section of a markdown document (`section`) and a
+heading below its sections (`subsection`), lines picked in Changes. A view publishes one on `kit.bus`, `{ publish(subject, of), clear(key), at(key), under(of, kind?),
 on(kind, fn) }`, under the key of the subject it is of: the renderer holds one bus per page, so four grid cells each
 drawing a document hold four sets of sections, each under its own showing. The renderer resolves a key through it
 after the board, so a command pressed in a region on the subject, a chord pressed with the focus there, and
@@ -1373,13 +1760,21 @@ the frame lit; other views draw no marks yet.
   conversation, carrying its words as `body` and the type `text/markdown`. `side` is `prompt`, `answer`, or
   `step.<n>`: Claude's words between tool calls, or a message it sent, the `n`th of the turn's steps. The Brief asks the kit for `said.acts`
   beside each copy button, where anything is offered on `said`, and takes `show(said)`, scrolling to it.
-- `section`: `sectionSubject` in `/lib/board.js`, keyed `section:<of key>#<n>`, of the showing or item the document is (`value.of`), carrying `heading`,
+- `section`: `sectionSubject` in `/lib/board.js`, keyed `section:<of key>#<n>`, of the showing or item the document is (`value.of`), carrying `heading`
+  (section 0, which has none, carries `title`, the heading it opens with, when it opens with one; API 2.60),
   its markdown as `body` and the document's type. A document splits before each heading of the shallowest level that
   occurs more than once (a document under one `#` title splits at its `##`s), the text before the first such heading
-  section 0 (left out when it is blank), and each section is named once ("Notes", "Notes · 2"). `/lib/markdown.js`
+  section 0 (left out when it is blank), and each section is named once ("Notes", "Notes · 2"), section 0 by the title it
+  opens with when it opens with a heading. `/lib/markdown.js`
   splits a document so: `sectionsOf(text)` its sections, `sectionsHtml(text, url)` each one's html to frame without
   scripts, and `sectionLabels(sections)` each one's name. Anything in that html besides what draws the section is
   unspecified and may change in any version: don't parse it.
+- `subsection` (API 2.73): `subsectionSubject` in `/lib/board.js`, keyed `subsection:<of key>@<from>`, of the same
+  showing or item (`value.of`), beside its sections and leaving them as they are: one for each top-level heading deeper
+  than the level the document splits at, carrying `heading`, `depth`, `section` (the `n` of the section it is in),
+  `from` and `to` (the source lines it runs over, from its heading to the last block before the next heading at its
+  level or shallower, or its section's end), its markdown as `body` (holding the sub-sections under it) and the
+  document's type. `subsectionsOf(text)` in `/lib/markdown.js` lists them; a document of one section has none.
 - `passage` (API 1.170): `passageSubject(passage)` in `/lib/board.js`, keyed `passage:<of key>#<from>-<to>:<hash>`,
   text picked in a markdown document drawn by sections or a text file drawn as written (`tower/text`: plain text,
   source code, JSON), of the showing or item it is in (`value.of`). Its `Passage` carries `quote` (the words as the
@@ -1387,19 +1782,37 @@ the frame lit; other views draw no marks yet.
   document those of the blocks it starts and ends in, in a text file exactly its own), and for a showing of a
   file `card` and `file`, the worker that showed it and the file's real path.
   The core's views read a pick's lines from what they drew; how is theirs, not part of the API. When a passage settles, `tower/document`,
-  `tower/shelf` and `tower/text` ask the kit for `passage.acts`: commands and one view at `row` scale, drawn in a box over the frame,
-  under the passage or over it where there is no room below. A view there that dispatches a bubbling `done` lets the
-  pick go, and so do a click outside the box and a click in the document. The bundled `quote` extension's
+  `tower/shelf`, `tower/text` and `tower/html` ask the kit for `passage.acts` and draw it in a `<tower-popover>` opened
+  at the passage (`openAt`) without taking the focus: over its first line, where it starts, or under the passage where
+  the frame has no room above, following it as the frame scrolls and set aside while it is out of sight. The tower page
+  declares the region of arity `toolbar`: a button for each view and command on the passage, the view opening on a
+  press (API 2.49); a renderer that declares it `one` gets its view drawn at once in the same popover. A view there
+  that dispatches a bubbling `done` lets the pick go, and so do Escape, a click outside the popover and a click in
+  the document. The bundled `quote` extension's
   `composer` asks the worker that showed the file about the passage, a code file's quoted in a fence.
 
-`tower/document` draws each section in its frame and, beside the frame in the page's own document, a gutter of one
-row per section, level with it as the document scrolls or resizes and never over the row before it: each row is
-labelled with its section's heading from the source and is a `section.acts` region, so a command `on: ["section"]`
-lands under every section (narrate's Listen reads that section alone, its From here that section and the rest) and
-`show(section)` scrolls the frame to it. `tower/shelf` draws an `md` entry's file the same way, its sections of the
+`tower/document` draws each section in its frame and, over the frame in the page's own document, a ⋯ level with each
+section's first block as the document scrolls or resizes: beside the column's text where its margin holds the ⋯, else
+inside the text's edge, the block padded clear of it, on the side `docGutterSide` names. A section's ⋯ opens its
+`section.acts` region, the toolbar arity's icons first and labels as tips (API 2.71), in a `<tower-popover>` beside the
+⋯ on a fine pointer and a `<tower-drawer>` from the window's foot on a coarse one, where each icon is drawn with its
+label beside it; the menu is headed by the section's heading from the source. So a command `on: ["section"]` is under
+every section's ⋯ (narrate's Listen reads that section alone, its From here that section and the rest), a view `on:
+["section"]` opens in the menu in the toolbar's place, a press closes the menu, and `show(section)` scrolls the frame to
+it. Each sub-section's ⋯ stands level with its heading and opens its `subsection.acts` region the same way, its part of
+the frame lit as one block while it is marked: a command offered on both lists both kinds, `on: ["section",
+"subsection"]` (narrate's Listen reads the sub-section alone, its From here from that heading to the document's end).
+A section or sub-section offered nothing has no ⋯. `tower/shelf` draws an `md` entry's file the same way, its sections of the
 file, keyed `shelf:<project>/<n>/<file>`.
-The gutter is hidden while nothing is offered on sections, and it holds contributions only: its rows are placed by
-sections it doesn't size, so a view's own height would run past the next one. A frame where nothing runs hears
+Above the frame, a toolbar holds Contents, Full width, the column's place in the frame (left, centre or right,
+shown only while the document reads as a column) and Copy, which copies the whole markdown as written. A document with three contents entries or more has them: each
+section as its menu is headed, then its headings one level below, the one being read marked; a column beside the frame
+while the frame keeps 520 px, else a `<tower-popover>` from the Contents button. The viewer's choices are kept in
+`tower.store` under `VIEWER_KEYS` (`/lib/viewer.js`): `docContentsSide` and `docGutterSide` (`left` or `right`, set in
+Settings → Layout → Documents), `docColumn` (`left`, `center` or `right`), `docWidth` (`column` or `full`; under 560 px a document reads full and neither is offered) and `docContents` (shown or hidden). A
+renderer mounting `tower/document` with the view host gets all of it, with `/lib-ui/toolbar.js`,
+`/lib-ui/popover.js` and `/lib-ui/drawer.js` imported, and declares `section.acts` of arity `toolbar` holding commands
+and views for it; a region declared otherwise is drawn in the menu as the renderer fills it. A frame where nothing runs hears
 nothing: WebKit (Safari, Tower.app) calls no listener in a document that can't run scripts, even one the page added.
 So the view writes where each link goes as it draws the document, by one rule: a `#fragment` stays in the frame,
 landing on the element or heading (by its GitHub slug) it names; a web or mail link opens a tab of its own; a file of
@@ -1407,7 +1820,7 @@ a shelf entry opens in place by the shelf's location; a relative link in a file 
 to the hash `kit.href` gives the file it names (below); any other link loses its href, its title saying why: a
 relative link in a showing or a kept item among them. The frame is sandboxed `allow-top-navigation-by-user-activation`
 for the links to the page, and what in a document could hold one of its own (a nested frame, an object, an embed) is
-emptied, and a `<base>` or meta refresh removed, before it is drawn. The gutter follows the frame's scroll position
+emptied, and a `<base>` or meta refresh removed, before it is drawn. The ⋯ follow the frame's scroll position
 from the page, each animation frame while the view is seen, and the frame's selection is read from the page too
 (a shared machine says when it has stopped changing long enough to be a pick, since nothing is heard in the frame); the
 passage picked is lit by a highlight (`::highlight(tower-passage)`, the frame's `::selection` the same color), not by an element written into the document. Keys pressed with the focus in a document frame reach
@@ -1485,7 +1898,7 @@ where in it, a link's fragment. Reading a location, the renderer hands the tab `
 key. `hashOf` and `locationOf(hash, board)` in `/lib/layout.js` write and read it, and `locationOf` also reads a
 worker's short form, `#<id>`, `#<id>/<tab>` or `#<id>/shown:<target>`, which Tower.app and the tower page write.
 
-**Display** is the one navigation: `kit.display(subject, { view? })`, or `tower.ui('display', …)` from a framed page.
+**Display** is the one navigation: `kit.display(subject, { view?, options? })`, or `tower.ui('display', …)` from a framed page.
 `displayed` in `/lib/layout.js` walks the subject's chain (`parentOf`) outward to the nearest level whose main view shows
 it as a tab, else the first with a main view of its own, picked by the layout's `order`, then the owner of a
 collection's view, then the core's views first (the worker view on a card, the archive on a floor), then
@@ -1673,7 +2086,7 @@ surfaces take the same data from a manifest, so an extension ships them with not
 | `renderers: { <name>: { root, entry?, settings? } }` | `renderers` | At `/r/<name>/` while the extension is accepted, after the built-ins. The name is `<provides>` or `<provides>.<name>`; a built-in's name refuses the extension. `root` is inside the extension. The config's `renderers.<name>` sets fields over it. |
 | `shelf: [{ label, renderer \| item \| url \| link }]` | `projects.<p>.shelf` | On every floor where the extension is on, after the config's entries. A page is a renderer of its own or an item it contributes, so no entry names a path. |
 | `items: { <collection>: "<folder>" }` | the files of `collections/<p>/<c>/` | In the collection on every floor where the extension is on, read in place ([Collections](#collections)). |
-| `themes: { <renderer>: ["<file>"] }` | `renderers.<name>.themes` | In that renderer's pages while the extension is accepted, before the config's themes ([Write a theme](#write-a-theme)). Since 2.30. |
+| `themes: { <renderer>: { <name>: { title, file } } }` | `renderers.<name>.theme` | Offered to that renderer as `<provides>/<name>` while the extension is accepted, loaded only while the config's `theme` names it, before the config's `themes` ([Write a theme](#write-a-theme)). Since 2.30; offered by name since 2.34. |
 
 Each contributed thing carries `from`, the capability it came from: a renderer in `GET /renderers`, a shelf entry
 and an item on the board. The extension's folder is read when the tower resolves its extensions, so an edit there
@@ -1729,7 +2142,7 @@ contract or settings a user must write may run longer. Two parts are required:
 
 1. **`# <Title>`**, then one line: what it does for the user.
 2. **`## What it adds`**: one entry per surface it reaches, each with its picture: the tower page by region (the
-   sidebar's strip, a card, a worker's tabs, a document's gutter, the palette, the main pane), the CLI (`tower x
+   sidebar's strip, a card, a worker's tabs, a document's section menu, the palette, the main pane), the CLI (`tower x
    <id>`, its commands), Tower 3D, and the workers (its guidance in `tower whoami`). A text block stands in for a
    picture of the terminal. Then the surfaces it leaves out, in one line.
 

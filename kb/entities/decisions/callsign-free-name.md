@@ -6,9 +6,10 @@
   "in": "tower",
   "status": "accepted",
   "date": "2026-10-10",
-  "reviewed": "2026-11-18",
+  "reviewed": "2026-12-03",
   "refs": [
     "hub/src/shared/callsign.ts#freshId",
+    "hub/src/tower/dispatch.ts#unusedSessionId",
     "hub/src/shared/callsign.ts#nameIn",
     "hub/src/shared/callsign.ts#callsignRefused",
     "hub/src/bridge/chains.ts#heldCallsigns",
@@ -43,6 +44,8 @@ deriving it again from a list that can change can say it wrongly.
   ([`workerIds`](ref:hub/src/tower/dispatch.ts#workerIds), [`heldCallsigns`](ref:hub/src/bridge/chains.ts#heldCallsigns)),
   a session whose log isn't read yet holding its id's callsign, so a burst of spawns and a worker stranded by a host
   restart both count. `tower spawn` asks the tower, so it draws the same way.
+  Each id drawn is one no session's log holds ([`unusedSessionId`](ref:hub/src/tower/dispatch.ts#unusedSessionId)):
+  ids minted in the same second differ only by two random bytes, and the host refuses an id whose log exists.
   Spawns, worktree cuts (whose draw also needs a free worktree name, [`freeName`](ref:hub/src/tower/dispatch.ts#freeName)),
   forking resumes, reviewers and policy runs draw; a resume that carries a worker on keeps its name.
 - *Typed.* A callsign typed as a worker starts (the spawn verb's `callsign`, the New worker dialog, `tower spawn
@@ -65,8 +68,9 @@ deriving it again from a list that can change can say it wrongly.
   depend on every earlier session, so a deleted log could rename later ones. Choosing the id keeps the name a function
   of the id alone.
 - *Only adding names to the list*: fewer repeats, never none.
-- *The `--name` in the header's argv alone*: it records the name only for a runtime that takes one; opencode's TUI
-  has no name to show, so its workers would lose a typed callsign. Logs from before the fact are still read this way.
+- *The `--name` in the header's argv alone*: it records the name only for a runtime that takes one; opencode takes
+  none (its TUI reads the callsign from `TOWER_CALLSIGN`, [[opencode]]), so its workers would lose a typed callsign.
+  Logs from before the fact are still read this way.
 - *Names lists versioned by the start time in the id*: a dated generation concept in the config and code for what the
   log already holds.
 

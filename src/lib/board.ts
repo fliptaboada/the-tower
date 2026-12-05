@@ -1,4 +1,4 @@
-/** The library's `/lib/board.js`: the board's types and pure readings of it: subjects, what is offered and its calls, crews, checkouts. */
+/** The library's `/lib/board.js`: the board's types and pure readings of it: subjects, what is offered and its calls, crews, checkouts, a change applied. */
 export {
   checkoutLanded,
   checkoutsOn,
@@ -8,6 +8,14 @@ export {
 export {
   runVerb,
 } from '../shared/adds.ts'
+export {
+  changedBoard,
+} from '../shared/board-patch.ts'
+export type {
+  Change,
+  ItemsChange,
+  KeysChange,
+} from '../shared/board-patch.ts'
 export {
   floorSettingsOf,
   settingsOf,
@@ -61,8 +69,11 @@ export {
   projectOfKey,
   /** @provisional */ saidSubject,
   /** @provisional */ sectionSubject,
+  /** @provisional */ SETTINGS_TABS,
+  /** @provisional */ settingsSubject,
   /** @provisional */ shownSubject,
   subjectAt,
+  /** @provisional */ subsectionSubject,
   textOf,
 } from '../shared/subjects.ts'
 export type {
@@ -78,6 +89,15 @@ export type {
   Unresumable,
   Wait,
 } from '../bridge/board.ts'
+export type {
+  AskCall,
+  AskOption,
+  AskQuestion,
+  BoardAskCall,
+  Touches,
+  Writes,
+  WritesLines,
+} from '../bridge/asks.ts'
 export type {
   SessionRef,
 } from '../bridge/chains.ts'
@@ -114,5 +134,6 @@ export type {
 export type {
   /** @provisional */ CheckoutFile,
   Lines,
+  /** @provisional */ SettingsTab,
   Subject,
 } from '../shared/subjects.ts'

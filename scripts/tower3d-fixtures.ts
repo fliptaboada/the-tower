@@ -293,13 +293,14 @@ function boardOf(floors: FloorFacts[], now: number, extra: Partial<Pick<CommandL
       const present = cards.filter(kept)
       return { ...f, cards: present, archived: cards.length - present.length }
     }),
-    waiting: waitingOrder(seated),
+    waiting: waitingOrder(seated, () => undefined),
     archiveAt: archiveAtOf(seated, seated.filter((c) => !kept(c))),
     limits: [{ rateLimits: extra.rateLimits ?? [], rateLimitsAt: extra.rateLimitsAt, ...(extra.extraUsage && { extraUsage: extra.extraUsage }) }],
     ...(extra.quota && { x: { quota: { ...extra.quota, commands: [extra.quota] } satisfies QuotaPart } }),
     extensions: [REVIEWS_ON_BOARD],
     viewers: {},
     themes: {},
+    offeredThemes: {},
     adds: Object.assign({}, ...threaded.map((t) => t.adds ?? {})),
     asks: [],
     today: extra.today ?? { since: now - 15 * 60 * MIN, spend: 0, agentHours: 0, waits: { n: 0, p50: 0 } },

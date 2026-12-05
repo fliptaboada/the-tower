@@ -1,5 +1,5 @@
 import { DISMISS_ASK_TITLE } from '/lib/cards.js'
-import { actionWords, badgesOf, glyphOf } from '/lib/layout.js'
+import { actionWords, addedButtonHtml, badgeGlyphOf, badgesOf, glyphHtml, glyphOf } from '/lib/layout.js'
 import { ICON } from '/lib/view.js'
 import { domId } from '/lib/morph.js'
 import { esc, plural, span } from '/lib/words.js'
@@ -9,13 +9,14 @@ import { esc, plural, span } from '/lib/words.js'
  * press the page runs through `runAddedAt`; and the asks, as rows beside the offers.
  * @import { Board, Subject } from '/lib/board.js'
  * @import { Action, Added, Badge, BoardAsk } from '/lib/extension.js'
- * @import { Glyph } from '/lib/layout.js'
  */
 
-/** One badge with `more` among its attributes: a link when it has `href`. @param {Added<Badge>} b @param {string} more */
+/** One badge with `more` among its attributes: a link when it has `href`, its glyph before its label when it names one. @param {Added<Badge>} b @param {string} more */
 const badgeWith = (b, more) => {
+  const glyph = badgeGlyphOf(b)
   const attrs = `class="badge ${b.tone ?? 'quiet'}"${b.hint ? ` data-tip="${esc(b.hint)}"` : ''}${more}`
-  return b.href ? `<a ${attrs} href="${esc(b.href)}" target="_blank" rel="noreferrer">${esc(b.label)}</a>` : `<span ${attrs}>${esc(b.label)}</span>`
+  const face = `${glyph ? glyphHtml(glyph) : ''}${esc(b.label)}`
+  return b.href ? `<a ${attrs} href="${esc(b.href)}" target="_blank" rel="noreferrer">${face}</a>` : `<span ${attrs}>${face}</span>`
 }
 
 /** One badge: a link when it has `href`. @param {Added<Badge>} b */
@@ -65,18 +66,8 @@ export const moreOf = (id, counts) => {
   }
 }
 
-/**
- * One action as a button, `classes` among its classes and `more` among its attributes: what its press runs is on it,
- * with the key of the subject it runs on.
- * @param {Board} board @param {string} key @param {Added<Action>} action @param {string} classes @param {string} more
- */
-const buttonOf = (board, key, action, classes, more) => {
-  const words = actionWords(board, action)
-  return `<button class="added${words.destructive ? ' danger' : ''}${classes}" data-added="${esc(JSON.stringify({ subject: key, action }))}"${words.hint ? ` data-tip="${esc(words.hint)}"` : ''}${more}>${esc(words.label)}</button>`
-}
-
 /** One action as a button: what its press runs is on it, with the key of the subject it runs on. @param {Board} board @param {string} key @param {Added<Action>} action */
-const actionHtml = (board, key, action) => buttonOf(board, key, action, '', '')
+const actionHtml = (board, key, action) => addedButtonHtml(board, key, action, '', '')
 
 /**
  * One action as a region of contributions draws it, on the subject of key `key`: its id `domId(<place>/act, <key>/<item>)`,
@@ -86,13 +77,10 @@ const actionHtml = (board, key, action) => buttonOf(board, key, action, '', '')
  * @param {Board} board @param {string} place @param {string} item @param {string} key @param {Added<Action>} action @param {{ fresh: boolean, tucked: boolean }} state
  */
 export const regionActionHtml = (board, place, item, key, action, state) =>
-  buttonOf(board, key, action, state.fresh ? ' fresh' : '', ` id="${esc(domId(`${place}/act`, `${key}/${item}`))}"${state.fresh ? ' aria-description="new"' : ''}${state.tucked ? ' data-tucked' : ''}`)
+  addedButtonHtml(board, key, action, state.fresh ? ' fresh' : '', ` id="${esc(domId(`${place}/act`, `${key}/${item}`))}"${state.fresh ? ' aria-description="new"' : ''}${state.tucked ? ' data-tucked' : ''}`)
 
 /** Actions on a subject as buttons. @param {Board} board @param {Subject} subject @param {Added<Action>[]} actions */
 export const actionsHtml = (board, subject, actions) => actions.map((a) => actionHtml(board, subject.key, a)).join('')
-
-/** A glyph as the page draws it: a core icon inline, an extension's SVG as a mask in the ink around it. @param {Glyph} glyph */
-const glyphHtml = (glyph) => (glyph.t === 'core' ? ICON[glyph.name] : `<span class="icon glyph" style="--glyph: url(&quot;${esc(glyph.href)}&quot;)"></span>`)
 
 /** An action drawn as its glyph alone: its attributes, its label as the tip with its hint, and what it shows. @param {Board} board @param {Subject} subject @param {Added<Action>} a */
 const iconOf = (board, subject, a) => {

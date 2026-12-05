@@ -5,6 +5,7 @@
  * API minors. The tower parses every manifest with `Manifest`, serves it at `/schema` as `extension`, and holds its
  * key paths, the ctx members and the core's names to `test/served-exports.json`.
  */
+import type { OfferedSetting } from './settings-offered.ts'
 import { z } from 'zod'
 import type { Board, Card } from '../bridge/board.ts'
 import type { StreamFact } from '../bridge/streams.ts'
@@ -63,11 +64,13 @@ export const RESERVED = [
 
 /**
  * The capabilities the bundled extensions take, each by an extension of the same id: no other extension has that id,
- * and a user's replaces one by providing it on purpose. A new one that does nothing until its settings turn it on is an
- * addition, so it arrives at an API minor: a user's extension of that id is then refused until it is renamed or
- * provides the capability on purpose, said in the changelog. One that acts once it ships arrives at an API major.
+ * and a user's replaces one by providing it on purpose. A new one that doesn't act once it ships is an addition, so it
+ * arrives at an API minor: a user's extension of that id is then refused until it is renamed or provides the capability
+ * on purpose, said in the changelog. One that acts once it ships, changing the system or the user's work unasked (a
+ * policy that tidies, a fold that kills), arrives at an API major. A view that draws, and sends only on the user's
+ * press, doesn't act: it arrives at a minor.
  */
-export const BUNDLED = ['reviews', 'policies', 'quota', 'drafts', 'autotidy', 'floors', 'guides'] as const
+export const BUNDLED = ['reviews', 'policies', 'quota', 'drafts', 'autotidy', 'floors', 'guides', 'pins', 'themes', 'chat', 'inbox'] as const
 
 
 /** Every problem an extension can have, by what it is. */
@@ -115,6 +118,9 @@ export type Words = { label: string; hint?: string; destructive?: true }
  */
 export type CommandWords = Words & { icon?: string }
 
+/** A view's words: `icon` as a command's, where a renderer draws the view as a button that opens it (a region of arity `toolbar`). @since 2.49 */
+export type ViewWords = Words & { icon?: string }
+
 /** A name on its way out: since its provider's version `since`, with what to `use` instead, qualified, and `why`. */
 export type Deprecated = { since: string; use?: string; why?: string }
 
@@ -152,6 +158,8 @@ export type ExtensionView = {
   settings?: unknown
   /** The settings of each floor that sets its own, by floor, over the system's: `floorSettingsOf` reads them. @since 1.154 */
   floorSettings?: Record<string, unknown>
+  /** The settings its schema marks with `x-settings`, drawn in that tab of the settings dialog. @since 2.47 */
+  offeredSettings?: OfferedSetting[]
   problems: ExtensionProblem[]
   /** Its manifest's verbs, by qualified name. @since 1.82 */
   verbs: ExtensionVerb[]
@@ -222,9 +230,11 @@ export type ExtensionViewEntry = {
   needs?: string[]
   regions?: string[]
   options?: Record<string, unknown>
-  words: Words
+  words: ViewWords
   keys?: string[]
   tab?: string
+  /** The opt-in regions it asks to be offered in (`Region.optIn`): `board.nav`, the tower page's sidebar entries. @since 2.35 */
+  optsInto?: string[]
 }
 
 /** What a fold may contribute beside its own part: the `adds` a manifest's fold declares. */
@@ -243,8 +253,11 @@ export type CommandAction = { command: string; args?: unknown; words?: Words }
 
 export type Action = VerbAction | CommandAction
 
-/** A word shown beside a subject: `href` a page it links to. */
-export type Badge = { label: string; tone?: BadgeTone; hint?: string; href?: string }
+/**
+ * A word shown beside a subject: `href` a page it links to. `icon`: a glyph drawn with it in its ink, one of the core's
+ * icons by name or an SVG of its extension's client folder, as a command's `words.icon` is (since 2.36).
+ */
+export type Badge = { label: string; tone?: BadgeTone; hint?: string; href?: string; icon?: string }
 
 /**
  * A mark on lines a worker changed, drawn beside them wherever its Changes are: `repo` named as the Changes name it
@@ -313,6 +326,11 @@ export type FoldCtx = {
   board: Board
   /** The callsign of the worker a session ran as, any session the tower has known, archived ones too. */
   callsignOf: (session: string) => string | undefined
+  /**
+   * Every card the system holds, the ones the board leaves out included, as the core built them for this board: no
+   * extension's part, frozen. What a fold needs of a worker gone from the board, such as when it went home. @since 2.75
+   */
+  cards(): Card[]
   own: { streams: Record<string, unknown>; collections: Record<string, ParsedItem[]>; facts?: SessionFact[] }
 }
 
@@ -697,7 +715,7 @@ export const CTX_SINCE: {
     commands: SINCE,
   },
   call: { caller: { t: SINCE, id: SINCE, via: SINCE, within: SINCE }, cards: SINCE },
-  fold: { now: SINCE, settings: SINCE, board: SINCE, callsignOf: SINCE, own: { streams: SINCE, collections: SINCE, facts: SINCE } },
+  fold: { now: SINCE, settings: SINCE, board: SINCE, callsignOf: SINCE, cards: '2.75', own: { streams: SINCE, collections: SINCE, facts: SINCE } },
   launch: { settings: SINCE, read: SINCE, collections: { list: SINCE, read: SINCE } },
 }
 
@@ -742,11 +760,13 @@ const SubjectKind = z.string().regex(/^(card|floor|board|conversation|shown|coll
 const Words = z.strictObject({ label: since(z.string()), hint: since(z.string().optional()), destructive: since(z.literal(true).optional()) })
 /** A name in words as a manifest or a fold's action gives them. */
 export const WordsShape = Words
-const Icon = z.union([
+/** A glyph as a command's words or a badge name it: one of the core's icons, or an SVG of the extension's client folder. */
+export const IconShape = z.union([
   z.enum(Object.keys(ICON) as [keyof typeof ICON, ...(keyof typeof ICON)[]]).describe("One of the core's icons, by name: ICON of /lib/view.js."),
   z.string().regex(SVG_PATH, 'a core icon name, or a path ending .svg below the client folder').describe('An SVG of its client folder, below it: drawn as a mask in the ink of the control it marks.'),
 ])
-const CommandWordsShape = Words.extend({ icon: since(Icon.optional().describe('Its glyph, where a renderer draws the command as an icon alone, its label and hint the tip.')) })
+const CommandWordsShape = Words.extend({ icon: since(IconShape.optional().describe('Its glyph, where a renderer draws the command as an icon alone, its label and hint the tip.')) })
+const ViewWordsShape = Words.extend({ icon: sinceAt('2.49')(IconShape.optional().describe('Its glyph, where a renderer draws the view as a button that opens it (a region of arity toolbar), its label the tip.')) })
 const Word = z.string().regex(/^[a-z][a-z0-9.-]{0,47}$/, 'a lowercase word of letters, digits, dots and dashes, at most 48 long')
 const Chords = z.array(
   z.string().superRefine((chord, ctx) => {
@@ -757,10 +777,10 @@ const Chords = z.array(
 const MediaTypes = z.array(z.string().regex(/^[a-z]+\/([a-z0-9][a-z0-9.+-]*|\*)$/, 'a media type, text/markdown, or a top-level type\'s every subtype, image/*')).min(1)
 /**
  * A viewer subject's kind, which only a renderer page holds (a file of a worker's checkout, lines picked in its
- * Changes, a brief's prompt or answer, a document's section, text picked in a document): views, commands and regions
- * are on one, and no fold is, since the board never carries one.
+ * Changes, a brief's prompt or answer, a document's section or sub-section, text picked in a document, a tab of the settings dialog):
+ * views, commands and regions are on one, and no fold is, since the board never carries one.
  */
-const ViewerKind = z.union([since(z.literal('file')), since(z.literal('lines')), since(z.enum(['said', 'section'])), since(z.literal('passage'))])
+const ViewerKind = z.union([since(z.literal('file')), since(z.literal('lines')), since(z.enum(['said', 'section'])), since(z.literal('passage')), sinceAt('2.47')(z.literal('settings')), sinceAt('2.73')(z.literal('subsection'))])
 /** A kind a view or a command is on: a board subject's or a viewer subject's. */
 const OnKind = z.union([SubjectKind, z.literal('item.*'), ViewerKind])
 const Kinds = z.array(OnKind).min(1)
@@ -971,18 +991,25 @@ const View = z.strictObject({
   on: since(Kinds.describe('The subject kinds it mounts on: a region offers it on these, at a scale it has.')),
   shows: since(Kinds.optional().describe('The kinds it is handed through show while mounted on an ancestor, never mounted on.')),
   accepts: since(MediaTypes.optional().describe("The media types of a file-bearing subject it draws, matched against the subject's value.type.")),
-  scales: since(z.array(z.enum(SCALES)).min(1).describe('The room it can draw in: chip, row, cell, pane, dialog (2.31: over the page, modal; list pane too, for a renderer that draws no dialog).')),
+  scales: since(z.array(z.enum(SCALES)).min(1).describe('The room it can draw in: chip, row, cell, pane, dialog (2.31: over the page, modal; list pane too, for a renderer that draws no dialog), list (2.32: a section in a stack of them, under a heading with its tally).')),
   needs: since(z.array(z.enum(KIT_MEMBERS)).optional().describe("The kit members it can't draw without: a renderer whose kit lacks one doesn't offer it.")),
   regions: since(z.array(z.string()).optional().describe("The regions it declares inside it, each one of the manifest's regions.")),
   options: since(Schema.optional().describe("Its options' JSON Schema, as a region's layout sets them.")),
-  words: since(Words.describe('Its name, as a palette offers "Open <label>".')),
+  words: since(ViewWordsShape.describe('Its name, as a palette offers "Open <label>".')),
   keys: since(Chords.optional().describe("Default chords that display the subject in focus with it, or open its tab where it is a worker's tab: the config's keys replace them.")),
   tab: since(
     z
       .string()
       .min(1)
       .optional()
-      .describe("An export of its module, (board, subject) => { text?, tip?, tone?, hint? } | undefined, read from the board alone: in a tabs region, whether it has a tab on the subject and the tab's tally."),
+      .describe("An export of its module, (board, subject) => { text?, tip?, tone?, hint? } | undefined, read from the board alone: in a tabs region, whether it has a tab on the subject and the tab's tally; in a region of arity all (2.32), whether its section is drawn and the tally on its heading."),
+  ),
+  optsInto: sinceAt('2.35')(
+    z
+      .array(z.string().regex(REGION_ID))
+      .min(1)
+      .optional()
+      .describe("The opt-in regions it asks to be offered in, by id: a region a renderer declares opt-in offers only the views that name it here, as the tower page's board.nav, the sidebar's entries, does."),
   ),
 })
 const RegionDecl = z.strictObject({
@@ -992,6 +1019,7 @@ const RegionDecl = z.strictObject({
   arity: since(z.enum(['one', 'tabs']).optional()),
   description: since(z.string().min(1).optional()),
   label: sinceAt('2.25')(z.string().min(1).optional().describe("What the viewer calls the buttons drawn here when they choose to keep them on screen or in the menu only.")),
+  optIn: sinceAt('2.35')(z.boolean().optional().describe('Offers only the views that ask for it in their optsInto.')),
   layout: since(
     z
       .strictObject({
@@ -1067,10 +1095,19 @@ export const Manifest = z
     ),
     themes: since230(
       z
-        .record(z.string().regex(/^[\w-]+(\.[\w-]+)?$/, "a renderer's name: page, week, tower3d or an extension's"), z.array(Path).min(1))
+        .record(
+          z.string().regex(/^[\w-]+(\.[\w-]+)?$/, "a renderer's name: page, week, tower3d, doc or an extension's"),
+          z.record(
+            z.string().regex(NAME, 'a theme name: lowercase words of letters and digits joined by single dashes'),
+            z.strictObject({
+              title: z.string().min(1).describe('What a picker calls it.'),
+              file: Path.describe('Its stylesheet, inside the extension: the only file of it served.'),
+            }),
+          ),
+        )
         .optional()
         .describe(
-          "Themes it contributes, by renderer: stylesheets inside the extension that the renderer's pages load after their own, while it is accepted, before the config's renderers.<name>.themes. Each is imported into a layer of its own, so it outweighs the tower's rules whatever its selectors weigh, and names no layer; only the stylesheet itself is served.",
+          "Themes it offers, by renderer and name, each `<provides>/<name>` outside it: offered while it is accepted, loaded only when the config's renderers.<name>.theme names one. The active theme's stylesheet is imported into a layer of its own after the renderer's own sheet and before the config's renderers.<name>.themes, so it outweighs the tower's rules whatever its selectors weigh, and names no layer. Offered by name since 2.34; 2.30 to 2.33 loaded every listed stylesheet.",
         ),
     ),
     shelf: since213(

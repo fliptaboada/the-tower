@@ -60,7 +60,7 @@ import {
   type Project,
   type Runtime,
 } from '../shared/model.ts'
-import { keptPaths } from '../shared/paths.ts'
+import { keptPaths, sessionLogPath } from '../shared/paths.ts'
 import { HOST_PROTOCOL, promptPastes, sessionKeys, type FromHost, type ToHost } from '../shared/protocol.ts'
 import { STATUS_NAME } from '../shared/status-words.ts'
 import { SHELL_SIZE, type FromTerms, type ToTerms } from '../shared/terms.ts'
@@ -71,7 +71,10 @@ import { extensionCalls } from './calls.ts'
 import { chainCalls, hookDeadline } from './chains.ts'
 import { UnsettledError, type ExtensionsResource } from './extensions.ts'
 import { PUBLISH_DEBOUNCE_MS, type PublisherResource } from './publisher.ts'
+import type { ScreensResource } from './screens.ts'
 import type { ConfigResource, SystemResource } from './spine.ts'
+import { moveOf, trustMove, type Answer as AskAnswer, type Dialog, type Move, type ScreenGrid } from '../bridge/asks.ts'
+import { asksOf } from '../bridge/normalize.ts'
 
 /** The tower mod (`src/mod`), loaded by every session the tower starts: it posts Claude's events to the host. */
 const MOD_DIR = path.join(import.meta.dirname, '..', 'mod')
@@ -109,9 +112,22 @@ type Deps = {
   'core:system': SystemResource
   'core:publisher': PublisherResource
   'core:extensions': ExtensionsResource
+  'core:screens': ScreensResource
 }
 
 const isVerb = (name: string): name is Verb => Object.hasOwn(VERBS, name)
+
+/** Acts run one after another per key, each once the one before it settled, whatever it answered. */
+const queue = () => {
+  const running = new Map<string, Promise<unknown>>()
+  return <T>(key: string, act: () => Promise<T>): Promise<T> => {
+    const run = (running.get(key) ?? Promise.resolve()).then(act)
+    const settled = run.catch(() => undefined)
+    running.set(key, settled)
+    void settled.then(() => running.get(key) === settled && running.delete(key))
+    return run
+  }
+}
 
 /**
  * A spawn's extension fields by capability and the facts they are logged as; who asked for it, whether it is their hire
@@ -120,9 +136,8 @@ const isVerb = (name: string): name is Verb => Object.hasOwn(VERBS, name)
 type Spawn = { runtime: Runtime; fields: Map<string, Record<string, unknown>>; facts: ModEvent[]; by?: string; hire: boolean; prompt?: string; within: Caller }
 
 export const dispatch = defineResource({
-  dependencies: ['core:config', 'core:system', 'core:publisher', 'core:extensions'],
-  start: ({ 'core:config': { paths, read: readConfig }, 'core:system': system, 'core:publisher': { board: boardOf, everyCard, viewerActive, viewerSelected }, 'core:extensions': holder }: Deps) => {
-
+  dependencies: ['core:config', 'core:system', 'core:publisher', 'core:extensions', 'core:screens'],
+  start: ({ 'core:config': { paths, read: readConfig }, 'core:system': system, 'core:publisher': { board: boardOf, everyCard, viewerActive, viewerSelected }, 'core:extensions': holder, 'core:screens': screens }: Deps) => {
 
     /** The branches a verb kept, each with why, when it kept any. */
     const keptOf = (kept: string[]) => (kept.length ? { kept } : {})
@@ -363,18 +378,115 @@ export const dispatch = defineResource({
       )
 
     /**
+     * How long a key's effect is waited for on the screen, how long the screen must then hold still (a runtime draws a
+     * dialog in several writes), and how many keys one answer may take.
+     */
+    const KEY_SETTLE_MS = 2_000
+    const STILL_MS = 120
+    const ANSWER_KEYS = 80
+
+    /** A screen as it is drawn, styles included: a highlight can move by colour alone (opencode's). */
+    const textOf = (grid: ScreenGrid) => grid.rows.map((row) => `${row.text}\u0000${row.styles.join(' ')}`).join('\n')
+
+    const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+    /** The session's screen once it reads other than `before` and holds still, or as it is when the wait runs out. */
+    const settled = async (id: string, before: string | undefined) => {
+      const until = Date.now() + KEY_SETTLE_MS
+      let last = before
+      let stillSince = Date.now()
+      for (;;) {
+        const grid = await screens.grid(id)
+        const text = grid && textOf(grid)
+        if (text !== last) stillSince = Date.now()
+        last = text
+        if (!grid || Date.now() > until || (text !== before && Date.now() - stillSince >= STILL_MS)) return grid
+        await pause(40)
+      }
+    }
+
+    /**
+     * Keys towards an answer, each chosen from the dialog read off the screen again (`read`, `next`), while the worker
+     * still waits on what is answered (`still`), checked again before the key that sends it. A refusal undoes, last
+     * first, the keys sent since the last one nothing undoes (`Move`'s `undo`), never by Esc, which answers, then reads
+     * the dialog again: one not as it was found then is said in the refusal.
+     */
+    const keyed = async (id: string, read: (grid: ScreenGrid | undefined) => Dialog | undefined, next: (dialog: Dialog | undefined) => Move, still: () => boolean): Promise<Answer> => {
+      let undo: string[] = []
+      let grid = await screens.grid(id)
+      let found = read(grid)
+      const refused = async (error: ApiError) => {
+        if (!undo.length) return error
+        for (const data of undo.reverse()) {
+          const before = grid && textOf(grid)
+          await host({ t: 'write', id, data })
+          grid = await settled(id, before)
+        }
+        if (JSON.stringify(read(grid)) === JSON.stringify(found)) return error
+        return apiError(error.code, `${error.message}; its dialog could not be put back as it was: check it in its terminal`)
+      }
+      for (let n = 0; n < ANSWER_KEYS; n++) {
+        if (!still()) return refused(apiError('moved', `${nameOf(id)} no longer waits on that: it was answered elsewhere, or its turn moved on`))
+        const move = next(read(grid))
+        if (move.t === 'refuse') return refused(apiError(move.code, `${nameOf(id)}: ${move.message}`))
+        const sent = await host({ t: 'write', id, data: move.data })
+        if (sent.t === 'error' || move.final) return sent
+        const before = grid && textOf(grid)
+        grid = await settled(id, before)
+        if (!grid || textOf(grid) === before) return refused(apiError('mismatch', `${nameOf(id)}'s screen did not change after a key: answer it in its terminal`))
+        if (move.undo === null) {
+          undo = []
+          found = read(grid)
+        } else undo.push(move.undo)
+      }
+      return refused(apiError('mismatch', `${nameOf(id)}'s screen did not come to show the answer within ${ANSWER_KEYS} keys: answer it in its terminal`))
+    }
+
+    /** A worker's keys into a dialog are named as any keys are, once, before the first. */
+    const nameKeys = (id: string, by: string | undefined) =>
+      by && !inBurst(system.session(id)!, by, Date.now()) ? (hostRefused('name the worker that types keys') ?? keyedBy(id, by)) : OK
+
+    /** What the worker asks first, while it asks. */
+    const askOf = (id: string) => {
+      const { state } = system.session(id)!.facts
+      return state.status === 'needs_input' ? state.asks?.[0] : undefined
+    }
+
+    /** A session's dialog is answered by one verb at a time: the next reads the screen the one before it left. */
+    const answering = queue()
+
+    const answerAsk = (id: string, call: string, answer: AskAnswer, by: string | undefined) =>
+      withSession(id, () =>
+        fromWorker(by, () => answering(id, async () => {
+          const table = asksOf(system.session(id)!.header)
+          if (!table) return apiError('refused', `${nameOf(id)}'s runtime has no dialogs the tower answers`)
+          const ask = askOf(id)
+          if (ask && ask.call === undefined) return apiError('moved', `${nameOf(id)}'s ask names no tool call its dialog can be tied to (calls alike in flight at once, or a form no tool raised): answer it in its terminal`)
+          if (ask?.call !== call) return apiError('moved', `${nameOf(id)} doesn't wait on call "${call}" now${ask?.call ? `: it asks about "${ask.call}"` : ''}`)
+          const named = await nameKeys(id, by)
+          if (named.t === 'error') return named
+          return keyed(id, (grid) => grid && table.read(ask.kind, grid), (dialog) => moveOf(ask.kind, answer, dialog, table), () => askOf(id)?.call === call)
+        })),
+      )
+
+    const trust = (id: string, by: string | undefined) =>
+      withSession(id, () =>
+        fromWorker(by, () => answering(id, async () => {
+          const screen = asksOf(system.session(id)!.header)?.trust
+          if (!screen) return apiError('refused', `${nameOf(id)}'s runtime has no trust screen`)
+          const blocked = () => system.session(id)!.facts.state.blocked === 'trust'
+          if (!blocked()) return apiError('moved', `${nameOf(id)} isn't on its trust screen`)
+          const named = await nameKeys(id, by)
+          if (named.t === 'error') return named
+          return keyed(id, (grid) => grid && screen.read(grid), (dialog) => trustMove(dialog, screen.label, screen.keys), blocked)
+        })),
+      )
+
+    /**
      * A worker's hires are taken one at a time, by its callsign (the name its hires are counted under, across resumes), each
      * until the system counts it, so the next one is weighed against it.
      */
-    const hiring = new Map<string, Promise<unknown>>()
-
-    const inTurn = (key: string, act: () => Promise<Answer>): Promise<Answer> => {
-      const run = (hiring.get(key) ?? Promise.resolve()).then(act)
-      const settled = run.catch(() => undefined)
-      hiring.set(key, settled)
-      void settled.then(() => hiring.get(key) === settled && hiring.delete(key))
-      return run
-    }
+    const inTurn = queue()
 
     const HIRE_FACT = 'log a hire'
 
@@ -482,7 +594,7 @@ export const dispatch = defineResource({
         const name = worktreeName(project, cwd)
         const gone = name !== undefined && sessionDirs(project, cwd).some((dir) => !existsSync(dir))
         const kind = carriesOn(source, conversation) ? 'resume' : 'fork'
-        const heir = kind === 'resume' ? newSessionId() : (await workerIds(config))()
+        const heir = kind === 'resume' ? unusedSessionId() : (await workerIds(config))()
         const chains = chainsOf(system.sessions())
         const worker = lineage(source, (s) => continues(s, chains))
         const merged = await contribute(kind, runtime, { hire: false, project: projectId, cwd }, new Map(), (cap) => sessionFacts(cap, worker), resolveCommand(config, runtime, source.header.command))
@@ -547,6 +659,16 @@ export const dispatch = defineResource({
     const occupants = () => [...occupantsOf(cardsNow(), system.shells()), ...(resumingIn ? [resumingIn] : [])]
     const cardsNow = () => boardOf().floors.flatMap((f) => f.cards)
 
+    /**
+     * A new session id no session's log holds: ids drawn in the same second share all but two random bytes, and the host
+     * refuses an id whose log exists.
+     */
+    const unusedSessionId = (): string => {
+      let id = newSessionId()
+      while (existsSync(sessionLogPath(paths, id))) id = newSessionId()
+      return id
+    }
+
     /** The callsigns of the workers on duty, or just spawned and not on the board yet. */
     const heldNow = async (config: Config): Promise<string[]> => {
       await system.refreshLive()
@@ -557,7 +679,7 @@ export const dispatch = defineResource({
     /** Draws new workers' session ids, each callsign's name held by no worker on duty (`freshId`, `heldNow`). */
     const workerIds = async (config: Config): Promise<() => string> => {
       const held = new Set((await heldNow(config)).map(nameIn))
-      return () => freshId(newSessionId, callsignsOf(config), held)
+      return () => freshId(unusedSessionId, callsignsOf(config), held)
     }
 
     /** A new worker's session id and callsign: the callsign typed, if it can be had (`callsignRefused`), else its id's, drawn. */
@@ -568,7 +690,7 @@ export const dispatch = defineResource({
       }
       const refused = callsignRefused(typed, await heldNow(config))
       if (refused) return apiError('refused', refused)
-      const id = newSessionId()
+      const id = unusedSessionId()
       return { id, callsign: typedCallsign(typed, id) }
     }
 
@@ -988,6 +1110,8 @@ export const dispatch = defineResource({
       keys: ({ id, data, by }) => keys(id, data, by),
       submit: ({ id, text, by }) => submit(id, text, by),
       'submit/at-prompt': ({ id, text, by }) => submitAtPrompt(id, text, by),
+      'ask/answer': ({ id, call, answer, by }) => answerAsk(id, call, answer, by),
+      'ask/trust': ({ id, by }) => trust(id, by),
       resize: ({ id, cols, rows }) => withSession(id, () => host({ t: 'resize', id, cols, rows })),
       kill: ({ id, by }) => kill(id, by),
       'let-go': ({ id }) => letGo(id),
