@@ -6,8 +6,8 @@
   "in": "tower",
   "status": "accepted",
   "date": "2026-10-26",
-  "reviewed": "2026-12-03",
-  "refs": ["hub/src/shared/view-host.ts#viewHost", "hub/src/shared/view-host.ts#hostedHandlers", "hub/src/shared/views.ts#CORE_VIEWS", "hub/renderers/page/page.js#paintStrip", "hub/renderers/page/page.js#overPage", "hub/renderers/page/regions.js#dialog", "hub/src/shared/views.ts#viewsOf", "hub/src/shared/views.ts#layoutOf", "hub/src/shared/views.ts#declaredLayout", "hub/src/shared/views.ts#offeredIn", "hub/src/shared/views.ts#pickView", "hub/src/shared/views.ts#displayed", "hub/src/shared/views.ts#openable", "hub/src/shared/views.ts#hashOf", "hub/src/shared/views.ts#locationOf", "hub/src/shared/views.ts#viewOn", "hub/src/shared/views.ts#Kit", "hub/src/shared/views.ts#CommandKit", "hub/src/shared/views.ts#ViewCtx", "hub/src/shared/views.ts#Mounted", "hub/src/shared/extensions.ts#Manifest", "hub/src/shared/extensions.ts#ExtensionViewEntry", "hub/src/shared/extensions.ts#ViewerKind", "hub/src/bridge/extensions.ts#resolve", "hub/src/bridge/extensions.ts#withRendererLayouts", "hub/src/shared/keymap.ts#addedKeys", "hub/src/shared/keymap.ts#addedCommandOf", "hub/src/bridge/board.ts#boardOf", "hub/src/shared/run-command.ts#runCommandWith", "hub/src/shared/run-command.ts#NO_KIT", "hub/src/shared/regions.ts#landing", "hub/src/shared/shelf-page.ts#TowerVerb", "hub/renderers/page/view.js#mainViewOf", "hub/renderers/page/regions.js#regions", "hub/renderers/page/regions.js#CARDS_KEPT", "hub/src/views/card.ts#mount", "hub/src/views/terminal.ts#mount", "hub/src/views/brief.ts#mount", "hub/src/views/changes.ts#mount", "hub/src/views/link.ts#mount", "hub/src/shared/subjects.ts#shownSubject", "hub/renderers/page/view.js#hashOf", "hub/src/shared/extensions.ts#LEGACY", "hub/extensions/reviews/client/thread.ts#mount", "hub/src/shared/views.ts#RegionHandle", "hub/src/shared/views.ts#RegionOptions", "hub/src/views/card.ts#CardOptions", "hub/src/shared/views.ts#TabWords", "hub/src/shared/subjects.ts#linesSubject", "hub/src/shared/subjects.ts#fileSubject", "hub/src/shared/subjects.ts#linkedFile", "hub/renderers/page/archive.js#archive", "hub/renderers/page/page.js#display", "hub/renderers/page/page.js#kitRegion", "hub/renderers/page/page.js#focusedSubject", "hub/src/views/skyline.ts#mount", "hub/src/views/stats.ts#mount", "hub/src/views/archive.ts#mount", "hub/src/views/collection.ts#mount", "hub/src/views/shelf.ts#mount", "hub/src/shared/view-item.ts#typeView", "hub/src/views/document.ts#mount", "hub/src/views/video.ts#mount", "hub/src/shared/views.ts#coreViewOf", "hub/src/shared/media.ts#MEDIA_TYPES", "hub/extensions/drafts/client/editor.ts#mount", "hub/extensions/policies/client/view.ts#mount", "hub/src/tower/served.ts#CORE_VIEWS_DIR", "hub/renderers/page/renderer.json", "hub/examples/extensions/grid/extension.json", "hub/examples/extensions/grid/client/grid.js", "hub/examples/extensions/files/extension.json", "hub/examples/extensions/files/client/explorer.js", "hub/test/views.test.ts", "hub/docs/extending.md", "hub/extensions/reviews/client/anchors.ts#threadMarks", "hub/extensions/reviews/client/composer.ts#mount", "hub/extensions/reviews/server.ts", "hub/src/shared/adds.ts#marksOf", "hub/src/shared/views.ts#Bus", "hub/src/shared/views.ts#Mark", "hub/src/shared/view-sections.ts#drawSections", "hub/src/shared/toasts.ts#noticer", "hub/src/shared/views.ts#busOf", "hub/src/shared/subjects.ts#saidSubject", "hub/src/shared/subjects.ts#sectionSubject", "hub/src/shared/markdown.ts#sectionsOf", "hub/src/shared/markdown.ts#sectionLabels", "hub/src/shared/markdown.ts#contentsOf", "hub/src/shared/viewer.ts#VIEWER_KEYS", "hub/src/shared/brief.ts#saidOf", "hub/src/shared/view-item.ts#Drawn", "hub/src/shared/view-frame.ts#writeLinks", "hub/renderers/page/page.js#linkHash", "hub/renderers/page/page.js#spawnFor", "hub/renderers/page/page.js#spawnTarget", "hub/renderers/page/page.js#frameKey", "hub/examples/extensions/narrate/extension.json", "hub/src/shared/views.ts#Pane", "hub/src/shared/views.ts#paneShows", "hub/src/shared/views.ts#shownOf", "hub/src/shared/subjects.ts#linesAt", "hub/src/views/tray.ts#mount", "hub/src/shared/items.ts#mountKeptTray", "hub/extensions/drafts/client/tray.ts#mount", "hub/extensions/reviews/client/tray.ts#mount", "hub/extensions/policies/client/tray.ts#mount", "hub/examples/extensions/tabline/extension.json", "hub/src/shared/regions.ts#CLI_REGIONS", "hub/src/shared/regions.ts#LayoutEntry", "hub/src/shared/regions.ts#overflowOf"]
+  "reviewed": "2026-12-04",
+  "refs": ["hub/src/shared/view-host.ts#viewHost", "hub/src/shared/view-host.ts#hostedHandlers", "hub/src/shared/views.ts#CORE_VIEWS", "hub/renderers/page/page.js#paintStrip", "hub/renderers/page/page.js#overPage", "hub/renderers/page/regions.js#dialog", "hub/src/shared/views.ts#viewsOf", "hub/src/shared/views.ts#layoutOf", "hub/src/shared/views.ts#declaredLayout", "hub/src/shared/views.ts#offeredIn", "hub/src/shared/views.ts#pickView", "hub/src/shared/views.ts#displayed", "hub/src/shared/views.ts#openable", "hub/src/shared/views.ts#hashOf", "hub/src/shared/views.ts#locationOf", "hub/src/shared/views.ts#viewOn", "hub/src/shared/views.ts#Kit", "hub/src/shared/views.ts#CommandKit", "hub/src/shared/views.ts#ViewCtx", "hub/src/shared/views.ts#Mounted", "hub/src/shared/extensions.ts#Manifest", "hub/src/shared/extensions.ts#ExtensionViewEntry", "hub/src/shared/extensions.ts#ViewerKind", "hub/src/bridge/extensions.ts#resolve", "hub/src/bridge/extensions.ts#withRendererLayouts", "hub/src/shared/keymap.ts#addedKeys", "hub/src/shared/keymap.ts#addedCommandOf", "hub/src/bridge/board.ts#boardOf", "hub/src/shared/run-command.ts#runCommandWith", "hub/src/shared/run-command.ts#NO_KIT", "hub/src/shared/regions.ts#landing", "hub/src/shared/shelf-page.ts#TowerVerb", "hub/renderers/page/view.js#mainViewOf", "hub/renderers/page/regions.js#regions", "hub/renderers/page/regions.js#CARDS_KEPT", "hub/src/views/card.ts#mount", "hub/src/views/terminal.ts#mount", "hub/src/views/brief.ts#mount", "hub/src/views/changes.ts#mount", "hub/src/views/link.ts#mount", "hub/src/shared/subjects.ts#shownSubject", "hub/renderers/page/view.js#hashOf", "hub/src/shared/extensions.ts#LEGACY", "hub/extensions/reviews/client/thread.ts#mount", "hub/src/shared/views.ts#RegionHandle", "hub/src/shared/views.ts#RegionOptions", "hub/src/views/card.ts#CardOptions", "hub/src/shared/views.ts#TabWords", "hub/src/shared/subjects.ts#linesSubject", "hub/src/shared/subjects.ts#fileSubject", "hub/src/shared/subjects.ts#linkedFile", "hub/renderers/page/archive.js#archive", "hub/renderers/page/page.js#display", "hub/renderers/page/page.js#kitRegion", "hub/renderers/page/page.js#focusedSubject", "hub/src/views/skyline.ts#mount", "hub/src/views/stats.ts#mount", "hub/src/views/archive.ts#mount", "hub/src/views/collection.ts#mount", "hub/src/views/shelf.ts#mount", "hub/src/shared/view-item.ts#typeView", "hub/src/views/document.ts#mount", "hub/src/views/video.ts#mount", "hub/src/shared/views.ts#coreViewOf", "hub/src/shared/media.ts#MEDIA_TYPES", "hub/extensions/drafts/client/editor.ts#mount", "hub/extensions/policies/client/view.ts#mount", "hub/src/tower/served.ts#CORE_VIEWS_DIR", "hub/renderers/page/renderer.json", "hub/examples/extensions/grid/extension.json", "hub/examples/extensions/grid/client/grid.js", "hub/examples/extensions/files/extension.json", "hub/examples/extensions/files/client/explorer.js", "hub/test/views.test.ts", "hub/docs/extending.md", "hub/extensions/reviews/client/anchors.ts#threadMarks", "hub/extensions/reviews/client/composer.ts#mount", "hub/extensions/reviews/server.ts", "hub/src/shared/adds.ts#marksOf", "hub/src/shared/views.ts#Bus", "hub/src/shared/views.ts#Mark", "hub/src/shared/view-sections.ts#drawSections", "hub/src/shared/toasts.ts#noticer", "hub/src/shared/views.ts#busOf", "hub/src/shared/subjects.ts#saidSubject", "hub/src/shared/subjects.ts#sectionSubject", "hub/src/shared/subjects.ts#subsectionSubject", "hub/src/shared/markdown.ts#sectionsOf", "hub/src/shared/markdown.ts#sectionLabels", "hub/src/shared/markdown.ts#contentsOf", "hub/src/shared/viewer.ts#VIEWER_KEYS", "hub/src/shared/brief.ts#saidOf", "hub/src/shared/view-item.ts#Drawn", "hub/src/shared/view-frame.ts#writeLinks", "hub/renderers/page/page.js#linkHash", "hub/renderers/page/page.js#spawnFor", "hub/renderers/page/page.js#spawnTarget", "hub/renderers/page/page.js#frameKey", "hub/examples/extensions/narrate/extension.json", "hub/src/shared/views.ts#Pane", "hub/src/shared/views.ts#paneShows", "hub/src/shared/views.ts#shownOf", "hub/src/shared/subjects.ts#linesAt", "hub/src/views/tray.ts#mount", "hub/src/shared/items.ts#mountKeptTray", "hub/extensions/drafts/client/tray.ts#mount", "hub/extensions/reviews/client/tray.ts#mount", "hub/extensions/policies/client/tray.ts#mount", "hub/examples/extensions/tabline/extension.json", "hub/src/shared/regions.ts#CLI_REGIONS", "hub/src/shared/regions.ts#LayoutEntry", "hub/src/shared/regions.ts#overflowOf"]
 }
 ---
 **Problem.** An extension could add actions and badges to the board's subjects and run code in a renderer as a
@@ -85,7 +85,8 @@ and a framed document's section are the same thing.
   by no renderer: the thread subject it would name is of the floor, where no view lands, and the bus holds only what
   mounted views published, so the reviews extension leaves it out.
 - *The kit* ([`Kit`](ref:hub/src/shared/views.ts#Kit)): what a renderer lends, `terminal`, `region`, `run`,
-  `display`, `go`, `bus`, `toast`, `notice` (a toast standing until closed,
+  `display`, `displays` (whether `display` would show a subject here, so a view offers a way somewhere only where the
+  renderer has it: chat's composer offers a worker's terminal only where it opens, never on the phone), `go`, `bus`, `toast`, `notice` (a toast standing until closed,
   [`noticer`](ref:hub/src/shared/toasts.ts#noticer)), `confirm`, `href`, `showing`, `location` (where the renderer is,
   read-only, told again through `update` as it changes), `spawn` and `now` (the renderer's clock, which a view stamps
   what it reads with and ages what it draws by, so a renderer with a pinned clock, Tower 3D on a fixture or under `?at`,
@@ -139,7 +140,7 @@ and a framed document's section are the same thing.
   conversation) and a section of a markdown document
   ([`sectionSubject`](ref:hub/src/shared/subjects.ts#sectionSubject), of the showing, item or shelf file it is part of)
   each carry their own text as `body` and their type; a section its heading, or for section 0 the `title` it opens
-  with, which is what its gutter row and narrate's notice name it by.
+  with, which is what its menu and narrate's notice name it by.
 - *The bus* ([`Bus`](ref:hub/src/shared/views.ts#Bus), [`busOf`](ref:hub/src/shared/views.ts#busOf)): the page holds
   one and lends it as `kit.bus`, and to commands. A view publishes what it drew under the subject it is of, and what it
   published is cleared as it closes, each publish cleared once, so one document in two grid cells stands until both
@@ -153,23 +154,34 @@ and a framed document's section are the same thing.
 - *Sections*: `tower/document`, and `tower/shelf` for an `md` entry's file, draw through
   [`drawSections`](ref:hub/src/shared/view-sections.ts#drawSections), which splits the source with
   [`sectionsOf`](ref:hub/src/shared/markdown.ts#sectionsOf) (before each heading of the shallowest level that occurs
-  more than once) and draws a gutter beside the frame, in the page's document: one row per section, labelled by
-  [`sectionLabels`](ref:hub/src/shared/markdown.ts#sectionLabels), each a `section.acts` region. The gutter holds
-  contributions only and is hidden while no row holds any; a marked section's row and its part of the frame are lit.
-  A toolbar spans the frame and the gutter: Contents, where the column sits in the frame (left, centre, right, one
-  860 px measure; left out under 560 px, where it moves nothing) and Copy, the whole markdown as written. A document whose contents hold three entries or more has them
-  ([`contentsShown`](ref:hub/src/shared/markdown.ts#contentsShown), over `contentsOf`: each section as its gutter
-  row reads it, then its headings one level below), a column beside the frame while the frame keeps 520 px, else a `<tower-popover>` from
-  the Contents button; the entry being read is marked as the gutter's rows are placed. The sides of the contents and
-  the gutter, the column and whether the contents show are the viewer's, in `tower.store`
+  more than once) and draws over the frame, in the page's document, a ⋯ level with each section offered something, and with each
+  heading deeper than the split, a sub-section
+  ([`subsectionsOf`](ref:hub/src/shared/markdown.ts#subsectionsOf), a `subsection` subject beside the sections, which it
+  leaves as they are, running to the next heading at its level or shallower, opening `subsection.acts` and drawn lit as
+  one block),
+  beside the column's text where its margin holds it, else inside it, the block padded clear. The ⋯ opens the
+  section's `section.acts` region, the toolbar arity (icons first, the label a tip), in a `<tower-popover>` on a fine
+  pointer and a `<tower-drawer>` from the window's foot on a coarse one, headed by
+  [`sectionLabels`](ref:hub/src/shared/markdown.ts#sectionLabels); a press closes it. In the drawer each action is a
+  full-width row, its icon then its label, since a finger has no tips. A marked section's ⋯ and its
+  part of the frame are lit, its marks heading its menu. The ⋯ take no width from the document, which a gutter took
+  (up to 40% of a phone's). A toolbar spans the frame: Contents, Full width (the document across the frame, its margin the
+  article's padding), where the column sits in the frame while it reads as one (left, centre, right, one 860 px
+  measure); the width and the column's place are left out under 560 px, where the frame is narrower than the measure
+  and a document reads full; and Copy, the whole markdown as written. A document whose contents hold three entries or more has them
+  ([`contentsShown`](ref:hub/src/shared/markdown.ts#contentsShown), over `contentsOf`: each section as its menu
+  is headed, then its headings one level below), a column beside the frame while the frame keeps 520 px, else a `<tower-popover>` from
+  the Contents button; the entry being read is marked as the ⋯ are placed. The sides of the contents and
+  of the ⋯, the width, the column and whether the contents show are the viewer's, in `tower.store`
   ([`VIEWER_KEYS`](ref:hub/src/shared/viewer.ts#VIEWER_KEYS), the sides in Settings → Layout → Documents), followed live.
-  How the rows follow the frame, and why nothing is heard inside it, is [[markdown-safe]]'s. A body by type returns
+  How the ⋯ follow the frame, and why nothing is heard inside it, is [[markdown-safe]]'s. A body by type returns
   what it keeps ([`Drawn`](ref:hub/src/shared/view-item.ts#Drawn)), so both frames forward `show(section)`, which scrolls the
   frame, and `visible`. Links in a document frame are written where they go as it is drawn
   ([`writeLinks`](ref:hub/src/shared/view-frame.ts#writeLinks)). The narrate example
-  ([`extension.json`](ref:hub/examples/extensions/narrate/extension.json)) is the proof: Listen on `section` and `said`,
-  From here on `section`, reading the sections after it off the bus and marking the one it reads. A chord on a viewer
-  kind resolves only with the focus on that subject's own region (a gutter row, a bubble), never on the viewer subjects
+  ([`extension.json`](ref:hub/examples/extensions/narrate/extension.json)) is the proof: Listen on `section`, `subsection` and `said`,
+  From here on `section` and `subsection`, reading what follows off the bus (from a sub-section, the rest of its
+  section, then the sections after) and marking the part it reads. A chord on a viewer
+  kind resolves only with the focus on that subject's own region (a section's ⋯, a bubble), never on the viewer subjects
   under a subject in focus, which would be ambiguous with many sections standing; and `display` of a section of a
   `file` can't walk up, since [`displayed`](ref:hub/src/shared/views.ts#displayed) resolves parents on the board and a
   file is on neither the board nor the bus.
@@ -343,7 +355,7 @@ flowchart LR
   brief --> composer["card.composer: a view writing to the worker"]
   changes --> pick["lines.acts: views and commands on lines"]
   shown --> md["tower/document: a document frame"]
-  md --> sec["section.acts: commands on each section, in a gutter beside the frame"]
+  md --> sec["section.acts: what acts on each section, in a menu from its ⋯"]
 ```
 
 Display, a note's anchor opening its lines:

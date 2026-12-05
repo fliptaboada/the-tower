@@ -12,6 +12,112 @@ the entries it passes. A change is flagged when it asks something of you:
 
 Commit messages hold the detail.
 
+## v2.35.0
+
+Autotidy finds more landed work, and documents can be pinned (#826-#828). API 2.76, an addition. Nothing to restart
+beyond the tower (`tower update` does it).
+
+- **Autotidy.** A lane cut from another lane's branch counts as landed once its work is on origin's default branch,
+  and the checkout panel says it landed there. Kept branches are matched by the checkout recorded on them, so a
+  worker's branch is tidied even after it switched to another. Nothing unlanded is removed; a branch a worker made
+  itself stays listed in Tidy. Checkouts left before this release still wait for a press of Tidy.
+- **Pin a document.** A shown document's menu pins it (Pin document), on the page and the phone, or
+  `tower x pins pin-shown <file>`. It gets its own row in the sidebar's Pinned, opens onto the worker that showed it,
+  archived or not, and stays in the Inbox past the retention (pins 1.1, inbox 1.3).
+- **The phone:** a shown document's header has a ⋯ when an extension offers something to do with it.
+
+## v2.34.0
+
+The Inbox forgets what workers long gone home left behind (#824). API 2.75, an addition. Nothing to restart beyond
+the tower (`tower update` does it).
+
+- **Retention.** A worker gone home for three days (the inbox's `retentionDays` setting) leaves nothing new in the
+  Inbox: its answers, what it showed, and its checkout's review notes once every worker there is past it. A pinned
+  worker keeps its items. What needs you is never dropped. It applies to the past too, so an old backlog clears on
+  its own (inbox 1.2).
+- **Extensions:** a fold reads every card, the archive's included, through `cards()`, as a call already could.
+
+## v2.33.0
+
+The phone's next pass, wave one (#819, #821, #822), checked on a real iPhone. API 2.74, an addition. Nothing to
+restart beyond the tower (`tower update` does it).
+
+- **Images zoom themselves.** An image opens fitted to the screen, small ones enlarged, on the paper's own tone in
+  both schemes; pinch, drag, double tap, the wheel and the keys zoom and pan it while the page stays put. A new
+  `<tower-zoom>` element does it, on the UI SDK's viewport. An image in a document opens alone with a tap or a click,
+  and Back returns to the document.
+- **Clear all.** The Inbox's New list clears in one go, confirmed first: every worker seen up to what you saw, with
+  what it showed, and every review note done. What arrives while you confirm stays. `tower x inbox clear` does the
+  same from the command line (inbox 1.1).
+- **The phone:** toasts sit at the top, under the header; a light/dark toggle in the tab screens' ⋯; the Brief fits
+  the width, only code, tables and diffs scrolling sideways; every confirm, Send home's included, is a sheet.
+- **`npm run tool:ios`** checks a renderer in real iOS Safari in the Simulator, on a device of each worker's own.
+
+## v2.32.0
+
+The phone, rebuilt (#816): three tabs, each answering one question, checked over four rounds on a real
+iPhone. No API change; nothing to restart beyond the tower (`tower update` does it).
+
+- **Inbox, Workers, Library.** The Inbox holds what needs you (asks, stranded workers) and what is new, with Done per
+  row. Workers groups everyone by what they need, each row its lamp, last tool line and when it was last heard, plus
+  a Gone home list from the archive. The Library lists the shelves and collections as searchable lists.
+- **Asks answered where they belong.** A permission or trust is one tap from its row; an edit opens its diff first,
+  and a question or a plan opens the full ask sheet in a drawer.
+- **A worker's ⋯** copies its id and sends it home. Back walks the whole history, restoring scroll, filters and
+  search; the OS gesture closes an open sheet first.
+- **The reader gets the width.** Section actions and the outline open as sheets; tables and code scroll in their own
+  box, everywhere, and stay tables for screen readers. The drafts editor works on the phone.
+- **iOS Safari:** the composer and answer fields sit right above the keyboard, Safari's toolbar takes the screen's
+  own colour, and the page no longer pinch-zooms.
+
+## v2.31.0
+
+The groundwork for the phone's redesign, and what it brings to the desktop (#808-#814). API 2.68 to 2.73, additions.
+Nothing to restart beyond the tower (`tower update` does it).
+
+- **Documents read wider and act deeper.** Section actions open from a ⋯ on each heading instead of a column beside
+  the document, a popover with a mouse and a drawer by touch, and every heading under a section now has its own ⋯
+  (a new `subsection` subject; narrate 1.11 listens to one, or from it to the end). A Full width toggle in a
+  document's toolbar uses the whole pane; the alignment buttons show in Column only.
+- **Collections and shelf entries are searchable lists.** Each file's title, first line and tag, grouped by month
+  where dated, read in one call (`GET /titles/...`). The shelf's row of entry pills is gone; on a narrow screen the
+  list and the open file take turns.
+- **What a worker showed is in its Brief,** where it happened in the conversation, on the page, the phone and Tower
+  3D; a tap opens it.
+- **A waiting worker's ask is on the board** (`Wait.asked`): a renderer answers a command, a question or a plan
+  without reading it per worker. An edit or write is said by its lines; its diff stays on the call's read.
+- **The `inbox` extension** (bundled): what needs you, derived from the board, with read and Done marks kept as facts
+  in its own stream, so they agree on every device. No view draws it yet; the phone's redesign will.
+- **For renderers:** `/lib/history.js` keeps a renderer's place in the tab's history (the phone's Back restores
+  scroll and closes a sheet first); `<tower-drawer>` over the UI SDK's Drawer.
+- **Workers read their context use** in `tower whoami`, and each worker's in `tower agents`, instead of guessing it.
+
+## v2.30.0
+
+Three fixes to the phone view (#806). API 2.67, an addition. Nothing to restart beyond the tower (`tower update` does
+it).
+
+- **A shown image draws as an image.** The phone opened every shown file as a document, so an image drew as its bytes.
+  It now picks the view by the file's type, as the page does.
+- **Back walks the whole way back.** Opening a markdown collection on the shelf left Back reloading the same document,
+  and a phone opened from a bookmark or the home screen could go back one step and no further.
+- **"Open its terminal" shows only where a terminal opens.** A renderer may lend `kit.displays(subject, { view })`:
+  whether `display` would show that subject here. `chat` offers its terminal link only where it says yes, so the
+  phone no longer shows a link that does nothing.
+
+## v2.29.0
+
+The phone shows what an edit or write changes before you allow it, and three fixes from using it (#804). API 2.66, an
+addition. Nothing to restart beyond the tower (`tower update` does it).
+
+- **An edit or write asks with its change.** A permission for Claude's Edit and Write, and opencode's write, now
+  carries what it writes (`writes` on the ask), and the phone's ask sheet draws it as a line diff, 12 lines first,
+  Show all for the rest, long lines wrapped. Renderers draw it alike from `/lib/diff.js`.
+- **The phone view's offer fits a phone.** Narrow toasts and notices stack their words above their buttons, so the
+  tower page's offer no longer squeezes into a column at 390 px; the phone's own notices no longer sit half off-screen.
+- **No "Apple / Apple".** An option whose description repeats its label shows the label alone, in every renderer.
+- **The Answer button reads as live in dark.** The phone's filled buttons take the page's primary colours.
+
 ## v2.28.0
 
 The tower page is lighter on a worker that has resumed (#798, by Glauco Neves). API 2.65, an addition. Nothing to

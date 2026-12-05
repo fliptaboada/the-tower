@@ -70,7 +70,7 @@ export const RESERVED = [
  * policy that tidies, a fold that kills), arrives at an API major. A view that draws, and sends only on the user's
  * press, doesn't act: it arrives at a minor.
  */
-export const BUNDLED = ['reviews', 'policies', 'quota', 'drafts', 'autotidy', 'floors', 'guides', 'pins', 'themes', 'chat'] as const
+export const BUNDLED = ['reviews', 'policies', 'quota', 'drafts', 'autotidy', 'floors', 'guides', 'pins', 'themes', 'chat', 'inbox'] as const
 
 
 /** Every problem an extension can have, by what it is. */
@@ -326,6 +326,11 @@ export type FoldCtx = {
   board: Board
   /** The callsign of the worker a session ran as, any session the tower has known, archived ones too. */
   callsignOf: (session: string) => string | undefined
+  /**
+   * Every card the system holds, the ones the board leaves out included, as the core built them for this board: no
+   * extension's part, frozen. What a fold needs of a worker gone from the board, such as when it went home. @since 2.75
+   */
+  cards(): Card[]
   own: { streams: Record<string, unknown>; collections: Record<string, ParsedItem[]>; facts?: SessionFact[] }
 }
 
@@ -710,7 +715,7 @@ export const CTX_SINCE: {
     commands: SINCE,
   },
   call: { caller: { t: SINCE, id: SINCE, via: SINCE, within: SINCE }, cards: SINCE },
-  fold: { now: SINCE, settings: SINCE, board: SINCE, callsignOf: SINCE, own: { streams: SINCE, collections: SINCE, facts: SINCE } },
+  fold: { now: SINCE, settings: SINCE, board: SINCE, callsignOf: SINCE, cards: '2.75', own: { streams: SINCE, collections: SINCE, facts: SINCE } },
   launch: { settings: SINCE, read: SINCE, collections: { list: SINCE, read: SINCE } },
 }
 
@@ -772,10 +777,10 @@ const Chords = z.array(
 const MediaTypes = z.array(z.string().regex(/^[a-z]+\/([a-z0-9][a-z0-9.+-]*|\*)$/, 'a media type, text/markdown, or a top-level type\'s every subtype, image/*')).min(1)
 /**
  * A viewer subject's kind, which only a renderer page holds (a file of a worker's checkout, lines picked in its
- * Changes, a brief's prompt or answer, a document's section, text picked in a document, a tab of the settings dialog):
+ * Changes, a brief's prompt or answer, a document's section or sub-section, text picked in a document, a tab of the settings dialog):
  * views, commands and regions are on one, and no fold is, since the board never carries one.
  */
-const ViewerKind = z.union([since(z.literal('file')), since(z.literal('lines')), since(z.enum(['said', 'section'])), since(z.literal('passage')), sinceAt('2.47')(z.literal('settings'))])
+const ViewerKind = z.union([since(z.literal('file')), since(z.literal('lines')), since(z.enum(['said', 'section'])), since(z.literal('passage')), sinceAt('2.47')(z.literal('settings')), sinceAt('2.73')(z.literal('subsection'))])
 /** A kind a view or a command is on: a board subject's or a viewer subject's. */
 const OnKind = z.union([SubjectKind, z.literal('item.*'), ViewerKind])
 const Kinds = z.array(OnKind).min(1)

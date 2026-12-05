@@ -73,6 +73,7 @@ export {
   /** @provisional */ settingsSubject,
   /** @provisional */ shownSubject,
   subjectAt,
+  /** @provisional */ subsectionSubject,
   textOf,
 } from '../shared/subjects.ts'
 export type {
@@ -90,8 +91,12 @@ export type {
 } from '../bridge/board.ts'
 export type {
   AskCall,
+  AskOption,
   AskQuestion,
+  BoardAskCall,
   Touches,
+  Writes,
+  WritesLines,
 } from '../bridge/asks.ts'
 export type {
   SessionRef,

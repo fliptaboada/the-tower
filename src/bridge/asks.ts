@@ -6,6 +6,7 @@
  */
 import type { AskKind } from './events.ts'
 import type { ScreenGrid } from './grid.ts'
+import { linesOf } from '../shared/line-diff.ts'
 
 export type { ScreenGrid }
 
@@ -28,31 +29,96 @@ export type Answer =
  * One question of a question ask: its `header`, its `text` and its options in the order asked; `many`: it takes several
  * answers; `typed`: it offers an answer of one's own.
  */
-export type AskQuestion = { header?: string; text: string; options: { label: string; description?: string }[]; many: boolean; typed: boolean }
+export type AskQuestion = { header?: string; text: string; options: AskOption[]; many: boolean; typed: boolean }
+
+/** An option of a question: its label, and its description where it says more than the label. */
+export type AskOption = { label: string; description?: string }
+
+/**
+ * An option as a runtime's question tool gives it: a description that only repeats the label (trimmed, case ignored),
+ * as Claude sometimes sends, says nothing more, so the option has none.
+ */
+export const askOption = ({ label, description }: AskOption): AskOption =>
+  description && description.trim().toLowerCase() !== label.trim().toLowerCase() ? { label, description } : { label }
 
 /**
  * What a permission is about: the command it runs, the path, url or pattern it reads or writes, or, for a tool whose
- * input names none of them (an MCP tool's), its whole `input` as indented JSON. An edit's is its path alone, not
- * what it writes.
+ * input names none of them (an MCP tool's), its whole `input` as indented JSON. An edit's is its path alone: what it
+ * writes is its `Writes`.
  */
 export type Touches = { t: 'command' | 'path' | 'url' | 'pattern' | 'input'; value: string }
 
 /**
+ * What an edit or a write puts in a file: an edit's replacements, each its `old` text and the `new` text in its place,
+ * in the order made; a write's whole `text`. @since 2.66
+ */
+export type Writes = { path: string; edits: { old: string; new: string }[] } | { path: string; text: string }
+
+/**
+ * The input fields of a tool that edits or writes a file, as a runtime names them: an edit's path and its old and new
+ * text, or a write's path and its text.
+ */
+export type WritesFields = { path: string; old: string; new: string } | { path: string; text: string }
+
+/** What a call writes, read from its input's `fields`, when each holds text (an edit's may be empty). */
+export const writesOf = (input: Record<string, unknown>, fields: WritesFields): Writes | undefined => {
+  const text = (key: string) => (typeof input[key] === 'string' ? (input[key] as string) : undefined)
+  const path = text(fields.path)
+  if (!path) return undefined
+  if ('text' in fields) {
+    const written = text(fields.text)
+    return written === undefined ? undefined : { path, text: written }
+  }
+  const [old, now] = [text(fields.old), text(fields.new)]
+  return old === undefined || now === undefined ? undefined : { path, edits: [{ old, new: now }] }
+}
+
+/**
  * A tool call as the ask about it, in one shape for every runtime, which its reader fills from the call's own input:
- * a `permission` to run `tool`, with what it touches and the runtime's own `description` of the call when it gives
- * one; a `question` tool's questions; a `plan`'s markdown. Its `t` is the kind the wait on it names (`Wait.ask`).
+ * a `permission` to run `tool`, with what it touches, what it `writes` when it edits or writes a file, and the
+ * runtime's own `description` of the call when it gives one; a `question` tool's questions; a `plan`'s markdown. Its
+ * `t` is the kind the wait on it names (`Wait.ask`).
  */
 export type AskCall =
-  | { t: 'permission'; tool: string; touches: Touches; description?: string }
+  | PermissionAsk
   | { t: 'question'; questions: AskQuestion[] }
   | { t: 'plan'; plan: string }
+
+export type PermissionAsk = { t: 'permission'; tool: string; touches: Touches; writes?: Writes; description?: string }
+
+/**
+ * What a call writes as the board says it, its texts left to the call's read (`GET /conversations/<id>/tool/<call>`):
+ * the file's path, and an edit's number of replacements with the lines of their old and of their new texts, or a
+ * write's lines. @since 2.69
+ */
+export type WritesLines = { path: string; edits: number; old: number; new: number } | { path: string; lines: number }
+
+/** What a call writes, said by its lines. */
+export const writesLines = (writes: Writes): WritesLines => {
+  if ('text' in writes) return { path: writes.path, lines: linesOf(writes.text).length }
+  const count = (texts: string[]) => texts.reduce((n, text) => n + linesOf(text).length, 0)
+  return { path: writes.path, edits: writes.edits.length, old: count(writes.edits.map((e) => e.old)), new: count(writes.edits.map((e) => e.new)) }
+}
+
+/**
+ * An ask as the board carries it on a wait (`Wait.asked`): a permission's `writes` said by its lines, every other part
+ * as the call's read gives it. @since 2.69
+ */
+export type BoardAskCall = (Omit<PermissionAsk, 'writes'> & { writes?: WritesLines }) | Exclude<AskCall, PermissionAsk>
+
+/** An ask as the board carries it. */
+export const boardAskOf = (ask: AskCall): BoardAskCall => {
+  if (ask.t !== 'permission') return ask
+  const { writes, ...rest } = ask
+  return writes ? { ...rest, writes: writesLines(writes) } : rest
+}
 
 /**
  * A permission ask, read from the input's fields a runtime names for what a call touches: the first that holds text,
  * else the whole input.
  * @param fields each input field with what it holds, in the order looked at
  */
-export const permissionAsk = (tool: string, input: Record<string, unknown>, fields: readonly (readonly [string, Exclude<Touches['t'], 'input'>])[]): AskCall => {
+export const permissionAsk = (tool: string, input: Record<string, unknown>, fields: readonly (readonly [string, Exclude<Touches['t'], 'input'>])[]): PermissionAsk => {
   const field = fields.find(([key]) => typeof input[key] === 'string' && input[key])
   return {
     t: 'permission',
@@ -60,6 +126,12 @@ export const permissionAsk = (tool: string, input: Record<string, unknown>, fiel
     touches: field ? { t: field[1], value: input[field[0]] as string } : { t: 'input', value: JSON.stringify(input, null, 2) },
     ...(typeof input.description === 'string' && input.description && { description: input.description }),
   }
+}
+
+/** A permission with what its call writes, when the tool is one that writes (`fields`) and its input holds it. */
+export const withWrites = (ask: PermissionAsk, input: Record<string, unknown>, fields: WritesFields | undefined): PermissionAsk => {
+  const writes = fields && writesOf(input, fields)
+  return writes ? { ...ask, writes } : ask
 }
 
 /**

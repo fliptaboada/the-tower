@@ -461,6 +461,7 @@
       "call.cards",
       "fold.board",
       "fold.callsignOf",
+      "fold.cards",
       "fold.now",
       "fold.own.collections",
       "fold.own.facts",
@@ -518,6 +519,7 @@
       "bundled.drafts",
       "bundled.floors",
       "bundled.guides",
+      "bundled.inbox",
       "bundled.pins",
       "bundled.policies",
       "bundled.quota",
@@ -818,6 +820,10 @@
         "subjectAt": {
           "since": "2.0"
         },
+        "subsectionSubject": {
+          "since": "2.73",
+          "stability": "provisional"
+        },
         "textOf": {
           "since": "2.0"
         },
@@ -840,6 +846,9 @@
         "AskCall": {
           "since": "2.64"
         },
+        "AskOption": {
+          "since": "2.66"
+        },
         "AskQuestion": {
           "since": "2.64"
         },
@@ -848,6 +857,9 @@
         },
         "Board": {
           "since": "2.0"
+        },
+        "BoardAskCall": {
+          "since": "2.69"
         },
         "Card": {
           "since": "2.0"
@@ -946,6 +958,12 @@
         },
         "Wait": {
           "since": "2.0"
+        },
+        "Writes": {
+          "since": "2.66"
+        },
+        "WritesLines": {
+          "since": "2.69"
         }
       }
     },
@@ -1731,6 +1749,34 @@
         }
       }
     },
+    "/lib/diff.js": {
+      "runtime": "generic",
+      "values": {
+        "CLIPPED_LINES": {
+          "since": "2.66"
+        },
+        "lineDiff": {
+          "since": "2.66"
+        },
+        "linesOf": {
+          "since": "2.66"
+        },
+        "writesCss": {
+          "since": "2.66"
+        },
+        "writesDiff": {
+          "since": "2.66"
+        },
+        "writesHtml": {
+          "since": "2.66"
+        }
+      },
+      "types": {
+        "DiffLine": {
+          "since": "2.66"
+        }
+      }
+    },
     "/lib/elements.js": {
       "runtime": "generic",
       "values": {
@@ -1742,6 +1788,9 @@
         },
         "comboboxHtml": {
           "since": "2.15"
+        },
+        "drawerHtml": {
+          "since": "2.71"
         },
         "menuHtml": {
           "since": "2.44"
@@ -1786,6 +1835,9 @@
         },
         "ComboboxOption": {
           "since": "2.15"
+        },
+        "DrawerSide": {
+          "since": "2.71"
         },
         "PopoverPlace": {
           "since": "2.44"
@@ -1953,6 +2005,49 @@
         }
       },
       "types": {}
+    },
+    "/lib/history.js": {
+      "runtime": "browser",
+      "values": {
+        "ADDED": {
+          "since": "2.70"
+        },
+        "OPENED": {
+          "since": "2.70"
+        },
+        "backFrom": {
+          "since": "2.70"
+        },
+        "closingSheet": {
+          "since": "2.70"
+        },
+        "entryOf": {
+          "since": "2.70"
+        },
+        "keeping": {
+          "since": "2.70"
+        },
+        "placeIn": {
+          "since": "2.70"
+        },
+        "pushOnLinks": {
+          "since": "2.70"
+        },
+        "stateWith": {
+          "since": "2.70"
+        }
+      },
+      "types": {
+        "HistoryEntry": {
+          "since": "2.70"
+        },
+        "HistoryWindow": {
+          "since": "2.70"
+        },
+        "Place": {
+          "since": "2.70"
+        }
+      }
     },
     "/lib/keys.js": {
       "runtime": "browser",
@@ -2385,6 +2480,10 @@
         },
         "sectionsOf": {
           "since": "2.0",
+          "stability": "provisional"
+        },
+        "subsectionsOf": {
+          "since": "2.73",
           "stability": "provisional"
         }
       },
@@ -2835,6 +2934,9 @@
         "SHELF_ICON": {
           "since": "2.0"
         },
+        "byMonth": {
+          "since": "2.71"
+        },
         "closeHtml": {
           "since": "2.0"
         },
@@ -2849,6 +2951,9 @@
         },
         "copyText": {
           "since": "2.5"
+        },
+        "dateInName": {
+          "since": "2.71"
         },
         "deleteAsk": {
           "since": "2.0"
@@ -2881,9 +2986,15 @@
         "itemFile": {
           "since": "2.0"
         },
+        "itemGroupsHtml": {
+          "since": "2.71"
+        },
         "itemKind": {
           "since": "2.0",
           "stability": "provisional"
+        },
+        "itemListCss": {
+          "since": "2.71"
         },
         "itemPath": {
           "since": "2.0"
@@ -2919,6 +3030,9 @@
           "since": "2.19",
           "stability": "provisional"
         },
+        "mountItemList": {
+          "since": "2.71"
+        },
         "mountKeptTray": {
           "since": "2.0"
         },
@@ -2952,6 +3066,9 @@
         },
         "rendererLayer": {
           "since": "2.26"
+        },
+        "rowsMatching": {
+          "since": "2.71"
         },
         "settledHtml": {
           "since": "2.0"
@@ -2992,9 +3109,15 @@
         "Kit": {
           "since": "2.0"
         },
+        "ListRow": {
+          "since": "2.71"
+        },
         "Location": {
           "since": "2.0",
           "stability": "provisional"
+        },
+        "MonthGroup": {
+          "since": "2.71"
         },
         "Mount": {
           "since": "2.0"
@@ -3281,6 +3404,32 @@
         "states": {}
       }
     },
+    "/lib-ui/drawer.js": {
+      "tower-drawer": {
+        "attributes": {
+          "label": {
+            "since": "2.71"
+          },
+          "side": {
+            "since": "2.71"
+          }
+        },
+        "properties": {
+          "body": {
+            "since": "2.71"
+          },
+          "open": {
+            "since": "2.71"
+          }
+        },
+        "events": {
+          "openchange": {
+            "since": "2.71"
+          }
+        },
+        "states": {}
+      }
+    },
     "/lib-ui/markdown-editor.js": {
       "tower-markdown-editor": {
         "attributes": {
@@ -3558,6 +3707,21 @@
       },
       "tower-toolbar-button": {
         "attributes": {},
+        "properties": {},
+        "events": {},
+        "states": {}
+      }
+    },
+    "/lib-ui/zoom.js": {
+      "tower-zoom": {
+        "attributes": {
+          "label": {
+            "since": "2.74"
+          },
+          "upscale": {
+            "since": "2.74"
+          }
+        },
         "properties": {},
         "events": {},
         "states": {}

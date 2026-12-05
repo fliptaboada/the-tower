@@ -171,8 +171,10 @@ export const busOf = (): Bus => {
  * worker), or when `on` is of no floor on the board; a form already open is brought back, answering nothing (@since
  * 1.146); `run('spawn', on)` opens the same form and goes to the worker; `now`, the renderer's clock, in ms since the
  * epoch, which a view stamps what it reads with, so a renderer whose clock is pinned (a fixture, a page opened at an
- * instant) shows how long ago it read the same on every load (@since 2.8). A renderer lends what its `renderer.json`
- * kit names; a view uses `href`, `showing`, `location`, `spawn` and `now` when they are lent, so a renderer without
+ * instant) shows how long ago it read the same on every load (@since 2.8); `displays`, whether `display` with the same
+ * arguments would show the subject here, for a view that offers a way somewhere only where the renderer has it (a
+ * worker's terminal: a phone has none) (@since 2.67). A renderer lends what its `renderer.json`
+ * kit names; a view uses `href`, `showing`, `location`, `spawn`, `now` and `displays` when they are lent, so a renderer without
  * them still hosts the views that do.
  */
 export type Kit = {
@@ -181,6 +183,7 @@ export type Kit = {
   region(host: HTMLElement, id: string, subject: Subject, options?: RegionOptions): RegionHandle
   run(command: string, on?: Subject): Promise<boolean>
   display(subject: Subject | string, opts?: DisplayOpts): void
+  displays?(subject: Subject | string, opts?: DisplayOpts): boolean
   go(location: Location): void
   bus: Bus
   toast(text: string, action?: { label: string; run(): void }): void
@@ -294,8 +297,8 @@ export const CORE_VIEWS: readonly View[] = [
   { ...served(core('tower/stats', ['board', 'floor'], ['pane'], { label: 'Stats', hint: 'spend, work and waits, from the logs' }), ['display', 'toast']), optsInto: ['board.nav'] },
   served(core('tower/collection', ['collection'], ['pane'], { label: 'Collection', hint: "a collection's items" }), ['display']),
   served(core('tower/tray', ['collection'], ['row'], { label: 'Tray', hint: "a collection's count, unfolding to its newest items" }), ['display']),
-  { ...served(core('tower/shelf', ['shelf'], ['pane'], { label: 'Shelf', hint: 'a shelf entry' }), ['region', 'bus', 'display', 'go', 'toast']), shows: ['section'], regions: ['section.acts', 'passage.acts'] },
-  { ...byType('document', ['text/markdown'], { label: 'Document', hint: 'the markdown drawn as a document' }), shows: ['section'], regions: ['section.acts', 'passage.acts'], needs: ['region', 'bus', 'display', 'toast', 'confirm'] },
+  { ...served(core('tower/shelf', ['shelf'], ['pane'], { label: 'Shelf', hint: 'a shelf entry' }), ['region', 'bus', 'display', 'go', 'toast']), shows: ['section', 'subsection'], regions: ['section.acts', 'subsection.acts', 'passage.acts'] },
+  { ...byType('document', ['text/markdown'], { label: 'Document', hint: 'the markdown drawn as a document' }), shows: ['section', 'subsection'], regions: ['section.acts', 'subsection.acts', 'passage.acts'], needs: ['region', 'bus', 'display', 'toast', 'confirm'] },
   { ...byType('html', ['text/html'], { label: 'Page', hint: 'the page, running framed at an origin of its own' }), regions: ['passage.acts'] },
   byType('image', ['image/*'], { label: 'Image', hint: 'the image' }),
   byType('video', ['video/*'], { label: 'Video', hint: 'the video, playing' }),

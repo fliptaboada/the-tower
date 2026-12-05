@@ -2,10 +2,10 @@
 {
   "type": "library",
   "name": "The tower's elements (/lib-ui/)",
-  "summary": "The tower-* custom elements a page or an extension's client draws as tags, served at /lib-ui/<module>.js: each builds the UI SDK's ui-* parts inside itself, so menus, comboboxes, the dialog, the split, popovers, the toolbar and the collapsible get the SDK's keyboard, focus, placement and dismissal while views keep drawing html as strings through the morph; the markdown editor stands on an engine of its own, CodeMirror, bundled the same way.",
+  "summary": "The tower-* custom elements a page or an extension's client draws as tags, served at /lib-ui/<module>.js: each builds the UI SDK's ui-* parts inside itself, so menus, comboboxes, the dialog, the drawer, the split, popovers, the toolbar and the collapsible get the SDK's keyboard, focus, placement and dismissal while views keep drawing html as strings through the morph; the markdown editor stands on an engine of its own, CodeMirror, bundled the same way.",
   "in": "tower-core",
-  "reviewed": "2026-12-03",
-  "refs": ["hub/src/lib-ui/menu.ts#elements", "hub/src/lib-ui/combobox.ts#elements", "hub/src/lib-ui/dialog.ts#elements", "hub/src/lib-ui/split.ts#elements", "hub/src/lib-ui/popover.ts#elements", "hub/src/lib-ui/toolbar.ts#elements", "hub/src/shared/elements.ts#toolbarHtml", "hub/src/shared/elements.ts#toolbarButtonHtml", "hub/src/lib-ui/collapsible.ts#elements", "hub/src/lib-ui/sdk.ts#relay", "hub/src/lib-ui/contract.d.ts#ElementContract", "hub/src/lib-ui/look.css", "hub/src/tower/served.ts#bundledModule", "hub/src/tower/served.ts#LIB_UI_BUNDLES", "hub/src/lib-ui/markdown-editor.ts#elements", "hub/src/lib-ui/markdown-engine.ts#createEditor", "hub/renderers/playground/scenes/markdown-editor.js", "hub/src/tower/served.ts#servedModule", "hub/src/tower/served.ts#libUiUrls", "hub/src/shared/elements.ts#subjectHtml", "hub/src/shared/elements.ts#comboboxHtml", "hub/src/shared/elements.ts#subjectAreaHtml", "hub/src/shared/elements.ts#subjectButtonHtml", "hub/src/shared/elements.ts#popoverHtml", "hub/src/shared/elements.ts#popoverButtonHtml", "hub/src/shared/elements.ts#menuHtml", "hub/src/shared/dom-id.ts#domId", "hub/src/lib/elements.ts", "hub/test/lib-ui.test.ts", "hub/test/library.ts#elementsOf", "hub/scripts/lib-ui-check.ts", "hub/renderers/playground/scenes.js#SCENES", "hub/renderers/playground/playground.js", "hub/docs/extending.md", "hub/src/lib-ui/choice.ts#elements", "hub/src/shared/elements.ts#choiceHtml", "hub/src/lib-ui/tabs.ts#elements", "hub/src/shared/elements.ts#tabsHtml"]
+  "reviewed": "2026-12-04",
+  "refs": ["hub/src/lib-ui/menu.ts#elements", "hub/src/lib-ui/zoom.ts#elements", "hub/renderers/playground/scenes/zoom.js", "hub/src/lib-ui/combobox.ts#elements", "hub/src/lib-ui/dialog.ts#elements", "hub/src/lib-ui/drawer.ts#elements", "hub/renderers/playground/scenes/drawer.js", "hub/src/lib-ui/split.ts#elements", "hub/src/lib-ui/popover.ts#elements", "hub/src/lib-ui/toolbar.ts#elements", "hub/src/shared/elements.ts#toolbarHtml", "hub/src/shared/elements.ts#toolbarButtonHtml", "hub/src/lib-ui/collapsible.ts#elements", "hub/src/lib-ui/sdk.ts#relay", "hub/src/lib-ui/contract.d.ts#ElementContract", "hub/src/lib-ui/look.css", "hub/src/tower/served.ts#bundledModule", "hub/src/tower/served.ts#LIB_UI_BUNDLES", "hub/src/lib-ui/markdown-editor.ts#elements", "hub/src/lib-ui/markdown-engine.ts#createEditor", "hub/renderers/playground/scenes/markdown-editor.js", "hub/src/tower/served.ts#servedModule", "hub/src/tower/served.ts#libUiUrls", "hub/src/shared/elements.ts#subjectHtml", "hub/src/shared/elements.ts#comboboxHtml", "hub/src/shared/elements.ts#subjectAreaHtml", "hub/src/shared/elements.ts#subjectButtonHtml", "hub/src/shared/elements.ts#popoverHtml", "hub/src/shared/elements.ts#popoverButtonHtml", "hub/src/shared/elements.ts#menuHtml", "hub/src/shared/dom-id.ts#domId", "hub/src/lib/elements.ts", "hub/test/lib-ui.test.ts", "hub/test/library.ts#elementsOf", "hub/scripts/lib-ui-check.ts", "hub/renderers/playground/scenes.js#SCENES", "hub/renderers/playground/playground.js", "hub/docs/extending.md", "hub/src/lib-ui/choice.ts#elements", "hub/src/shared/elements.ts#choiceHtml", "hub/src/lib-ui/tabs.ts#elements", "hub/src/shared/elements.ts#tabsHtml"]
 }
 ---
 Each module of `src/lib-ui/` is served at `/lib-ui/<module>.js`
@@ -13,12 +13,14 @@ Each module of `src/lib-ui/` is served at `/lib-ui/<module>.js`
 [`/lib-ui/menu.js`](ref:hub/src/lib-ui/menu.ts#elements) `<tower-menu>`, `<tower-menu-button>` and
 `<tower-menu-area>`, [`/lib-ui/combobox.js`](ref:hub/src/lib-ui/combobox.ts#elements) `<tower-combobox>`,
 [`/lib-ui/dialog.js`](ref:hub/src/lib-ui/dialog.ts#elements) `<tower-dialog>`,
+[`/lib-ui/drawer.js`](ref:hub/src/lib-ui/drawer.ts#elements) `<tower-drawer>`,
 [`/lib-ui/split.js`](ref:hub/src/lib-ui/split.ts#elements) `<tower-split>`,
 [`/lib-ui/popover.js`](ref:hub/src/lib-ui/popover.ts#elements) `<tower-popover>` and `<tower-popover-button>`,
 [`/lib-ui/toolbar.js`](ref:hub/src/lib-ui/toolbar.ts#elements) `<tower-toolbar>` and `<tower-toolbar-button>`,
 [`/lib-ui/collapsible.js`](ref:hub/src/lib-ui/collapsible.ts#elements) `<tower-collapsible>` and `<tower-collapsible-button>`,
 [`/lib-ui/choice.js`](ref:hub/src/lib-ui/choice.ts#elements) `<tower-choice>`,
 [`/lib-ui/tabs.js`](ref:hub/src/lib-ui/tabs.ts#elements) `<tower-tabs>`,
+[`/lib-ui/zoom.js`](ref:hub/src/lib-ui/zoom.ts#elements) `<tower-zoom>`,
 [`/lib-ui/markdown-editor.js`](ref:hub/src/lib-ui/markdown-editor.ts#elements) `<tower-markdown-editor>`. Why they
 wrap the SDK this way is [[tower-elements-wrap-the-sdk]].
 
@@ -64,6 +66,14 @@ bubble either, is fired again on the menu with the item chosen; the owner writes
   name; a close button after its body closes it. The page puts what it shows in its `body` property, which scrolls
   inside a box sized for reading beside an index and never past the window; `open` opens and closes it, and its
   `openchange` is fired again on it. The page's `board.dialog` region draws in it ([[ui-model]]).
+- **A drawer the page fills.** `<tower-drawer>` holds the SDK's drawer: a modal sheet from the edge its `side` names
+  (bottom by default, top, left or right), dragged and flung back to that edge by the SDK's spring, its backdrop, focus
+  taken onto the sheet as it opens (so a touch raises no keyboard), Escape, a press outside and the page made inert
+  the SDK's too. Its `label` is its title; a bottom or top sheet is as tall as its body, at most 85% of the window,
+  with a grip, and a side one the window's height. The page fills its `body`, which scrolls inside the sheet, a drag
+  on it scrolling it before the sheet moves; `open` opens and closes it and its `openchange` is fired again on it
+  ([playground scene](ref:hub/renderers/playground/scenes/drawer.js)). It is a touch screen's place for what a
+  popover holds beside a button on a fine pointer.
 - **A split that holds pixels.** `<tower-split>` moves its two element children into the SDK's resizable group at
   connect, one of them sized. The SDK's model is percent of the space the panels share, so the element keeps px as its
   contract: `size`, `default-size`, `min` and `max` are CSS lengths, resolved by an inline-styled probe inside it (its
@@ -158,6 +168,18 @@ bubble either, is fired again on the menu with the item chosen; the owner writes
   a kept tab keeps its button and its panel, and only an element out of its place is moved, since a moved frame loads
   again. `value` written from outside (a dialog opened at a tab) shows that tab with no event. `panel(value)` hands
   the page the element to fill, inside the SDK's panel part.
+- **A frame that zooms its content.** `<tower-zoom>` moves its children into a frame of its own primitive, defined
+  with the SDK's `definePrimitive` and rendered by `createParts` as an inner `<tower-zoom-frame>`, the root the SDK
+  writes its marks on, so nothing is written on the outer tag. The pan and zoom are the SDK's `createViewport`: a drag
+  pans, a pinch, a trackpad's pinch and the wheel with Ctrl or ⌘ zoom at the point they hold, the wheel pans, and `+`,
+  `-` and `0` zoom from the keyboard. The element adds the fit: the content opens whole and centred inside the frame's
+  `--zoom-padding`, enlarged at most `upscale` times (8); the zoom is bounded from the fit (no further out than it or
+  the content's own size, no further in than eight times it, four at least), the content is clamped so it never
+  leaves the frame (centred on an axis it fits, covering the frame on one it overflows, through the viewport's `set`),
+  and while fitted it fits again as the frame or the content changes size. A double tap or double click, read from
+  pointer events so a finger and a mouse are one gesture, zooms in at its point and back to fit. The frame takes
+  `touch-action: none`, so the page never zooms under it ([playground scene](ref:hub/renderers/playground/scenes/zoom.js)).
+  `tower/image` draws its image in one.
 - **A combobox named from outside.** `labelledby` names a label the form draws itself (an eyebrow, an optional mark, a
   hint): the element then draws no label part and points its input's `aria-labelledby` at it. A `<label>` around it
   would take a press in its list for one on the box.

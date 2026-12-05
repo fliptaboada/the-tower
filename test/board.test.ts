@@ -150,7 +150,9 @@ test('waits: a screen that blocks first, then a question naming its call, then a
   const { waiting } = board(viewOf(CONFIG, { sessions: logs.map((log) => ({ header: log.header, facts: factsOf(log) })), host: hostWith(...logs.map((l) => l.header.id)) }))
   assert.deepEqual(waiting, [
     { id: '20261006-215201-f54e', key: '20261006-215201-f54e@1791323522082', reason: 'blocked', since: 1791323522082, detail: 'trust' },
-    { id: '20261002-024020-385b', key: '20261002-024020-385b@1790908953237', reason: 'asks', since: 1790908953237, detail: 'Write /Users/developer/mc-deny-probe.txt', ask: 'permission', call: 'toolu_01D5jm4u7TBBSKzjg7zWWnYk' },
+    { id: '20261002-024020-385b', key: '20261002-024020-385b@1790908953237', reason: 'asks', since: 1790908953237, detail: 'Write /Users/developer/mc-deny-probe.txt', ask: 'permission', call: 'toolu_01D5jm4u7TBBSKzjg7zWWnYk',
+      asked: { t: 'permission', tool: 'Write', touches: { t: 'path', value: '/Users/developer/mc-deny-probe.txt' }, writes: { path: '/Users/developer/mc-deny-probe.txt', lines: 1 } },
+    },
     { id: '20261003-115149-aee9', key: '20261003-115149-aee9@1791028325519', reason: 'done', since: 1791028325519 },
   ])
   const blocked = cardsOf([logs[2]], hostWith(logs[2].header.id))[0]
@@ -545,6 +547,7 @@ test('a card says where its checkout’s work stands, and its thread’s, offeri
   assert.deepEqual(said(cardOf(inTree, reads([tree]))), [{ is: 'landed', on: 'origin/main' }, { is: 'landed', on: 'origin/main' }, false])
   assert.deepEqual(cardOf(inTree, reads([{ ...tree, own: 2 }])).checkoutState, { is: 'landed', on: 'origin/main' })
   assert.deepEqual(cardOf(inTree, reads([{ ...tree, own: 0 }])).checkoutState, { is: 'landed', on: 'origin/main', empty: true })
+  assert.deepEqual(cardOf(inTree, reads([{ ...tree, against: 'origin/tower/first', into: 'origin/main' }])).checkoutState, { is: 'landed', on: 'origin/main' }, 'a stacked lane absorbed into origin’s default says it landed there')
   const thread: ThreadFile = { id: 'odin-42.md', thread: { checkout: 'odin-42', messages: [{ author: 'user', at: '2026-10-06 15:00', n: 1, anchors: [], body: 'x' }] } }
   assert.deepEqual([cardOf(inTree, reads([{ ...tree, absorbed: false }]), [thread]).part.unseen, cardOf(inTree, reads([tree]), [thread]).part.unseen], [1, undefined])
   const running = { ...inTree, events: inTree.events.filter((e) => e[1] !== 'x') }

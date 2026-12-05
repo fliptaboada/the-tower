@@ -76,7 +76,7 @@ declares beside its fields; a renderer with no file declares nothing. The tower 
 ```json
 {
   "regions": [{ "id": "card.head", "subject": "card", "holds": ["badges", "lines", "verbs", "commands"], "description": "the worker's header" }],
-  "kit": ["terminal", "region", "run", "display", "go", "bus", "toast", "notice", "confirm", "href", "showing", "location", "spawn", "now"],
+  "kit": ["terminal", "region", "run", "display", "displays", "go", "bus", "toast", "notice", "confirm", "href", "showing", "location", "spawn", "now"],
   "keeps": [],
   "layout": { "floor.section": { "hidden": ["policies/policies"] } }
 }
@@ -92,7 +92,7 @@ declares beside its fields; a renderer with no file declares nothing. The tower 
   entries](#views)), and the forms it draws it in when it is full, its default first (`overflows`:
   [When a region is full](#when-a-region-is-full)). Only `regions` is required. `tower extensions check` and the table under
   [Extensions](#extensions) are read from them.
-- `kit`: what it lends the views it hosts (`terminal`, `region`, `run`, `display`, `go`, `bus`, `toast`, `notice`, `confirm`, `href`,
+- `kit`: what it lends the views it hosts (`terminal`, `region`, `run`, `display`, `displays`, `go`, `bus`, `toast`, `notice`, `confirm`, `href`,
   `showing`, `location`, `spawn`, `now`): a
   view is offered only where the kit holds every member it `needs` ([Views](#views)).
 - `keeps`: the chords it takes for itself, as the config's `keys` writes them (Tower 3D's movement keys): no
@@ -498,7 +498,9 @@ Everything a renderer can do is an HTTP route on `http://127.0.0.1:<port>`:
 - **Reads**: `GET /board` (SSE: `{v, board}`, again on every change), `GET /board/changes` (SSE: `/board`'s first event, then `{v, served, change}` per change, a whole board again starting the chain over), `/renderers`, `/stats`, `/changes/<id>` (`?scope=all`, the default, `uncommitted` or a commit),
   `/conversations/<id>` (each turn with Claude's `steps`: its words, its tool calls and the messages it sent), `/conversations/<id>/<conversation>` (one
   conversation, every turn) and `/conversations/<id>/tool/<call>` (one tool call: its input, its permission check, how
-  it ended), `/archive/<project>`, `/collection/<project>/<collection>/<item>`, the bundled extensions' reads
+  it ended), `/archive/<project>`, `/collection/<project>/<collection>/<item>`, `/titles/collection/<project>/<collection>`
+  and `/titles/shelf/<project>/<n>` (each file's title, its first line after the title and when it last changed, read from
+  the files, to list and search them: 2.71), the bundled extensions' reads
   (`/reviews/history/<project>`, `/quota/reads`, and `/policies/runs/<project>?policy&limit`, a policy's runs, newest
   first, each with its worker as it is now), `/landing?project&branch` (what
   landing changed on a branch: each commit landed as an edited copy, with `git range-diff`), `/origins`, `/patterns` (what users found doing with the tower, one story each, from the checkout's `docs/patterns/`), `/extensions` (the extensions the tower runs, none yet, and its resources as braided orders them: layers, start and halt order, dependents, and the graph as Mermaid text; the chain around each verb or hook, each hook's answerers, and the verbs the core's composites call). `/stats?from&to&bucket&project` (epoch ms, `bucket` `hour` or `day`) answers `Stats`
@@ -591,6 +593,7 @@ joins as a minor the day something uses it.
 | `/lib/words.js` | generic | authors | text: escaping, plurals, spans, times, tags and item titles |
 | `/lib/view.js` | browser | authors | a view's types and chrome, the cascade layers a renderer's and a view's CSS go in, the clipboard, panels drawn and kept, controls pressed, files and items, icons, highlighted code |
 | `/lib/markdown.js` | generic | authors | markdown as safe html, and its stylesheet |
+| `/lib/diff.js` | generic | authors | a line diff of two texts, and what a permission writes drawn as one, with its stylesheet |
 | `/lib/machine.js` | generic | authors | the loop machines run on, and held reads |
 | `/lib/time.js` | generic | authors | crons and periods: slots and their words |
 | `/lib/files.js` | generic | authors | media types, a floor's checkouts and repo names |
@@ -611,6 +614,7 @@ joins as a minor the day something uses it.
 | `/lib/palette.js` | browser | renderers | the command palette |
 | `/lib/chrome.js` | browser | renderers | toasts, tooltips, the confirm dialog, popovers closed by a press in a frame and an Escape passed out of one |
 | `/lib/viewer.js` | browser | renderers | what a viewer keeps, and their appearance |
+| `/lib/history.js` | browser | renderers | a renderer's place in the tab's history: each screen as the viewer left it, sheets as entries |
 | `/lib/capabilities.js` | generic | renderers | what the tower can teach, as tips |
 | `/lib/client.js` | browser | renderers | window.tower's types, the /tower.js client |
 
@@ -847,6 +851,7 @@ editor.addEventListener('input', (e) => save(e.detail.value))
 | `<tower-collapsible-button>`, `/lib-ui/collapsible.js` | none | none | none | none |
 | `<tower-combobox>`, `/lib-ui/combobox.js` | `options`: The options, as JSON of the SDK's `ListData`: items (`{value, label, keywords?, disabled?}`), groups (`{type: 'group', label, items}`) and separators. They may change while the list is open; the selection and the highlight stay on their items.<br>`value`: The value of the option chosen; absent, none is. Written back from `valuechange`, it is applied with no event.<br>`name`: The name its value submits under in a form.<br>`label`: The visible label that names it.<br>`labelledby`: The id of an element elsewhere on the page that names it, for a label that holds more than words: set, it draws no label of its own.<br>`placeholder`: The text the empty box shows.<br>`empty`: What the list says when no option matches.<br>`disabled`: It can be neither focused nor changed, and submits nothing.<br>`required`: A form will not submit until an option is chosen.<br>`custom`: Text typed is chosen too, by Enter (⌘↵ too): typing highlights no option, so Enter takes the text, the option an arrow key moved to, or the one labelled exactly the text, and on an empty box none; emptying the box chooses nothing until then, and leaving the box without choosing still shows what was chosen. | `value`: The value of the option chosen, or null.<br>`open`: Whether the list is open.<br>`api`: The SDK's combobox controller. | `valuechange`: `detail.value`: the value chosen, null when the text was cleared; `detail.reason` why. `preventDefault()` refuses it.<br>`openchange`: `detail.value`: whether the list opens or closes, `detail.reason` why. `preventDefault()` keeps it as it is. | none |
 | `<tower-dialog>`, `/lib-ui/dialog.js` | `label`: Its title, drawn at its top, which names it to a screen reader. | `open`: Whether it is open. Set it to open or close it: opened, it takes focus itself, Tab going on to its body; closed, focus goes back to where it was.<br>`body`: The element it shows: put its content here. It fills the dialog under the title and scrolls inside it when its content is taller. | `openchange`: `detail.value`: whether it opens or closes, `detail.reason` why (`escape-key`, `outside-press`, `close-press`). `preventDefault()` keeps it as it is. Setting `open` fires none. | none |
+| `<tower-drawer>`, `/lib-ui/drawer.js` | `label`: Its title, drawn at its top, which names it to a screen reader.<br>`side`: The edge it comes from: `bottom`, the default, `top`, `left` or `right`. A bottom or top sheet is as tall as what it holds, at most most of the window; a side one is the window’s height. | `open`: Whether it is open. Set it to open or close it: opened, it takes focus itself, Tab going on to its body; closed, focus goes back to where it was.<br>`body`: The element it shows: put its content here. It fills the sheet under the title and scrolls inside it when its content is taller; a drag that starts on it scrolls it first, then moves the sheet. | `openchange`: `detail.value`: whether it opens or closes, `detail.reason` why (`escape-key`, `outside-press`, `swipe`, `close-press`). `preventDefault()` keeps it as it is. Setting `open` fires none. | none |
 | `<tower-markdown-editor>`, `/lib-ui/markdown-editor.js` | `value`: The markdown it starts with; a new value written later replaces the text, as `value` set does.<br>`placeholder`: What it shows while it is empty.<br>`readonly`: Present, the text can be read, selected and searched but not changed.<br>`label`: Its accessible name. | `value`: The markdown as it is now. Set, it replaces the whole text and fires no `input`; its undo history starts afresh, as a text field does.<br>`focus`: `focus()`: moves the focus into the text, where its caret was. | `input`: Each change the user makes, `detail.value` the markdown after it.<br>`change`: The focus leaving it after the user changed it, `detail.value` the markdown then. | none |
 | `<tower-menu>`, `/lib-ui/menu.js` | `id`: Required: the name its buttons and areas give in `for`.<br>`modal`: `pointer`, the default: a press outside closes it and goes no further. `true` also makes the rest of the page inert; `false` lets the press through.<br>`loop`: Arrow keys wrap from the last item to the first.<br>`presentation`: `auto`: a sheet from the bottom of a small touch screen, a popover elsewhere; `sheet`: always a sheet. | `items`: What it offers, as the SDK's `MenuData`: items (`{value, label}`), groups, separators, checkboxes, radio groups and submenus. Set it on `payloadchange`. An item's, checkbox's or radio item's `hint`, the tower's own, shows as a muted line under its label, at most two lines (its backtick spans drawn as code), and describes it whole to a screen reader without naming it; hints are found by value, so items sharing a value share one.<br>`open`: Whether it is open.<br>`api`: The SDK's menu controller.<br>`openAt`: `openAt(payload, anchor)`: opens it for a subject at an element or a point (`{x, y}`), as a right-click on an area does; resolves once it closes. | `payloadchange`: `detail.value`: the subject it is about to open for, on every opening, the same subject again included. Set `items` for it here.<br>`action`: `detail.value`: the value of the item chosen. It closes after.<br>`checkedchange`: A checkbox item of `items` chosen: `detail.value`, the item's value; `detail.checked`, whether it turns on. `preventDefault()` refuses it. It closes after where the item sets `closeOnSelect`.<br>`valuechange`: A radio item of `items` chosen: `detail.value`, the item's value, which its radio group now holds and checks. `preventDefault()` refuses it.<br>`openchange`: `detail.value`: whether it opens or closes, `detail.reason` why. `preventDefault()` keeps it as it is. | none |
 | `<tower-menu-button>`, `/lib-ui/menu.js` | `for`: The id of the `<tower-menu>` it opens.<br>`payload`: The subject it opens the menu for.<br>`label`: The button's accessible name: `Menu` when absent on its own ⋯; a page's button keeps its own when absent. | none | none | none |
@@ -857,6 +862,7 @@ editor.addEventListener('input', (e) => save(e.detail.value))
 | `<tower-tabs>`, `/lib-ui/tabs.js` | `tabs`: The tabs, as JSON: each `{value, label, disabled?}`, in order. A tab added gets an empty panel; a tab gone takes its panel with it; a tab kept keeps its panel and what it holds, though a frame in a panel moved to another place loads its page again.<br>`value`: The value of the tab shown; absent, the first. Written back from `valuechange`, or set to open at a tab, it is applied with no event.<br>`label`: The list's accessible name.<br>`orientation`: `horizontal`, the default: the tabs in a row above the panels; `vertical`: a column beside them, moved along by the up and down arrows. | `value`: The value of the tab shown, or null.<br>`panel`: `panel(value)`: the element of the tab `value`'s panel, to fill; it throws for a value no tab has.<br>`api`: The SDK's tabs controller. | `valuechange`: `detail.value`: the value of the tab a viewer showed, `detail.reason` why (`item-press`, `list-navigation`). `preventDefault()` keeps the tab shown. | none |
 | `<tower-toolbar>`, `/lib-ui/toolbar.js` | `label`: Its accessible name. | `body`: The element its buttons go in, each inside a `<tower-toolbar-button>`. It lays them out in a row that wraps.<br>`focus`: `focus()`: moves the focus to its button that holds its tab stop: the one focused last, or the first. | none | none |
 | `<tower-toolbar-button>`, `/lib-ui/toolbar.js` | none | none | none | none |
+| `<tower-zoom>`, `/lib-ui/zoom.js` | `label`: What the frame is called, read as it takes the focus (an image's title).<br>`upscale`: The most a fit enlarges content smaller than the frame, a number of times (8 when left out; 1 to never enlarge it). | none | none | none |
 <!-- /lib-ui -->
 
 **The look.** `/lib-ui/` ships the tower's stylesheet for the parts inside its elements, built on the design's tokens.
@@ -870,7 +876,9 @@ element by setting one of them on it: `--ui-background` (`--panel`), `--ui-foreg
 button under the pointer read `--hover`. The outer elements are yours to lay
 out: `<tower-combobox>` is a block, `<tower-menu>` is out of the page's flow (`position: fixed`, its content in the top
 layer), `<tower-dialog>` is out of it too, its backdrop and box in the top layer (the backdrop reads `--backdrop`, the
-box `--radius-card`, its title the display face and the heading tokens), `<tower-popover>` is out of it too, its box
+box `--radius-card`, its title the display face and the heading tokens), `<tower-drawer>` is out of it too, its
+backdrop (`--backdrop`) and sheet (`--radius-card` on its inner corners, a `--line-strong` grip on a bottom or top one)
+in the top layer, `<tower-popover>` is out of it too, its box
 (`--radius-card`) in the top layer and its body padded by `--sp-l`, `<tower-popover-button>`, `<tower-toolbar-button>` and `<tower-collapsible-button>` are `display: contents`, so
 your button lays out where it is drawn, `<tower-toolbar>` is a block, its buttons a row that wraps with 2px between them, `<tower-collapsible>` is a block, its panel a block under the part that shows, `<tower-menu-area>` turns off iOS's long-press
 callout, `<tower-split>` is a grid its panes fill, its grip an 8px box that takes no room, a line drawn in its middle (`--line-strong` under the pointer
@@ -1298,7 +1306,7 @@ own kind's entry to the subject it was found in; `subjectAt(board, key)` finds a
 declares, per subject kind, the `x` schema of its own part and the `adds` it contributes (`actions`, `badges`, `tidy`
 on a floor, `lines` and `marks` on a card, `asks`), both optional: a fold that only contributes declares `adds` alone, with no
 part of its own, and is the common case. `start` returns a fold for each but a card's the manifest projects ([writable facts](#extensions)), `(subject, ctx) => part`, pure and synchronous
-over frozen inputs, `ctx` holding `now`, the floor's `settings`, the core's `board`, `callsignOf(session)` (the callsign of the worker any session the tower has known ran as, archived ones too, `undefined` for an id no log holds) and `own`, its stores as `ctx.own`
+over frozen inputs, `ctx` holding `now`, the floor's `settings`, the core's `board`, `callsignOf(session)` (the callsign of the worker any session the tower has known ran as, archived ones too, `undefined` for an id no log holds), `cards()` (every card the system holds, the ones the board leaves out included, as the core built them, frozen: when a worker gone from the board went home, since 2.75) and `own`, its stores as `ctx.own`
 reads them (on a card, its facts over the worker's lineage). After the core's board is built, each running extension
 folds in dependency order (card, conversations, showings, items, collections, shelf entries, floor, its own kinds,
 board), on floors where it is on, seeing
@@ -1378,7 +1386,8 @@ config declares; this table says it for the ones that ship, generated from their
 | `shown` | `shown.head`, beside the worker's tabs while the showing is open: badges, verbs<br>`shown.tab`, inside the showing's tab while it is open, before its ⋯: what is pinned of its menu, an extension's command or one of the menu's own lines (out, a file's reveal and edit, worker; a link's tab no out), each its icon alone, its label and hint the tip; the rest tucked in the ⋯, which pins them: commands | not drawn | not drawn | not drawn |
 | `lines` | `lines.acts`, under lines picked in a worker's Changes: what acts on them, a review's note box among them: commands, views | `lines.acts`, under lines picked in a worker's Changes at its desk: what writes a note on them: views | not drawn | not drawn |
 | `said` | `said.acts`, beside a prompt's or an answer's copy in the Brief: commands | not drawn | not drawn | not drawn |
-| `section` | `section.acts`, in a gutter beside a markdown document, level with each of its sections: commands | not drawn | not drawn | not drawn |
+| `section` | `section.acts`, in a menu from a ⋯ level with each section of a markdown document: what acts on that section, as a toolbar: commands, views | not drawn | not drawn | not drawn |
+| `subsection` | `subsection.acts`, in a menu from a ⋯ level with each heading below a markdown document's sections: what acts on that sub-section, from its heading to the next at its level or above, as a toolbar: commands, views | not drawn | not drawn | not drawn |
 | `passage` | `passage.acts`, over a markdown document, a text file or a page a worker showed, at text picked in it: what acts on the passage, asking its worker about it among them, as a toolbar: commands, views | not drawn | not drawn | not drawn |
 | `item.*` | `item.head`, the item's view, the drafts editor for a draft, and the palette: badges, verbs, commands | not drawn | not drawn | not drawn |
 | `collection` | `floor.trays`, a floor's row of trays in the sidebar, one view for each of its collections: the id names where it sits, its subject is the collection: views | not drawn | not drawn | not drawn |
@@ -1510,7 +1519,10 @@ nothing once the form closed without one or the view closed first (the renderer 
 `on` is of no floor on the board; a form already open is brought back, answering nothing; where `run('spawn', on)`
 goes to the worker, it stays; optional as `href` is), `now()` (the renderer's clock, in ms since the epoch, which a
 view stamps what it reads with, so a renderer whose clock is pinned shows how long ago it read the same on every
-load; optional as `href` is), `display(subject, { view? })`,
+load; optional as `href` is), `display(subject, { view? })`, `displays(subject, { view? })` (whether `display`
+with the same arguments would show the subject in this renderer, for a view that offers a way somewhere only where
+the renderer has it: `chat`'s composer offers a worker's terminal only where `displays` says it opens; API 2.67;
+optional as `href` is),
 `go(location)`, `bus` (below), `toast(text, action?)`, `notice(text, action?)` (a toast standing
 until closed) and `confirm(text, verb)`. The renderer calls `update` on each
 board, `show` with a subject below the one it is on (true when it took it), and `close` as its location leaves or its
@@ -1605,7 +1617,7 @@ command `on: ["lines"]` runs on the lines, and a view `on: ["lines"]` is drawn t
 `reviews/composer` writes a note on them. A view there that is done with the lines (a note added, or cancelled)
 dispatches a bubbling `done` event on its host, and the Changes let the pick go. Lines can be picked while the
 worker's checkout is live and something is offered on lines, a view or a command; nothing else in the Changes knows
-what acts on them. A viewer kind, `lines`, `file`, `said`, `section`, `passage` or `settings`, is one a view, a command or a region may be on; a fold on one is
+what acts on them. A viewer kind, `lines`, `file`, `said`, `section`, `subsection` (API 2.73), `passage` or `settings`, is one a view, a command or a region may be on; a fold on one is
 refused, since the board never carries the subject to fold.
 
 **The composer region.** At the foot of a worker's Brief, under its latest turn, the tower page asks the
@@ -1727,8 +1739,8 @@ and `settingWrite(config, id, key, value)` or `settingUnset(config, id, key)` is
 credential ([the config](config.md)): mark only what a user may set from a screen.
 
 **The bus.** What a view draws that the board never carries, and that a user can still point at, is a
-viewer subject: a prompt or an answer in the Brief (`said`), a section of a markdown document (`section`), lines
-picked in Changes. A view publishes one on `kit.bus`, `{ publish(subject, of), clear(key), at(key), under(of, kind?),
+viewer subject: a prompt or an answer in the Brief (`said`), a section of a markdown document (`section`) and a
+heading below its sections (`subsection`), lines picked in Changes. A view publishes one on `kit.bus`, `{ publish(subject, of), clear(key), at(key), under(of, kind?),
 on(kind, fn) }`, under the key of the subject it is of: the renderer holds one bus per page, so four grid cells each
 drawing a document hold four sets of sections, each under its own showing. The renderer resolves a key through it
 after the board, so a command pressed in a region on the subject, a chord pressed with the focus there, and
@@ -1757,6 +1769,12 @@ the frame lit; other views draw no marks yet.
   splits a document so: `sectionsOf(text)` its sections, `sectionsHtml(text, url)` each one's html to frame without
   scripts, and `sectionLabels(sections)` each one's name. Anything in that html besides what draws the section is
   unspecified and may change in any version: don't parse it.
+- `subsection` (API 2.73): `subsectionSubject` in `/lib/board.js`, keyed `subsection:<of key>@<from>`, of the same
+  showing or item (`value.of`), beside its sections and leaving them as they are: one for each top-level heading deeper
+  than the level the document splits at, carrying `heading`, `depth`, `section` (the `n` of the section it is in),
+  `from` and `to` (the source lines it runs over, from its heading to the last block before the next heading at its
+  level or shallower, or its section's end), its markdown as `body` (holding the sub-sections under it) and the
+  document's type. `subsectionsOf(text)` in `/lib/markdown.js` lists them; a document of one section has none.
 - `passage` (API 1.170): `passageSubject(passage)` in `/lib/board.js`, keyed `passage:<of key>#<from>-<to>:<hash>`,
   text picked in a markdown document drawn by sections or a text file drawn as written (`tower/text`: plain text,
   source code, JSON), of the showing or item it is in (`value.of`). Its `Passage` carries `quote` (the words as the
@@ -1773,22 +1791,28 @@ the frame lit; other views draw no marks yet.
   the document. The bundled `quote` extension's
   `composer` asks the worker that showed the file about the passage, a code file's quoted in a fence.
 
-`tower/document` draws each section in its frame and, beside the frame in the page's own document, a gutter of one
-row per section, level with it as the document scrolls or resizes and never over the row before it: each row is
-labelled with its section's heading from the source and is a `section.acts` region, so a command `on: ["section"]`
-lands under every section (narrate's Listen reads that section alone, its From here that section and the rest) and
-`show(section)` scrolls the frame to it. `tower/shelf` draws an `md` entry's file the same way, its sections of the
+`tower/document` draws each section in its frame and, over the frame in the page's own document, a ⋯ level with each
+section's first block as the document scrolls or resizes: beside the column's text where its margin holds the ⋯, else
+inside the text's edge, the block padded clear of it, on the side `docGutterSide` names. A section's ⋯ opens its
+`section.acts` region, the toolbar arity's icons first and labels as tips (API 2.71), in a `<tower-popover>` beside the
+⋯ on a fine pointer and a `<tower-drawer>` from the window's foot on a coarse one, where each icon is drawn with its
+label beside it; the menu is headed by the section's heading from the source. So a command `on: ["section"]` is under
+every section's ⋯ (narrate's Listen reads that section alone, its From here that section and the rest), a view `on:
+["section"]` opens in the menu in the toolbar's place, a press closes the menu, and `show(section)` scrolls the frame to
+it. Each sub-section's ⋯ stands level with its heading and opens its `subsection.acts` region the same way, its part of
+the frame lit as one block while it is marked: a command offered on both lists both kinds, `on: ["section",
+"subsection"]` (narrate's Listen reads the sub-section alone, its From here from that heading to the document's end).
+A section or sub-section offered nothing has no ⋯. `tower/shelf` draws an `md` entry's file the same way, its sections of the
 file, keyed `shelf:<project>/<n>/<file>`.
-Above the frame and the gutter, a toolbar holds Contents, the column's place in the frame (left, centre or right) and
-Copy, which copies the whole markdown as written. A document with three contents entries or more has them: each
-section as its gutter row reads it, then its headings one level below, the one being read marked; a column beside the frame
+Above the frame, a toolbar holds Contents, Full width, the column's place in the frame (left, centre or right,
+shown only while the document reads as a column) and Copy, which copies the whole markdown as written. A document with three contents entries or more has them: each
+section as its menu is headed, then its headings one level below, the one being read marked; a column beside the frame
 while the frame keeps 520 px, else a `<tower-popover>` from the Contents button. The viewer's choices are kept in
 `tower.store` under `VIEWER_KEYS` (`/lib/viewer.js`): `docContentsSide` and `docGutterSide` (`left` or `right`, set in
-Settings → Layout → Documents), `docColumn` (`left`, `center` or `right`) and `docContents` (shown or hidden). A
-renderer mounting `tower/document` with the view host gets all of it, with `/lib-ui/toolbar.js` and
-`/lib-ui/popover.js` imported.
-The gutter is hidden while nothing is offered on sections, and it holds contributions only: its rows are placed by
-sections it doesn't size, so a view's own height would run past the next one. A frame where nothing runs hears
+Settings → Layout → Documents), `docColumn` (`left`, `center` or `right`), `docWidth` (`column` or `full`; under 560 px a document reads full and neither is offered) and `docContents` (shown or hidden). A
+renderer mounting `tower/document` with the view host gets all of it, with `/lib-ui/toolbar.js`,
+`/lib-ui/popover.js` and `/lib-ui/drawer.js` imported, and declares `section.acts` of arity `toolbar` holding commands
+and views for it; a region declared otherwise is drawn in the menu as the renderer fills it. A frame where nothing runs hears
 nothing: WebKit (Safari, Tower.app) calls no listener in a document that can't run scripts, even one the page added.
 So the view writes where each link goes as it draws the document, by one rule: a `#fragment` stays in the frame,
 landing on the element or heading (by its GitHub slug) it names; a web or mail link opens a tab of its own; a file of
@@ -1796,7 +1820,7 @@ a shelf entry opens in place by the shelf's location; a relative link in a file 
 to the hash `kit.href` gives the file it names (below); any other link loses its href, its title saying why: a
 relative link in a showing or a kept item among them. The frame is sandboxed `allow-top-navigation-by-user-activation`
 for the links to the page, and what in a document could hold one of its own (a nested frame, an object, an embed) is
-emptied, and a `<base>` or meta refresh removed, before it is drawn. The gutter follows the frame's scroll position
+emptied, and a `<base>` or meta refresh removed, before it is drawn. The ⋯ follow the frame's scroll position
 from the page, each animation frame while the view is seen, and the frame's selection is read from the page too
 (a shared machine says when it has stopped changing long enough to be a pick, since nothing is heard in the frame); the
 passage picked is lit by a highlight (`::highlight(tower-passage)`, the frame's `::selection` the same color), not by an element written into the document. Keys pressed with the focus in a document frame reach
@@ -2118,7 +2142,7 @@ contract or settings a user must write may run longer. Two parts are required:
 
 1. **`# <Title>`**, then one line: what it does for the user.
 2. **`## What it adds`**: one entry per surface it reaches, each with its picture: the tower page by region (the
-   sidebar's strip, a card, a worker's tabs, a document's gutter, the palette, the main pane), the CLI (`tower x
+   sidebar's strip, a card, a worker's tabs, a document's section menu, the palette, the main pane), the CLI (`tower x
    <id>`, its commands), Tower 3D, and the workers (its guidance in `tower whoami`). A text block stands in for a
    picture of the terminal. Then the surfaces it leaves out, in one line.
 
