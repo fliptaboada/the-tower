@@ -77,13 +77,15 @@ export function browser(deps) {
   const covered = new Set()
   /** @param {DOMRect} a @param {DOMRect} b */
   const overlaps = (a, b) => a.width > 0 && a.height > 0 && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+  /** Whether a tab's box is on screen: a tab kept under another is hidden by `visibility`, which plain `checkVisibility` passes over. @param {Element} box */
+  const seen = (box) => box.checkVisibility({ visibilityProperty: true })
 
   async function coverCheck() {
     if (!native) return
     const overlays = [...document.querySelectorAll(':popover-open, dialog[open]')].map((el) => el.getBoundingClientRect())
     /** @type {Map<string, HTMLElement>} */
     const boxes = new Map([...document.querySelectorAll('[data-browser-tab]')].map((el) => [/** @type {HTMLElement} */ (el).dataset.browserTab ?? '', /** @type {HTMLElement} */ (el)]))
-    const under = [...boxes].filter(([, box]) => overlays.some((o) => overlaps(o, box.getBoundingClientRect()))).map(([id]) => id)
+    const under = [...boxes].filter(([, box]) => seen(box) && overlays.some((o) => overlaps(o, box.getBoundingClientRect()))).map(([id]) => id)
     const uncover = [...covered].filter((id) => !under.includes(id))
     if (uncover.length) {
       uncover.forEach((id) => covered.delete(id))
@@ -118,7 +120,7 @@ export function browser(deps) {
     // arrives, before any tip shows.
     const tipsUp = () => {
       const main = $('main')
-      const page = [...main.querySelectorAll('[data-browser-tab]')].some((box) => box.checkVisibility())
+      const page = [...main.querySelectorAll('[data-browser-tab]')].some(seen)
       if (page) main.dataset.tipSide = 'top'
       else delete main.dataset.tipSide
     }
