@@ -211,8 +211,8 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDel
 
   func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
     if let url = action.request.url, !["http", "https", "about", "blob", "data", "file"].contains(url.scheme ?? "") {
-      NSWorkspace.shared.open(url)
-      return decisionHandler(.cancel)
+      decisionHandler(.cancel)
+      return handOff(url, from: webView, clicked: action.navigationType == .linkActivated && action.targetFrame?.isMainFrame != false)
     }
     if action.shouldPerformDownload { return decisionHandler(.download) }
     // ⌘-click opens the link in a tab behind this one.
@@ -221,6 +221,25 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDel
       return decisionHandler(.cancel)
     }
     decisionHandler(.allow)
+  }
+
+  /**
+   * A URL another app handles. A page never opens one unasked: a clicked mailto: or tel: link goes straight to its app;
+   * any other scheme, or one a page sends on its own, is asked of the user, naming the app, and dropped when none takes it.
+   */
+  func handOff(_ url: URL, from webView: WKWebView, clicked: Bool) {
+    guard let app = NSWorkspace.shared.urlForApplication(toOpen: url) else { return }
+    if clicked, ["mailto", "tel"].contains(url.scheme ?? "") {
+      NSWorkspace.shared.open(url)
+      return
+    }
+    let alert = NSAlert()
+    let name = FileManager.default.displayName(atPath: app.path)
+    alert.messageText = "Open \(name)?"
+    alert.informativeText = "\(webView.url?.host ?? "This page") wants to open \(url.scheme ?? "a"): link in \(name)."
+    alert.addButton(withTitle: "Open \(name)")
+    alert.addButton(withTitle: "Cancel")
+    sheet(webView, alert) { if $0 == .alertFirstButtonReturn { NSWorkspace.shared.open(url) } }
   }
 
   func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse, decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
