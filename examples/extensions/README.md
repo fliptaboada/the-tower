@@ -24,5 +24,8 @@ each one as `tower extensions check` does, so every example here works with the 
   whether it hires or is consulted: a spawn field, a launch contributor that fills the field on a hire naming none, a
   `tower/spawn.gate` answer and a read for who to consult.
 
+- [`browser`](browser/): spike: Tower.app's browser tabs, listed, opened, read and pictured by any renderer or worker
+  through the app's `browser.sock`.
+
 How extensions work: [docs/extending.md](../../docs/extending.md#extensions). What an extension's README holds, and how
 its pictures are taken: [An extension's README](../../docs/extending.md#an-extensions-readme).

@@ -2,7 +2,8 @@ import type { Board, CardShown } from '/lib/board.js'
 import { shownTitle } from '/lib/cards.js'
 import type { Tower } from '/lib/client.js'
 import { documentCss, frameLook } from '/lib/design.js'
-import { type Mount, viewLayer } from '/lib/view.js'
+import { type BrowserBridge, browserBridge, mountBrowserTab } from '/lib/browser-tab.js'
+import { type Mount, type Mounted, viewLayer } from '/lib/view.js'
 import { esc } from '/lib/words.js'
 
 /**
@@ -15,6 +16,7 @@ const ID = 'tower/link'
 const CSS = `:where([data-view="${ID}"]) {
   & > iframe { flex: 1; min-height: 0; width: 100%; border: 0; background: #fff; }
   & > iframe.doc { background: var(--panel); }
+  & > .native { display: flex; flex: 1; min-height: 0; padding: var(--sp-s); }
 }`
 
 const DOC_CSS = `article { max-width: 980px; margin: 0; padding: var(--sp-xl) var(--sp-3xl) 48px; }`
@@ -29,9 +31,23 @@ const linkPage = (tower: Tower, callsign: string, s: Address) =>
 /** The callsign of the worker that showed `s`, as the board holds it. */
 const callsignOf = (board: Board, s: Address) => board.floors.flatMap((f) => f.cards).find((c) => c.id === s.card)?.callsign ?? s.card
 
+/**
+ * The address in a real browser tab of Tower.app's (spike): its toolbar drawn in the tower's look, the page laid over
+ * the box below it by the app, signed in as the user's tabs are and never refused framing, so a url and a link alike
+ * open in place. The tab is claimed by the showing's subject, so the same showing finds the same tab, where it was,
+ * each time it is drawn.
+ */
+const mountNative = (host: HTMLElement, bridge: BrowserBridge, key: string, s: Address): Mounted => {
+  host.innerHTML = `<style>${viewLayer(CSS)}</style><div class="native"></div>`
+  const tab = mountBrowserTab(host.querySelector<HTMLElement>('.native')!, bridge, { claim: key, url: s.target })
+  return { update() {}, visible: tab.visible, close: tab.close }
+}
+
 export const mount: Mount = (host, { tower, board: first, subject }) => {
   let board = first
   const s = subject.value as Address
+  const native = browserBridge()
+  if (native) return mountNative(host, native, subject.key, s)
   host.innerHTML =
     s.kind === 'url'
       ? `<style>${viewLayer(CSS)}</style><iframe title="${esc(shownTitle(s))}" src="${esc(s.target)}" allow="clipboard-read; clipboard-write"></iframe>`

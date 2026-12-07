@@ -610,6 +610,7 @@ joins as a minor the day something uses it.
 | `/lib/terminal.js` | browser | renderers | a browser terminal: face, size, keys, the view machine, a shell's stream |
 | `/lib/spawn.js` | browser | renderers | the new-worker dialog and its form |
 | `/lib/attend.js` | browser | renderers | what a viewer is told about waits |
+| `/lib/browser-tab.js` | browser | renderers | spike: a tab of Tower.app's browser in a renderer's box, its toolbar in the tower's look |
 | `/lib/settings.js` | browser | renderers | the settings sections, for a popover or the settings dialog |
 | `/lib/palette.js` | browser | renderers | the command palette |
 | `/lib/chrome.js` | browser | renderers | toasts, tooltips, the confirm dialog, popovers closed by a press in a frame and an Escape passed out of one |

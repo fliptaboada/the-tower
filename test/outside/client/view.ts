@@ -3,6 +3,7 @@ import '/tower.js'
 import '/lib-ui/markdown-editor.js'
 import { attending } from '/lib/attend.js'
 import { briefHtml } from '/lib/brief.js'
+import { browserBridge } from '/lib/browser-tab.js'
 import { changedFiles } from '/lib/changes.js'
 import { toaster } from '/lib/chrome.js'
 import { comboboxHtml } from '/lib/elements.js'
@@ -19,7 +20,7 @@ import { closeHtml, type Mount } from '/lib/view.js'
 import { readViewer } from '/lib/viewer.js'
 import { DRAFTS } from '/x/drafts/drafts.js'
 
-export const reach = [attending, briefHtml, changedFiles, toaster, comboboxHtml, backFrom, chordLabel, actionId, morph, rankPalette, settingsHtml, spawnDefaults, readViewer, DRAFTS]
+export const reach = [attending, briefHtml, browserBridge, changedFiles, toaster, comboboxHtml, backFrom, chordLabel, actionId, morph, rankPalette, settingsHtml, spawnDefaults, readViewer, DRAFTS]
 
 const page: Tower = tower
 

@@ -49,7 +49,7 @@ final class TowerWindow: NSWindow {
   }
 }
 
-final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandlerWithReply {
   let tower = Tower.bundled
   var window: TowerWindow!
   var web: TowerWebView!
@@ -63,10 +63,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
   let renderersMenu = NSMenu(title: "Renderer")
   /** Windows the page opened with no address yet (`createWebViewWith`), held until they are given one. */
   var blanks = Set<WKWebView>()
+  /** The browser's tabs (spike), and the socket the tower drives them through. */
+  let browser = Browser()
+  var browserSocket: BrowserSocket?
 
   func applicationDidFinishLaunching(_ notification: Notification) {
     NSApp.mainMenu = mainMenu()
     let config = WKWebViewConfiguration()
+    config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "towerBrowser")
     config.mediaTypesRequiringUserActionForPlayback = []
     config.preferences.isElementFullscreenEnabled = true
     // Hidden (⌘W) the page keeps hearing the board, as a background tab does, and rings.
@@ -99,7 +103,117 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     window.makeKeyAndOrderFront(nil)
     attention = Attention(open: { [weak self] id in self?.openSession(id) }, watching: { [weak self] id in self?.isWatching(id) ?? false })
     NSApp.activate()
+    startBrowserHost()
+    startBrowserSocket()
     start()
+  }
+
+  /** `browser.sock` in the system root: the config's folder, as for the daemons' sockets. */
+  func startBrowserSocket() {
+    let socket = BrowserSocket(path: (tower.config as NSString).deletingLastPathComponent + "/browser.sock", browser: browser)
+    do {
+      try socket.start()
+      browserSocket = socket
+    } catch {
+      NSLog("Tower: the browser socket at \(socket.path) didn't start: \(error)")
+    }
+  }
+
+  func applicationWillTerminate(_ notification: Notification) {
+    browserSocket?.stop()
+  }
+
+  /** The web view the View menu acts on: the browser tab in front, else the tower's page. */
+  var currentWeb: WKWebView { browser.current?.web ?? web }
+
+  @objc func newTab() { browser.open(nil) }
+
+  /** ⌘L: the address field of the tab the focus is in, which the page draws; a new tab when it is in none. */
+  @objc func openLocation() {
+    guard let tab = browser.current else {
+      browser.open(nil)
+      return
+    }
+    window.makeFirstResponder(web)
+    tellPage(["address": tab.id])
+  }
+
+  /** ⌘2: the tab in view, else the newest, else a new one. */
+  @objc func showBrowser() {
+    if let id = browser.list.last(where: { $0.claim == nil })?.id { _ = browser.focus(id) } else { browser.open(nil) }
+  }
+
+  /**
+   * The browser's side of the renderer in the window: told of every change to the tabs, as a `tower-browser` event on the
+   * page whose detail is `{ tabs, show?, address? }`; `show`, a tab to bring into view, also brings the window to front;
+   * `address`, a tab whose address field to focus (⌘L).
+   */
+  func startBrowserHost() {
+    browser.host = web
+    browser.onChange = { [weak self] show in
+      guard let self else { return }
+      if show != nil { self.showTower() }
+      self.tellPage(show.map { ["show": $0] } ?? [:])
+    }
+  }
+
+  func tellPage(_ extra: [String: Any]) {
+    let detail = extra.merging(["tabs": browser.list.map(\.json)]) { a, _ in a }
+    guard let json = try? JSONSerialization.data(withJSONObject: detail), let text = String(data: json, encoding: .utf8) else { return }
+    web.evaluateJavaScript("dispatchEvent(new CustomEvent('tower-browser', { detail: \(text) }))")
+  }
+
+  /**
+   * What the renderer asks of the browser (`webkit.messageHandlers.towerBrowser`), from the tower's own page only:
+   * `{t:'ready'}` once it listens; `{t:'place', id, rect:{x,y,width,height}}` lays tab `id` over its box, in CSS px;
+   * `{t:'hide', id}` takes it off; `{t:'open', url?}` and `{t:'close', id}`; `{t:'claim', key, url}` answers
+   * the tab held for `key` as `tabs` lists it, opened on `url` the first time (a worker's showing); `{t:'tabs'}` answers the tabs;
+   * `{t:'go', id, action}` (back, forward, reload, stop) and `{t:'navigate', id, text}` are a toolbar's the page
+   * draws; `{t:'pictures', ids}` answers each
+   * tab's picture as a data URL, and `{t:'cover'|'uncover', ids}` hides those tabs while the page draws their pictures
+   * under a menu of its own, or shows them again. `postMessage` answers a promise.
+   */
+  func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage, replyHandler: @escaping (Any?, String?) -> Void) {
+    let origin = message.frameInfo.securityOrigin
+    guard message.webView === web, message.frameInfo.isMainFrame, let home,
+      origin.protocol == home.scheme, origin.host == home.host, origin.port == (home.port ?? 0)
+    else { return replyHandler(nil, "towerBrowser answers only the tower's own page") }
+    guard let body = message.body as? [String: Any], let t = body["t"] as? String else { return replyHandler(nil, "send an object with `t`") }
+    let id = body["id"] as? String
+    switch t {
+    case "ready":
+      browser.unplace()
+      browser.onChange?(nil)
+    case "place":
+      guard let id, let r = body["rect"] as? [String: Double] else { return replyHandler(nil, "place needs id and rect") }
+      browser.place(id, rect: NSRect(x: r["x"] ?? 0, y: r["y"] ?? 0, width: r["width"] ?? 0, height: r["height"] ?? 0), zoom: web.pageZoom)
+    case "hide":
+      if let id { browser.hide(id) }
+    case "open":
+      browser.open((body["url"] as? String).flatMap(BrowserTab.destination))
+    case "close":
+      if let id { _ = browser.close(id) }
+    case "tabs":
+      return replyHandler(browser.list.map(\.json), nil)
+    case "go":
+      guard let id, let tab = browser.tabs[id], let action = body["action"] as? String else { return replyHandler(nil, "go needs id and action") }
+      tab.go(action)
+    case "navigate":
+      guard let id, let tab = browser.tabs[id], let text = body["text"] as? String else { return replyHandler(nil, "navigate needs id and text") }
+      tab.navigate(text)
+    case "pictures":
+      return browser.pictures(body["ids"] as? [String] ?? []) { replyHandler($0, nil) }
+    case "cover", "uncover":
+      browser.cover(body["ids"] as? [String] ?? [], t == "cover")
+    case "claim":
+      guard let key = body["key"] as? String, let text = body["url"] as? String, let url = URL(string: text), ["http", "https"].contains(url.scheme ?? "") else {
+        return replyHandler(nil, "claim needs key and an http(s) url")
+      }
+      return replyHandler(browser.info(browser.claim(key, url: url)).json, nil)
+    default:
+      return replyHandler(nil, "no request \(t)")
+    }
+    replyHandler(nil, nil)
   }
 
   /** Opens the tower's default renderer once the tower answers, saying meanwhile how to start it; asks every 2 seconds. */
@@ -179,12 +293,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
   }
 
   @objc func reloadPage() {
+    if let tab = browser.current { tab.web.reload(); return }
     if home == nil { start() } else { web.reload() }
   }
 
-  @objc func zoomIn() { web.pageZoom = min(web.pageZoom + 0.1, 3) }
-  @objc func zoomOut() { web.pageZoom = max(web.pageZoom - 0.1, 0.5) }
-  @objc func actualSize() { web.pageZoom = 1 }
+  @objc func zoomIn() { currentWeb.pageZoom = min(currentWeb.pageZoom + 0.1, 3) }
+  @objc func zoomOut() { currentWeb.pageZoom = max(currentWeb.pageZoom - 0.1, 0.5) }
+  @objc func actualSize() { currentWeb.pageZoom = 1 }
 
   @objc func showInspector() {
     // The inspector has no public opener; the context menu's Inspect Element is the other way in.
@@ -268,7 +383,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
 
   /** Opens a link that leaves the tower in the default browser, as a tab's `_blank` would. */
   func openOutside(_ url: URL) {
-    if ["http", "https", "mailto"].contains(url.scheme ?? "") { NSWorkspace.shared.open(url) }
+    if ["http", "https"].contains(url.scheme ?? "") { browser.open(url) } else if url.scheme == "mailto" { NSWorkspace.shared.open(url) }
   }
 
   func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
@@ -311,6 +426,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     if let failed, !isTower(failed) { return }
     self.home = nil
     start()
+  }
+
+  /** A new page in the window has no box for a tab until it says where (`place`). */
+  func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+    if webView === web { browser.unplace() }
   }
 
   func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
@@ -377,6 +497,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
       .separator(),
       item("Quit Tower", #selector(NSApplication.terminate(_:)), "q"),
     ])
+    submenu("File", [
+      item("New Tab", #selector(newTab), "t"),
+      item("Open Location…", #selector(openLocation), "l"),
+    ])
     submenu("Edit", [
       item("Undo", Selector(("undo:")), "z"),
       item("Redo", Selector(("redo:")), "z", [.command, .shift]),
@@ -408,6 +532,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
       item("Close", #selector(NSWindow.performClose(_:)), "w"),
       .separator(),
       item("Tower", #selector(showTower), "1"),
+      item("Browser", #selector(showBrowser), "2"),
     ])
     return main
   }

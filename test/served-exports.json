@@ -1072,6 +1072,40 @@
         }
       }
     },
+    "/lib/browser-tab.js": {
+      "runtime": "browser",
+      "values": {
+        "BROWSER_TAB_CSS": {
+          "since": "2.76"
+        },
+        "browserBridge": {
+          "since": "2.76"
+        },
+        "mountBrowserTab": {
+          "since": "2.76"
+        },
+        "tabName": {
+          "since": "2.76"
+        }
+      },
+      "types": {
+        "BrowserBridge": {
+          "since": "2.76"
+        },
+        "BrowserNews": {
+          "since": "2.76"
+        },
+        "BrowserTabHandle": {
+          "since": "2.76"
+        },
+        "TabSource": {
+          "since": "2.76"
+        },
+        "WebTab": {
+          "since": "2.76"
+        }
+      }
+    },
     "/lib/capabilities.js": {
       "runtime": "generic",
       "values": {

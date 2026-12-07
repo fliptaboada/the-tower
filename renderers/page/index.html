@@ -449,6 +449,11 @@ tower-menu-button:has(button[hidden]) { display: none; }
   box-shadow: inset 0 3px 0 var(--p, var(--deco)); }
 .main.shell-open .shell-pane { display: block; }
 .shell-pane .term { width: 100%; height: 100%; }
+/* The open browser tab: its toolbar and the box Tower.app lays its page over (browser.js, /lib/browser-tab.js). */
+.web-pane { display: none; flex: 1; min-height: 0; margin: 0 var(--main-pad) var(--main-pad); padding: var(--sp-s); background: var(--enamel); border-radius: var(--fit-inner); }
+.main.web-open .web-pane { display: flex; }
+.web-tabs { border-left: 1px solid var(--line); }
+.web-tabs[hidden] { display: none; }
 .strip { display: flex; align-items: center; }
 .tabs { display: flex; flex: 0 1 auto; min-width: 0; align-items: center; gap: var(--sp-s); padding: var(--sp-s) var(--sp-xl); overflow-x: auto; scrollbar-width: none; font-size: var(--fs-s); color: var(--faint); }
 .tabs > span { white-space: nowrap; }
@@ -512,8 +517,9 @@ body.lost :is(#host, #tally, #limits-bar, #floors, #rail, #main, [data-view="tow
   <tower-split class="shells-split" id="shells-split" data-owned="children" orientation="vertical" sized="last" label="shells height" tip="drag, or ↑ and ↓, to resize the shells · double-click for their usual height" max="calc(100% - 160px)" disabled>
   <div class="view-host" id="view-host" data-region="board.main"></div>
   <div class="dock">
-    <div class="strip"><div class="tabs" id="tabs"></div><div class="tip" id="tip"></div></div><tower-popover class="shell-pick" id="shell-pick" label="new shell in" side="top" align="start" data-owned="children"></tower-popover>
+    <div class="strip"><div class="tabs" id="tabs"></div><div class="tabs web-tabs" id="web-tabs" hidden></div><div class="tip" id="tip"></div></div><tower-popover class="shell-pick" id="shell-pick" label="new shell in" side="top" align="start" data-owned="children"></tower-popover>
     <div class="shell-pane tower-fit" id="shell-pane"><div class="term" id="s-screen"></div><span id="s-mode"></span></div>
+    <div class="web-pane" id="web-pane"></div>
   </div>
   </tower-split>
 </main>
