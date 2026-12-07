@@ -123,7 +123,8 @@ export function browser(deps) {
       // A tab a worker's showing holds is drawn in that worker's tab, never here.
       tabs = news.tabs.filter((t) => !t.claim)
       if (open && !tabs.some((t) => t.id === open?.id)) closeWeb()
-      if (news.show) openWeb(news.show)
+      // A tab to bring into view is the window's page's to show: framed (in the dock), this page leaves it to its framer.
+      if (news.show && window.top === window) openWeb(news.show)
       render()
     })
     render()
