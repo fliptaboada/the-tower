@@ -288,7 +288,6 @@ export const CORE_VIEWS: readonly View[] = [
   pane('terminal', [], { label: 'Terminal', hint: 'the session in its terminal' }, ['terminal']),
   { ...pane('brief', ['conversation', 'said'], { label: 'Brief', hint: 'the last prompts and answers of each conversation, in full' }, ['region', 'bus', 'toast']), regions: ['card.composer'], tab: 'tab' },
   { ...pane('changes', ['lines'], { label: 'Changes', hint: "what changed in the worker's repos, as git reads it" }, ['region', 'toast']), regions: ['lines.acts'], tab: 'tab' },
-  { ...pane('web', ['web'], { label: 'Web', hint: "pages opened from the worker, in Tower.app's browser" }, []), tab: 'tab' },
   served(core('tower/archive', ['floor'], ['pane'], { label: 'Past workers', hint: "the floor's past workers" }), ['display', 'toast']),
   { ...served(core('tower/waiting', ['board'], ['list'], { label: 'Waiting on you', hint: 'who waits on you and what asks, oldest first: the list N walks' }), ['display', 'go']), tab: 'tab' },
   { ...served(core('tower/settings', ['board'], ['dialog'], { label: 'Settings', hint: "every setting in one place, a tab each: this browser's and the tower's" }), ['region']), regions: SETTINGS_TABS.map((tab) => `settings.${tab}`) },
@@ -305,7 +304,7 @@ export const CORE_VIEWS: readonly View[] = [
   byType('video', ['video/*'], { label: 'Video', hint: 'the video, playing' }),
   { ...byType('text', ['text/*', 'application/json', 'application/x-ndjson'], { label: 'Text', hint: 'its text as written' }), regions: ['passage.acts'] },
   byType('file', [], { label: 'File', hint: 'the file, left to Finder and the editor' }),
-  served({ ...core('tower/link', ['shown'], ['pane'], { label: 'Link', hint: 'the address the worker showed, framed, or a page to open it from' }), accepts: [ADDRESS_TYPE] }, []),
+  served({ ...core('tower/link', ['shown', 'web'], ['pane'], { label: 'Link', hint: 'the address the worker showed, framed, or a page to open it from' }), accepts: [ADDRESS_TYPE] }, []),
 ]
 
 /** The core's view by type for a subject of `kind` of type `type`: the most specific `accepts`, else the fallback. */

@@ -1,5 +1,5 @@
-import { can, findCard, parentOf, shownSubject, webSubject } from '/lib/board.js'
-import { browserBridge, claimTab } from '/lib/browser-tab.js'
+import { can, findCard, parentOf, shownSubject, webAt, webSubject } from '/lib/board.js'
+import { browserBridge, browserTabs, claimTab, tabName } from '/lib/browser-tab.js'
 import { shownFrom } from '/lib/brief.js'
 import { subjectAreaHtml, subjectButtonHtml } from '/lib/elements.js'
 import { heldActions, shownKey, shownTitle } from '/lib/cards.js'
@@ -20,6 +20,7 @@ import { actionsHtml, badgesHtml, iconActionsHtml } from './added.js'
  * @import { JobStream, ShellStream, TermFont, TermViewHandle } from '/lib/terminal.js'
  * @import { Bus, CommandKit, Hosted, Location, Pane, RegionHandle, Tab, TabWords, View } from '/lib/view.js'
  * @import { MenuPin } from '/lib/palette.js'
+ * @import { WebTab } from '/lib/browser-tab.js'
  * @import { MenuItem, TowerMenu } from './kit.js'
  */
 
@@ -92,8 +93,10 @@ export function regions(deps) {
   /** Every terminal a view's kit opened, which the viewer's face and colours reach. @type {Set<TermViewHandle>} */
   const terminals = new Set()
 
-  /** Every tabs region drawn, to draw again when a module it waits for arrives. @type {Set<{ draw: () => void }>} */
+  /** Every tabs region drawn, to draw again when a module it waits for arrives, or Tower.app's tabs change. @type {Set<{ draw: () => void }>} */
   const tabbed = new Set()
+  // A worker's web pages are the app's tabs held for it (`pagesOf`): its tabs follow the app's news.
+  addEventListener('tower-browser', () => tabbed.forEach((r) => r.draw()))
 
   /** What a mounted tabs region reads from the page, by the element of the view it is in. @type {WeakMap<HTMLElement, PaneScope>} */
   const scopes = new WeakMap()
@@ -132,7 +135,7 @@ export function regions(deps) {
 
   /**
    * A web link clicked in worker `id`'s terminal, in Tower.app: the app's tab held for the page, then the page shown
-   * in the worker's Web tab (`tower/web`), which lists the worker's tabs once the app holds this one.
+   * on a tab of its own in the worker's tabs (`pagesOf`), which lists it once the app holds it.
    * @param {string} id @param {string} url
    */
   const openWeb = async (id, url) => {
@@ -231,7 +234,7 @@ export function regions(deps) {
     /** What each tab shows below its subject, by key, as last handed to it or told by it. @type {Map<string, Pick<Pane, 'shows' | 'args'>>} */
     const below = new Map()
 
-    /** @typedef {{ key: string, view: View, subject: Subject, showing?: CardShown, words?: TabWords }} TabOf */
+    /** @typedef {{ key: string, view: View, subject: Subject, showing?: CardShown, page?: WebTab, words?: TabWords }} TabOf */
 
     /** A tab's view's options: the layout's, under those the region was asked with. @param {View} v */
     const optionsOf = (v) => ({ ...layout()[region.id]?.options?.[v.id], ...options[v.id] })
@@ -264,7 +267,24 @@ export function regions(deps) {
         const v = (pane?.subject === shown.key ? openedAs(offeredOn, pane.view, shown) : undefined) ?? pickView(board(), offeredOn, layout()[region.id]?.order, shown)
         return v ? [{ key: tabKey(v.id, shown.key), view: v, subject: shown, showing: s }] : []
       })
-      return [...own, ...showings]
+      return [...own, ...showings, ...pagesOf()]
+    }
+
+    /**
+     * A tab for each web page opened from the worker (a link clicked in its terminal), in Tower.app: the app's tabs held
+     * for it, in the app's order, each by the view that draws a `web` page. None outside Tower.app.
+     * @returns {TabOf[]}
+     */
+    function pagesOf() {
+      if (!native) return []
+      const prefix = `web:${card.id}/`
+      return browserTabs().flatMap((page) => {
+        const at = page.claim?.startsWith(prefix) ? webAt(page.claim) : undefined
+        if (!at) return []
+        const s = webSubject({ card: card.id, project: card.project, url: at.url })
+        const v = pickView(board(), offeredIn(views(), region, layout(), deps.kit, s), layout()[region.id]?.order, s)
+        return v ? [{ key: tabKey(v.id, s.key), view: v, subject: s, page }] : []
+      })
     }
 
     /**
@@ -276,7 +296,7 @@ export function regions(deps) {
       view === pickView(board(), offered.filter((v) => v.cap === 'tower'), undefined, shown)?.id ? undefined : offered.find((v) => v.id === view && pickView(board(), [v], undefined, shown) === v)
 
     /** The tab a pane names among `all`: a showing's by its subject alone, whatever view the pane names. @param {TabOf[]} all @param {Pane | undefined} pane */
-    const named = (all, pane) => pane && all.find((t) => (t.showing ? t.subject.key === pane.subject : t.view.id === pane.view && (pane.subject === undefined || t.subject.key === pane.subject)))
+    const named = (all, pane) => pane && all.find((t) => (t.showing || t.page ? t.subject.key === pane.subject : t.view.id === pane.view && (pane.subject === undefined || t.subject.key === pane.subject)))
 
     /** The terminal while the worker drives (or has no brief), else its brief. @param {TabOf[]} all */
     const byDefault = (all) => all.find((t) => t.view.id === (can(card, 'drive') || !can(card, 'brief') ? 'tower/terminal' : 'tower/brief')) ?? all[0]
@@ -291,13 +311,29 @@ export function regions(deps) {
     const panelId = (t) => domId(`${mountScope}/panel`, t.key)
 
     /** The id of a tab's `role=tab` button: a showing's names its subject, as the area around it does. @param {TabOf} t */
-    const tabId = (t) => (t.showing ? domId(`${mountScope}/tab/pick`, t.subject.key) : domId(`${mountScope}/tab`, t.key))
+    const tabId = (t) => (t.showing || t.page ? domId(`${mountScope}/tab/pick`, t.subject.key) : domId(`${mountScope}/tab`, t.key))
 
     /** @param {TabOf} t @param {boolean} on */
-    const tabHtml = (t, on) => (t.showing ? shownTabHtml(t.showing, on, t.key, tabId(t), panelId(t)) : viewTabHtml(t, on, hintOf(t)))
+    const tabHtml = (t, on) =>
+      t.showing ? shownTabHtml(t.showing, on, t.key, tabId(t), panelId(t)) : t.page ? pageTabHtml(t.page, on, t.key, tabId(t), panelId(t)) : viewTabHtml(t, on, hintOf(t))
 
     /** A tab whose label may be cut short: its tip says its name first. @param {TabOf} t @param {boolean} on */
-    const namedTabHtml = (t, on) => (t.showing ? tabHtml(t, on) : viewTabHtml(t, on, `${t.view.words.label} · ${hintOf(t)}`))
+    const namedTabHtml = (t, on) => (t.showing || t.page ? tabHtml(t, on) : viewTabHtml(t, on, `${t.view.words.label} · ${hintOf(t)}`))
+
+    /** What a tab is called: a showing's title, a web page's name, else its view's label. @param {TabOf} t */
+    const labelOf = (t) => (t.showing ? shownTitle(t.showing) : t.page ? tabName(t.page) : t.view.words.label)
+
+    /**
+     * A web page opened from the worker, as a tab drawn as a showing's is: its name, its address the tip, and its close,
+     * which closes the app's tab.
+     * @param {WebTab} page @param {boolean} on @param {string} key @param {string} id @param {string} panel
+     */
+    function pageTabHtml(page, on, key, id, panel) {
+      return `<span class="pane-tab shown-tab ${on ? 'on' : ''}" data-tab="${esc(key)}">` +
+        `<button class="shown-pick" role="tab" aria-selected="${on}" tabindex="${on ? 0 : -1}" id="${esc(id)}" aria-controls="${esc(panel)}" data-tip="${esc(page.url || 'no page yet')}" data-tab="${esc(key)}">` +
+        `<span class="shown-name">${page.loading ? '… ' : ''}${esc(tabName(page))}</span></button>` +
+        `<span class="icon-btn" data-web-shut="${esc(page.id)}" aria-hidden="true" data-tip="close this page">${ICON.close}</span></span>`
+    }
 
     /** A view's tab, `hint` its tip. @param {TabOf} t @param {boolean} on @param {string} hint */
     function viewTabHtml(t, on, hint) {
@@ -397,7 +433,7 @@ export function regions(deps) {
       panel.className = 'pane-panel'
       panel.id = panelId(t)
       panel.role = 'tabpanel'
-      panel.ariaLabel = t.showing ? shownTitle(t.showing) : t.view.words.label
+      panel.ariaLabel = labelOf(t)
       panel.dataset.region = region.id
       panel.dataset.subject = t.subject.key
       const root = document.createElement('div')
@@ -587,7 +623,7 @@ export function regions(deps) {
       /** @param {TabOf} t @returns {MenuItem} */
       const itemOf = (t) => {
         const words = wordsOf(t)
-        return { value: itemKey(t), label: t.showing ? shownTitle(t.showing) : t.view.words.label, ...(words.text && { hint: words.text }) }
+        return { value: itemKey(t), label: labelOf(t), ...(words.text && { hint: words.text }) }
       }
 
       return {
@@ -651,7 +687,7 @@ export function regions(deps) {
     /** The pane naming tab `t`: on a showing's subject, or on its own with what it shows below it. @param {TabOf} t @returns {Pane} */
     function paneOf(t) {
       const shows = below.get(t.key)
-      return { view: t.view.id, ...((t.showing || shows) && { subject: t.subject.key }), ...shows }
+      return { view: t.view.id, ...((t.showing || t.page || shows) && { subject: t.subject.key }), ...shows }
     }
 
     /** Opens the tab `key`: through the location for the main pane's worker. @param {TabOf} t */
@@ -691,6 +727,8 @@ export function regions(deps) {
       const target = /** @type {Element} */ (e.target)
       const line = /** @type {HTMLElement | null} */ (target.closest('[data-menu-line]'))
       if (line) return deps.runLine(/** @type {string} */ (/** @type {HTMLElement} */ (line.closest('tower-menu-area')).getAttribute('payload')), /** @type {string} */ (line.dataset.menuLine))
+      const shut = /** @type {HTMLElement | null} */ (target.closest('[data-web-shut]'))?.dataset.webShut
+      if (shut) return void native?.postMessage({ t: 'close', id: shut })
       if (target.closest('[data-unshow], [data-file-call], [data-added], .shown-adds, tower-menu-button')) return
       const key = /** @type {HTMLElement | null} */ (target.closest('[data-tab]'))?.dataset.tab
       const t = key && tabsOf().find((t) => t.key === key)

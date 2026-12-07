@@ -77,25 +77,31 @@ export function browser(deps) {
   const covered = new Set()
   /** @param {DOMRect} a @param {DOMRect} b */
   const overlaps = (a, b) => a.width > 0 && a.height > 0 && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+  /** Whether a tab's box is on screen: a tab kept under another is hidden by `visibility`, which plain `checkVisibility` passes over. @param {Element} box */
+  const seen = (box) => box.checkVisibility({ visibilityProperty: true })
 
   async function coverCheck() {
     if (!native) return
     const overlays = [...document.querySelectorAll(':popover-open, dialog[open]')].map((el) => el.getBoundingClientRect())
     /** @type {Map<string, HTMLElement>} */
     const boxes = new Map([...document.querySelectorAll('[data-browser-tab]')].map((el) => [/** @type {HTMLElement} */ (el).dataset.browserTab ?? '', /** @type {HTMLElement} */ (el)]))
-    const under = [...boxes].filter(([, box]) => overlays.some((o) => overlaps(o, box.getBoundingClientRect()))).map(([id]) => id)
+    const under = [...boxes].filter(([, box]) => seen(box) && overlays.some((o) => overlaps(o, box.getBoundingClientRect()))).map(([id]) => id)
     const uncover = [...covered].filter((id) => !under.includes(id))
     if (uncover.length) {
       uncover.forEach((id) => covered.delete(id))
       await native.postMessage({ t: 'uncover', ids: uncover })
-      requestAnimationFrame(() => uncover.forEach((id) => boxes.get(id)?.style.removeProperty('background')))
+      requestAnimationFrame(() => uncover.forEach((id) => (boxes.get(id)?.style.removeProperty('background'), boxes.get(id)?.style.removeProperty('border-color'))))
     }
     const cover = under.filter((id) => !covered.has(id))
     if (!cover.length) return
     cover.forEach((id) => covered.add(id))
     const pictures = /** @type {Record<string, string>} */ (await native.postMessage({ t: 'pictures', ids: cover }))
     const still = cover.filter((id) => covered.has(id) && pictures[id])
-    still.forEach((id) => boxes.get(id)?.style.setProperty('background', `center / 100% 100% no-repeat url("${pictures[id]}")`))
+    // The picture fills the box's border box, where the app lays the page, its border hidden under it: the page holds still.
+    still.forEach((id) => {
+      boxes.get(id)?.style.setProperty('background', `center / 100% 100% no-repeat border-box url("${pictures[id]}")`)
+      boxes.get(id)?.style.setProperty('border-color', 'transparent')
+    })
     // Hidden a frame after its picture is drawn, unless what was open over it has closed meanwhile.
     requestAnimationFrame(() => native.postMessage({ t: 'cover', ids: still.filter((id) => covered.has(id)) }))
   }
@@ -109,6 +115,17 @@ export function browser(deps) {
     // A popover or a dialog opening or closing anywhere on the page.
     document.addEventListener('toggle', scheduleCover, true)
     new MutationObserver(scheduleCover).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['open', 'hidden'] })
+    // While a tab's page shows in the main pane, the tips there stand above what they name, off the page, so a tip
+    // needs no picture swap (and no flicker): menus and dialogs are still covered. Set as the pointer or the focus
+    // arrives, before any tip shows.
+    const tipsUp = () => {
+      const main = $('main')
+      const page = [...main.querySelectorAll('[data-browser-tab]')].some(seen)
+      if (page) main.dataset.tipSide = 'top'
+      else delete main.dataset.tipSide
+    }
+    document.addEventListener('pointerover', tipsUp, true)
+    document.addEventListener('focusin', tipsUp, true)
     $('web-tabs').hidden = false
     $('web-tabs').addEventListener('click', (e) => {
       const target = /** @type {HTMLElement} */ (e.target)

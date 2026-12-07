@@ -1,4 +1,4 @@
-import type { Board, CardShown } from '/lib/board.js'
+import type { Board, CardShown, WebPage } from '/lib/board.js'
 import { shownTitle } from '/lib/cards.js'
 import type { Tower } from '/lib/client.js'
 import { documentCss, frameLook } from '/lib/design.js'
@@ -8,7 +8,8 @@ import { esc } from '/lib/words.js'
 
 /**
  * `tower/link`, the view of an address a worker showed (`text/uri-list`): a url framed as it is, a link as a page whose
- * one click opens it, as a browser opens no tab by itself.
+ * one click opens it, as a browser opens no tab by itself. In Tower.app it also draws a web page opened from a worker
+ * (a `web` subject, a link clicked in its terminal), each a tab of its own beside the worker's showings.
  */
 
 const ID = 'tower/link'
@@ -37,17 +38,22 @@ const callsignOf = (board: Board, s: Address) => board.floors.flatMap((f) => f.c
  * open in place. The tab is claimed by the showing's subject, so the same showing finds the same tab, where it was,
  * each time it is drawn.
  */
-const mountNative = (host: HTMLElement, bridge: BrowserBridge, key: string, s: Address): Mounted => {
+const mountNative = (host: HTMLElement, bridge: BrowserBridge, key: string, url: string): Mounted => {
   host.innerHTML = `<style>${viewLayer(CSS)}</style><div class="native"></div>`
-  const tab = mountBrowserTab(host.querySelector<HTMLElement>('.native')!, bridge, { claim: key, url: s.target })
+  const tab = mountBrowserTab(host.querySelector<HTMLElement>('.native')!, bridge, { claim: key, url })
   return { update() {}, visible: tab.visible, close: tab.close }
 }
 
 export const mount: Mount = (host, { tower, board: first, subject }) => {
   let board = first
-  const s = subject.value as Address
   const native = browserBridge()
-  if (native) return mountNative(host, native, subject.key, s)
+  // A web page opened from a worker is a tab of Tower.app's alone: nothing outside it opens one.
+  if (subject.kind === 'web') {
+    if (!native) throw new Error(`${subject.key} is a page of Tower.app's browser: it opens only in Tower.app`)
+    return mountNative(host, native, subject.key, (subject.value as WebPage).url)
+  }
+  const s = subject.value as Address
+  if (native) return mountNative(host, native, subject.key, s.target)
   host.innerHTML =
     s.kind === 'url'
       ? `<style>${viewLayer(CSS)}</style><iframe title="${esc(shownTitle(s))}" src="${esc(s.target)}" allow="clipboard-read; clipboard-write"></iframe>`
