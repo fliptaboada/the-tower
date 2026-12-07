@@ -160,7 +160,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
   func tellPage(_ extra: [String: Any]) {
     let detail = extra.merging(["tabs": browser.list.map(\.json)]) { a, _ in a }
     guard let json = try? JSONSerialization.data(withJSONObject: detail), let text = String(data: json, encoding: .utf8) else { return }
-    web.evaluateJavaScript("dispatchEvent(new CustomEvent('tower-browser', { detail: \(text) }))")
+    // To the page and every frame in it at its origin, down through frames in frames: a renderer the dock frames listens
+    // as the page does. A frame at another origin (a shelf page) can't be reached, and is passed over.
+    web.evaluateJavaScript("""
+      (function tell(w) {
+        w.dispatchEvent(new w.CustomEvent('tower-browser', { detail: \(text) }))
+        for (let i = 0; i < w.frames.length; i++) {
+          const f = w.frames[i]
+          let same = false
+          try { same = f.location.origin === location.origin } catch {}
+          if (same) tell(f)
+        }
+      })(window)
+      """)
   }
 
   /**
@@ -175,14 +187,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
    */
   func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage, replyHandler: @escaping (Any?, String?) -> Void) {
     let origin = message.frameInfo.securityOrigin
-    guard message.webView === web, message.frameInfo.isMainFrame, let home,
+    // Any frame of the window at the tower's origin: the page, or a renderer a renderer frames (the dock's). A shelf
+    // page runs at an opaque origin, and a popup in a web view of its own.
+    guard message.webView === web, let home,
       origin.protocol == home.scheme, origin.host == home.host, origin.port == (home.port ?? 0)
-    else { return replyHandler(nil, "towerBrowser answers only the tower's own page") }
+    else { return replyHandler(nil, "towerBrowser answers only the tower's own pages") }
     guard let body = message.body as? [String: Any], let t = body["t"] as? String else { return replyHandler(nil, "send an object with `t`") }
     let id = body["id"] as? String
     switch t {
     case "ready":
-      browser.unplace()
+      // Several pages may listen at once (a renderer framed in the dock): each is told the tabs, and none takes the
+      // others' off. A page going away takes its own off (`pagehide`), and the window's page is replaced whole (didCommit).
       browser.onChange?(nil)
     case "place":
       guard let id, let r = body["rect"] as? [String: Double] else { return replyHandler(nil, "place needs id and rect") }
