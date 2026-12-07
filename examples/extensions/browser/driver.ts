@@ -38,8 +38,15 @@ const focused = () => {
   }
 }
 const shown = (el) => el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && ((r) => r.width > 0 && r.height > 0)(el.getBoundingClientRect())
-/** Whether the user can't reach the element now: inert, or behind a modal dialog of its document. */
-const inert = (el) => !!el.closest('[inert]') || ((m) => !!m && !m.contains(el))(el.ownerDocument.querySelector('dialog:modal'))
+/** Whether the user can't reach the element now: inert, or behind a modal dialog of its document or of a document framing it. */
+const inert = (el) => {
+  for (let at = el; at; at = at.ownerDocument.defaultView.frameElement) {
+    if (at.closest('[inert]')) return true
+    const modal = at.ownerDocument.querySelector('dialog:modal')
+    if (modal && !modal.contains(at)) return true
+  }
+  return false
+}
 `
 
 /** Every element a worker acts on, and the headings between them, in the document's order. */
