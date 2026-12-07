@@ -49,7 +49,7 @@ final class TowerWindow: NSWindow {
   }
 }
 
-final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
   let tower = Tower.bundled
   var window: TowerWindow!
   var web: TowerWebView!
@@ -70,6 +70,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
   func applicationDidFinishLaunching(_ notification: Notification) {
     NSApp.mainMenu = mainMenu()
     let config = WKWebViewConfiguration()
+    config.userContentController.add(self, name: "towerBrowser")
     config.mediaTypesRequiringUserActionForPlayback = []
     config.preferences.isElementFullscreenEnabled = true
     // Hidden (⌘W) the page keeps hearing the board, as a background tab does, and rings.
@@ -102,6 +103,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     window.makeKeyAndOrderFront(nil)
     attention = Attention(open: { [weak self] id in self?.openSession(id) }, watching: { [weak self] id in self?.isWatching(id) ?? false })
     NSApp.activate()
+    startBrowserHost()
     startBrowserSocket()
     start()
   }
@@ -130,13 +132,51 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     if let tab = browser.current { tab.focusAddress() } else { browser.open(nil) }
   }
 
-  /** ⌘2: the browser's tab in front, or a new one when none is open. */
+  /** ⌘2: the tab in view, else the newest, else a new one. */
   @objc func showBrowser() {
-    if let tab = browser.list.last.flatMap({ browser.tabs[$0.id] }) {
-      tab.window.makeKeyAndOrderFront(nil)
-      NSApp.activate()
-    } else {
-      browser.open(nil)
+    if let id = browser.placed ?? browser.list.last?.id { _ = browser.focus(id) } else { browser.open(nil) }
+  }
+
+  /**
+   * The browser's side of the renderer in the window: told of every change to the tabs, as a `tower-browser` event on the
+   * page whose detail is `{ tabs, show? }`; `show`, a tab to bring into view, also brings the window to front.
+   */
+  func startBrowserHost() {
+    browser.host = web
+    browser.onChange = { [weak self] show in
+      guard let self else { return }
+      var detail: [String: Any] = ["tabs": self.browser.list.map(\.json)]
+      if let show {
+        detail["show"] = show
+        self.showTower()
+      }
+      guard let json = try? JSONSerialization.data(withJSONObject: detail), let text = String(data: json, encoding: .utf8) else { return }
+      self.web.evaluateJavaScript("dispatchEvent(new CustomEvent('tower-browser', { detail: \(text) }))")
+    }
+  }
+
+  /**
+   * What the renderer asks of the browser (`webkit.messageHandlers.towerBrowser`), from the tower's own page only:
+   * `{t:'ready'}` once it listens; `{t:'place', id, rect:{x,y,width,height}}` lays tab `id` over its box, in CSS px;
+   * `{t:'hide'}` takes it off; `{t:'open', url?}` and `{t:'close', id}`.
+   */
+  func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+    guard message.frameInfo.isMainFrame, let page = web.url, isTower(page), let body = message.body as? [String: Any], let t = body["t"] as? String else { return }
+    switch t {
+    case "ready":
+      browser.unplace()
+      browser.onChange?(nil)
+    case "place":
+      guard let id = body["id"] as? String, let r = body["rect"] as? [String: Double] else { return }
+      browser.place(id, rect: NSRect(x: r["x"] ?? 0, y: r["y"] ?? 0, width: r["width"] ?? 0, height: r["height"] ?? 0), zoom: web.pageZoom)
+    case "hide":
+      browser.unplace()
+    case "open":
+      browser.open((body["url"] as? String).flatMap(BrowserTab.destination))
+    case "close":
+      if let id = body["id"] as? String { _ = browser.close(id) }
+    default:
+      return
     }
   }
 
@@ -350,6 +390,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     if let failed, !isTower(failed) { return }
     self.home = nil
     start()
+  }
+
+  /** A new page in the window has no box for a tab until it says where (`place`). */
+  func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+    if webView === web { browser.unplace() }
   }
 
   func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {

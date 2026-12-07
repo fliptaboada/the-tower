@@ -28,6 +28,7 @@ import { HOME, SKYLINE, cardIdOf, floorOfView, hashOf, isHome, located, mainClas
 import { regions } from './regions.js'
 import { dialogs } from './dialogs.js'
 import { sidebar } from './sidebar.js'
+import { browser } from './browser.js'
 import { watchCalls } from './calls.js'
 import { shells } from './shells.js'
 import { tipStrip } from './tip.js'
@@ -404,7 +405,8 @@ const floorInView = () => floorOfView(view(), (id) => findCard(id)?.project) ?? 
 
 const { showMode, termFont, applyTermFont, leaveTerminal } = screen({ board, refont: () => (mainRegion.refont(), refontShell()) })
 
-const { shellFloor, renderDock, refontShell, reschemeShell, toggleShell, spawnShell, spawnShellAt, focusShell, focusedShell, openShellId, closeShell } = shells({ board, floorInView, paint, floorOf, termFont, run, showMode })
+const { shellFloor, renderDock, refontShell, reschemeShell, toggleShell, spawnShell, spawnShellAt, focusShell, focusedShell, openShellId, closeShell } = shells({ board, floorInView, paint, floorOf, termFont, run, showMode, closeOthers: () => closeWeb() })
+const { closeWeb } = browser({ closeShell })
 const { paintTip } = tipStrip({ viewer, keys: () => board().keys, now: pageNow })
 
 

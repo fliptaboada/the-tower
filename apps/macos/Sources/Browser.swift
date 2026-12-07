@@ -1,7 +1,9 @@
-// The browser (spike): web pages in tabs of Tower.app's own, beside the tower's window. Each tab is a window in one
-// native tab group, its web view on a profile's persistent data store, so a login lasts across launches; it says it is
-// Safari, as WebKit is, so sites that refuse an unknown embed let it in. Links that leave the tower open here, and the
-// tower drives the tabs through `browser.sock` (BrowserSocket.swift).
+// The browser (spike): web pages in tabs of Tower.app's own, inside the tower's window. A tab is a view (its toolbar
+// and its web view) that the renderer in the window places: it draws the tab strip and keeps a box for the page, and
+// says where the box is (`towerBrowser` messages, App.swift); the app lays the tab's view over it. Each web view is on
+// a profile's persistent data store, so a login lasts across launches, and says it is Safari, as WebKit is, so sites
+// that refuse an unknown embed let it in. Links that leave the tower open here, and the tower drives the tabs through
+// `browser.sock` (BrowserSocket.swift).
 
 import AppKit
 import CryptoKit
@@ -34,13 +36,15 @@ func dataStore(profile: String) -> WKWebsiteDataStore {
   return WKWebsiteDataStore(forIdentifier: id)
 }
 
-/** A window of the browser's: one tab, its toolbar and its page. */
-final class BrowserTab: NSObject, NSWindowDelegate, NSTextFieldDelegate {
+/** One tab: its toolbar and its page, in a view the renderer's box holds. */
+final class BrowserTab: NSObject, NSTextFieldDelegate {
   let id: String
   let profile: String
   let web: WKWebView
-  let window: NSWindow
+  let view: NSStackView
   let address = NSTextField()
+  /** Called when its title, address or loading changes. */
+  var onChange: (() -> Void)?
   private var watches: [NSKeyValueObservation] = []
 
   init(id: String, profile: String, configuration: WKWebViewConfiguration, browser: Browser) {
@@ -50,15 +54,10 @@ final class BrowserTab: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     web.isInspectable = true
     web.allowsBackForwardNavigationGestures = true
     web.allowsMagnification = true
-    window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 860), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+    view = NSStackView()
     super.init()
     web.navigationDelegate = browser
     web.uiDelegate = browser
-    window.isReleasedWhenClosed = false
-    window.tabbingIdentifier = "tower.browser"
-    window.tabbingMode = .preferred
-    window.title = "New Tab"
-    window.delegate = self
 
     let back = BrowserTab.button("chevron.left", "Back", #selector(WKWebView.goBack(_:)), web)
     let forward = BrowserTab.button("chevron.right", "Forward", #selector(WKWebView.goForward(_:)), web)
@@ -71,17 +70,20 @@ final class BrowserTab: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     bar.orientation = .horizontal
     bar.spacing = 6
     bar.edgeInsets = NSEdgeInsets(top: 6, left: 8, bottom: 6, right: 8)
-    let content = NSStackView(views: [bar, web])
-    content.orientation = .vertical
-    content.alignment = .width
-    content.spacing = 0
-    window.contentView = content
+    view.setViews([bar, web], in: .top)
+    view.orientation = .vertical
+    view.alignment = .width
+    view.spacing = 0
+    view.wantsLayer = true
+    view.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
 
     watches = [
-      web.observe(\.title) { [weak self] web, _ in self?.window.title = (web.title?.isEmpty == false ? web.title : web.url?.host) ?? "New Tab" },
+      web.observe(\.title) { [weak self] _, _ in self?.onChange?() },
+      web.observe(\.isLoading) { [weak self] _, _ in self?.onChange?() },
       web.observe(\.url) { [weak self] web, _ in
-        guard let self, self.window.firstResponder != self.address.currentEditor() else { return }
-        self.address.stringValue = web.url?.absoluteString ?? ""
+        guard let self else { return }
+        if self.address.currentEditor() == nil { self.address.stringValue = web.url?.absoluteString ?? "" }
+        self.onChange?()
       },
     ]
   }
@@ -114,22 +116,26 @@ final class BrowserTab: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     guard selector == #selector(NSResponder.insertNewline(_:)) else { return false }
     if let url = BrowserTab.destination(address.stringValue) {
       web.load(URLRequest(url: url))
-      window.makeFirstResponder(web)
+      view.window?.makeFirstResponder(web)
     }
     return true
   }
 
   func focusAddress() {
-    window.makeFirstResponder(address)
+    view.window?.makeFirstResponder(address)
     address.selectText(nil)
   }
 
-  var onClose: (() -> Void)?
+  /** Whether the user's focus is in it. */
+  var hasFocus: Bool {
+    guard let window = view.window, let responder = window.firstResponder as? NSView else { return false }
+    return responder.isDescendant(of: view)
+  }
 
-  func windowWillClose(_ notification: Notification) {
+  func shut() {
+    watches = []
     web.stopLoading()
-    web.loadHTMLString("", baseURL: nil)
-    onClose?()
+    view.removeFromSuperview()
   }
 }
 
@@ -151,31 +157,27 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDel
     return config
   }
 
-  /** A new tab, in the browser's tab group, in front unless `background`. */
+  /**
+   * Told when the tabs change, with a tab to bring into view when one asks to be (opened in front, focused): the app
+   * hands both to the renderer in its window, which places it.
+   */
+  var onChange: ((_ show: String?) -> Void)?
+  /** The view the placed tab is laid over: the tower's page. */
+  weak var host: NSView?
+  /** The tab laid over the renderer's box, if one is. */
+  private(set) var placed: String?
+
+  /** A new tab, brought into view unless `background`. */
   @discardableResult
   func open(_ url: URL?, profile: String = "default", background: Bool = false, configuration: WKWebViewConfiguration? = nil) -> BrowserTab {
     let id = "t\(next)"
     next += 1
     let tab = BrowserTab(id: id, profile: profile, configuration: configuration ?? self.configuration(profile: profile), browser: self)
-    tab.onClose = { [weak self] in
-      self?.tabs[id] = nil
-      self?.order.removeAll { $0 == id }
-    }
+    tab.onChange = { [weak self] in self?.onChange?(nil) }
     tabs[id] = tab
     order.append(id)
-    if let group = order.dropLast().compactMap({ tabs[$0]?.window }).first(where: { $0.isVisible }) {
-      group.addTabbedWindow(tab.window, ordered: .above)
-    } else {
-      tab.window.center()
-      tab.window.setFrameAutosaveName("TowerBrowser")
-    }
-    if background {
-      tab.window.orderBack(nil)
-    } else {
-      tab.window.makeKeyAndOrderFront(nil)
-      NSApp.activate()
-    }
-    if let url { tab.web.load(URLRequest(url: url)) } else if !background { tab.focusAddress() }
+    if let url { tab.web.load(URLRequest(url: url)) }
+    onChange?(background ? nil : id)
     return tab
   }
 
@@ -183,19 +185,44 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDel
 
   func tab(of web: WKWebView) -> BrowserTab? { tabs.values.first { $0.web === web } }
 
-  /** The tab whose window is key, if one is. */
-  var current: BrowserTab? { tabs.values.first { $0.window.isKeyWindow } }
+  /** The tab the user's focus is in, if one is. */
+  var current: BrowserTab? { placed.flatMap { tabs[$0] }.flatMap { $0.hasFocus ? $0 : nil } }
 
+  /**
+   * Lays tab `id` over the renderer's box, `rect` in the page's CSS pixels, at the page's zoom. A tab placed with no page
+   * yet takes the address field.
+   */
+  func place(_ id: String, rect: NSRect, zoom: CGFloat) {
+    guard let host, let tab = tabs[id] else { return }
+    if placed != id {
+      placed.flatMap { tabs[$0] }?.view.removeFromSuperview()
+      host.addSubview(tab.view)
+      placed = id
+      if tab.web.url == nil { DispatchQueue.main.async { tab.focusAddress() } }
+    }
+    let frame = NSRect(x: rect.minX * zoom, y: rect.minY * zoom, width: rect.width * zoom, height: rect.height * zoom)
+    tab.view.frame = host.isFlipped ? frame : NSRect(x: frame.minX, y: host.bounds.height - frame.maxY, width: frame.width, height: frame.height)
+  }
+
+  /** Takes the placed tab off the page: the renderer's box is gone, or the page is. */
+  func unplace() {
+    placed.flatMap { tabs[$0] }?.view.removeFromSuperview()
+    placed = nil
+  }
+
+  /** Asks the renderer to bring tab `id` into view. */
   func focus(_ id: String) -> Bool {
-    guard let tab = tabs[id] else { return false }
-    tab.window.makeKeyAndOrderFront(nil)
-    NSApp.activate()
+    guard tabs[id] != nil else { return false }
+    onChange?(id)
     return true
   }
 
   func close(_ id: String) -> Bool {
-    guard let tab = tabs[id] else { return false }
-    tab.window.close()
+    guard let tab = tabs.removeValue(forKey: id) else { return false }
+    order.removeAll { $0 == id }
+    if placed == id { placed = nil }
+    tab.shut()
+    onChange?(nil)
     return true
   }
 
@@ -208,7 +235,7 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDel
   }
 
   func webViewDidClose(_ webView: WKWebView) {
-    tab(of: webView)?.window.close()
+    if let id = tab(of: webView)?.id { _ = close(id) }
   }
 
   func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
