@@ -18,12 +18,15 @@ struct TabInfo {
   let profile: String
   let canGoBack: Bool
   let canGoForward: Bool
+  /** Why its last navigation failed, until the next starts. */
+  let failure: String?
   /** The key a box of the renderer's holds it by, when one claimed it. */
   var claim: String?
 
   var json: [String: Any] {
     var json: [String: Any] = ["id": id, "url": url, "title": title, "loading": loading, "profile": profile, "canGoBack": canGoBack, "canGoForward": canGoForward]
     if let claim { json["claim"] = claim }
+    if let failure { json["failure"] = failure }
     return json
   }
 }
@@ -77,8 +80,20 @@ final class BrowserTab: NSObject {
     ]
   }
 
+  /** Why its last navigation failed, until the next starts. */
+  var failure: String?
+  /** What its pages said to the console and threw uncaught, oldest first, the latest `CONSOLE_KEPT`. */
+  var console: [[String: Any]] = []
+  static let CONSOLE_KEPT = 500
+
   var info: TabInfo {
-    TabInfo(id: id, url: web.url?.absoluteString ?? "", title: web.title ?? "", loading: web.isLoading, profile: profile, canGoBack: web.canGoBack, canGoForward: web.canGoForward)
+    TabInfo(id: id, url: web.url?.absoluteString ?? "", title: web.title ?? "", loading: web.isLoading, profile: profile, canGoBack: web.canGoBack, canGoForward: web.canGoForward, failure: failure)
+  }
+
+  /** Loads `url`: a file with read access to its folder, which WebKit asks for, anything else as a request. */
+  func load(_ url: URL) {
+    failure = nil
+    if url.isFileURL { web.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent()) } else { web.load(URLRequest(url: url)) }
   }
 
   /** The toolbar's buttons: back, forward, reload, stop. */
@@ -95,7 +110,7 @@ final class BrowserTab: NSObject {
   /** The address field, sent: what `destination` makes of it. */
   func navigate(_ typed: String) {
     guard let url = BrowserTab.destination(typed) else { return }
-    web.load(URLRequest(url: url))
+    load(url)
     web.window?.makeFirstResponder(web)
   }
 
@@ -126,7 +141,7 @@ final class BrowserTab: NSObject {
 }
 
 /** Every tab, by id, and what the pages in them ask of a browser: new windows, dialogs, files, downloads. */
-final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
+final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate, WKScriptMessageHandler {
   private(set) var tabs: [String: BrowserTab] = [:]
   private var next = 1
   /** The order tabs were opened in, for listing. */
@@ -142,7 +157,46 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDel
     config.preferences.javaScriptCanOpenWindowsAutomatically = true
     // A tab off screen keeps running at full speed: a worker drives it there.
     config.preferences.inactiveSchedulingPolicy = .none
+    // What each frame's page says to its console, and throws uncaught, kept on its tab (`console` on the socket); a
+    // script the socket runs (`eval`, in its own world) told as well.
+    for world in [WKContentWorld.page, BrowserSocket.world] {
+      config.userContentController.addUserScript(WKUserScript(source: Browser.consoleHook, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: world))
+      config.userContentController.add(self, contentWorld: world, name: "towerConsole")
+    }
     return config
+  }
+
+  /** Tells `towerConsole` of each console call and each error the page doesn't catch, as text. */
+  static let consoleHook = """
+  (() => {
+    const told = window.webkit?.messageHandlers?.towerConsole
+    if (!told) return
+    const text = (a) => {
+      if (a instanceof Error) return a.stack ? `${a}\\n${a.stack}` : String(a)
+      if (typeof a === 'string') return a
+      if (typeof Node !== 'undefined' && a instanceof Node) return `<${a.nodeName.toLowerCase()}>`
+      // A value JSON can't write (a cycle, a BigInt) is said as String says it.
+      try { return JSON.stringify(a) ?? String(a) } catch { return String(a) }
+    }
+    const tell = (level, args) => told.postMessage({ level, text: args.map(text).join(' ').slice(0, 4000) })
+    for (const level of ['log', 'info', 'warn', 'error', 'debug']) {
+      const own = console[level]
+      console[level] = function (...args) { tell(level, args); return own.apply(this, args) }
+    }
+    addEventListener('error', (e) => tell('uncaught', [e.error ?? e.message, `at ${e.filename}:${e.lineno}`]))
+    addEventListener('unhandledrejection', (e) => tell('unhandled rejection', [e.reason]))
+  })()
+  """
+
+  func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+    guard let web = message.webView, let tab = tab(of: web), var entry = message.body as? [String: Any] else { return }
+    // A page's uncaught error reaches every world's listeners: the page's tells it; eval's own throws answer eval.
+    if message.world != .page, ["uncaught", "unhandled rejection"].contains(entry["level"] as? String ?? "") { return }
+    entry["at"] = Int(Date().timeIntervalSince1970 * 1000)
+    entry["frame"] = message.frameInfo.isMainFrame ? "main" : message.frameInfo.request.url?.absoluteString ?? "a frame"
+    if message.world != .page { entry["frame"] = "eval" }
+    tab.console.append(entry)
+    if tab.console.count > BrowserTab.CONSOLE_KEPT { tab.console.removeFirst(tab.console.count - BrowserTab.CONSOLE_KEPT) }
   }
 
   /**
@@ -166,7 +220,7 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDel
     tab.onChange = { [weak self] in self?.onChange?(nil) }
     tabs[id] = tab
     order.append(id)
-    if let url { tab.web.load(URLRequest(url: url)) }
+    if let url { tab.load(url) }
     onChange?(background ? nil : id)
     return tab
   }
@@ -335,6 +389,25 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDel
 
   func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
     downloads[ObjectIdentifier(download)] = nil
+  }
+
+  func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+    tab(of: webView)?.failure = nil
+  }
+
+  func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { failed(webView, error) }
+  func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { failed(webView, error) }
+
+  /**
+   * A navigation that failed, kept on its tab for whoever drove it: not one cancelled for the next (`NSURLErrorCancelled`)
+   * or turned into a download (WebKit's 102, frame load interrupted).
+   */
+  private func failed(_ webView: WKWebView, _ error: Error) {
+    let e = error as NSError
+    if (e.domain == NSURLErrorDomain && e.code == NSURLErrorCancelled) || (e.domain == "WebKitErrorDomain" && e.code == 102) { return }
+    let url = (e.userInfo[NSURLErrorFailingURLErrorKey] as? URL)?.absoluteString
+    tab(of: webView)?.failure = url.map { "\($0): \(e.localizedDescription)" } ?? e.localizedDescription
+    tab(of: webView)?.onChange?()
   }
 
   func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { webView.reload() }

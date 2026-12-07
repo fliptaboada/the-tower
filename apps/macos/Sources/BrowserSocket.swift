@@ -11,6 +11,8 @@
 //   {"t":"claim","key":…,"url":…}                         → {"tab"}: the tab held for `key`, opened on `url` the first time
 //   {"t":"navigate","id":…,"url":…}                       → {"tab"}: the tab sent to a URL, a bare host or words to search
 //   {"t":"go","id":…,"action":…}                          → {"tab"}: back, forward, reload or stop
+//   {"t":"console","id":…}                                → {"entries":[{level,text,frame,at}]}: what its pages said to
+//                                                            the console and threw uncaught, the latest 500
 //   {"t":"eval","id":…,"js":…,"args"?:{…}}                → {"value"}: `js` as an async function's body, run in the page
 //                                                            in a world of its own (the page's scripts can't see it), its
 //                                                            arguments `args`; `value` is what it returns, when a string
@@ -139,7 +141,7 @@ final class BrowserSocket {
     case "navigate":
       guard let tab else { return reply(missing) }
       guard let text = request["url"] as? String, let url = BrowserTab.destination(text) else { return reply(refuse("invalid", "navigate needs `url`")) }
-      tab.web.load(URLRequest(url: url))
+      tab.load(url)
       reply(["ok": true, "tab": browser.info(tab).json])
     case "go":
       guard let tab else { return reply(missing) }
@@ -148,6 +150,9 @@ final class BrowserSocket {
       }
       tab.go(action)
       reply(["ok": true, "tab": browser.info(tab).json])
+    case "console":
+      guard let tab else { return reply(missing) }
+      reply(["ok": true, "entries": tab.console])
     case "eval":
       guard let tab else { return reply(missing) }
       guard let js = request["js"] as? String else { return reply(refuse("invalid", "eval needs `js`, an async function's body")) }
@@ -160,7 +165,7 @@ final class BrowserSocket {
         }
       }
     default:
-      reply(refuse("invalid", "no request \(t): tabs, open, claim, focus, close, navigate, go, text, shot, eval"))
+      reply(refuse("invalid", "no request \(t): tabs, open, claim, focus, close, navigate, go, text, shot, eval, console"))
     }
   }
 }

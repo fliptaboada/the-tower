@@ -12,7 +12,7 @@ import type { CallCtx, StartCtx } from '/lib/extension.js'
 import { CLICK, evalBody, HAS_TEXT, PRESS, SCROLL, SELECT, SNAPSHOT, TYPE } from './driver.ts'
 
 type Refusal = { t: 'error'; code: 'not_found' | 'refused' | 'unavailable' | 'invalid'; message: string }
-type Tab = { id: string; url: string; title: string; loading: boolean; profile: string; claim?: string }
+type Tab = { id: string; url: string; title: string; loading: boolean; profile: string; claim?: string; failure?: string }
 type Reply = { ok: true; [key: string]: unknown } | { ok: false; code: string; message: string }
 
 const refusal = (code: Refusal['code'], message: string): Refusal => ({ t: 'error', code, message })
@@ -92,8 +92,21 @@ const settled = async (id: string, waitMs = SETTLE_MS): Promise<Tab | Refusal> =
 /** What an action answers: what it did, then where the tab stands. */
 const after = async (id: string, did: string) => {
   const tab = await settled(id)
-  return isRefusal(tab) ? tab : { said: `${did}\nNow: ${tab.title || '(untitled)'}  ${tab.url}${tab.loading ? '  (still loading)' : ''}` }
+  if (isRefusal(tab)) return tab
+  return failedLoad(tab) ?? { said: `${did}\nNow: ${tab.title || '(untitled)'}  ${tab.url}${tab.loading ? '  (still loading)' : ''}` }
 }
+
+/** A load the action set off that failed: refused, saying where the tab stayed. */
+const failedLoad = (tab: Tab) =>
+  tab.failure ? refusal('refused', `the page didn't load: ${tab.failure.replace(/\.$/, '')}. The tab still shows ${tab.url || 'no page'}`) : undefined
+
+/** What a console entry says, on one line per line of it. */
+type ConsoleEntry = { level: string; text: string; frame: string; at: number }
+const entryLine = (e: ConsoleEntry) =>
+  `${new Date(e.at).toISOString().slice(11, 23)} ${e.level}${e.frame === 'main' ? '' : ` (${e.frame})`}: ${e.text}`
+
+/** Keys under another name: Space is a space. */
+const KEYS: Record<string, string> = { Space: ' ' }
 
 type Snapshot = { title: string; url: string; scroll: string; dialogs: string[]; lines: string[] }
 
@@ -109,6 +122,11 @@ const start = (_ctx: StartCtx) => ({
       }),
     'text/<id>': ({ params }: { params: { id: string } }) =>
       asked({ t: 'text', id: params.id }, (r) => ({ url: r.url as string, title: r.title as string, text: r.text as string })),
+    'console/<id>': ({ params }: { params: { id: string } }) =>
+      asked({ t: 'console', id: params.id }, (r) => {
+        const entries = r.entries as ConsoleEntry[]
+        return { entries, said: entries.length ? entries.map(entryLine).join('\n') : 'Nothing said to the console since the tab opened.' }
+      }),
     'snapshot/<id>': async ({ params }: { params: { id: string } }) => {
       const s = await drive<Snapshot>(params.id, SNAPSHOT)
       return isRefusal(s) ? s : { ...s, said: snapshotSaid(s) }
@@ -121,7 +139,8 @@ const start = (_ctx: StartCtx) => ({
       const opened = await asked(session ? { t: 'claim', key: claimOf(session, input.url), url: input.url } : { t: 'open', ...input }, (r) => r.tab as Tab)
       if (isRefusal(opened)) return opened
       const tab = await settled(opened.id)
-      return isRefusal(tab) ? tab : { tab, said: `Opened ${tabLine(tab, session)}` }
+      if (isRefusal(tab)) return tab
+      return failedLoad(tab) ?? { tab, said: `Opened ${tabLine(tab, session)}` }
     },
     focus: ({ id }: { id: string }) => asked({ t: 'focus', id }, () => ({ said: `${id} in front.` })),
     close: ({ id }: { id: string }) => asked({ t: 'close', id }, () => ({ said: `Closed ${id}.` })),
@@ -149,9 +168,10 @@ const start = (_ctx: StartCtx) => ({
       }
       return after(id, `Typed ${JSON.stringify(text)} into ${ref} ${what}${submit ? ', and pressed Enter' : ''}.`)
     },
-    press: async ({ id, key, shift }: { id: string; key: string; shift?: boolean }) => {
+    press: async ({ id, key: named, shift }: { id: string; key: string; shift?: boolean }) => {
+      const key = KEYS[named] ?? named
       const at = await drive<string>(id, PRESS, { key, shift: shift ?? false })
-      return isRefusal(at) ? at : after(id, `Pressed ${shift ? 'Shift+' : ''}${key}; the focus is on ${at}.`)
+      return isRefusal(at) ? at : after(id, `Pressed ${shift ? 'Shift+' : ''}${named}; the focus is on ${at}.`)
     },
     select: async ({ id, ref, option }: { id: string; ref: string; option: string }) => {
       const picked = await drive<string>(id, SELECT, { ref, option })
@@ -177,7 +197,9 @@ const start = (_ctx: StartCtx) => ({
     },
     eval: async ({ id, js }: { id: string; js: string }) => {
       const value = await drive<unknown>(id, evalBody(js))
-      return isRefusal(value) ? value : { value, said: JSON.stringify(value, null, 2) }
+      if (isRefusal(value)) return value
+      const nothing = typeof value === 'object' && value !== null && Object.keys(value).length === 1 && (value as { undefined?: boolean }).undefined === true
+      return nothing ? { value: null, said: 'undefined' } : { value, said: JSON.stringify(value, null, 2) }
     },
   },
   halt: () => {},
