@@ -139,6 +139,8 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDel
   private var next = 1
   /** The order tabs were opened in, for listing. */
   private var order: [String] = []
+  /** Where each download in flight is being written. */
+  private var downloads: [ObjectIdentifier: URL] = [:]
 
   func configuration(profile: String) -> WKWebViewConfiguration {
     let config = WKWebViewConfiguration()
@@ -259,11 +261,19 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDel
       url = folder.appendingPathComponent("\(name.deletingPathExtension) \(n)").appendingPathExtension(name.pathExtension)
       n += 1
     }
+    downloads[ObjectIdentifier(download)] = url
     completionHandler(url)
   }
 
+  /** A finished download is quarantined, as Safari's are, so Gatekeeper checks it before it first runs. */
   func downloadDidFinish(_ download: WKDownload) {
-    NSWorkspace.shared.activateFileViewerSelecting([FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]])
+    guard let url = downloads.removeValue(forKey: ObjectIdentifier(download)) else { return }
+    let mark = String(format: "0081;%08x;Tower;", Int(Date().timeIntervalSince1970))
+    _ = setxattr(url.path, "com.apple.quarantine", mark, mark.utf8.count, 0, 0)
+  }
+
+  func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
+    downloads[ObjectIdentifier(download)] = nil
   }
 
   func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { webView.reload() }
