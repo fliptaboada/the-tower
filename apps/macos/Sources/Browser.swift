@@ -60,7 +60,8 @@ final class BrowserTab: NSObject {
   init(id: String, profile: String, configuration: WKWebViewConfiguration, browser: Browser) {
     self.id = id
     self.profile = profile
-    web = WKWebView(frame: .zero, configuration: configuration)
+    // A tab no box holds (a worker's, read and driven through the socket) lays its page out at a window's size.
+    web = WKWebView(frame: NSRect(x: 0, y: 0, width: 1280, height: 800), configuration: configuration)
     web.isInspectable = true
     web.allowsBackForwardNavigationGestures = true
     web.allowsMagnification = true
@@ -139,6 +140,8 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDel
     config.applicationNameForUserAgent = safariUserAgent
     config.preferences.isElementFullscreenEnabled = true
     config.preferences.javaScriptCanOpenWindowsAutomatically = true
+    // A tab off screen keeps running at full speed: a worker drives it there.
+    config.preferences.inactiveSchedulingPolicy = .none
     return config
   }
 

@@ -16,6 +16,26 @@ tower x browser focus <tab>
 tower x browser close <tab>
 ```
 
+Workers drive pages through it (`driver.ts`, run in the tab by the socket's `eval`, in a world of its own the page's
+scripts can't see). A worker's `open` is held for it and drawn in its tab row, where the user watches it work:
+
+```
+tower x browser snapshot --id <tab>            what to act on, each with a ref: [e12] button "Sign in"
+tower x browser click <tab> <ref>
+tower x browser type <tab> <ref> [--submit] [--append] <<<'text'
+tower x browser select <tab> <ref> <option>
+tower x browser press <tab> <key> [--shift]
+tower x browser scroll <tab> [--ref <ref>] [--pages <n>]
+tower x browser navigate <tab> <url>   ·   go <tab> back|forward|reload|stop
+tower x browser wait <tab> [--text <words>] [--ms <n>]
+tower x browser eval <tab> <<'JS' … return x … JS
+```
+
+Each action waits for a page it sets loading and says where the tab is now. A tab no box holds lays its page out at
+1280×800 and keeps running off screen. WebKit gives an app no automation protocol, so clicks and keys are events made
+in the page (`isTrusted` false) and a key's default is done by hand: a site that refuses scripted input needs the
+user's hand. Same-origin frames, shadow roots, file uploads and downloads aren't reached yet.
+
 Turn it on with `extensions.browser.path` pointing at this folder. Without Tower.app open, each call is refused
 `unavailable`.
 
