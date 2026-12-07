@@ -4,9 +4,11 @@ export {
   BROWSER_TAB_CSS,
   mountBrowserTab,
   tabName,
-  type BrowserBridge,
-  type BrowserNews,
-  type BrowserTabHandle,
-  type TabSource,
-  type WebTab,
+} from '../shared/browser-tab.ts'
+export type {
+  BrowserBridge,
+  BrowserNews,
+  BrowserTabHandle,
+  TabSource,
+  WebTab,
 } from '../shared/browser-tab.ts'

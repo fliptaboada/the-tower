@@ -1088,7 +1088,23 @@
           "since": "2.76"
         }
       },
-      "types": {}
+      "types": {
+        "BrowserBridge": {
+          "since": "2.76"
+        },
+        "BrowserNews": {
+          "since": "2.76"
+        },
+        "BrowserTabHandle": {
+          "since": "2.76"
+        },
+        "TabSource": {
+          "since": "2.76"
+        },
+        "WebTab": {
+          "since": "2.76"
+        }
+      }
     },
     "/lib/capabilities.js": {
       "runtime": "generic",
