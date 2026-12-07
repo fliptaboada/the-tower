@@ -1607,8 +1607,9 @@ mounted view's `tab()` answers it from what it read, and it dispatches a bubblin
 changes. `show(subject)` reaches a tab through the card: `display` of a conversation opens the Brief, of lines
 (`linesSubject` in `/lib/board.js`, a viewer subject: a card's repo, path and line range) Changes at them, of a showing
 its tab. In Tower.app, a web link clicked in a worker's terminal is a `web` page (`webSubject`, a viewer subject: the
-card and the address), which `tower/web` shows in Tower.app's browser, on a Web tab the worker has while it has pages
-(spike). The tower page fills a region in the elements of the host marked `data-holds` when it has them: `card.head`'s
+card and the address), held as Tower.app's tab claimed by its key (`claimTab` in `/lib/browser-tab.js`). Each is a tab
+of its own after the worker's showings, drawn by `tower/link`, while the app holds it: the tower page lists the app's
+tabs claimed `web:<card>/` (`browserTabs`), and a tab's close closes the app's (spike). The tower page fills a region in the elements of the host marked `data-holds` when it has them: `card.head`'s
 badges, lines and actions each where `tower/card` places them, `card.panes`' tab strip (`tabs`) and its views
 (`views`). It keeps the last four workers left drawn and hidden, told `visible(false)`, so one is as it was left when
 gone back to.
