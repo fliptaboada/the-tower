@@ -27,7 +27,9 @@ export function passEscapeOut(frame: HTMLIFrameElement): () => void {
  * while a tip shows or has just hidden), beside the element and inside the viewport, until the pointer or the focus
  * leaves it, Esc, a press, a scroll or a redraw that removes it. It stands below the element unless only above has room;
  * `data-tip-side="top"` on the element or around it stands it above unless only below has room, away from what lies
- * under (a toolbar over picked text); `data-tip-side` @since 2.51. While a control in the element has its popup open (a
+ * under (a toolbar over picked text); `data-tip-side` @since 2.51. It stands clear of every element marked
+ * `data-tip-avoid` on screen, in the page and its frames at its origin (a native view the page can't draw over), slid
+ * off it along its row or on the other side while still beside its element (`placeClear`); `data-tip-avoid` @since 2.78. While a control in the element has its popup open (a
  * combobox's list, a menu button's menu) its tip hides and doesn't show. It fades in and out, at once under reduced motion. A
  * renderer calls `watchTips(document)` once; what it draws later needs only the attribute. `placeBeside` stands any popover by
  * the element that opened it the same way, `closePopoversOnFramePress` closes popovers on a press in a frame, and
@@ -72,6 +74,55 @@ export const placeNear = (anchor: Box, size: Size, view: Size) => {
 const placeAbove = (anchor: Box, size: Size, view: Size) => {
   const t = tops(anchor, size, view)
   return settle(anchor, size, view, !t.aboveFits && t.belowFits ? t.below : t.above)
+}
+
+/** Whether a box of `size` at `at` overlaps `area`. */
+const overlaps = (at: { left: number; top: number }, size: Size, area: Box) =>
+  at.left < area.left + area.width && area.left < at.left + size.width && at.top < area.top + area.height && area.top < at.top + size.height
+
+/**
+ * Where a box of `size` stands by `anchor` clear of every box in `avoid` (what a tip must not lie over: a native view
+ * the page can't draw on), `place` its first choice: there when it is clear; else, on its row and then on the other
+ * side's, the nearest place slid along the row off the areas while still beside the anchor; else `place`'s, over them.
+ * @since 2.78
+ */
+export const placeClear = (place: typeof placeNear, anchor: Box, size: Size, view: Size, avoid: readonly Box[]) => {
+  const first = place(anchor, size, view)
+  const clear = (at: { left: number; top: number }) => !avoid.some((area) => overlaps(at, size, area))
+  if (clear(first)) return first
+  const t = tops(anchor, size, view)
+  const rows = [first.top, ...[t.below, t.above].filter((top, i) => (i === 0 ? t.belowFits : t.aboveFits) && Math.abs(top - first.top) > 0.5)]
+  for (const top of rows) {
+    const centred = settle(anchor, size, view, top)
+    const lefts = [centred.left, ...avoid.flatMap((area) => [area.left - GAP - size.width, area.left + area.width + GAP])]
+      .map((left) => clamp(left, MARGIN, view.width - MARGIN - size.width))
+      .filter((left) => left < anchor.left + anchor.width && left + size.width > anchor.left)
+      .sort((a, b) => Math.abs(a - centred.left) - Math.abs(b - centred.left))
+    const at = lefts.map((left) => ({ left, top: centred.top })).find(clear)
+    if (at) return at
+  }
+  return first
+}
+
+/**
+ * The boxes a tip of `doc` stands clear of, in its viewport's px: each element marked `data-tip-avoid` on screen, in
+ * `doc` and in the frames at its origin inside it, offset by where each frame's content starts.
+ */
+const avoidedIn = (doc: Document): Box[] => {
+  const own = [...doc.querySelectorAll<HTMLElement>('[data-tip-avoid]')].filter((el) => el.checkVisibility({ visibilityProperty: true })).map((el) => el.getBoundingClientRect())
+  const framed = [...doc.querySelectorAll<HTMLIFrameElement>('iframe')].flatMap((frame) => {
+    let inner: Document | null = null
+    try {
+      inner = frame.contentDocument
+    } catch {}
+    if (!inner || !frame.checkVisibility({ visibilityProperty: true })) return []
+    const at = frame.getBoundingClientRect()
+    const style = getComputedStyle(frame)
+    const x = at.left + frame.clientLeft + parseFloat(style.paddingLeft)
+    const y = at.top + frame.clientTop + parseFloat(style.paddingTop)
+    return avoidedIn(inner).map((b) => ({ left: b.left + x, top: b.top + y, width: b.width, height: b.height }))
+  })
+  return [...own, ...framed]
 }
 
 /** Stands `el`, shown and fixed in place, at `at`, and marks it `data-placed`, which `tipsCss` shows it on. */
@@ -172,7 +223,9 @@ export function watchTips(doc: Document) {
     waiting = undefined
     tip.textContent = el.dataset.tip ?? ''
     if (!tip.matches(':popover-open')) tip.showPopover()
-    standAt(tip, tipPlacement(el)(el.getBoundingClientRect(), tip.getBoundingClientRect(), viewport()))
+    // Its size as laid out: its box as drawn is scaled down while it fades in, and would stand it short of what it clears.
+    const size = { width: tip.offsetWidth, height: tip.offsetHeight }
+    standAt(tip, placeClear(tipPlacement(el), el.getBoundingClientRect(), size, viewport(), avoidedIn(doc)))
     el.setAttribute('aria-describedby', tip.id)
   }
   const showSoon = (el: HTMLElement) => {

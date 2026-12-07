@@ -86,17 +86,18 @@ const inWindow = (r: DOMRect): { x: number; y: number; width: number; height: nu
 /**
  * Mounts a tab in `host`: the toolbar, and the box the app lays the page over, placed again whenever the box changes
  * size or the window does. The box carries `data-browser-tab`, for a renderer that draws the tab's picture there while
- * a menu of its own is open over it. The toolbar's tips stand above it, off the page, so none of them needs one. A claimed tab closed elsewhere is claimed again, fresh.
+ * a menu of its own is open over it, and `data-tip-avoid`, so every tip on the page stands clear of it and none needs
+ * a picture. A claimed tab closed elsewhere is claimed again, fresh.
  */
 export function mountBrowserTab(host: HTMLElement, bridge: BrowserBridge, source: TabSource): BrowserTabHandle {
   host.innerHTML = `<style>${BROWSER_TAB_CSS}</style><div class="tower-browser">
-    <div class="tower-browser-bar" data-tip-side="top">
+    <div class="tower-browser-bar">
       <button class="icon-btn" data-go="back" aria-label="back" data-tip="back">${ICON.back}</button>
       <button class="icon-btn" data-go="forward" aria-label="forward" data-tip="forward">${ICON.back}</button>
       <button class="icon-btn" data-go="reload" aria-label="reload" data-tip="reload">${RELOAD}</button>
       <form><input type="text" spellcheck="false" autocomplete="off" placeholder="Search or type an address" aria-label="address"></form>
     </div>
-    <div class="tower-browser-page"></div>
+    <div class="tower-browser-page" data-tip-avoid></div>
   </div>`
   const box = host.querySelector<HTMLElement>('.tower-browser-page')!
   const input = host.querySelector<HTMLInputElement>('input')!

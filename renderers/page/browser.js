@@ -115,17 +115,6 @@ export function browser(deps) {
     // A popover or a dialog opening or closing anywhere on the page.
     document.addEventListener('toggle', scheduleCover, true)
     new MutationObserver(scheduleCover).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['open', 'hidden'] })
-    // While a tab's page shows in the main pane, the tips there stand above what they name, off the page, so a tip
-    // needs no picture swap (and no flicker): menus and dialogs are still covered. Set as the pointer or the focus
-    // arrives, before any tip shows.
-    const tipsUp = () => {
-      const main = $('main')
-      const page = [...main.querySelectorAll('[data-browser-tab]')].some(seen)
-      if (page) main.dataset.tipSide = 'top'
-      else delete main.dataset.tipSide
-    }
-    document.addEventListener('pointerover', tipsUp, true)
-    document.addEventListener('focusin', tipsUp, true)
     $('web-tabs').hidden = false
     $('web-tabs').addEventListener('click', (e) => {
       const target = /** @type {HTMLElement} */ (e.target)
