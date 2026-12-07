@@ -102,8 +102,29 @@ const failedLoad = (tab: Tab) =>
 
 /** What a console entry says, on one line per line of it. */
 type ConsoleEntry = { level: string; text: string; frame: string; at: number }
-const entryLine = (e: ConsoleEntry) =>
-  `${new Date(e.at).toISOString().slice(11, 23)} ${e.level}${e.frame === 'main' ? '' : ` (${e.frame})`}: ${e.text}`
+/** How many lines of an entry's stack a short read keeps. */
+const STACK_KEPT = 4
+
+/** The levels `--only errors` keeps, beside the pages they happened on. */
+const ERRORS = new Set(['error', 'uncaught', 'unhandled rejection', 'navigated'])
+
+/** An entry's text with its stack cut to `STACK_KEPT` lines, saying how many it left out. */
+const shortStack = (text: string) => {
+  const [head, ...stack] = text.split('\n')
+  return stack.length <= STACK_KEPT ? text : [head, ...stack.slice(0, STACK_KEPT), `  … ${stack.length - STACK_KEPT} more lines (--stack full)`].join('\n')
+}
+
+const entryLine = (e: ConsoleEntry, full: boolean) =>
+  e.level === 'navigated'
+    ? `── navigated to ${e.text}`
+    : `${new Date(e.at).toISOString().slice(11, 23)} ${e.level}${e.frame === 'main' ? '' : ` (${e.frame})`}: ${full ? e.text : shortStack(e.text)}`
+
+/** The entries a console read asks for: errors only, the last `tail`, a page's marker dropped when nothing of it is kept. */
+const consoleOf = (entries: ConsoleEntry[], query: { only?: string; tail?: string }) => {
+  const kept = query.only === 'errors' ? entries.filter((e) => ERRORS.has(e.level)) : entries
+  const last = query.tail ? kept.slice(-Number(query.tail)) : kept
+  return last.filter((e, i) => e.level !== 'navigated' || (last[i + 1] !== undefined && last[i + 1].level !== 'navigated') || i === last.length - 1)
+}
 
 /** Keys under another name: Space is a space. */
 const KEYS: Record<string, string> = { Space: ' ' }
@@ -122,10 +143,11 @@ const start = (_ctx: StartCtx) => ({
       }),
     'text/<id>': ({ params }: { params: { id: string } }) =>
       asked({ t: 'text', id: params.id }, (r) => ({ url: r.url as string, title: r.title as string, text: r.text as string })),
-    'console/<id>': ({ params }: { params: { id: string } }) =>
+    'console/<id>': ({ params, query }: { params: { id: string }; query: { only?: string; tail?: string; stack?: string } }) =>
       asked({ t: 'console', id: params.id }, (r) => {
-        const entries = r.entries as ConsoleEntry[]
-        return { entries, said: entries.length ? entries.map(entryLine).join('\n') : 'Nothing said to the console since the tab opened.' }
+        const entries = consoleOf(r.entries as ConsoleEntry[], query)
+        const none = query.only === 'errors' ? 'No errors since the tab opened.' : 'Nothing said to the console since the tab opened.'
+        return { entries, said: entries.some((e) => e.level !== 'navigated') ? entries.map((e) => entryLine(e, query.stack === 'full')).join('\n') : none }
       }),
     'snapshot/<id>': async ({ params }: { params: { id: string } }) => {
       const s = await drive<Snapshot>(params.id, SNAPSHOT)
@@ -140,7 +162,12 @@ const start = (_ctx: StartCtx) => ({
       if (isRefusal(opened)) return opened
       const tab = await settled(opened.id)
       if (isRefusal(tab)) return tab
-      return failedLoad(tab) ?? { tab, said: `Opened ${tabLine(tab, session)}` }
+      const failed = failedLoad(tab)
+      if (!failed) return { tab, said: `Opened ${tabLine(tab, session)}` }
+      // A tab that never showed a page is no use to anyone: closed, rather than left for the worker to find.
+      if (tab.url) return failed
+      const closed = await asked({ t: 'close', id: tab.id }, () => true)
+      return isRefusal(closed) ? closed : refusal('refused', `the page didn't load: ${tab.failure!.replace(/\.$/, '')}. Its tab ${tab.id} is closed`)
     },
     focus: ({ id }: { id: string }) => asked({ t: 'focus', id }, () => ({ said: `${id} in front.` })),
     close: ({ id }: { id: string }) => asked({ t: 'close', id }, () => ({ said: `Closed ${id}.` })),

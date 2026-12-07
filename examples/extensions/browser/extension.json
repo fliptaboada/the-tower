@@ -1,6 +1,6 @@
 {
   "id": "browser",
-  "version": "0.3",
+  "version": "0.4",
   "title": "Browser",
   "description": "Spike: the tabs of Tower.app's browser, driven from the tower: list them, open one, bring one to front, close it, read a page's text or take its picture, and act in a page as the user would (snapshot, click, type, press, select, scroll, wait). A worker's tabs are its own, drawn in its tab row. Every renderer and worker reaches them the same way; the tabs themselves live in the app, through its browser.sock in the system root.",
   "requires": { "tower": "2.0" },
@@ -212,7 +212,16 @@
     },
     "console/<id>": {
       "scope": "system",
-      "description": "What a tab's pages said to the console and threw uncaught, oldest first, the latest 500 since the tab opened; `eval`'s own console calls among them.",
+      "description": "What a tab's pages said to the console and threw uncaught, oldest first, the latest 500 since the tab opened, with a line where the tab went to each page; `eval`'s own console calls among them. Format strings are filled as the console fills them. A stack is cut to 4 lines unless `stack` is `full`.",
+      "query": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "only": { "enum": ["errors"], "description": "`errors`: console.error, uncaught errors and unhandled rejections alone." },
+          "tail": { "type": "string", "pattern": "^[1-9][0-9]{0,2}$", "description": "Only the last this many." },
+          "stack": { "enum": ["full", "short"], "description": "`full`: every line of each stack; `short` (4 lines) when left out." }
+        }
+      },
       "reply": {
         "type": "object",
         "required": ["entries", "said"],
@@ -223,7 +232,7 @@
               "type": "object",
               "required": ["level", "text", "frame", "at"],
               "properties": {
-                "level": { "type": "string", "description": "log, info, warn, error, debug, uncaught or unhandled rejection." },
+                "level": { "type": "string", "description": "log, info, warn, error, debug, uncaught, unhandled rejection, or navigated (`text` the page's URL)." },
                 "text": { "type": "string" },
                 "frame": { "type": "string", "description": "main, a frame's URL, or eval." },
                 "at": { "type": "integer", "description": "When, in ms since the epoch." }
@@ -233,7 +242,7 @@
           "said": { "type": "string" }
         }
       },
-      "cli": { "word": "console", "print": "said" }
+      "cli": { "word": "console", "print": "said", "usage": "console --id <tab> [--only errors] [--tail <n>] [--stack full]" }
     },
     "snapshot/<id>": {
       "scope": "system",

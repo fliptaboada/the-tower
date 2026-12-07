@@ -86,6 +86,12 @@ final class BrowserTab: NSObject {
   var console: [[String: Any]] = []
   static let CONSOLE_KEPT = 500
 
+  /** Keeps a console entry, the latest `CONSOLE_KEPT` of them. */
+  func tell(_ level: String, _ text: String, frame: String) {
+    console.append(["level": level, "text": String(text.prefix(4000)), "frame": frame, "at": Int(Date().timeIntervalSince1970 * 1000)])
+    if console.count > BrowserTab.CONSOLE_KEPT { console.removeFirst(console.count - BrowserTab.CONSOLE_KEPT) }
+  }
+
   var info: TabInfo {
     TabInfo(id: id, url: web.url?.absoluteString ?? "", title: web.title ?? "", loading: web.isLoading, profile: profile, canGoBack: web.canGoBack, canGoForward: web.canGoForward, failure: failure)
   }
@@ -174,19 +180,42 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDel
   (() => {
     const told = window.webkit?.messageHandlers?.towerConsole
     if (!told) return
+    // An error of any realm (a frame's, another world's): one `instanceof Error` passes over.
+    const isError = (a) => a instanceof Error || (!!a && typeof a === 'object' && typeof a.message === 'string' && typeof a.stack === 'string')
     const text = (a) => {
-      if (a instanceof Error) return a.stack ? `${a}\\n${a.stack}` : String(a)
+      if (isError(a)) {
+        // A frame with no script's URL is one eval ran; one with no place at all says nothing.
+        const stack = (a.stack || '').split('\\n').map((l) => l.replace(/@:(\\d+)/, '@(eval):$1')).filter((l) => l && !/@$/.test(l))
+        return [`${a.name || 'Error'}: ${a.message}`, ...stack].join('\\n')
+      }
       if (typeof a === 'string') return a
       if (typeof Node !== 'undefined' && a instanceof Node) return `<${a.nodeName.toLowerCase()}>`
       // A value JSON can't write (a cycle, a BigInt) is said as String says it.
       try { return JSON.stringify(a) ?? String(a) } catch { return String(a) }
     }
-    const tell = (level, args) => told.postMessage({ level, text: args.map(text).join(' ').slice(0, 4000) })
+    // A format string's directives filled as the console fills them (%c's style dropped), what is left after it.
+    const said = (args) => {
+      if (typeof args[0] !== 'string' || !args[0].includes('%')) return args.map(text).join(' ')
+      const rest = args.slice(1)
+      const head = args[0].replace(/%([sdifoOc%])/g, (whole, k) => {
+        if (k === '%') return '%'
+        if (!rest.length) return whole
+        const a = rest.shift()
+        if (k === 'c') return ''
+        if (k === 'd' || k === 'i') return String(parseInt(a))
+        if (k === 'f') return String(parseFloat(a))
+        return text(a)
+      })
+      return [head, ...rest.map(text)].join(' ')
+    }
+    const tell = (level, args) => told.postMessage({ level, text: said(args).slice(0, 4000) })
     for (const level of ['log', 'info', 'warn', 'error', 'debug']) {
       const own = console[level]
       console[level] = function (...args) { tell(level, args); return own.apply(this, args) }
     }
-    addEventListener('error', (e) => tell('uncaught', [e.error ?? e.message, `at ${e.filename}:${e.lineno}`]))
+    // An error this world may not read (a script of another origin's, or another world's) WebKit tells as "Script error."
+    addEventListener('error', (e) => tell('uncaught', e.filename ? [e.error ?? e.message, `at ${e.filename}:${e.lineno}`]
+      : e.message === 'Script error.' && !e.error ? ['Script error. (its details are hidden: a script of another origin threw it, or one eval ran)'] : [e.error ?? e.message]))
     addEventListener('unhandledrejection', (e) => tell('unhandled rejection', [e.reason]))
   })()
   """
@@ -197,11 +226,16 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDel
     guard let web = message.webView, let tab = tab(of: web), let body = message.body as? [String: Any],
       let level = body["level"] as? String, Browser.consoleLevels.contains(level), let text = body["text"] as? String
     else { return }
-    // A page's uncaught error reaches every world's listeners: the page's tells it; eval's own throws answer eval.
-    if message.world != .page, ["uncaught", "unhandled rejection"].contains(level) { return }
+    // Every world hears every uncaught error and rejection. The page's world tells rejections, whoever's, readable; eval's
+    // world tells its own uncaught errors, which the page's hears hidden, and not the page's, which it hears hidden.
+    if message.world != .page, level == "unhandled rejection" || (level == "uncaught" && text.hasPrefix("Script error.")) { return }
     let frame = message.world != .page ? "eval" : message.frameInfo.isMainFrame ? "main" : message.frameInfo.request.url?.absoluteString ?? "a frame"
-    tab.console.append(["level": level, "text": String(text.prefix(4000)), "frame": frame, "at": Int(Date().timeIntervalSince1970 * 1000)])
-    if tab.console.count > BrowserTab.CONSOLE_KEPT { tab.console.removeFirst(tab.console.count - BrowserTab.CONSOLE_KEPT) }
+    tab.tell(level, text, frame: frame)
+  }
+
+  /** A page the tab's main frame moved to, between the entries of the page before and its own. */
+  func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+    tab(of: webView)?.tell("navigated", webView.url?.absoluteString ?? "", frame: "main")
   }
 
   /**
