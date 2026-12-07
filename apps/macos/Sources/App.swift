@@ -159,7 +159,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
    * What the renderer asks of the browser (`webkit.messageHandlers.towerBrowser`), from the tower's own page only:
    * `{t:'ready'}` once it listens; `{t:'place', id, rect:{x,y,width,height}}` lays tab `id` over its box, in CSS px;
    * `{t:'hide', id}` takes it off; `{t:'open', url?}` and `{t:'close', id}`; `{t:'claim', key, url}` answers the id of
-   * the tab held for `key`, opened on `url` the first time (a worker's showing). `postMessage` answers a promise.
+   * the tab held for `key`, opened on `url` the first time (a worker's showing); `{t:'pictures', ids}` answers each
+   * tab's picture as a data URL, and `{t:'cover'|'uncover', ids}` hides those tabs while the page draws their pictures
+   * under a menu of its own, or shows them again. `postMessage` answers a promise.
    */
   func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage, replyHandler: @escaping (Any?, String?) -> Void) {
     let origin = message.frameInfo.securityOrigin
@@ -181,6 +183,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
       browser.open((body["url"] as? String).flatMap(BrowserTab.destination))
     case "close":
       if let id { _ = browser.close(id) }
+    case "pictures":
+      return browser.pictures(body["ids"] as? [String] ?? []) { replyHandler($0, nil) }
+    case "cover", "uncover":
+      browser.cover(body["ids"] as? [String] ?? [], t == "cover")
     case "claim":
       guard let key = body["key"] as? String, let text = body["url"] as? String, let url = URL(string: text), ["http", "https"].contains(url.scheme ?? "") else {
         return replyHandler(nil, "claim needs key and an http(s) url")

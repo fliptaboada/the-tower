@@ -54,6 +54,8 @@ const mountNative = (host: HTMLElement, bridge: NativeBridge, key: string, s: Ad
   }
   const claim = async () => {
     id = (await bridge.postMessage({ t: 'claim', key, url: s.target })) as string
+    // Marks the box as a tab's, for a renderer that draws its picture there while a menu of its is open over it.
+    box.dataset.browserTab = id
     place()
   }
   void claim()

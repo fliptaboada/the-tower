@@ -230,13 +230,46 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDel
   /** Takes tab `id` off the page: its box is gone or hidden. */
   func hide(_ id: String) {
     tabs[id]?.view.removeFromSuperview()
+    tabs[id]?.view.isHidden = false
     placed.remove(id)
   }
 
   /** Takes every placed tab off the page: the page is gone. */
   func unplace() {
-    placed.forEach { tabs[$0]?.view.removeFromSuperview() }
-    placed = []
+    placed.forEach { hide($0) }
+  }
+
+  /**
+   * Pictures of tabs, as JPEG data URLs by id: what the page draws in their boxes while something of its own (a menu, a
+   * dialog) is open over them, since a page draws nothing over a view laid on it. The toolbar is drawn as AppKit draws
+   * it, the page as WebKit pictures it.
+   */
+  func pictures(_ ids: [String], _ done: @escaping ([String: String]) -> Void) {
+    var out: [String: String] = [:]
+    let group = DispatchGroup()
+    for id in ids {
+      guard let tab = tabs[id], tab.view.superview != nil, tab.view.bounds.width > 0 else { continue }
+      group.enter()
+      tab.web.takeSnapshot(with: nil) { image, _ in
+        defer { group.leave() }
+        let bounds = tab.view.bounds
+        guard let image, let rep = tab.view.bitmapImageRepForCachingDisplay(in: bounds) else { return }
+        tab.view.cacheDisplay(in: bounds, to: rep)
+        let whole = NSImage(size: bounds.size)
+        whole.lockFocusFlipped(tab.view.isFlipped)
+        rep.draw(in: bounds)
+        image.draw(in: tab.web.frame)
+        whole.unlockFocus()
+        guard let tiff = whole.tiffRepresentation, let jpeg = NSBitmapImageRep(data: tiff)?.representation(using: .jpeg, properties: [.compressionFactor: 0.85]) else { return }
+        out[id] = "data:image/jpeg;base64,\(jpeg.base64EncodedString())"
+      }
+    }
+    group.notify(queue: .main) { done(out) }
+  }
+
+  /** Hides placed tabs while the page draws their pictures in their place, or shows them again. */
+  func cover(_ ids: [String], _ on: Bool) {
+    ids.forEach { id in if placed.contains(id) { tabs[id]?.view.isHidden = on } }
   }
 
   /** Asks the renderer to bring tab `id` into view. */

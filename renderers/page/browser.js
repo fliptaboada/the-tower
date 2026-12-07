@@ -5,7 +5,7 @@ import { $ } from './kit.js'
 /**
  * @typedef {{ id: string, url: string, title: string, loading: boolean, profile: string, claim?: string }} WebTab
  * @typedef {{ tabs: WebTab[], show?: string }} BrowserNews
- * @typedef {{ postMessage(message: unknown): void }} NativeBridge
+ * @typedef {{ postMessage(message: unknown): Promise<unknown> }} NativeBridge
  */
 
 /** Tower.app's browser, when this page runs in it (apps/macos/Sources/App.swift); none in a browser tab. */
@@ -55,6 +55,7 @@ export function browser(deps) {
     if (open === id) return place()
     deps.closeShell()
     open = id
+    pane.dataset.browserTab = id
     $('main').classList.add('web-open')
     const chrome = /** @type {HTMLElement} */ (pane.parentElement).offsetHeight - pane.offsetHeight
     split.setAttribute('min', `${WEB_MIN_PX + chrome}px`)
@@ -69,6 +70,7 @@ export function browser(deps) {
     if (!open) return
     const id = open
     open = undefined
+    delete pane.dataset.browserTab
     native?.postMessage({ t: 'hide', id })
     $('main').classList.remove('web-open')
     split.setAttribute('disabled', '')
@@ -78,7 +80,47 @@ export function browser(deps) {
   /** @param {string} id */
   const toggleWeb = (id) => (id === open ? closeWeb() : openWeb(id))
 
+  /**
+   * The tabs hidden under a picture of themselves, by id: those a menu or dialog of the page's is open over. The app
+   * lays a tab's view on the page, which draws nothing over it; while one of the page's own is open across a tab's box,
+   * the box shows the tab's picture and the view hides, so the page draws over it.
+   * @type {Set<string>}
+   */
+  const covered = new Set()
+  /** @param {DOMRect} a @param {DOMRect} b */
+  const overlaps = (a, b) => a.width > 0 && a.height > 0 && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+
+  async function coverCheck() {
+    if (!native) return
+    const overlays = [...document.querySelectorAll(':popover-open, dialog[open]')].map((el) => el.getBoundingClientRect())
+    /** @type {Map<string, HTMLElement>} */
+    const boxes = new Map([...document.querySelectorAll('[data-browser-tab]')].map((el) => [/** @type {HTMLElement} */ (el).dataset.browserTab ?? '', /** @type {HTMLElement} */ (el)]))
+    const under = [...boxes].filter(([, box]) => overlays.some((o) => overlaps(o, box.getBoundingClientRect()))).map(([id]) => id)
+    const uncover = [...covered].filter((id) => !under.includes(id))
+    if (uncover.length) {
+      uncover.forEach((id) => covered.delete(id))
+      await native.postMessage({ t: 'uncover', ids: uncover })
+      requestAnimationFrame(() => uncover.forEach((id) => boxes.get(id)?.style.removeProperty('background')))
+    }
+    const cover = under.filter((id) => !covered.has(id))
+    if (!cover.length) return
+    cover.forEach((id) => covered.add(id))
+    const pictures = /** @type {Record<string, string>} */ (await native.postMessage({ t: 'pictures', ids: cover }))
+    const still = cover.filter((id) => covered.has(id) && pictures[id])
+    still.forEach((id) => boxes.get(id)?.style.setProperty('background', `center / 100% 100% no-repeat url("${pictures[id]}")`))
+    // Hidden a frame after its picture is drawn, unless what was open over it has closed meanwhile.
+    requestAnimationFrame(() => native.postMessage({ t: 'cover', ids: still.filter((id) => covered.has(id)) }))
+  }
+  let checking = 0
+  const scheduleCover = () => {
+    cancelAnimationFrame(checking)
+    checking = requestAnimationFrame(() => void coverCheck())
+  }
+
   if (native) {
+    // A popover or a dialog opening or closing anywhere on the page.
+    document.addEventListener('toggle', scheduleCover, true)
+    new MutationObserver(scheduleCover).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['open', 'hidden'] })
     $('web-tabs').hidden = false
     new ResizeObserver(place).observe(pane)
     addEventListener('resize', place)
