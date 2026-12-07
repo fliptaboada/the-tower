@@ -90,9 +90,14 @@ also says how to act as a worker there).
 - curl: every `POST` needs `-H "origin: $TOWER_URL"`; `/board` and `/screen/<id>` are SSE, so read one event
   (`curl -sN -m 2 … | grep -m1 '^data:'`).
 - `npm run drive -- <url> --eval … --shot …` drives headless Chrome; look at every shot.
+- The sandbox serves the playground at `/r/playground/`: every `tower-*` element and shared behavior as a scene from
+  fixtures, in each theme and scheme, with a door for agents (`window.playground`, `renderers/playground/playground.js`).
+  A new element or behavior adds its scene there.
 - A page change touching frames, focus or events also gets a WebKit run: `npm run tool:webkit -- <url> --click x,y …`
   (Safari and Tower.app call no listener inside a frame where nothing runs; Chrome does). The tower page opens a
   session at `/#<id>`; Tower 3D has a door for agents (`window.tower3d`, `renderers/tower3d/src/door.ts`).
+- A change to the phone renderer also gets a shot in real iOS Safari: `npm run tool:ios -- boot`, `open <url>`, `shot
+  <file>` (taps, typing, pinches, the header of `scripts/ios.ts`); `shutdown` when done.
 - Around any Tower 3D change: `npm run tool:frames -- record before`, change, `record after`, `compare before after`.
   Expect identical on a refactor; look at the PNGs on a visual change.
 

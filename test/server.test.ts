@@ -16,7 +16,7 @@ import http from 'node:http'
 import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
-import { inspect } from 'node:util'
+import { inspect, isDeepStrictEqual } from 'node:util'
 import { after, before, test } from 'node:test'
 import { z } from 'zod'
 import { ApiError, callerHeaders, ROUTES, type Replies, type Verb } from '../src/shared/api.ts'
@@ -25,7 +25,8 @@ import { fonts } from '../src/shared/design.ts'
 import { parseThread, unseenBy } from '../extensions/reviews/client/reviews.ts'
 import type { FloorPart } from '../extensions/reviews/threads.ts'
 import { BUNDLED, type Adds } from '../src/shared/extensions.ts'
-import type { BoardMsg, Reads } from '../src/shared/shelf-page.ts'
+import type { BoardMsg, ChangeMsg, Reads } from '../src/shared/shelf-page.ts'
+import { changedBoard } from '../src/shared/board-patch.ts'
 import type { Card } from '../src/bridge/board.ts'
 import { CORE_VIEWS_DIR, sourceUrl, libraryUrls, SERVER_ONLY } from '../src/tower/served.ts'
 import type { Library } from './library.ts'
@@ -431,6 +432,43 @@ test('server: one board event is a BoardMsg by the committed schema', async () =
   assert.ok('board' in (msg as object), JSON.stringify(msg).slice(0, 400))
 })
 
+test('server: /board/changes sends the whole board, then a change that turns it into the next board', async () => {
+  const viewer = 'changes-viewer-01'
+  const events: (BoardMsg | ChangeMsg)[] = []
+  let heard = () => {}
+  const req = http.get(`${base}/board/changes?viewer=${viewer}`, { agent: false }, (res) => {
+    let text = ''
+    res.setEncoding('utf8').on('data', (chunk) => {
+      text += chunk
+      for (let end = text.indexOf('\n\n'); end >= 0; end = text.indexOf('\n\n')) {
+        events.push(JSON.parse(text.slice(0, end).replace(/^data: /, '')))
+        text = text.slice(end + 2)
+        heard()
+      }
+    })
+  })
+  const nth = (n: number) => new Promise<void>((resolve) => (heard = () => events.length >= n && resolve(), heard()))
+  try {
+    await nth(1)
+    const first = events[0]!
+    assert.ok('board' in first, JSON.stringify(first).slice(0, 400))
+    await command('viewer/active', { viewer })
+    let board = first.board
+    for (let n = 2; board.viewers.active !== viewer; n++) {
+      await nth(n)
+      const next = events[n - 1]!
+      assert.ok('change' in next, JSON.stringify(next).slice(0, 400))
+      board = changedBoard(board, next.change)
+    }
+    const kept = (Object.keys(board) as (keyof typeof board)[]).filter((k) => isDeepStrictEqual(board[k], first.board[k]))
+    assert.ok(kept.length > 0 && kept.every((k) => board[k] === first.board[k]), 'an unchanged part keeps its identity')
+    const { board: now } = (await firstEvent('/board')) as Extract<BoardMsg, { board: unknown }>
+    assert.deepEqual(board.viewers, now.viewers)
+  } finally {
+    req.destroy()
+  }
+})
+
 test('server: every read answers', async () => {
   const json = (body: string) => JSON.parse(body) as unknown
   const isArray = (body: string) => Array.isArray(json(body))
@@ -590,6 +628,9 @@ test("server: a renderer's theme is served alone at the tower's origin: its page
     assert.equal(theme.status, 200)
     assert.equal(theme.body, ':root { --accent: red; }')
     assert.equal(theme.headers['access-control-allow-origin'], undefined)
+    assert.equal((await get('/renderers/plain/themes.css?theme=')).body, '@import url("/renderers/plain/themes/0/theme.css?theme=") layer(theme.t0);', "the renderer's own look picked keeps the config's tweaks")
+    assert.equal((await get('/renderers/plain/themes/0/theme.css?theme=')).body, ':root { --accent: red; }')
+    assert.equal((await get('/renderers/plain/themes.css?theme=nobody%2Fnone')).status, 404, 'a theme nothing offers the renderer')
     for (const beside of ['private.txt', '..%2Fconfig.json', '%2E%2E%2Ftheme-home%2Fprivate.txt'])
       assert.equal((await get(`/renderers/plain/themes/0/${beside}`)).status, 404, beside)
   } finally {

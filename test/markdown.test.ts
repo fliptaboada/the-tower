@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { documentHtml, markdownHtml, safeHref } from '../src/shared/markdown.ts'
+import { contentsShown, documentHtml, markdownHtml, safeHref, sectionsOf, subsectionsOf } from '../src/shared/markdown.ts'
 
 /** What an answer may carry to the page: the payloads of the brief's audit, and the ways around a scheme check. */
 const PAYLOADS = [
@@ -36,7 +36,7 @@ const PAYLOADS = [
 ]
 
 const TAGS = new Set(['p', 'a', 'img', 'em', 'strong', 'del', 'code', 'pre', 'ul', 'ol', 'li', 'input', 'blockquote', 'hr', 'br',
-  'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'figure', 'button', 'span'])
+  'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'div', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'figure', 'button', 'span'])
 const ATTRIBUTES = new Set(['href', 'src', 'alt', 'title', 'class', 'align', 'start', 'type', 'checked', 'disabled', 'target', 'rel', 'data-copy-code', 'aria-label'])
 
 /** An attribute's value as a browser reads it. */
@@ -91,7 +91,7 @@ test('markdownHtml: markdown itself renders as before', () => {
   assert.match(html, /<h2>Plan<\/h2>/)
   assert.deepEqual(attributesOf(html, 'a'), [{ href: 'https://example.com', target: '_blank', rel: 'noopener noreferrer' }, { href: 'kb/dist/tower.html', target: '_blank', rel: 'noopener noreferrer' }])
   const table = markdownHtml('| f | n |\n|---|--:|\n| a | 1 |')
-  assert.deepEqual([...new Set(namesOf(table))], ['table', 'thead', 'tr', 'th', 'tbody', 'td'])
+  assert.deepEqual([...new Set(namesOf(table))], ['div', 'table', 'thead', 'tr', 'th', 'tbody', 'td'])
   assert.deepEqual(attributesOf(table, 'th'), [{ align: 'right' }])
   assert.deepEqual(attributesOf(table, 'td'), [{ align: 'right' }])
 })
@@ -126,4 +126,31 @@ test('safeHref: http(s), mailto and relative paths only', () => {
     assert.equal(safeHref(href), true, href)
   for (const href of ['javascript:alert(1)', ' JavaScript:alert(1)', 'java\nscript:alert(1)', 'data:text/html,x', 'vbscript:x', 'file:///etc/passwd', 'blob:http://x/1', 'http://['])
     assert.equal(safeHref(href), false, href)
+})
+
+test('contentsShown: a document of two top-level sections still has contents for the headings under them', () => {
+  const twoTitles = '# Title\n\n## A\n\n## B\n\n# Round 2\n\n## C\n'
+  assert.deepEqual(contentsShown(twoTitles).map((e) => e.label), ['Title', 'A', 'B', 'Round 2', 'C'])
+  assert.deepEqual(contentsShown('# One\n\ntext\n\n# Two\n\ntext\n'), [], 'two entries are not worth a contents')
+})
+
+test('subsectionsOf: each heading below the split level runs to the next at its level or shallower, sections untouched', () => {
+  const text = '# Title\n\nOpening.\n\n## A\n\nUnder A.\n\n### A1\n\nOne.\n\n#### A1a\n\nDeep.\n\n### A2\n\nTwo.\n\n## B\n\n### B1\n\nLast.\n'
+  assert.deepEqual(sectionsOf(text).map((s) => [s.n, s.heading ?? s.title]), [[0, 'Title'], [1, 'A'], [2, 'B']])
+  assert.deepEqual(
+    subsectionsOf(text).map(({ heading, depth, section, from, to }) => [heading, depth, section, from, to]),
+    [
+      ['A1', 3, 1, 9, 15],
+      ['A1a', 4, 1, 13, 15],
+      ['A2', 3, 1, 17, 19],
+      ['B1', 3, 2, 23, 25],
+    ],
+  )
+  assert.equal(subsectionsOf(text)[0].body, '### A1\n\nOne.\n\n#### A1a\n\nDeep.\n\n')
+  assert.deepEqual(subsectionsOf('# One\n\n## a\n\n### b\n'), [], 'a document with no level repeated is one section, with none')
+  assert.deepEqual(
+    subsectionsOf('### Intro\n\nx\n\n#### Aside\n\nw\n\n## A\n\ny\n\n## B\n\nz\n').map((s) => s.heading),
+    ['Aside'],
+    "the heading section 0 opens with titles it, and is no sub-section of it",
+  )
 })

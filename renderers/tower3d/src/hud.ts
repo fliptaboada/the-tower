@@ -1,8 +1,9 @@
+import '/lib-ui/choice.js'
 import { heldWhy } from './acts.ts'
-import { briefCss } from '/lib/brief.js'
+import { briefCss, briefNewCss } from '/lib/brief.js'
 import { markdownCss } from '/lib/markdown.js'
 import { changesSection, faceInstalled, keepingTyped, markdownSection, prefSections, settingsCss, settingsHtml, soundSection, wirePrefs } from '/lib/settings.js'
-import { placeOnOpen, watchTips, toastsCss, ask } from '/lib/chrome.js'
+import { closePopoversOnFramePress, placeOnOpen, watchTips, toastsCss, ask } from '/lib/chrome.js'
 import { componentsLayer, ICON, morphPanel, panelsCss, itemsCss } from '/lib/view.js'
 import { sawAll, seenOf } from '/lib/viewer.js'
 import { isFresh as isNewAction, offeredIds } from '/lib/layout.js'
@@ -51,9 +52,10 @@ export function startHud(started: HudDeps) {
   const { deskNow } = started.views
   const { spawn } = started.spawn
 
-  document.head.append(Object.assign(document.createElement('style'), { textContent: componentsLayer(panelsCss + briefCss + markdownCss + settingsCss + toastsCss + itemsCss) }))
+  document.head.append(Object.assign(document.createElement('style'), { textContent: componentsLayer(panelsCss + briefCss + briefNewCss + markdownCss + settingsCss + toastsCss + itemsCss) }))
 
   watchTips(document)
+  closePopoversOnFramePress(window)
 
   /** Why a daemon verb is held back now, for the panels' buttons. */
   const held = (verb: DaemonVerb) => heldWhy(boardNow()!, port.state().attending.lost, verb)
@@ -187,12 +189,18 @@ export function startHud(started: HudDeps) {
   document.addEventListener('click', (e) => (settingsBy = (e.target as Element).closest('[popovertarget="settings"]') ?? settingsBy), true)
 
   settingsEl.addEventListener('click', (e) => {
-    const el = (e.target as Element).closest<HTMLElement>('[data-ring-choice], [data-sound-play], [data-lighting], [data-lighting-reload]')
+    const el = (e.target as Element).closest<HTMLElement>('[data-sound-play], [data-lighting-reload]')
     if (!el) return
-    if (el.dataset.lighting) return (chooseLighting((chosen = el.dataset.lighting === 'true')), drawSettings())
     if (el.hasAttribute('data-lighting-reload')) return location.reload()
-    if (el.dataset.ringChoice) return chooseRing(el.dataset.ringChoice as Ring)
     ring(el.dataset.soundPlay as Sound)
+  })
+
+  settingsEl.addEventListener('valuechange', (e) => {
+    const el = e.target as Element
+    const { value } = (e as CustomEvent<{ value: string | null }>).detail
+    if (!el.matches('tower-choice') || value === null) return
+    if (el.hasAttribute('data-lighting')) return (chooseLighting((chosen = value === 'true')), drawSettings())
+    if (el.hasAttribute('data-ring-choice')) return chooseRing(value as Ring)
   })
 
   wirePrefs(settingsEl, tower.prefs.set)

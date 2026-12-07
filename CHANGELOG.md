@@ -12,6 +12,463 @@ the entries it passes. A change is flagged when it asks something of you:
 
 Commit messages hold the detail.
 
+## v2.35.0
+
+Autotidy finds more landed work, and documents can be pinned (#826-#828). API 2.76, an addition. Nothing to restart
+beyond the tower (`tower update` does it).
+
+- **Autotidy.** A lane cut from another lane's branch counts as landed once its work is on origin's default branch,
+  and the checkout panel says it landed there. Kept branches are matched by the checkout recorded on them, so a
+  worker's branch is tidied even after it switched to another. Nothing unlanded is removed; a branch a worker made
+  itself stays listed in Tidy. Checkouts left before this release still wait for a press of Tidy.
+- **Pin a document.** A shown document's menu pins it (Pin document), on the page and the phone, or
+  `tower x pins pin-shown <file>`. It gets its own row in the sidebar's Pinned, opens onto the worker that showed it,
+  archived or not, and stays in the Inbox past the retention (pins 1.1, inbox 1.3).
+- **The phone:** a shown document's header has a ⋯ when an extension offers something to do with it.
+
+## v2.34.0
+
+The Inbox forgets what workers long gone home left behind (#824). API 2.75, an addition. Nothing to restart beyond
+the tower (`tower update` does it).
+
+- **Retention.** A worker gone home for three days (the inbox's `retentionDays` setting) leaves nothing new in the
+  Inbox: its answers, what it showed, and its checkout's review notes once every worker there is past it. A pinned
+  worker keeps its items. What needs you is never dropped. It applies to the past too, so an old backlog clears on
+  its own (inbox 1.2).
+- **Extensions:** a fold reads every card, the archive's included, through `cards()`, as a call already could.
+
+## v2.33.0
+
+The phone's next pass, wave one (#819, #821, #822), checked on a real iPhone. API 2.74, an addition. Nothing to
+restart beyond the tower (`tower update` does it).
+
+- **Images zoom themselves.** An image opens fitted to the screen, small ones enlarged, on the paper's own tone in
+  both schemes; pinch, drag, double tap, the wheel and the keys zoom and pan it while the page stays put. A new
+  `<tower-zoom>` element does it, on the UI SDK's viewport. An image in a document opens alone with a tap or a click,
+  and Back returns to the document.
+- **Clear all.** The Inbox's New list clears in one go, confirmed first: every worker seen up to what you saw, with
+  what it showed, and every review note done. What arrives while you confirm stays. `tower x inbox clear` does the
+  same from the command line (inbox 1.1).
+- **The phone:** toasts sit at the top, under the header; a light/dark toggle in the tab screens' ⋯; the Brief fits
+  the width, only code, tables and diffs scrolling sideways; every confirm, Send home's included, is a sheet.
+- **`npm run tool:ios`** checks a renderer in real iOS Safari in the Simulator, on a device of each worker's own.
+
+## v2.32.0
+
+The phone, rebuilt (#816): three tabs, each answering one question, checked over four rounds on a real
+iPhone. No API change; nothing to restart beyond the tower (`tower update` does it).
+
+- **Inbox, Workers, Library.** The Inbox holds what needs you (asks, stranded workers) and what is new, with Done per
+  row. Workers groups everyone by what they need, each row its lamp, last tool line and when it was last heard, plus
+  a Gone home list from the archive. The Library lists the shelves and collections as searchable lists.
+- **Asks answered where they belong.** A permission or trust is one tap from its row; an edit opens its diff first,
+  and a question or a plan opens the full ask sheet in a drawer.
+- **A worker's ⋯** copies its id and sends it home. Back walks the whole history, restoring scroll, filters and
+  search; the OS gesture closes an open sheet first.
+- **The reader gets the width.** Section actions and the outline open as sheets; tables and code scroll in their own
+  box, everywhere, and stay tables for screen readers. The drafts editor works on the phone.
+- **iOS Safari:** the composer and answer fields sit right above the keyboard, Safari's toolbar takes the screen's
+  own colour, and the page no longer pinch-zooms.
+
+## v2.31.0
+
+The groundwork for the phone's redesign, and what it brings to the desktop (#808-#814). API 2.68 to 2.73, additions.
+Nothing to restart beyond the tower (`tower update` does it).
+
+- **Documents read wider and act deeper.** Section actions open from a ⋯ on each heading instead of a column beside
+  the document, a popover with a mouse and a drawer by touch, and every heading under a section now has its own ⋯
+  (a new `subsection` subject; narrate 1.11 listens to one, or from it to the end). A Full width toggle in a
+  document's toolbar uses the whole pane; the alignment buttons show in Column only.
+- **Collections and shelf entries are searchable lists.** Each file's title, first line and tag, grouped by month
+  where dated, read in one call (`GET /titles/...`). The shelf's row of entry pills is gone; on a narrow screen the
+  list and the open file take turns.
+- **What a worker showed is in its Brief,** where it happened in the conversation, on the page, the phone and Tower
+  3D; a tap opens it.
+- **A waiting worker's ask is on the board** (`Wait.asked`): a renderer answers a command, a question or a plan
+  without reading it per worker. An edit or write is said by its lines; its diff stays on the call's read.
+- **The `inbox` extension** (bundled): what needs you, derived from the board, with read and Done marks kept as facts
+  in its own stream, so they agree on every device. No view draws it yet; the phone's redesign will.
+- **For renderers:** `/lib/history.js` keeps a renderer's place in the tab's history (the phone's Back restores
+  scroll and closes a sheet first); `<tower-drawer>` over the UI SDK's Drawer.
+- **Workers read their context use** in `tower whoami`, and each worker's in `tower agents`, instead of guessing it.
+
+## v2.30.0
+
+Three fixes to the phone view (#806). API 2.67, an addition. Nothing to restart beyond the tower (`tower update` does
+it).
+
+- **A shown image draws as an image.** The phone opened every shown file as a document, so an image drew as its bytes.
+  It now picks the view by the file's type, as the page does.
+- **Back walks the whole way back.** Opening a markdown collection on the shelf left Back reloading the same document,
+  and a phone opened from a bookmark or the home screen could go back one step and no further.
+- **"Open its terminal" shows only where a terminal opens.** A renderer may lend `kit.displays(subject, { view })`:
+  whether `display` would show that subject here. `chat` offers its terminal link only where it says yes, so the
+  phone no longer shows a link that does nothing.
+
+## v2.29.0
+
+The phone shows what an edit or write changes before you allow it, and three fixes from using it (#804). API 2.66, an
+addition. Nothing to restart beyond the tower (`tower update` does it).
+
+- **An edit or write asks with its change.** A permission for Claude's Edit and Write, and opencode's write, now
+  carries what it writes (`writes` on the ask), and the phone's ask sheet draws it as a line diff, 12 lines first,
+  Show all for the rest, long lines wrapped. Renderers draw it alike from `/lib/diff.js`.
+- **The phone view's offer fits a phone.** Narrow toasts and notices stack their words above their buttons, so the
+  tower page's offer no longer squeezes into a column at 390 px; the phone's own notices no longer sit half off-screen.
+- **No "Apple / Apple".** An option whose description repeats its label shows the label alone, in every renderer.
+- **The Answer button reads as live in dark.** The phone's filled buttons take the page's primary colours.
+
+## v2.28.0
+
+The tower page is lighter on a worker that has resumed (#798, by Glauco Neves). API 2.65, an addition. Nothing to
+restart beyond the tower (`tower update` does it).
+
+- **A closed earlier session holds nothing in the page.** An earlier session's fold in the Brief kept every turn of
+  that session in the document while closed, and the last workers opened stay mounted, so a long lineage cost every
+  board draw tens of thousands of hidden nodes. A closed fold now draws its summary alone, and its turns are drawn
+  when it opens; the page's Brief and Tower 3D's logbook both. Renderers draw it with `foldedBriefHtml`, redrawing on
+  a fold's `toggle`; `briefHtml` keeps its meaning, deprecated until 3.0.
+- **"N new" counts on a resumed worker.** Messages arriving while you read above the end of a worker that had resumed
+  were never counted: `saidKeys` listed the earlier sessions last.
+- **The page's clock writes only what changed.** Each second it rewrote every "ago" and the limits pill, and each
+  write had the page's style and layout worked out again.
+
+## v2.27.0
+
+The phone, part 1: a phone renderer centred on the Brief that answers a waiting worker, the board sent to pages as
+changes, and a few fixes (#794-#801). API 2.59 to 2.64, additions only. **config:** if you ran the example `chat`
+extension, delete `extensions.chat` from your config. Nothing to restart beyond the tower (`tower update` does it).
+
+- **A phone renderer, `/r/phone/`.** Who waits on you first, then each floor's workers, then what workers showed you
+  and the shelf. A worker opens to its Brief and a box to send it a message. A worker waiting on a permission, a
+  question or a plan gets a sheet in place of the box: allow, or deny with a reason; pick answers by label, several
+  or your own; approve a plan or send it back with feedback; trust a folder. Shown documents and shelf entries open
+  read only. Add it to your home screen to open it full screen. The tower page offers it once on a phone-sized touch
+  screen. Not the terminal: terminals don't scroll by touch.
+- **A waiting worker can be answered without its terminal, safely.** `POST /ask/answer` and `POST /ask/trust`, for
+  Claude and opencode, answer a dialog by keys: they move to the option you picked, read the screen to check it is
+  the one highlighted, and only then confirm. When the dialog moved (answered elsewhere, or a release reorders it)
+  they put it back as they found it and refuse with a code saying why, so a stale answer never lands on the wrong
+  option. The board says what a wait asks (`ask`) and the tool call it asks about (`call`), and a tool call reads as
+  one ask shape for every runtime, so a renderer draws an ask without knowing a runtime's wording.
+- **Waits the board missed.** A worker asked several things at once (opencode) now stays waiting until the last is
+  answered, and a subagent's permission prompt now shows its worker as waiting; before, both read as working.
+- **`chat` is bundled.** The box that sends a worker a message ships with the tower, fit for touch. **If you ran the
+  example**, delete `extensions.chat` from `~/.tower/config.json`: nothing breaks if you don't (the bundled chat
+  runs), and `tower config check` warns until you do. A user extension with id `chat` is refused until renamed.
+  `phone` is a built-in renderer name now: a `renderers.phone` entry of yours overrides its fields.
+- **The board goes to pages as changes.** A page received the whole board on every change, about twice a second
+  while workers work, nearly always one field of one card. Pages now read `/board/changes`: a whole board, then only
+  what changed (a heartbeat is tens of bytes instead of the whole board). Renderers and extensions still read a whole
+  board through `tower.subscribe`, its unchanged parts the same objects as before and frozen; `tower.onChange` gives
+  the change to whoever wants it. `/board` is unchanged.
+- **A renderer's files are compressed and cached.** Files under `/r/<name>/` went without compression or cache
+  headers; they are now gzipped and revalidated by ETag, which cuts a renderer's first load and most of a reload on
+  a slow link.
+- **Fixes.** A shown document with a second `#` heading lost its contents. A flaky server test was a real race: two
+  reads of one checkout could delete each other's git lock. Narrate names a document's first section by its title.
+- **Claude 2.1.335 is tested.**
+
+## v2.26.2
+
+A worker no longer refuses prompts from outside its terminal after its terminal answers a colour query (#792, by
+Glauco Neves). API unchanged. Nothing to restart beyond the tower (`tower update` does it).
+
+- **A terminal's colour reply no longer holds the composer.** Claude asks the terminal for its background colour
+  (OSC 11) as it starts, and the answer was counted as typing. When it landed after a worker's first prompt had
+  started a turn, the tower took the composer as holding text: the card offered no prompt and a prompt sent from
+  outside the terminal was refused, until one was submitted from the composer. It is a race, so only some workers
+  were hit. Any OSC reply ended by BEL or ST is now untyped; a bare `ESC ]` is still Alt+], a key. Sessions already
+  stuck recover when the tower restarts, since their logs are folded again.
+- **Claude 2.1.334 is tested.** The runtime checks' default roots move to `/var/tmp`, which macOS's nightly cleaner
+  leaves alone.
+
+## v2.26.1
+
+`tower update` reads the releases from `origin` (#788, by Glauco Neves), and the markdown editor's toolbar tips open
+on its side (#787). API unchanged. Nothing to restart beyond the tower (`tower update` does it).
+
+- **`tower update` sees every release whatever branch the checkout is on.** It fetched the tags from the current
+  branch's upstream, so a checkout left on a branch tracking a fork saw only the fork's tags and said "Up to date"
+  while newer releases were out. It now fetches them from `origin`. A clone whose tower remote has another name
+  (such as `upstream`) is now refused until that remote is named `origin`, the remote the tower already cuts and
+  lands on: `git remote rename upstream origin`.
+- **The editor's toolbar tips open away from the text.** With the toolbar below the selection, a button's tip opened
+  upward, over the selected text; it now opens on the toolbar's side.
+
+## v2.26.0
+
+The markdown editor keeps the keys typed into it, and its toolbar opens where a selection starts (the editor bugs
+pass: #784, #785). API 2.59. Nothing to restart beyond the tower (`tower update` does it).
+
+- **Keys typed into the editor stay in it.** The tower page and Tower 3D took a key as typing only in an input, a
+  textarea or a select, so in the markdown editor N jumped to the next waiting worker, ? opened the keys sheet and
+  Escape closed the editor. A key typed into editable content, or into a field inside a shadow root, is now a field's
+  everywhere, Tower 3D's walking keys included. Renderers read the same test as `typedInto` from `/lib/keys.js`.
+- **The toolbar lines up with the selection's start.** A selection of several lines opened the toolbar centred over
+  the editor; it now stands above the selection's first line, from where the selection starts, inside the editor.
+  It also stays inside the text's view: it no longer covers the open search panel, nor falls below the editor when
+  a selection is taller than it or scrolled out of it.
+
+## v2.25.3
+
+Send home on a stranded worker with a hire still running deals with the hire, all the way through (#781, by Glauco
+Neves, and #782). API unchanged. Nothing to restart beyond the tower (`tower update` does it).
+
+- **Resume brings back the worker sent home.** Sending home a stranded lead ends only the hire still running under
+  it, and the toast's Resume now resumes that hire, on the tower page, the card head and in Tower 3D. Before, it
+  resumed the stranded lead.
+- **The confirm and the tip name who goes.** The Send home confirm asks to send home everyone under the stranded lead,
+  and the button's tip names the hire it ends, not the lead.
+
+## v2.25.2
+
+A click on a notification, or on a line of the menu bar's waiting list, opens the worker in place again (#778, by
+Carlos Bonetti). API unchanged. Rebuild Tower.app with `tower app` to pick it up; nothing else to restart.
+
+- **Tower.app opens a waiting worker in place.** The app changed the hash in place only when the window's path was
+  `/`, which it never is: `/` redirects to `/r/<name>/`. So every click reloaded the window, and a default renderer
+  that frames others read the worker's id as one of its renderers' names. The app now asks `GET /renderers` which
+  renderer `/` opens and, when the window shows it, changes the hash with no reload.
+
+## v2.25.1
+
+A spawn is no longer refused, now and then, as "Session … already exists" (#776). API unchanged. Nothing to restart
+beyond the tower (`tower update` does it).
+
+- **A fresh session id each time.** Workers started in the same second share all but a short random part of their
+  session id, so a new one could draw the id of a session that had just ended and be refused. The tower now draws
+  again while a session's log holds the id.
+
+## v2.25.0
+
+⌥W takes any selected worker off duty: it sends a running one home, as before, and lets a stranded one go (#774, by
+Glauco Neves). API 2.58. Nothing to restart beyond the tower (`tower update` does it).
+
+- **⌥W lets a stranded worker go.** A worker stranded by a host restart offers Let go, not Send home; ⌥W now runs
+  whichever the selected worker offers, through the same confirm as its button. A stranded worker with a hire still
+  running under it is sent home, and its Let go button still works by click.
+- **The chord is shown where it applies.** The palette's Let go entry and the card head's Let go button show ⌥W while
+  ⌥W does Let go. The `?` sheet calls the command "Send home or let go"; `keys.send-home` in the config still rebinds
+  it, now for both.
+- **For renderers:** `offDutyVerb` in `/lib/cards.js` says which of the two the command does for a worker.
+
+## v2.24.0
+
+A worker's brief shows every message in the whole conversation and follows it as it grows; drafts are written in a
+markdown editor (the Brief and drafts pass: #767, #768, #769, #770, #771, #772). API 2.57. Nothing to restart beyond
+the tower (`tower update` does it).
+
+- **Every message in the Brief.** Each message a worker writes to you is its own bubble, the ones in the middle of a
+  turn too, not only its last answer, each sized to its text. A bubble is headed by the worker's callsign with its
+  runtime (Claude Code, opencode) as a small badge, since several workers' messages can meet in one brief. Tool calls
+  run between them.
+- **The whole conversation.** A brief shows each conversation whole by default; the "earlier turns" button appears
+  only when `brief.pairs` cuts it.
+- **Following the end.** A brief stays at its end as messages arrive and lets go when you scroll up. While you're up,
+  a **N new ↓** button counts the messages that arrived (never tool calls); a press takes you to the end and follows
+  again. On the page and in Tower 3D's desk brief and logbook.
+- **On a narrow pane and on a phone.** Tool calls stay inside the width (long paths and commands no longer push the
+  brief sideways). Below 560 px of the brief's own width, plain durations step aside; on a touch screen, targets are
+  44 px.
+- **Drafts in a markdown editor.** A draft is edited as markdown styled in place, as in Obsidian: headings large,
+  emphasis styled, its markers shown only on the lines you're on; a dash drawn as a bullet, a task box as a checkbox
+  you can click, a quote with a bar, code fences dimmed, a table drawn as a grid until you click into it. The file
+  stays exactly what you typed: opening a draft changes nothing, and an edit changes only what you edited. Select
+  text for a toolbar (bold, italic, strike, code, link, heading); type `/` at a line's start for blocks (headings,
+  lists, a task, a quote, a code block, a divider, and a table, which asks its columns, then its rows). Enter
+  continues a list (the next bullet, number or task box; on an empty item it ends the list). ⌘B, ⌘I and ⌘E format
+  while you type in it; ⌘F finds and replaces. Blocks move by their handle, kept apart from the paragraph they land
+  by. Autosave, ⌘S, ⌘↵ and the "changed elsewhere" choice work as before.
+- **The `doc` renderer is unlisted.** It no longer shows in the sidebar's renderer list or on Tower 3D's paused card;
+  it opens from a shown document as before.
+- **For extension and renderer authors.** `<tower-markdown-editor>` (`/lib-ui/markdown-editor.js`): markdown in and
+  out; `value`, `placeholder`, `readonly`, `label`; `input` (each change, `detail.value`) and `change` (as focus
+  leaves). Setting `value` replaces the text with no event and starts a fresh undo history. Its engine is internal and
+  loads only on a page that imports it; `tower types` gives you its declarations. A `renderer.json` takes
+  `"listed": false` to stay out of the drawn renderer lists (`GET /renderers` still lists it, with the field). In
+  `/lib/brief.js`: the follow machine (`followHandlers`, `FOLLOWING`, `watchFollow`, `followExecutors`, types `Follow`,
+  `FollowEvent`, `FollowEffect`), `briefNewHtml`, `briefNewCss`, `saidKeys`, and `BriefView.callsign`.
+- **Deprecated, removed at 3.0:** `brief.pairs` (config), and `withWhole` and `withWholesRead` in `/lib/brief.js`.
+
+## v2.23.0
+
+A document a worker shows gets a toolbar, a table of contents and a column of its own, also in a tab of its own; the
+right-click menu answers to "archive" (the markdown pass: #762, #763, #764, #765). API 2.54. Nothing to restart beyond
+the tower (`tower update` does it).
+
+- **A toolbar over a document.** A markdown file a worker shows, and the shelf's markdown, get a toolbar above them:
+  Contents, where the column sits (left, center or right in a wide pane) and Copy, which copies the whole markdown
+  source. The text keeps one readable measure (860 px) everywhere.
+- **Contents.** A document with three sections or more lists its sections and the level below them, beside the text
+  while the text keeps room (about 520 px), otherwise in a popover from the Contents button. The entry you're
+  reading is marked as you scroll, and a press takes you to it. The first entry is the document's title when it opens
+  with one.
+- **Contents and section actions, each on the side you pick:** Settings › Layout › Documents, kept per browser.
+  Defaults: contents left, section actions (narrate's Listen) right. A section's name beside its actions wraps rather
+  than being cut.
+- **A document in its own tab.** "Open in a browser tab" on a shown markdown file opens the same view in a tab of its
+  own (`/r/doc/`): contents, toolbar, section actions, live as the file changes, in the page's theme. When the worker
+  is gone, the tab says so and links the file.
+- **"archive" finds Send home and Let go** in the palette. The floor's past workers are called **Past workers** in its
+  menu, the palette and their pane; "archive" stays the word for where they go.
+- **Fixed:** a click in a board section's padding wrote a stray key into the sidebar's folded state.
+- **For extension and renderer authors.** In `/lib/layout.js`: `actionRegion` draws a subject's extension actions as
+  buttons (wrap form) and runs them through the renderer's own kit; `addedButtonHtml`, `drawnActions`;
+  `shownTabHref`, the address of a showing's own tab. In `/lib/viewer.js`: `VIEWER_KEYS` `docContentsSide`,
+  `docGutterSide`, `docColumn`, `docContents`, types `DocSide`, `DocColumn`. A verb's words take `keywords` the
+  palette finds it by. A renderer's `renderer.json` takes `themesOf`: it draws in another renderer's themes, its
+  frames included. The built-in renderer `doc`. `docs/extending.md` has each.
+
+## v2.22.0
+
+Picked text gets a toolbar of what acts on it, and the last native controls in settings and Reviews move onto the
+tower's elements (the passage pass: #757, #758, #759). API 2.51. Nothing to restart beyond the tower (`tower update`
+does it).
+
+- **A toolbar over picked text.** Picking text in a file a worker showed (markdown, text or an html page) no longer
+  opens the quote prompt: a small toolbar appears over the selection, one icon per action on it, its name in the tip.
+  Ask opens the prompt to the worker beside it, ready to type; Listen (the narrate example) reads the selection aloud.
+  Select to copy and nothing gets in the way. The toolbar follows the selection as the document scrolls, and a prompt
+  you were typing comes back if you click into the document.
+- **Font fields suggest faces.** Settings' Text, Headings and Code fields list the faces installed and take any name:
+  Enter or a pick sets it, leaving the field keeps the face set, Enter on an empty field goes back to the shipped one.
+  The terminal size shows a line of terminal text at the size typed.
+- **Send a review to another worker** from the caret beside Send: a "Send to" menu, each worker with its checkout,
+  the current one checked. A pick changes who receives; it sends nothing.
+- **Copy a worker's callsign or branch** with a click on it in the worker's header.
+- **Choices fit their labels** (the Brief's Rendered/Raw, Changes' Unified/Split, the settings' choices).
+- **Changes' header wraps** in a narrow pane, its file headers still sticking under it.
+- **For extension and renderer authors.** A region can declare arity `toolbar`: its views and commands drawn as a
+  `<tower-toolbar>`, a view opening on a press. A view's words take an `icon`, as a command's do. New in `/lib-ui/`:
+  `<tower-toolbar>` and `<tower-toolbar-button>`; `<tower-popover>` opens at an element or a point with `openAt`
+  (`offset`, `initial-focus`); `<tower-menu>` draws a radio item's check and fires `valuechange`. `data-tip-side`
+  ("top" or "bottom") stands a tip on the side named. In `/lib/`: `toolbarHtml`, `toolbarButtonHtml`, `glyphHtml`,
+  `viewGlyphOf`, `whereParts`. A renderer that keeps `passage.acts` at arity `one` now gets its view in a popover at
+  the selection. `docs/extending.md` has each.
+- **Fixes.** An Escape closing a list inside the settings dialog no longer empties the dialog. Emptying a custom
+  combobox and leaving it no longer sets the empty value.
+
+## v2.21.0
+
+The sidebar gives its space back, and settings is a dialog extensions can add to (the sidebar pass:
+#749–#752, #755). API 2.48. Nothing to restart beyond the tower (`tower update` does it).
+
+- **The status tally is one line.** Each count above zero is a lamp and a number, named by its tip on hover or focus;
+  the rate-limits chip sits at the line's right and opens leftward. Only when every count is high at once does the
+  limits chip drop to a second line, so no count is ever hidden. At the sidebar's narrowest, its scrolling part grows
+  from 55% to 73% of an 800px-high window.
+- **A light/dark button** sits in the sidebar's top row: a press flips the scheme you see (System stays in
+  Settings). On a narrow sidebar the host's state shows as its lamp alone, its words in its tip.
+- **The sidebar's foot folds.** The config path and the renderers row fold behind "config · renderers", folded until
+  you open it; the Extensions entry stays in sight with its lamp.
+- **Settings is a dialog.** The gear opens it, with tabs: Appearance (scheme, type, text size, then the theme previews),
+  Accessibility, Alerts, Layout and Extensions. Each section says whether it changes this browser or the tower for
+  every screen. The palette's "Settings…" opens it, and "Theme…" opens it at Appearance. Both are commands you can bind (`keys.settings`, `keys.scheme` for light/dark).
+- **Extensions' settings in the dialog, by opt-in.** A setting appears only when its extension marks it in its
+  schema (`"x-settings": "<tab>"`). Bundled: autotidy's worktrees and branches, floors' root, quota's reading
+  interval. An extension can describe each choice so its tip says what it does. The dialog writes the tower's
+  value, checked by the same schema the config reads; emptying a field unsets it, and a floor's own value shows
+  with where it is set.
+- **Choices take the keyboard.** The settings' choices, Changes' Unified/Split and the Brief's Rendered/Raw are one
+  Tab stop each; the arrow keys choose.
+- **For extension and renderer authors.** New in `/lib-ui/`: `<tower-collapsible>`, `<tower-choice>` (read
+  `valuechange`; a press still clicks an item carrying the old `data-` mark, but a key fires no click) and
+  `<tower-tabs>`. In `/lib/elements.js`: `choiceHtml`, `tabsHtml`. Library modules now define the elements they draw
+  (`/lib/settings.js`, `/lib/brief.js`, `/lib/spawn.js`, and `/lib/view.js` for the core views), so a renderer
+  importing them needs no `/lib-ui` import. Mark a setting `"x-settings": "<tab>"` to offer it in the dialog, or put a
+  view of your own in a tab with `optsInto: ["settings.<tab>"]`; describe a setting's choices with `oneOf` of
+  `{ const, title, description }`. `display` takes `{ view, options }`. `choice()` of
+  `/lib/settings.js` is deprecated until 3.0: use `choiceHtml`. `docs/extending.md` has each.
+- **Fixes.** A toast's action button draws right in a renderer of one's own. A tower element no longer passes off a
+  nested element's events as its own (a choice inside a tab panel switched the tab). The playground's toasts stay on
+  screen and its grid fills the width. A wheel over a theme preview scrolls the settings.
+
+## v2.20.0
+
+The tower's elements grow from the UI SDK, and a playground shows each of them in every theme (the components pass:
+#739–#747). API 2.44. Nothing to restart beyond the tower (`tower update` does it).
+
+- **A resizable sidebar.** Drag the line at the sidebar's edge, or focus it and use the arrow keys; a double-click
+  returns it to its default width. Your width is kept for this screen, and so is the shells' height, which reset on
+  reload before. The sidebar stays between 20rem and what leaves the main pane 480px.
+- **The sidebar's entries stay one line.** Entries that don't fit beside the row's buttons go behind More…, at any
+  width and however many extensions add; pin the ones you want always in place.
+- **Popovers and menus on the UI SDK.** The card's details and "left running", the settings, limits and new-shell
+  popovers, the tabs' "+n" and the sidebar's More… are now the tower's own elements, with the SDK's keyboard, focus
+  and dismissal: a press into a shown document or a terminal closes them, Escape gives focus back to the button. The
+  page's hand-built menu is gone.
+- **For extension and renderer authors.** New elements in `/lib-ui/`: `<tower-split>` (two panes and a grip, sized in
+  px and kept per viewer) and `<tower-popover>`; `<tower-menu-button>` can make a button of your own the menu's
+  trigger. In `/lib/`: `passEscapeOut` (an Escape pressed in a frame reaches the dialog holding it), `.tower-fit`
+  (the pane fit as a class; every mounted view gets it), and the morph's `data-owned="attributes"` mark, which lets a
+  view's redrawn button carry what the SDK writes on it. `docs/extending.md` has each.
+- **The playground**, for people and agents developing the tower: every `tower-*` element and shared behavior as a
+  scene, from fixture data, in each theme and scheme, with a door for agents (`window.playground`). Add it as a
+  renderer from your checkout's `renderers/playground` (`docs/extending.md`); the sandbox adds it on `up`.
+  `tool:lib-ui` runs its scenes' checks in Chrome and WebKit on every SDK bump.
+- **Fixes.** A layout's pins now come first in the four action regions that ignored them. The reviews thread shown on
+  its own fits the pane like every other view. A git read the tower's own stop cuts off no longer logs a scary
+  "git reader exited". The UI SDK is at 0.1.0-beta.18.
+
+## v2.19.0
+
+Pick the page's theme from the page, live, and the two new themes get the room they were designed for (the theme pass:
+#728–#735). API 2.41. Nothing to restart beyond the tower (`tower update` does it).
+
+- **The theme picker.** "Open Theme" in the palette shows every offered theme, and Default, drawn on the page's own
+  parts (a floor, two workers, buttons, a menu, the terminal's colours) in light or dark. **Use here** sets this
+  screen only; **Make it the tower's** writes `renderers.<name>.theme` for every screen, as an agent would; **Use the
+  tower's** clears this screen's choice. Your tweak sheets stay on top of either. Renderers get the same through
+  `tower.theme`, and `renderer.json`'s `themeSample` lets a renderer draw its own parts in the previews.
+- **Shown documents follow the theme.** A shown markdown file, a kept item, a link card and Tower 3D's document panels
+  draw in the theme the screen draws (`frameLook` in `/lib/design.js`), switching live. A shown `.html` page stays its
+  author's.
+- **Neon where you are.** New tokens let a theme glow a worker card at rest, on hover and when selected, and the main
+  pane at rest and while you work in it; Flamingo now spends its neon on the selected worker and the focused pane.
+  More character tokens close the gaps a Lobby-like look needed: a card's own surface, a heading colour, weights for
+  names, labels and the brand, the primary button's shape, body tracking and leading, the hover lift apart from the
+  heads of views, and the floor sign's bar and badge. The default look is unchanged.
+- **A flush main pane.** In a theme whose main pane is raised (Aqua, Flamingo), the worker's head, the terminal, shown
+  documents and every view run to the pane's edges (`--main-pad`); the shells' foot belongs to the same surface. The
+  default look keeps its spacing. View authors: "Write a view" says how a body fits a flush pane (`PANE_FIT`).
+- **Crews as trees.** A crew hangs from its head's lamp: a trunk, a rounded elbow into each hire, the trunk stopping at
+  the last, a nested crew drawing its own; adapted from the Lobby renderer (MIT, © Felipe Taboada). A card short of
+  room drops its elapsed time before its status word. Themes can restyle the lines (`--tree-line`, `--tree-radius`).
+- **Fixes.** A click inside a shown document or a Tower 3D panel closes an open popover (settings, menus), in Safari
+  and Tower.app too. Folded sidebar sections centre their heading; a menu's highlight sits inside its rounded corners.
+  The sidebar's row drops its second Learning center button, and a layout's `hidden` now hides actions in the four
+  regions that ignored it. A shown document's rounded corners lose a dark hairline. The tower starts in about a second
+  after a landing that bumps the API, where it refolded every log before.
+
+## v2.18.0
+
+The sidebar takes what extensions add, and the page gets two themes to choose from (the sidebar pass: #721–#726).
+API 2.36. **config**: a new key, `renderers.<name>.theme`. **API change of meaning** (see Themes). Nothing to restart
+beyond the tower (`tower update` does it).
+
+- **Sections in the sidebar.** Above Floors, extensions add sections (a view at the new `list` scale), each folding to
+  its heading and count; Settings › Sidebar sets each Open, Folded or Off. The page's own first section is **Waiting
+  on you**: the queue `N` walks, oldest first, a row opening its worker, × dismissing it in every window.
+- **Pins.** A worker's ⋯ and header have **Pin to sidebar** with an optional note; pinned conversations stay in the
+  sidebar's Pinned section after their worker is sent home and open from the archive. Workers pin too:
+  `tower x pins pin --note '…'`, `unpin`, `list`. The badge shows a pin, and any extension's badge can carry an icon
+  (`Badge.icon`).
+- **Nav entries.** The Floors · Stats row holds entries that open a view in the main pane: Floors is home, Stats now
+  opens in the main pane (every floor or one), and the Learning center sits there too. An extension asks for an entry
+  with `"optsInto": ["board.nav"]` on a board view; four show and the rest are behind More…, whose menu pins any of
+  them into the row. The page's `[data-side-view]` buttons and `#stats` are gone: Lobby and Artifacts read them.
+- **Themes are offered, and you pick one.** A manifest's `themes` now names each theme,
+  `{ "page": { "<name>": { "title", "file" } } }`, and offers it as `<extension>/<name>`; nothing loads until the
+  config picks it: `"renderers": { "page": { "theme": "themes/flamingo" } }`. The config's own `themes` paths keep
+  loading on top. **For authors:** the 2.30 list form is refused with the fix in its error; it was loaded as soon as
+  it was installed, which made two bundled themes impossible. This changes what the key means; it shipped two days
+  ago and is treated as fixing v2.17.0's model rather than as a major.
+- **Aqua and Flamingo,** bundled in the `themes` extension, light and dark: sea and horizon; sunset and neon. With
+  them, new character tokens let a theme raise the main pane above the sidebar's ground and ring a worker card in its
+  status colour, and set the terminal's sixteen colours (`--ansi-*`). The default look is unchanged.
+- A crew's drag grip takes its lamp's place on hover again. The page targets current Safari (26+) and Chrome.
+
 ## v2.17.0
 
 The tower page takes a theme, and its look gets one system (pass 3c, the look: #710–#719). API 2.31. **config**: a new

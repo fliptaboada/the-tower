@@ -15,7 +15,10 @@ import { accountsOf, commandLimits, type ExtraUsage, type LimitFacts, type Limit
 import { killedByHost, killedOutside, type CrewEdge, type Exemption, type RateLimit, type Session, type Shown, type SubagentRun } from './facts.ts'
 import type { Peer, Resource } from './resources.ts'
 import { bucketStart, nextBucket, today, weeklyBudget, type Today } from './stats.ts'
-import { withLiveness, type Status } from './status.ts'
+import { withLiveness, type Ask, type Status } from './status.ts'
+import type { AskKind } from './events.ts'
+import { boardAskOf, type BoardAskCall } from './asks.ts'
+import { askCallOf } from './normalize.ts'
 import { promptRefusal } from './composer.ts'
 import { awaitsResume, lifeOf, type Attention } from './life.ts'
 import type { BlockedKind } from './blocked.ts'
@@ -356,9 +359,16 @@ export type WaitReason = 'blocked' | 'asks' | 'failed' | 'done'
 /**
  * One wait of one worker. `key` (`id@since`) names this wait alone: the worker's next wait has another, so a renderer
  * keys what it does about a wait (a notification, a dismissal, a visit) on it. `since`: epoch ms, the card's `enteredAt`.
- * `detail`: the screen that blocks it, or the tool it asks to run, when known.
+ * `detail`: the screen that blocks it, or the tool it asks to run, when known. On an `asks` wait (@since 2.63), `ask`:
+ * what it asks, and `call`: the tool call it asks about, read with `GET /conversations/<id>/tool/<call>`, absent when
+ * the runtime named none; when it asks several at once, the first, which its screen shows. `asked` (@since 2.69): that
+ * call as the ask about it, what the read's `ask` holds but what a permission writes, said by its lines; absent with
+ * `call`, and for a question or plan tool whose input holds none.
  */
-export type Wait = { id: string; key: string; reason: WaitReason; since: number; detail?: string }
+export type Wait = { id: string; key: string; reason: WaitReason; since: number; detail?: string; ask?: AskKind; call?: string; asked?: BoardAskCall }
+
+/** A worker's first ask, with the call it asks about as the board carries it. */
+export type FirstAsk = Ask & { asked?: BoardAskCall }
 
 /**
  * The renderer pages reading the board (`Board.viewers`): `active`, the viewer the user acted on last; `last`, by
@@ -366,6 +376,12 @@ export type Wait = { id: string; key: string; reason: WaitReason; since: number;
  * `selected`, by viewer, the session id of the worker it has selected, absent for a viewer with none (@since 1.172).
  */
 export type Viewers = { active?: string; last?: Record<string, string>; selected?: Record<string, string> }
+
+/**
+ * A theme an extension offers a renderer, as the board shows it: `picked` on the one the config's
+ * `renderers.<name>.theme` names (@since 2.39).
+ */
+export type BoardTheme = { id: string; title: string; extension: string; picked?: true }
 
 /** One `argv` command's account limits, an entry of `board.limits`. @since 1.152 */
 export type CommandLimits = {
@@ -415,10 +431,17 @@ export type Board = {
    */
   viewers: Viewers
   /**
-   * Each renderer's themes, by name, as the URLs its pages import them from in order: the accepted extensions', then the
-   * config's `renderers.<name>.themes`. A page follows a change of them live. @since 2.30
+   * Each renderer's themes, by name, as the URLs its pages import them from in order: the offered theme the config's
+   * `renderers.<name>.theme` names, then the config's `renderers.<name>.themes`. A page follows a change of them live.
+   * @since 2.30; since 2.34 an extension's theme is in it only while the config names it.
    */
   themes: Record<string, string[]>
+  /**
+   * The themes the accepted extensions offer each renderer, by name: `id` (`<provides>/<name>`) is what the config's
+   * `renderers.<name>.theme` takes, `title` what a picker calls it, `extension` the id of the extension offering it,
+   * `picked` set on the one the config names, none when it names none: the tower's theme. @since 2.34
+   */
+  offeredThemes: Record<string, BoardTheme[]>
   /**
    * What extensions' folds added to each subject, and the core's badge on a floor where a stage of its hooks has no
    * answer (cap `tower`, since 1.107), by its key (`card:<id>`, `floor:<project>`, `board`,
@@ -454,17 +477,37 @@ const REASON_OF: Partial<Record<Status, WaitReason>> = { blocked: 'blocked', nee
 /** Nothing happens behind a screen or a question until you answer, so those come first, then failures, then answers. */
 const REASON_RANK: WaitReason[] = ['blocked', 'asks', 'failed', 'done']
 
-const waitOf = (c: Card): Wait => {
+const waitOf = (c: Card, ask: FirstAsk | undefined): Wait => {
   const reason = REASON_OF[c.status]!
   const detail = reason === 'blocked' ? c.blocked : reason === 'asks' ? c.tool : undefined
-  return { id: c.id, key: `${c.id}@${c.enteredAt}`, reason, since: c.enteredAt, ...(detail && { detail }) }
+  return {
+    id: c.id, key: `${c.id}@${c.enteredAt}`, reason, since: c.enteredAt, ...(detail && { detail }),
+    ...(reason === 'asks' && ask && { ask: ask.kind, ...(ask.call !== undefined && { call: ask.call }), ...(ask.asked && { asked: ask.asked }) }),
+  }
 }
 
-/** The waits in the order to go to them: by reason, then whoever has waited longest. */
-export const waitingOrder = (cards: Card[]): Wait[] =>
+/**
+ * A session's first ask, with the call it asks about read as the ask about it from the input it was called with, while
+ * the call is in flight.
+ */
+export const firstAskOf = ({ header, facts: { state } }: Session): FirstAsk | undefined => {
+  const ask = state.asks?.[0]
+  const call = ask?.call !== undefined ? state.calls?.find((c) => c.call === ask.call) : undefined
+  const asked = call && askCallOf(header, call.tool, call.input)
+  return ask && (asked ? { ...ask, asked: boardAskOf(asked) } : ask)
+}
+
+/** Each session's first ask, by its id. */
+const asksOf = (sessions: Session[]) => {
+  const asks = new Map(sessions.flatMap((s) => { const ask = firstAskOf(s); return ask ? [[s.header.id, ask] as const] : [] }))
+  return (id: string) => asks.get(id)
+}
+
+/** The waits in the order to go to them: by reason, then whoever has waited longest. `askOf`: a worker's first ask. */
+export const waitingOrder = (cards: Card[], askOf: (id: string) => FirstAsk | undefined): Wait[] =>
   cards
     .filter((c) => c.waiting)
-    .map(waitOf)
+    .map((c) => waitOf(c, askOf(c.id)))
     .sort((a, b) => REASON_RANK.indexOf(a.reason) - REASON_RANK.indexOf(b.reason) || a.since - b.since)
 
 /** Showing a target again, in any session of the worker, moves it last. */
@@ -896,6 +939,8 @@ export type SystemView = {
   keeps: string[]
   /** Each renderer's themes, as the URLs its pages import them from. */
   themes: Record<string, string[]>
+  /** The themes the accepted extensions offer each renderer. */
+  offeredThemes: Record<string, BoardTheme[]>
   /** The renderer pages reading the board, as the tower last heard from them. */
   viewers: Viewers
   now: number
@@ -931,7 +976,7 @@ export const board = (view: SystemView): Board => boardOf(view, allCards(view))
 
 /** The board of `view` from its cards (`allCards`), built once by a caller that reads them too. */
 export const boardOf = (view: SystemView, cards: Card[]): Board => {
-  const { config, sessions, host, shells, items, repos, firstReads, logFiles, readings, streams, stores, paths, keeps, themes, viewers, now } = view
+  const { config, sessions, host, shells, items, repos, firstReads, logFiles, readings, streams, stores, paths, keeps, themes, offeredThemes, viewers, now } = view
   const { keys, extensions } = keysOf(config, view.extensions, keeps, now)
   const continued = continuations(sessions, chainsOf(sessions))
   const kept = onBoard(bucketStart(now, 'day'))
@@ -946,6 +991,7 @@ export const boardOf = (view: SystemView, cards: Card[]): Board => {
     config: paths.config,
     viewers,
     themes,
+    offeredThemes,
     collections: collectionsOf(towerCollections(stores), TOWER_WIDE, paths.collections, items, keptBy, (c) => contributedTo(config, TOWER_WIDE, c, stores)),
     floors: Object.entries(config.projects).map(([id, { shelf: _shelf, collections: _, worktrees: __, hiring: ___, brief: ____, extensions: _____, capabilities: ______, runtimes: _______, ...project }]) => {
       const git = floorGit(config, id, project, repos, occupants, mainInUse(cards, id), stores)
@@ -987,7 +1033,7 @@ export const boardOf = (view: SystemView, cards: Card[]): Board => {
         ...floorOffers(id, host !== undefined, shells !== undefined, cuttable(refs), tidy),
       }
     }),
-    waiting: waitingOrder(cards),
+    waiting: waitingOrder(cards, asksOf(sessions)),
     archiveAt: archiveAtOf(cards, cards.filter((c) => !kept(c))),
     limits,
     extensions,

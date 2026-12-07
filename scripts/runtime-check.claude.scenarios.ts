@@ -34,6 +34,8 @@ export const LAUNCHES = {
     argv: ['--debug-file', '{root}/debug.log'],
     env: { CLAUDE_CODE_AUTO_COMPACT_WINDOW: '100k', CLAUDE_AUTOCOMPACT_PCT_OVERRIDE: '54' },
   },
+  /** Plain, with Read asking outside the folder. */
+  reads: { name: 'reads', tools: TOOLS.filter((tool) => tool !== 'Read') },
   /** Plain, with the question dialog. */
   dialogs: { name: 'dialogs', tools: [...TOOLS, 'AskUserQuestion'] },
   /** Claude with no account: its sign-in screen. */
@@ -125,6 +127,45 @@ export const SCENARIOS: Scenario[] = [
   one('permission-denied', {
     prompt: 'Use the Write tool to create the file note.txt containing the word hello.',
     steps: [{ on: PERMISSION, pause: 1500, do: { keys: ESC } }, { on: TURN, do: { submit: 'Reply with just the word ok.' } }, { on: DONE }],
+  }),
+  one('ask-permission', {
+    prompt: 'Use the Write tool to create the file hello.txt containing the word hi. If that is denied, do what the denial says. Then reply with just: done.',
+    steps: [
+      { on: PERMISSION, pause: 1500, do: { answer: { t: 'approve', mode: 'manual' }, refused: 'no_option' } },
+      { pause: 500, do: { answer: { t: 'deny', reason: 'name it notes.txt instead' } } },
+      { on: PERMISSION, pause: 1500, do: { answer: { t: 'allow' } } },
+      { on: DONE },
+    ],
+  }),
+  one('ask-questions', {
+    launch: LAUNCHES.dialogs,
+    prompt: 'Use the AskUserQuestion tool once, with two questions in it. First: "Which fruit?", header "Fruit", options Apple and Pear. Second: "Which toppings?", header "Toppings", multiSelect true, options Honey, Nuts and Cream. Then reply with just my answers.',
+    steps: [
+      { on: PERMISSION, pause: 3000, do: { answer: { t: 'pick', answers: [{ labels: ['Pear'] }, { labels: ['Nuts'], other: 'Maple' }] } } },
+      { on: TURN, do: { submit: 'Use the AskUserQuestion tool to ask me one question, "Which color?", header "Color", with the options Red and Blue. Then reply with just my answer.' } },
+      { on: PERMISSION, pause: 3000, do: { answer: { t: 'pick', answers: [{ labels: [], other: 'Teal' }] } } },
+      { on: TURN },
+    ],
+  }),
+  one('ask-plan', {
+    prompt: 'Call the EnterPlanMode tool. Then write a two-step plan for adding a CONTRIBUTING.md to this folder to your plan file, and call ExitPlanMode. Once the plan is approved, write CONTRIBUTING.md to this folder. Do not read any files.',
+    steps: [
+      { on: PERMISSION, pause: 3000, do: { answer: { t: 'revise', feedback: 'Make it three steps' } } },
+      { on: PERMISSION, pause: 3000, do: { answer: { t: 'approve', mode: 'manual' } } },
+      { on: PERMISSION, pause: 1500, do: { answer: { t: 'deny' } } },
+      { on: TURN },
+    ],
+  }),
+  one('ask-parallel', {
+    launch: LAUNCHES.reads,
+    seed: { ...FILES, '../../outside/a.txt': 'alpha\n', '../../outside/b.txt': 'beta\n' },
+    prompt: 'In one message, call the Read tool twice in parallel: {root}/outside/a.txt and {root}/outside/b.txt. Then reply with just: done.',
+    steps: [{ on: PERMISSION, pause: 3000, do: { answer: { t: 'allow' } } }, { pause: 3000, do: { answer: { t: 'allow' } } }, { on: DONE }],
+  }),
+  one('subagent-permission', {
+    prompt: 'Use the Agent tool to start one general-purpose subagent, in the foreground (not in the background), whose task is: use the Write tool to create sub.txt containing S, then report done. When it returns, reply with just: done.',
+    ignore: ['watching', 'repeats'],
+    steps: [{ on: { event: 'PermissionRequest', agents: true }, pause: 1500, do: { keys: ENTER } }, { on: DONE }],
   }),
   one('question-dialogs', {
     launch: LAUNCHES.dialogs,

@@ -6,7 +6,7 @@
  */
 
 @layer tower.design {
-  :where(tower-menu, tower-menu-button, tower-combobox, tower-dialog) {
+  :where(tower-menu, tower-menu-button, tower-combobox, tower-dialog, tower-drawer, tower-popover, tower-choice, tower-tabs) {
     --ui-background: var(--panel);
     --ui-foreground: var(--ink);
     --ui-muted: var(--panel-2);
@@ -42,7 +42,7 @@
     -webkit-touch-callout: none;
   }
 
-  :is(tower-menu, tower-menu-button, tower-combobox, tower-dialog) [data-slot][hidden]:not([hidden="until-found"]) {
+  :is(tower-menu, tower-menu-button, tower-combobox, tower-dialog, tower-drawer, tower-popover, tower-collapsible, tower-tabs) [data-slot][hidden]:not([hidden="until-found"]) {
     display: none;
   }
 
@@ -52,7 +52,7 @@
     max-width: min(26rem, calc(100vw - 16px));
     max-height: var(--available-height);
     margin: 0;
-    padding: var(--ui-spacing) 0;
+    padding: var(--ui-spacing);
     overflow-y: auto;
     overscroll-behavior: contain;
     border: 1px solid var(--ui-border);
@@ -72,7 +72,8 @@
     display: flex;
     align-items: center;
     gap: calc(var(--ui-spacing) * 2);
-    padding: var(--ui-spacing) calc(var(--ui-spacing) * 2.5);
+    padding: var(--ui-spacing) calc(var(--ui-spacing) * 1.5);
+    border-radius: max(0px, var(--ui-radius) - var(--ui-spacing) - 1px);
     outline: none;
     cursor: default;
     user-select: none;
@@ -170,16 +171,16 @@
   }
 
   :where(tower-menu, tower-combobox) :is([data-slot="menu-group-label"], [data-slot="combobox-group-label"]) {
-    padding: var(--ui-spacing) calc(var(--ui-spacing) * 2.5) calc(var(--ui-spacing) / 2);
+    padding: var(--ui-spacing) calc(var(--ui-spacing) * 1.5) calc(var(--ui-spacing) / 2);
     color: var(--ui-muted-foreground);
-    font: var(--display-weight) 0.85em / 1.4 var(--display);
+    font: var(--label-weight) 0.85em / 1.4 var(--display);
     letter-spacing: var(--label-tracking);
     text-transform: var(--label-case);
   }
 
   tower-menu [data-slot="menu-separator"] {
     height: 1px;
-    margin: var(--ui-spacing) 0;
+    margin: var(--ui-spacing) calc(-1 * var(--ui-spacing));
     background: var(--ui-border);
   }
 
@@ -255,11 +256,12 @@
   }
 
   tower-combobox [data-slot="combobox-empty"]:not(:empty) {
-    padding: var(--ui-spacing) calc(var(--ui-spacing) * 2.5);
+    padding: var(--ui-spacing) calc(var(--ui-spacing) * 1.5);
     color: var(--ui-muted-foreground);
   }
 
-  tower-menu-button button {
+  /* Its own ⋯; a button of the page's inside it keeps the page's look. */
+  tower-menu-button button[data-tower-menu="dots"] {
     display: inline-grid;
     place-items: center;
     min-width: var(--control);
@@ -325,6 +327,7 @@
     margin: 0;
     padding: var(--sp-l) calc(var(--control) + 2 * var(--sp-l)) var(--sp-l) var(--sp-xl);
     border-bottom: 1px solid var(--ui-border);
+    color: var(--heading);
     font: var(--display-weight) var(--fs-l) / 1.2 var(--display);
     text-transform: var(--heading-case);
     letter-spacing: var(--heading-tracking);
@@ -365,4 +368,470 @@
       outline-offset: 1px;
     }
   }
+
+
+  /* Like a dialog, its parts open in the top layer, so the host takes no place in the page. */
+  :where(tower-drawer) {
+    position: fixed;
+  }
+
+  tower-drawer [data-slot="drawer-backdrop"] {
+    position: fixed;
+    inset: 0;
+    background: var(--backdrop);
+  }
+
+  /*
+   * The drawer places the sheet at its edge and moves it; the sheet is sized here. A bottom or top one is as tall as
+   * what it holds, never past most of the window, its body scrolling inside; a side one is the window's height.
+   */
+  tower-drawer [data-slot="drawer-content"] {
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border: 1px solid var(--ui-border);
+    background: var(--ui-background);
+    box-shadow: var(--ui-shadow);
+    color: var(--ui-foreground);
+    outline: none;
+  }
+
+  tower-drawer [data-slot="drawer-content"]:is([data-side="bottom"], [data-side="top"]) {
+    width: min(40rem, 100vw);
+    max-height: 85dvh;
+    margin-inline: auto;
+  }
+
+  /*
+   * A bottom sheet dragged past fully open (the touch driver leaves a little room there, and iOS bounces) shows its
+   * own surface below it, never the screen: its shadow repeats its box downwards in its background.
+   */
+  tower-drawer [data-slot="drawer-content"][data-side="bottom"] {
+    border-bottom: 0;
+    border-radius: var(--radius-card) var(--radius-card) 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
+    box-shadow: 0 40px 0 var(--ui-background), 0 80px 0 var(--ui-background), 0 120px 0 var(--ui-background), var(--ui-shadow);
+  }
+
+  tower-drawer [data-slot="drawer-viewport"][data-side="bottom"] {
+    overscroll-behavior: none !important;
+  }
+
+  tower-drawer [data-slot="drawer-content"][data-side="top"] {
+    flex-direction: column-reverse;
+    border-top: 0;
+    border-radius: 0 0 var(--radius-card) var(--radius-card);
+    padding-top: env(safe-area-inset-top);
+  }
+
+  tower-drawer [data-slot="drawer-content"]:is([data-side="left"], [data-side="right"]) {
+    width: min(22rem, 85vw);
+    height: 100dvh;
+  }
+
+  tower-drawer [data-slot="drawer-content"][data-side="left"] {
+    border-left: 0;
+    border-radius: 0 var(--radius-card) var(--radius-card) 0;
+  }
+
+  tower-drawer [data-slot="drawer-content"][data-side="right"] {
+    border-right: 0;
+    border-radius: var(--radius-card) 0 0 var(--radius-card);
+  }
+
+  tower-drawer [data-tower-drawer="grip"] {
+    flex: none;
+    width: 36px;
+    height: 4px;
+    margin: var(--sp-s) auto 0;
+    border-radius: 2px;
+    background: var(--line-strong);
+  }
+
+  tower-drawer [data-side="top"] [data-tower-drawer="grip"] {
+    margin: 0 auto var(--sp-s);
+  }
+
+  tower-drawer :is([data-side="left"], [data-side="right"]) [data-tower-drawer="grip"] {
+    display: none;
+  }
+
+  tower-drawer [data-slot="drawer-title"] {
+    flex: none;
+    display: block;
+    margin: 0;
+    padding: var(--sp-m) var(--sp-l) var(--sp-s);
+    color: var(--heading);
+    font: var(--display-weight) var(--fs-l) / 1.25 var(--display);
+    text-transform: var(--heading-case);
+    letter-spacing: var(--heading-tracking);
+    overflow-wrap: anywhere;
+  }
+
+  tower-drawer [data-slot="drawer-title"]:empty {
+    display: none;
+  }
+
+  tower-drawer [data-tower-drawer="body"] {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: var(--sp-s) var(--sp-l) var(--sp-l);
+  }
+  :where(tower-split) {
+    position: relative;
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    min-width: 0;
+    min-height: 0;
+  }
+
+  tower-split > [data-slot="resizable"] {
+    min-width: 0;
+    min-height: 0;
+  }
+
+  /* A pane fills its panel, which the SDK sizes. */
+  tower-split [data-slot="resizable-panel"] {
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  }
+
+  /*
+   * The grip takes no room: an 8px box over the panes' edge, its margins taking back its size, so a pointer over it is
+   * over the grip (its tip shows), and a line drawn in its middle.
+   */
+  tower-split [data-slot="resizable-handle"] {
+    position: relative;
+    z-index: 2;
+    outline: none;
+
+    &[data-orientation="horizontal"] {
+      width: 8px;
+      margin-inline: -4px;
+    }
+
+    &[data-orientation="vertical"] {
+      height: 8px;
+      margin-block: -4px;
+    }
+
+    &::after {
+      content: "";
+      position: absolute;
+      inset: 0 3px;
+      transition: background-color 0.15s ease-out;
+    }
+
+    &[data-orientation="vertical"]::after {
+      inset: 3px 0;
+    }
+
+    &:is([data-hovering], [data-dragging])::after {
+      background: var(--line-strong);
+    }
+
+    &:focus-visible::after {
+      background: var(--accent);
+      inset: 0 2px;
+    }
+
+    &[data-orientation="vertical"]:focus-visible::after {
+      inset: 2px 0;
+    }
+  }
+
+  /* Off, the sized pane takes its content's size over the SDK's inline one, and the grip is gone. */
+  tower-split[disabled] [data-slot="resizable-handle"] {
+    display: none;
+  }
+
+  tower-split[disabled] [data-tower-split="sized"] {
+    flex: 0 0 auto !important;
+  }
+
+  tower-split[disabled] [data-tower-split="rest"] {
+    flex: 1 1 0 !important;
+  }
+
+  /*
+   * Like a menu, its content opens in the top layer, so the host takes no place in the page. Its `align` attribute is
+   * also the browser's old presentational hint for text-align, which any rule overrides.
+   */
+  :where(tower-popover) {
+    position: fixed;
+    text-align: start;
+  }
+
+  /* Its own button's box: the page's button inside lays out as if the host weren't there. */
+  :where(tower-popover-button) {
+    display: contents;
+  }
+
+  /* Beside its button, never past the window: its body scrolls inside when its content is taller than the room. */
+  tower-popover [data-slot="popover-content"] {
+    box-sizing: border-box;
+    max-width: min(40rem, calc(100vw - 16px));
+    max-height: var(--available-height);
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border: 1px solid var(--ui-border);
+    border-radius: var(--radius-card);
+    background: var(--ui-background);
+    box-shadow: var(--ui-shadow);
+    color: var(--ui-foreground);
+    font-size: var(--ui-font-size);
+    outline: none;
+  }
+
+  tower-popover [data-tower-popover="body"] {
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: var(--sp-l);
+  }
+
+  /* Its buttons in a row that wraps where it is narrower than they are; each lays out as if its host weren't there. */
+  :where(tower-toolbar) {
+    display: block;
+  }
+
+  tower-toolbar [data-slot="toolbar"] {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px;
+  }
+
+  :where(tower-toolbar-button) {
+    display: contents;
+  }
+
+  /* The page's parts lay out as if the SDK's root and trigger weren't there; its panel is a block of its own. */
+  :where(tower-collapsible) {
+    display: block;
+  }
+
+  :where(tower-collapsible-button),
+  tower-collapsible > [data-slot="collapsible"] {
+    display: contents;
+  }
+
+  tower-collapsible [data-slot="collapsible-panel"] {
+    height: var(--collapsible-panel-height);
+    overflow: hidden;
+    transition: height 0.15s ease-out;
+  }
+
+  tower-collapsible [data-slot="collapsible-panel"]:is([data-starting-style], [data-ending-style]) {
+    height: 0;
+  }
+
+  :root[data-motion="reduce"] tower-collapsible [data-slot="collapsible-panel"] {
+    transition: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :root:not([data-motion="full"]) tower-collapsible [data-slot="collapsible-panel"] {
+      transition: none;
+    }
+  }
+  /* Never narrower than its items: a row too narrow for it wraps or gives room elsewhere. */
+  :where(tower-choice) {
+    display: inline-flex;
+  }
+
+  /* A sunk track, the chosen item raised on it by the indicator, which slides to a new choice. */
+  tower-choice [data-slot="segmented-control"] {
+    position: relative;
+    isolation: isolate;
+    flex: 1;
+    display: flex;
+    gap: var(--sp-2xs);
+    padding: var(--sp-2xs);
+    border-radius: var(--ui-radius);
+    background: var(--sunk);
+  }
+
+  tower-choice [data-slot="segmented-control-indicator"] {
+    position: absolute;
+    z-index: -1;
+    top: var(--segmented-control-indicator-top);
+    left: var(--segmented-control-indicator-left);
+    width: var(--segmented-control-indicator-width);
+    height: var(--segmented-control-indicator-height);
+    border-radius: var(--ui-radius);
+    background: var(--ui-background);
+    box-shadow: 0 1px 2px #0003;
+    transition-property: top, left, width, height;
+    transition-duration: 0.15s;
+    transition-timing-function: ease-out;
+
+    &:not([data-visible]) {
+      display: none;
+    }
+
+    &[data-activation-direction="none"] {
+      transition: none;
+    }
+  }
+
+  :root[data-motion="reduce"] tower-choice [data-slot="segmented-control-indicator"] {
+    transition: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :root:not([data-motion="full"]) tower-choice [data-slot="segmented-control-indicator"] {
+      transition: none;
+    }
+  }
+
+  /* Each item as wide as its label and its padding; a stretched control shares the room left among them. */
+  tower-choice [data-slot="segmented-control-item"] {
+    flex: 1 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--sp-xs);
+    padding: var(--sp-2xs) var(--sp-l);
+    border-radius: var(--ui-radius);
+    color: var(--ui-muted-foreground);
+    font: 700 var(--ui-font-size) / 1.4 var(--ui-font-sans);
+    white-space: nowrap;
+    cursor: pointer;
+    user-select: none;
+    outline: none;
+
+    &:hover,
+    &[data-checked] {
+      color: var(--ui-foreground);
+    }
+
+    &[data-disabled] {
+      opacity: 0.5;
+      cursor: default;
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--ui-ring);
+      outline-offset: -1px;
+    }
+
+    & svg {
+      width: 12px;
+      height: 12px;
+      flex: none;
+    }
+  }
+
+  :where(tower-tabs) {
+    display: block;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  /* A row of tabs over the panels, or a column beside them; a panel scrolls inside its room. */
+  tower-tabs [data-slot="tabs"] {
+    display: grid;
+    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+    height: 100%;
+    min-height: 0;
+
+    &[data-orientation="vertical"] {
+      grid-template: minmax(0, 1fr) / auto minmax(0, 1fr);
+    }
+  }
+
+  tower-tabs [data-slot="tabs-list"] {
+    display: flex;
+    gap: var(--sp-2xs);
+    padding: var(--sp-2xs);
+    overflow: auto;
+    border-bottom: 1px solid var(--ui-border);
+
+    &[data-orientation="vertical"] {
+      flex-direction: column;
+      min-width: 10rem;
+      padding: var(--sp-s);
+      border-bottom: 0;
+      border-inline-end: 1px solid var(--ui-border);
+    }
+  }
+
+  tower-tabs [data-slot="tabs-tab"] {
+    flex: none;
+    padding: var(--sp-xs) var(--sp-l);
+    border: 0;
+    border-radius: var(--ui-radius);
+    background: none;
+    color: var(--ui-muted-foreground);
+    font: 600 var(--ui-font-size) / 1.4 var(--ui-font-sans);
+    text-align: start;
+    white-space: nowrap;
+    cursor: pointer;
+    outline: none;
+
+    &:hover {
+      background: var(--hover);
+      color: var(--ui-foreground);
+    }
+
+    &[data-selected] {
+      background: var(--sunk);
+      color: var(--ui-foreground);
+    }
+
+    &[data-disabled] {
+      opacity: 0.5;
+      cursor: default;
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--ui-ring);
+      outline-offset: -2px;
+    }
+  }
+
+  tower-tabs [data-tower-tabs="panels"] {
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    min-height: 0;
+  }
+
+  tower-tabs [data-slot="tabs-panel"] {
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: var(--sp-l);
+    outline: none;
+
+    &:focus-visible {
+      outline: 2px solid var(--ui-ring);
+      outline-offset: -2px;
+    }
+  }
+}
+
+@layer tower.elements {
+  tower-zoom { display: flex; }
+  tower-zoom-frame {
+    flex: 1;
+    min-width: 0;
+    padding: var(--zoom-padding, 0);
+    position: relative;
+    overflow: clip;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    cursor: grab;
+  }
+  tower-zoom-frame:active { cursor: grabbing; }
+  tower-zoom-frame [data-zoom-world] { position: absolute; left: 0; top: 0; width: max-content; transform-origin: 0 0; }
+  tower-zoom-frame [data-zoom-world] > img { display: block; max-width: none; max-height: none; -webkit-user-drag: none; }
 }

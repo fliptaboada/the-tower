@@ -11,7 +11,7 @@
  * document into its sections and `sectionsHtml` draws each one, both from one split, so every renderer splits a
  * document the same way.
  */
-import { Marked, type Token, type Tokens, type TokensList } from 'marked'
+import { Marked, Renderer, type Token, type Tokens, type TokensList } from 'marked'
 import { esc } from './format.ts'
 import { fenceLang, highlightCss, highlightLines } from './highlight.ts'
 import { sourceMark, type SourceLines } from './source-lines.ts'
@@ -49,9 +49,17 @@ const imageHtml = ({ href, title, text }: Tokens.Image) => `<img src="${esc(href
 const fenceHtml = ({ text, lang }: Tokens.Code) =>
   `<figure class="code"><button type="button" data-copy-code aria-label="copy the code">copy</button><pre><code>${highlightLines(text.split('\n'), fenceLang(lang)).join('\n')}</code></pre></figure>\n`
 
+const tables = new Renderer()
+
+/** A table in a box of its own that scrolls sideways when the table is wider than the text, the table itself left a table. */
+function tableHtml(this: Renderer, token: Tokens.Table) {
+  return `<div class="table-scroll">${tables.table.call(this, token)}</div>\n`
+}
+
 const words = new Marked({
   breaks: true,
   renderer: {
+    table: tableHtml,
     html: ({ text, block }) => (block ? `<p>${esc(text.trim())}</p>\n` : esc(text)),
     code: fenceHtml,
     link(token) {
@@ -65,6 +73,7 @@ const words = new Marked({
 
 const documents = new Marked({
   renderer: {
+    table: tableHtml,
     link(token) {
       return linkHtml(token, this.parser.parseInline(token.tokens), '')
     },
@@ -98,13 +107,22 @@ export function documentHtml(text: string, url: string) {
 
 /**
  * One section of a document: `n`, its place (0 the text before the first heading it is split at); `heading`, that
- * heading's words as plain text, none for section 0; `body`, its markdown as written. @since 1.118
+ * heading's words as plain text, none for section 0; `title`, section 0's alone, the words of the heading it opens with
+ * when it opens with one (a document's title, above the headings it is split at); `body`, its markdown as written.
+ * @since 1.118, `title` @since 2.60
  */
-export type Section = { n: number; heading?: string; body: string }
+export type Section = { n: number; heading?: string; title?: string; body: string }
 
 /** A heading's words as plain text: its inline marks dropped. */
 const plain = (tokens: Token[] | undefined): string =>
   (tokens ?? []).map((t) => ('tokens' in t && t.tokens?.length ? plain(t.tokens) : 'text' in t ? (t.text as string) : '')).join('')
+
+/** The level of heading a document is split at: the shallowest that occurs more than once, `Infinity` when none does. */
+const splitDepth = (lexed: TokensList) => {
+  const counts = new Map<number, number>()
+  for (const t of lexed) if (t.type === 'heading') counts.set((t as Tokens.Heading).depth, (counts.get((t as Tokens.Heading).depth) ?? 0) + 1)
+  return Math.min(...[...counts].filter(([, n]) => n > 1).map(([d]) => d))
+}
 
 /**
  * A document's top-level tokens, lexed once, split before each heading of the shallowest level that occurs more than
@@ -112,10 +130,7 @@ const plain = (tokens: Token[] | undefined): string =>
  * nothing but blank lines; a document with no level repeated is one section.
  */
 const split = (lexed: TokensList): { n: number; heading?: Tokens.Heading; tokens: Token[] }[] => {
-  const headings = lexed.filter((t): t is Tokens.Heading => t.type === 'heading')
-  const counts = new Map<number, number>()
-  for (const h of headings) counts.set(h.depth, (counts.get(h.depth) ?? 0) + 1)
-  const depth = Math.min(...[...counts].filter(([, n]) => n > 1).map(([d]) => d))
+  const depth = splitDepth(lexed)
   const chunks: { n: number; heading?: Tokens.Heading; tokens: Token[] }[] = [{ n: 0, tokens: [] }]
   for (const t of lexed) {
     if (t.type === 'heading' && (t as Tokens.Heading).depth === depth) chunks.push({ n: chunks.length, heading: t as Tokens.Heading, tokens: [] })
@@ -125,8 +140,83 @@ const split = (lexed: TokensList): { n: number; heading?: Tokens.Heading; tokens
 }
 
 /** A document's sections, as `split` cuts it: each one's place, heading and markdown. @since 1.118 */
-export const sectionsOf = (text: string): Section[] =>
-  split(documents.lexer(text)).map(({ n, heading, tokens }) => ({ n, ...(heading && { heading: plain(heading.tokens) }), body: tokens.map((t) => t.raw).join('') }))
+export const sectionsOf = (text: string): Section[] => split(documents.lexer(text)).map(sectionOf)
+
+/** A chunk `split` cut as a section. */
+const sectionOf = ({ n, heading, tokens }: ReturnType<typeof split>[number]): Section => {
+  const opening = heading ? undefined : tokens.find((t) => !UNDRAWN.has(t.type))
+  return {
+    n,
+    ...(heading && { heading: plain(heading.tokens) }),
+    ...(opening?.type === 'heading' && { title: plain((opening as Tokens.Heading).tokens) }),
+    body: tokens.map((t) => t.raw).join(''),
+  }
+}
+
+/**
+ * A heading below the level a document is split at, with what it heads: `heading`, its words as plain text; `depth`,
+ * its level; `section`, the `n` of the section it is in; `from` and `to`, the source lines it runs over, from its
+ * heading to the last block before the next heading at its level or shallower, or its section's end; `body`, its
+ * markdown as written. A sub-section holds the sub-sections under it. @since 2.73
+ */
+export type Subsection = { heading: string; depth: number; section: number; from: number; to: number; body: string }
+
+/**
+ * A document's sub-sections, by the parse that cuts its sections, in source order: one for each top-level heading
+ * deeper than the level it is split at, but the one section 0 opens with, which titles it and is its part already. A
+ * document with no level repeated, one section, has none.
+ * @since 2.73
+ */
+export function subsectionsOf(text: string): Subsection[] {
+  const lexed = documents.lexer(text)
+  const depth = splitDepth(lexed)
+  const lines = linesOf(lexed)
+  return split(lexed).flatMap(({ n, tokens }) => {
+    const opening = n === 0 ? tokens.find((t) => !UNDRAWN.has(t.type)) : undefined
+    return tokens.flatMap((t, at) => {
+      if (t.type !== 'heading' || (t as Tokens.Heading).depth <= depth || t === opening) return []
+      const own = (t as Tokens.Heading).depth
+      const end = tokens.findIndex((u, i) => i > at && u.type === 'heading' && (u as Tokens.Heading).depth <= own)
+      const run = tokens.slice(at, end < 0 ? undefined : end)
+      const drawn = run.filter((u) => !UNDRAWN.has(u.type))
+      return [{ heading: plain((t as Tokens.Heading).tokens), depth: own, section: n, from: lines.get(t)!.from, to: lines.get(drawn.at(-1)!)!.to, body: run.map((u) => u.raw).join('') }]
+    })
+  })
+}
+
+/**
+ * One entry of a document's contents: `section`, the place in `sectionsOf` of the section it is in; `label`, what it
+ * reads; `sub`, whether it is a heading one level below the one the document is split at, rather than its section's
+ * own; `line`, the source line a sub-heading is written on, which `sectionsHtml` names before its html.
+ */
+export type ContentsEntry = { section: number; label: string; sub: boolean; line: number }
+
+/**
+ * A document's contents, by the parse that cuts its sections: each section as its gutter row reads it
+ * (`sectionLabels`), followed by its top-level headings one level below the one it is split at, in source order.
+ */
+export function contentsOf(text: string): ContentsEntry[] {
+  const lexed = documents.lexer(text)
+  const depth = splitDepth(lexed)
+  const lines = linesOf(lexed)
+  const chunks = split(lexed)
+  const labels = sectionLabels(chunks.map(sectionOf))
+  return chunks.flatMap(({ tokens }, section) => [
+    { section, label: labels[section], sub: false, line: lines.get(tokens[0])!.from },
+    ...tokens
+      .filter((t): t is Tokens.Heading => t.type === 'heading' && (t as Tokens.Heading).depth === depth + 1)
+      .map((h) => ({ section, label: plain(h.tokens), sub: true, line: lines.get(h)!.from })),
+  ])
+}
+
+/** The fewest entries a document has contents for. */
+const CONTENTS_MIN = 3
+
+/** A document's contents as a reader is offered them: `contentsOf`'s entries when there are enough to navigate, else none. */
+export const contentsShown = (text: string): ContentsEntry[] => {
+  const entries = contentsOf(text)
+  return entries.length >= CONTENTS_MIN ? entries : []
+}
 
 /** The source lines of each of a document's top-level tokens, in order: a token begins where the ones before it end. */
 const linesOf = (lexed: TokensList): Map<Token, SourceLines> => {
@@ -160,14 +250,15 @@ export function sectionsHtml(text: string, url: string): string[] {
 }
 
 /**
- * What each section's row in a gutter reads, naming exactly one section: its heading; section 0's "Before the first
- * heading", or "The whole document" when it is the only one. In source order, a label an earlier row already reads is
- * numbered with the smallest ` · n` (from 2) no earlier row reads: "Notes", "Notes · 2". @since 1.118
+ * What each section's row in a gutter reads, naming exactly one section: its heading; for section 0, the heading it
+ * opens with (a title above the headings it is split at), else "Before the first heading", or "The whole document"
+ * when it is the only one. In source order, a label an earlier row already reads is numbered with the smallest ` · n`
+ * (from 2) no earlier row reads: "Notes", "Notes · 2". @since 1.118
  */
 export function sectionLabels(sections: Section[]): string[] {
   const read = new Set<string>()
   return sections.map((s) => {
-    const label = s.heading ?? (sections.length === 1 ? 'The whole document' : 'Before the first heading')
+    const label = s.heading ?? s.title ?? (sections.length === 1 ? 'The whole document' : 'Before the first heading')
     let unique = label
     for (let n = 2; read.has(unique); n++) unique = `${label} · ${n}`
     read.add(unique)
@@ -181,7 +272,7 @@ export const fenceText = (button: { closest(selector: string): { querySelector(s
 /** `markdownHtml` drawn inside an element of class `md`, at any width; reads the design's tokens from `/design.css`. */
 export const markdownCss = `.md { overflow-wrap: anywhere; }
 .md > :first-child { margin-top: 0; } .md > :last-child { margin-bottom: 0; }
-.md p, .md ul, .md ol, .md blockquote, .md table, .md figure { margin: .6em 0; }
+.md p, .md ul, .md ol, .md blockquote, .md .table-scroll, .md figure { margin: .6em 0; }
 .md :is(h1, h2, h3, h4, h5, h6) { margin: 1em 0 .4em; font: 800 1.05em/1.3 var(--display); }
 .md h1 { font-size: 1.3em; } .md h2 { font-size: 1.15em; }
 .md ul, .md ol { padding-left: 1.4em; } .md li { margin: .15em 0; }
@@ -189,7 +280,7 @@ export const markdownCss = `.md { overflow-wrap: anywhere; }
 .md img { max-width: 100%; height: auto; }
 .md hr { border: 0; border-top: 1px solid var(--line); margin: 1em 0; }
 .md blockquote { padding: 0 1em; border-left: 3px solid var(--line); color: var(--muted); }
-.md table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; }
+.md .table-scroll { max-width: 100%; overflow-x: auto; } .md table { border-collapse: collapse; }
 .md th, .md td { border: 1px solid var(--line); padding: var(--sp-xs) var(--sp-m); text-align: left; } .md th { background: var(--sunk); }
 .md code { font: .88em var(--mono); background: var(--sunk); padding: .1em .35em; border-radius: var(--radius); overflow-wrap: anywhere; }
 .md figure.code { position: relative; margin-inline: 0; }

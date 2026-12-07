@@ -77,11 +77,11 @@ its floor's preferred one.
 | `user.name` | The name the user's review notes are signed with: text with no `·`, no line break and no space at either end. | `user` |
 | `editor` | How the tower opens things in the user's editor, three argv templates: `window` opens `{dir}` in a new window, `open` opens `{path}` (a file or folder), `goto` opens `{path}` at `{line}`. Set all three or none. | VS Code's `code` |
 | `callsigns` | The names workers are called by, the same on every floor: each an upper case letter, then upper case letters and digits, none twice. A list replaces the tower's names; `{"names": [...], "mode": "add"}` adds yours to them, a name already among them taken once (`mode` is `"replace"` when left out). Read when a worker starts: a change names new workers only. | the tower's list |
-| `renderers` | Renderers served at `/r/<name>/`, by name: `root`, the absolute directory of its built files; `entry`, its page in it (`index.html` unless set); `settings`, its own configuration, passed through unread; `themes`, the absolute paths of stylesheets its pages load after their own, after the accepted extensions' themes, each outweighing the renderer's rules whatever its selectors weigh (see [docs/extending.md](extending.md#write-a-theme)); `layout`, the default arrangement of its regions, by region id (`order`, `hidden`, `open`, `options`; and for what extensions contribute, `pinned` and `unpinned` ids, an `overflow` form among the region's `overflows`, the budgets `lines`, `badges` and `actions`, and `onScreen`), over its own `renderer.json`'s and under the viewer's, each view's `options` checked against its manifest's and the rest against the regions that read them (see [docs/extending.md](extending.md#when-a-region-is-full)). A new name adds a renderer; `page`, `week`, `tower3d` or the name of a renderer an extension contributes overrides its fields, so `settings` alone sets an extension's renderer's (an entry with no `root` over nothing serves nothing, and `tower config check` warns of it). | the built-ins and the extensions' |
+| `renderers` | Renderers served at `/r/<name>/`, by name: `root`, the absolute directory of its built files; `entry`, its page in it (`index.html` unless set); `settings`, its own configuration, passed through unread; `theme`, the id (`<provides>/<name>`) of a theme an accepted extension offers it, which its pages load after their own (unset: the renderer's own look; `tower config check` names an id nothing offers); `themes`, the absolute paths of stylesheets its pages load after that theme, each outweighing the renderer's rules whatever its selectors weigh (see [docs/extending.md](extending.md#write-a-theme)); `layout`, the default arrangement of its regions, by region id (`order`, `hidden`, `open`, `options`; and for what extensions contribute, `pinned` and `unpinned` ids, an `overflow` form among the region's `overflows`, the budgets `lines`, `badges`, `actions` and `views`, and `onScreen`; for a region of arity `all`, `folded`), over its own `renderer.json`'s and under the viewer's, each view's `options` checked against its manifest's and the rest against the regions that read them (see [docs/extending.md](extending.md#when-a-region-is-full)). A new name adds a renderer; `page`, `week`, `tower3d`, `doc`, `phone` or the name of a renderer an extension contributes overrides its fields, so `settings` alone sets an extension's renderer's (an entry with no `root` over nothing serves nothing, and `tower config check` warns of it). | the built-ins and the extensions' |
 | `renderer` | The renderer `/` opens, by name. | `page` |
 | `worktrees` | How the tower cuts worktrees: see [Worktrees](#worktrees). A project's own win per key. | |
 | `hiring` | How far `tower hire` goes: see [Hiring](#hiring). A project's own win per key. | |
-| `brief.pairs` | How many of a conversation's last turns a worker's brief shows, each a prompt with Claude's latest answer to it. A project's own wins. | 2 |
+| `brief.pairs` | Deprecated, to be removed at 3.0: a brief shows each conversation whole. How many of a conversation's last turns a worker's brief shows, each a prompt with Claude's latest answer to it; the brief's "earlier turns" reads the rest. A project's own wins. | every turn |
 | `port` | The loopback port the tower serves on, `http://127.0.0.1:<port>`: the user's page and the API. A whole number from 1 to 65535. The tower reads it when it starts: after a change, `tower down tower`, then `tower up tower`. | 4317 |
 | `hosts` | Names the tower answers to beside `127.0.0.1` and `localhost`, such as `["mini.localhost"]`: the page opens at `http://<name>:<port>`, or at the bare name behind a proxy on port 80 or 443. Browsers send every `*.localhost` name to the machine itself, so those need nothing else; another name needs its own DNS record or `/etc/hosts` line. Lower case host names, no port or scheme. A POST must carry the Origin of the name it was sent to. Read on every request: an edit holds at once. | none |
 | `retention.days` | How long after its worker ended a session's log stays plain before Tidy offers to archive it (gzip it in place), and after its month closed a stream's month file (an extension's system stream, such as the quota probe's reads, or a floor's policy runs and approvals). | never |
@@ -95,10 +95,12 @@ a region that holds what extensions contribute takes:
 
 | Key | What |
 |---|---|
-| `pinned` | Action ids (`<cap>/<command>`, or a verb's `<cap>/<verb>`) or an extension's capability for its lines, drawn first in this order and kept in place while there is room. Pins merge over the layers: the viewer's first, then these, then the renderer's own. |
+| `pinned` | Action ids (`<cap>/<command>`, or a verb's `<cap>/<verb>`) or an extension's capability for its lines (view ids in `board.nav`), drawn first in this order and kept in place while there is room. Pins merge over the layers: the viewer's first, then these, then the renderer's own. |
 | `unpinned` | Ids the renderer's own layout pins that this layer drops. The viewer's `unpinned`, set from the page, drops a pin made here. |
 | `overflow` | The form the region is drawn in when full, one of the forms its `renderer.json` lists in `overflows`: `menu`, `count`, `wrap` or `scroll`. |
 | `lines`, `badges`, `actions` | How many of each a `menu` region draws in place at most, or a `count` region exactly; pins and the region's own controls don't count. `0` under `menu` is pins only. |
+| `views` | In a region that opens its views elsewhere (`board.nav`): how many entries a `menu` region draws in place, after its pins, at most (the tower page keeps fewer when its row is too narrow); the rest behind More…. `pinned` there names views by id. |
+| `folded` | In a region of arity `all` (`board.sections`): the views drawn folded to their heading and tally, by view id. The highest layer's list is taken whole, so a viewer who folds or opens a section on their screen replaces the config's. Another region refuses it; an id no view has is a warning. |
 | `onScreen` | `false`: the region's buttons are in the menu only: its pinned actions and lines drawn and no others, in any form, its badges kept, since they are information; the subject's menu and the palette still reach every one. Only a region its `renderer.json` gives a `label` takes it; one labelled and holding nothing draws the renderer's own buttons, and takes `onScreen` alone. |
 
 ```json
@@ -163,7 +165,7 @@ depends on it; a page already open keeps its client modules until it reloads.
 |---|---|---|
 | `path` | The absolute folder holding a new extension's `extension.json`, whose `id` must be the key. Read only for an id no bundled extension has. | required for a new id |
 | `off` | `true` turns it off everywhere: what requires its capability doesn't start. | `false` |
-| `settings` | Its settings, parsed by its manifest's `settings` schema, defaults filled in; an extension without one takes none. | its schema's defaults |
+| `settings` | Its settings, parsed by its manifest's `settings` schema, defaults filled in; an extension without one takes none. The settings its schema marks with `x-settings` are also set from the settings dialog, which writes the system's value here; a floor's own is changed here alone. | its schema's defaults |
 | `guidance` | What it tells the workers, over its manifest's `guidance`: `brief` (one line, at most 200 characters, listed by `tower whoami`) and `full` (at most 4000, printed by `tower x <capability>`) replace the manifest's; `also` is added after the full text as "The user adds: …". Without a brief of its own or the manifest's, it is refused. | the manifest's |
 
 ```json
@@ -223,8 +225,8 @@ use, stays for you to Tidy by hand.
 | Setting | Takes | Unset |
 |---|---|---|
 | `reap` | End the processes the worker left, unless someone on duty works in its checkout, main's included: a process names no checkout, and may serve a worker sharing it (a dev server). A server the worker started for you ends too, though you may still have it open: leave `reap` off where workers start servers you keep using. | `false` |
-| `worktrees` | Remove its worktree, if nobody is in it, it is clean and its branch is absorbed into its base (landed, not only pushed). | `false` |
-| `branches` | Delete the kept branch its worktree held, if absorbed. | `false` |
+| `worktrees` | Remove its worktree, if nobody is in it, it is clean and its branch is absorbed into its base or origin's default (landed, not only pushed). | `false` |
+| `branches` | Delete the kept branches the tower cut under its checkout, if absorbed. | `false` |
 | `extensions` | Apply the extensions' Tidy entries that name its checkout, unless someone on duty works in it: the reviews extension's landed thread, filed. | `false` |
 
 ```json
@@ -233,8 +235,8 @@ use, stays for you to Tidy by hand.
 
 ### Floors
 
-The bundled extension `floors` adds floors from the tower and changes a floor's repos. New floor, beside Floors and
-Stats in the tower page's sidebar (and in the palette), opens a form for a folder already on the machine, a git
+The bundled extension `floors` adds floors from the tower and changes a floor's repos. New floor, at the end of the
+entries row in the tower page's sidebar (and in the palette), opens a form for a folder already on the machine, a git
 repository cloned from its URL, or a new project (a folder, `git init` and a first commit holding a README, so
 worktrees can be cut from it). A clone runs as a job, so restarting the tower doesn't stop it, and a note in the
 sidebar follows it until its floor is added; nothing can type into it, so a repository that asks for a password fails,
@@ -351,9 +353,12 @@ Modifiers match exactly: `Alt+J` doesn't fire on ⌥⇧J. Where a chord fires is
 | `home` (back to the skyline) | global | `Escape` |
 | `sidebar` | global | `Meta+B` |
 | `palette` (the command palette) | global | `Meta+K` |
+| `scheme` (light or dark: the other scheme than the one drawn, as the sidebar's button does) | global | none |
+| `settings` (the settings dialog, the palette's Settings…) | global | none |
+| `theme` (the settings dialog at Appearance, the palette's Theme…) | global | none |
 | `help` (the `?` sheet) | global | `?` |
 | `spawn` (the new-worker form on the floor in focus, or on the draft in focus) | global | none |
-| `send-home` (send the selected worker home with every worker under it that runs, asked first) | global | `Alt+W` |
+| `send-home` (send the selected worker home with every worker under it that runs, or let it go when it is stranded, asked first) | global | `Alt+W` |
 | `spawn-pick` (the floors, picked by typing a name, then the new-worker form on the one picked) | global | none |
 | `pane-terminal`, `pane-brief`, `pane-changes` | global | `Ctrl+Shift+1` … `Ctrl+Shift+3` |
 | `reviews/thread` (the reviews extension's tab) | global | `Ctrl+Shift+4` |

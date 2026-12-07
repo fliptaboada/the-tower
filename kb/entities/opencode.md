@@ -4,8 +4,8 @@
   "name": "opencode",
   "summary": "The opencode v2 TUI, the tower's second runtime: one standalone server per session in a real PTY, configured through its env and read through the tower's plugin on its event bus.",
   "in": "tower",
-  "reviewed": "2026-11-18",
-  "refs": ["hub/src/shared/opencode.ts#OPENCODE_TESTED", "hub/src/shared/opencode.ts#OPENCODE_SURFACES", "hub/src/shared/launch-opencode.ts", "hub/src/mod/opencode/tui.ts", "hub/src/opencode-state.ts#sweepOpencodeStates", "hub/src/bridge/runtimes/opencode.ts#normalizeOpencode", "hub/test/opencode.test.ts", "hub/src/doctor.ts#readiness", "hub/src/shared/spawn-form.ts#modelNote"],
+  "reviewed": "2026-12-04",
+  "refs": ["hub/src/shared/opencode.ts#OPENCODE_TESTED", "hub/src/shared/launch-opencode.ts", "hub/src/mod/opencode/tui.ts", "hub/src/opencode-state.ts#sweepOpencodeStates", "hub/src/bridge/runtimes/opencode.ts#normalizeOpencode", "hub/test/opencode.test.ts", "hub/src/doctor.ts#readiness", "hub/src/shared/spawn-form.ts#modelNote", "hub/src/bridge/runtimes/opencode-asks.ts#opencodeAsks", "hub/src/bridge/runtimes/opencode-asks.ts#readOpencodeDialog", "hub/scripts/runtime-check.opencode.scenarios.ts"],
   "links": [
     { "to": "tower-mod", "verb": "triggers", "carries": "bus events to the tower's opencode plugin (session.*, permission.*, form.*, mcp.status.changed) and its tool, shell and session context hooks" }
   ]
@@ -13,27 +13,25 @@
 ---
 A session runs opencode when its spawn names `runtime: 'opencode'` and the config has a `runtimes.opencode` key; a
 session's runtime is fixed for its life and its resume chain. The releases the tower is tested on are
-[`OPENCODE_TESTED`](ref:hub/src/shared/opencode.ts#OPENCODE_TESTED), beside the surfaces of opencode's it reads
-([`OPENCODE_SURFACES`](ref:hub/src/shared/opencode.ts#OPENCODE_SURFACES)): the v2 plugin API and its bus events change
-between minor releases, so a session outside the range is flagged on the board, and the range moves only after
-`tool:opencode-check` reads a release clean ([[new-opencode-release]]). A v1 opencode refuses the plugin.
+[`OPENCODE_TESTED`](ref:hub/src/shared/opencode.ts#OPENCODE_TESTED): a session outside the range is flagged on the
+board, and how the range moves is [[new-opencode-release]]. A v1 opencode refuses the plugin.
 
 **How a session starts** ([`launch-opencode.ts`](ref:hub/src/shared/launch-opencode.ts)). Every session runs its own
 server (`--standalone`): opencode applies its config when its server starts, so a session attached to a running
 server would read that server's config, another session's brief or no plugin, without a word. The config reaches it
 as `OPENCODE_CONFIG_CONTENT`, which opencode merges over the user's and the project's own: the tower's plugin with the
-brief as its option, the plugins the config and the floor's extensions name, the tower's skills, and the model, its
-effort as the model's variant (`provider/model#effort`). A key it leaves out is the user's or the project's to set
+brief as its option, the plugins the config and the floor's extensions name
+([`configOf`](ref:hub/src/shared/launch-opencode.ts#configOf)), the tower's skills, and the model, its effort as the model's variant
+(`provider/model#effort`). A key it leaves out is the user's or the project's to set
 in their own `opencode.json`, such as `experimental.location_idle_timeout`: opencode unloads a directory's plugins
-after an hour with no session running (unless set) and loads them back only with the next prompt. The user's config
-dir, credentials and saved conversations stay theirs, and the skills and
+after an hour with no session running (unless set) and loads them back only with the next prompt. The user's config dir, credentials and saved conversations stay theirs, and the skills and
 global instructions opencode loads by default (its own, and the user's `~/.claude` ones) keep loading. The first
 prompt goes as `--prompt`, which opencode submits once it is ready; a resume opens the saved conversation with `-s`.
 
 **Its callsign in the TUI** ([`tui.ts`](ref:hub/src/mod/opencode/tui.ts)). opencode's TUI loads the TUI part of every
 plugin its server loads, from the same directory, so the tower's plugin shows the worker's callsign right-aligned above
-the composer (the `session.composer.top` slot), where Claude shows `--name`. As of 2.2.5 the server's plugin options
-don't reach a plugin's TUI part: the server hands the TUI only the plugin's path. So every launch, spawn and resume, sets
+the composer (the `session.composer.top` slot), where Claude shows `--name`. The server's plugin options don't reach a
+plugin's TUI part: the server hands the TUI only the plugin's path. So every launch, spawn and resume, sets
 the callsign as `TOWER_CALLSIGN`, the name the tower logged as `tower.named`. opencode's home screen, where a worker
 spawned with no prompt waits, has no slot near its composer, so the label shows from the first prompt on. The part is
 plain calls into OpenTUI's Solid renderer, which opencode hands every TUI plugin as `@opentui/solid`, so it needs no JSX
@@ -53,11 +51,11 @@ session. opencode's cost is its conversation's, cumulative across every session 
 count comes from what each step and compaction charged ([[log-reductions]]). opencode names a conversation itself;
 the title stays in the normalized stream (`conversation.titled`) with no card field.
 
-**What it can't offer.** The board says so per runtime (`board.runtimes.opencode`: no `blocked` or `watching`
-status; `absent` rate limits, `watching`, messages between workers, and slash commands
-other than `/compact`, which run in the TUI process the plugin can't see). Its workers are told in their brief that
+**What it can't offer.** The board says so per runtime (`board.runtimes.opencode`,
+[`DECLARED`](ref:hub/src/bridge/board.ts#DECLARED)): no `blocked` or `watching` status, no rate limits, no messages
+between workers, and no slash commands other than `/compact`, which run in the TUI process the plugin can't see. Its workers are told in their brief that
 it has no messaging of its own between workers, unless a line after it gives them a tool for it: the messages
-extension does (its own repository, agencyenterprise/tower-extension-messages, added by path). The models it offers are those its latest session reported, which leaves out
+extension does (its own repository, agencyenterprise/tower-extension-messages, added by path; a fork addition). The models it offers are those its latest session reported, which leaves out
 providers defined in an `opencode.json`, and a model it doesn't know runs on its default without a word: so its list
 is not complete (`absent: modelList`), and the new-worker form and `tower hire` take any model id, saying when it isn't
 in the list ([[web-tower]], [[tower-cli]]). Its default model is the one its spawns that asked for none ran on: the
@@ -76,10 +74,41 @@ milliseconds, before the hire settles, but one that takes longer to fail (a wrap
 only its card says so.
 
 **When the plugin stops hearing it.** The plugin's subscribe loop posts `plugin.failed` with its error when it dies;
-the normalizer reads it as `events.lost`, the fold keeps the error, and the card says it (`card.eventsLost`, API 2.4),
+the normalizer reads it as `events.lost`, the fold keeps the error, and the card says it (`card.eventsLost`),
 drawn as the shared gist: the tower stopped hearing opencode, its status stands where the events stopped, and, while
-it still runs, a kill and a resume start a fresh plugin; an ended card keeps the fact without the advice. It holds for the rest of the session: a plugin reload after it is not read as
-hearing it again.
+it still runs, a kill and a resume start a fresh plugin; an ended card keeps the fact without the advice. It holds for the rest of the session: a plugin reload
+after it is not read as hearing it again.
+
+**Its dialogs** (recorded on 2.2.5; [`opencodeAsks`](ref:hub/src/bridge/runtimes/opencode-asks.ts#opencodeAsks)
+answers them by keys, [[ask-by-keys]]). A permission ("△ Permission required", the command or the edit's diff) ends
+in one row of buttons, `Allow once  Always allow  Reject`: ←/→ move between them and wrap, Enter confirms, and
+"Always allow" takes no second step. Questions ("Questions") draw numbered options, `N. <label>`, the last `Type your
+own answer`, which typing replaces inline; ↑/↓ move, Enter picks (or toggles, on a question taking several answers,
+drawn `[ ]`/`[✓]`). The own answer is edited only while open: a character typed opens it (and Enter, on a question
+taking several answers, while it is unchecked: both check it; Enter on it checked unchecks it and leaves it closed); moving off it and back closes it, its check put back if it holds what it
+held when opened; erase does nothing while it is closed. The hint under the options names what Enter does (`submit`,
+`confirm`, `toggle`, `edit`, `done`), and reads `esc close` while the own answer is open. Several questions are tabs, their titles in a row ending in `Submit`, the one shown in bold:
+Enter on a one-answer question picks and moves to the next tab, Tab moves on from a several-answer one, and the
+`Submit` tab reads each question back as `<title>: <answers>` before Enter sends them. No text marks the highlight:
+it is a colour from the user's theme, a background on the highlighted button and a foreground on the highlighted
+question's number, so [`readOpencodeDialog`](ref:hub/src/bridge/runtimes/opencode-asks.ts#readOpencodeDialog)
+reads it as the one row or button unlike the others, and refuses a screen where it can't tell. Esc answers (it
+rejects a permission, dismisses a form), so nothing backs out by it. A reject takes no reason in the TUI, so a denial
+with one is refused `not_offered`; answering through opencode's server, which might carry one, is the draft
+`balmy-lantern`. Parallel calls raise their asks at once and the TUI shows them one after another. Too short a
+terminal draws the buttons off screen, and the verb refuses `not_shown`.
+
+**Where its asks are named.** A permission arrives as `permission.asked` (`data.id`, the request `per_…`;
+`data.source.id`, the tool call `call_…`; `data.action`, `data.resources` and `data.save`, the pattern "always"
+would save, which no read serves yet), a question form as `form.created` (`data.form.id`, the request `frm_…`;
+`data.form.metadata.tool.id`, the call; `data.form.fields`, the questions). Replies name the request:
+`permission.replied` (`requestID`, `reply: once | always | reject`) and `form.replied` (`id`, `answer: {q0: …}`), or `form.cancelled` (`id`) when Esc dismisses it.
+A form the question tool didn't raise names no call, so the verb refuses it `moved`. The question tool takes no
+`custom` from the model (its description says the own answer is added automatically), so every question it raises
+ends in `Type your own answer`. A subagent's asks come from its child session and hold the worker the same way, not yet recorded. The runtime-check
+scenarios `ask-permission`, `ask-questions` and `permission-parallel` answer them through the verb on each release, and
+`ask-undo` sends the verb's undos on both kinds of question (typing an own answer, Enter opening it, Enter unchecking
+it) and checks each leaves the row as it was.
 
 The recorded fixtures `test/fixtures/opencode-*.jsonl`, with
 [their expectations](ref:hub/test/opencode.test.ts), are the reference for what the bridge expects of it.

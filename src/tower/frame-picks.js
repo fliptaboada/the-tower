@@ -7,7 +7,8 @@
  * frame holds the focus. Until the token comes, nothing is sent.
  *
  * Each change of the selection, and each scroll or resize while one stands, sends `{t: 'pick'}`: with `sig`, the
- * selection's ends, `quote` its words and `rect` where it is in the frame; without, when it is collapsed or holds only
+ * selection's ends, `quote` its words and `rect` where it is in the frame (its box, and where its first line starts and
+ * ends: `first`); without, when it is collapsed or holds only
  * white space. The token's arrival sends it once more: the tower gives it once the frame has loaded, and a selection
  * made before would otherwise go unheard until it changes. `{t: 'unpick'}` from the framing page clears it.
  */
@@ -39,14 +40,18 @@
       return
     }
     const range = selection.getRangeAt(0)
-    const r = range.getBoundingClientRect()
+    /* A range that starts at the end of a line holds a rect of no width there, on a line with nothing picked. */
+    const lines = [...range.getClientRects()].filter((line) => line.width > 0)
+    const all = lines.length ? lines : [range.getBoundingClientRect()]
+    const first = all[0]
+    const r = all.reduce((b, l) => ({ top: Math.min(b.top, l.top), bottom: Math.max(b.bottom, l.bottom), left: Math.min(b.left, l.left), right: Math.max(b.right, l.right) }), { top: first.top, bottom: first.bottom, left: first.left, right: first.right })
     window.parent.postMessage(
       {
         t: 'pick',
         token,
         sig: `${id(/** @type {Node} */ (selection.anchorNode))}:${selection.anchorOffset}:${id(/** @type {Node} */ (selection.focusNode))}:${selection.focusOffset}`,
         quote: words.replace(/^\n+|\s+$/g, ''),
-        rect: { top: r.top, bottom: r.bottom, left: r.left },
+        rect: { top: r.top, bottom: r.bottom, left: r.left, right: r.right, first: { left: first.left, right: first.right } },
       },
       '*',
     )

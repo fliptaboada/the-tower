@@ -1,14 +1,18 @@
 /**
  * The tower's menu, served as `/lib-ui/menu.js`. Importing it defines three elements: `<tower-menu>`, one menu a page
- * holds for many subjects, filled for the subject it opens for; `<tower-menu-button>`, the ⋯ button that opens it for
- * one subject, from the keyboard too; and `<tower-menu-area>`, around a subject's own markup, where a right-click, the
+ * holds for many subjects, filled for the subject it opens for; `<tower-menu-button>`, the button that opens it for
+ * one subject, from the keyboard too: a ⋯ of its own, or the page's button inside it; and `<tower-menu-area>`, around a subject's own markup, where a right-click, the
  * context-menu key or a long press opens it at the pointer. Placement, dismissal, focus and the keys are the SDK's.
  *
  * A page writes the tags and their attributes only, and marks `<tower-menu>` and `<tower-menu-button>`
- * `data-owned="children"`, since each builds its parts inside itself. An area's children stay the page's.
+ * `data-owned="children"`, since each builds its parts inside itself. An area's children stay the page's. A
+ * `<tower-menu-button>` drawn with a `<button>` inside opens from that button instead of a ⋯ of its own: its text and
+ * look stay the page's, which writes it as any button of its own, and the SDK writes the menu's marks and anchor on it,
+ * so a redraw through the morph must leave it be.
  */
 import type { MenuData } from '@ui-sdk/web/menu'
-import { relay, type ElementContract } from './sdk.ts'
+import { relay } from './sdk.ts'
+import type { ElementContract } from './contract.d.ts'
 
 /** What each element takes, fires and shows. */
 export const elements = {
@@ -29,6 +33,7 @@ export const elements = {
       payloadchange: '`detail.value`: the subject it is about to open for, on every opening, the same subject again included. Set `items` for it here.',
       action: "`detail.value`: the value of the item chosen. It closes after.",
       checkedchange: "A checkbox item of `items` chosen: `detail.value`, the item's value; `detail.checked`, whether it turns on. `preventDefault()` refuses it. It closes after where the item sets `closeOnSelect`.",
+      valuechange: "A radio item of `items` chosen: `detail.value`, the item's value, which its radio group now holds and checks. `preventDefault()` refuses it.",
       openchange: '`detail.value`: whether it opens or closes, `detail.reason` why. `preventDefault()` keeps it as it is.',
     },
     states: {},
@@ -37,7 +42,7 @@ export const elements = {
     attributes: {
       for: 'The id of the `<tower-menu>` it opens.',
       payload: 'The subject it opens the menu for.',
-      label: "The button's accessible name, `Menu` when absent.",
+      label: "The button's accessible name: `Menu` when absent on its own ⋯; a page's button keeps its own when absent.",
     },
     properties: {},
     events: {},
@@ -108,8 +113,10 @@ const bare = (items: TowerMenuData): MenuData =>
 /** The id of the SDK menu inside a `<tower-menu>`: its triggers name it. */
 const innerId = (id: string) => `${id}--ui`
 
-/** The parts a data menu copies for its items: a checkbox item shows its check. */
-const PARTS = '<template><ui-menu-checkbox-item><ui-menu-item-indicator></ui-menu-item-indicator></ui-menu-checkbox-item></template>'
+/** The parts a data menu copies for its items: a checkbox item shows its check, a radio item the check of the one chosen. */
+const PARTS =
+  '<template><ui-menu-checkbox-item><ui-menu-item-indicator></ui-menu-item-indicator></ui-menu-checkbox-item>' +
+  '<ui-menu-radio-item><ui-menu-item-indicator></ui-menu-item-indicator></ui-menu-radio-item></template>'
 
 /** Each area's internals, through which its menu marks it open. */
 const areaStates = new WeakMap<Element, CustomStateSet>()
@@ -137,6 +144,7 @@ class TowerMenu extends HTMLElement {
     inner.addEventListener('openchange', (event) => this.#announce(event as CustomEvent<{ value: boolean; reason: string }>), { capture: true })
     relay(inner, this, ['payloadchange', 'action', 'openchange'])
     inner.addEventListener('checkedchange', (event) => this.#checked(event as CustomEvent<{ value: boolean }>), { capture: true })
+    inner.addEventListener('valuechange', (event) => this.#chose(event as CustomEvent<{ value: unknown }>), { capture: true })
     inner.addEventListener('openchange', (event) => {
       if (!event.defaultPrevented) this.#mark(event.detail.value ? (inner.api.getPayload() as string | undefined) : undefined)
     })
@@ -169,6 +177,13 @@ class TowerMenu extends HTMLElement {
     const item = event.target as Element
     const detail = { value: item.getAttribute('value'), checked: event.detail.value }
     if (!this.dispatchEvent(new CustomEvent('checkedchange', { detail, cancelable: event.cancelable, bubbles: true }))) event.preventDefault()
+  }
+
+  /** A radio group's own `valuechange`, which doesn't bubble, fired again on the menu with the radio item chosen. */
+  #chose(event: CustomEvent<{ value: unknown }>) {
+    if (!(event.target as Element).matches('ui-menu-radio-group')) return
+    const detail = { value: event.detail.value }
+    if (!this.dispatchEvent(new CustomEvent('valuechange', { detail, cancelable: event.cancelable, bubbles: true }))) event.preventDefault()
   }
 
   /**
@@ -241,12 +256,16 @@ class TowerMenuButton extends HTMLElement {
   static observedAttributes = Object.keys(elements['tower-menu-button'].attributes)
   #trigger?: HTMLElementTagNameMap['ui-menu-trigger']
 
+  /** Whether the button is the page's own, drawn inside it, or its ⋯. */
+  #own = false
+
   connectedCallback() {
     if (this.#trigger) return
     const trigger = document.createElement('ui-menu-trigger')
-    const button = document.createElement('button')
-    button.type = 'button'
-    button.textContent = '⋯'
+    const page = this.querySelector<HTMLButtonElement>(':scope > button')
+    this.#own = !page
+    const button = page ?? Object.assign(document.createElement('button'), { type: 'button', textContent: '⋯' })
+    if (!page) button.dataset.towerMenu = 'dots'
     trigger.append(button)
     this.append(trigger)
     this.#trigger = trigger
@@ -262,7 +281,8 @@ class TowerMenuButton extends HTMLElement {
     if (!trigger) return
     trigger.setAttribute('for', innerId(this.getAttribute('for') ?? ''))
     trigger.payload = this.getAttribute('payload') ?? undefined
-    trigger.querySelector('button')!.setAttribute('aria-label', this.getAttribute('label') ?? 'Menu')
+    const label = this.getAttribute('label') ?? (this.#own ? 'Menu' : null)
+    if (label !== null) trigger.querySelector('button')!.setAttribute('aria-label', label)
   }
 }
 

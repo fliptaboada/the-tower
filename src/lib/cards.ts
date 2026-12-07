@@ -9,6 +9,7 @@ export {
   LET_GO_MEANS,
   letGoAsk,
   letGoneLine,
+  offDutyVerb,
   resumeAllAsk,
   resumeStranded,
   sendHomeAsk,
@@ -121,6 +122,7 @@ export {
   neighboursIn,
   nextAttended,
   transitions,
+  WAIT_SAID,
   /** @provisional */ waitingCards,
 } from '../shared/waits.ts'
 export {
@@ -132,6 +134,7 @@ export {
   shownKey,
   shownTitle,
   whereLineOf,
+  whereParts,
 } from '../shared/worker-details.ts'
 export {
   carriedLine,

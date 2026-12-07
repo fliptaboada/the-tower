@@ -9,6 +9,10 @@
  *   tower.onBoardError((err) => show(err.message))  called now and whenever the tower can't build the board, with an Error whose
  *                                                   `code` is config (until the user fixes the config) or internal; the next
  *                                                   board, through `subscribe`, means it recovered; returns unsubscribe
+ *   tower.onChange((change, board, prev) => …)      called on each change, before `subscribe`'s callbacks, with what moved
+ *                                                   (src/shared/board-patch.ts), the new board and the one before it; not
+ *                                                   for a whole board (the first, after an error or a reconnect), nor in a
+ *                                                   framed page, whose boards come whole; returns unsubscribe
  *   await tower.conversations(sessionId)            the saved conversations of every session its worker ran as up to it, its own first,
  *                                                   then each earlier session's, latest first: each with its `session` ({id, callsign,
  *                                                   startedAt}), latest prompt and answer, and `turns`, the last few (config
@@ -16,6 +20,7 @@
  *                                                   answer, and `earlier` when it holds turns before them
  *   await tower.conversation(sessionId, id)         one of those conversations with every one of its turns
  *   await tower.toolCall(sessionId, callId)         one tool call of a turn's steps: its input as logged, its permission check, how it ended
+ *                                                   and `ask`, the call as the ask about it, one shape for every runtime
  *   await tower.archive(project)                    the project's cards the board leaves out, newest first: read when a past list opens,
  *                                                   and again when `board.archiveAt` or the floor's `archived` moves
  *   await tower.stats({ from, to, bucket, project })  stats over every session's log (`/stats`): every field optional,
@@ -60,14 +65,25 @@
  *                                                   tower.js: `<html ${tower.prefs.attributes()}>`
  *   tower.scheme() / tower.onScheme((scheme) => …)   the colour scheme drawn, 'light' or 'dark', the system's when the viewer
  *                                                   chose none; returns unsubscribe
- *   tower.onThemes(() => …)                         called once a change of this renderer's themes (the stylesheets the config's
- *                                                   `renderers.<name>.themes` and extensions' `themes` add after its own) has
+ *   tower.onThemes(() => …)                         called once a change of this renderer's themes (the offered theme the config's
+ *                                                   `renderers.<name>.theme` picks and its `themes`, loaded after its own) has
  *                                                   loaded: read again what the page computes from the tokens, such as a
  *                                                   terminal's colours; returns unsubscribe. A page loads with its themes.
+ *   tower.theme.get()                               this renderer's theme: { screen, tower, drawn }, each the id of a theme an
+ *                                                   extension offers it or null for its own look; `screen` this screen's choice,
+ *                                                   undefined while it follows the tower's (the config's `renderers.<name>.theme`)
+ *   tower.theme.use(id) / tower.theme.follow()      draw a theme on this screen, live, kept per renderer in tower.store, the
+ *                                                   config's tweak sheets still over it; or the tower's again
+ *   await tower.theme.pick(id)                      make it the tower's, through config/add, set or remove (null): rejects
+ *                                                   with `changed` when the config moved under it
+ *   tower.theme.sheet(id)                           the stylesheet of the renderer's themes picking `id`, for a frame to link
+ *                                                   A renderer whose `renderer.json` names `themesOf` (since 2.54) draws in that
+ *                                                   renderer's themes: onThemes and every tower.theme member read and pick its.
  *   tower.remember(value) / await tower.recall()    a value kept for this page in the viewer's browser (null if none)
  *   tower.store.set(key, value) / await tower.store.get(key)   a value kept in the viewer's browser under a key every page
  *                                                   shares, the tower page included (null if none), such as the files viewed in a diff
- *   tower.store.on((key) => …)                      called on each key this page sets, a page it relays included; returns unsubscribe
+ *   tower.store.on((key) => …)                      called on each key this page sets, a page it relays included, and (since 2.32,
+ *                                                   outside a frame) each key another window of the viewer's sets; returns unsubscribe
  *   tower.framed                                    whether the page runs inside the tower
  *   tower.version                                   the API version this script speaks, `"<major>.<minor>"`, checked on every board
  *   tower.served                                    what the tower served this script from: { id, version }, the code this page runs
@@ -95,6 +111,10 @@
  * is the Board of
  * src/bridge/board.ts. The API and the wire protocol are src/shared/shelf-page.ts.
  *
+ * Boards are read-only, frozen: the tower sends a page its board as changes (`/board/changes`), and every part of a
+ * board that a change didn't touch is the same object as in the board before it, so `board.floors[i] ===
+ * prev.floors[j]` says that floor didn't change.
+ *
  * Framed in the tower (a shelf entry), the page speaks to the tower over `postMessage` and the tower relays. A
  * renderer at `/r/<name>/`, or a shelf entry opened at `/run/<project>/<n>`, runs at the tower's origin and calls the
  * routes directly, every stream multiplexed on one connection.
@@ -105,6 +125,8 @@
   /**
    * @typedef {import('../shared/shelf-page.ts').BoardError} BoardError
    * @typedef {import('../shared/shelf-page.ts').BoardMsg} BoardMsg
+   * @typedef {import('../shared/shelf-page.ts').ChangeMsg} ChangeMsg
+   * @typedef {import('../shared/board-patch.ts').KeysChange} KeysChange
    * @typedef {import('../shared/shelf-page.ts').FromPage} FromPage
    * @typedef {import('../shared/shelf-page.ts').Served} Served
    * @typedef {import('../shared/shelf-page.ts').ShelfSelf} ShelfSelf
@@ -114,6 +136,7 @@
    * @typedef {import('../shared/shelf-page.ts').Tower} Tower
    * @typedef {import('../bridge/board.ts').Board} Board
    * @typedef {import('../shared/prefs.ts').Prefs} Prefs
+   * @typedef {import('../shared/shelf-page.ts').ThemePick} ThemePick
    */
   /** An API error as an `Error` with its code. @typedef {Error & { code: BoardError['code'] }} Failure */
   /** The tower's latest word on the board. @typedef {{ board: Board, self: ShelfSelf | undefined, error?: undefined } | { error: Failure, board?: undefined, self?: undefined }} Latest */
@@ -193,6 +216,8 @@
   const subscribers = new Set()
   /** @type {Set<(err: Failure) => void>} */
   const errorWatchers = new Set()
+  /** @type {Set<(change: KeysChange, board: Board, prev: Board) => void>} */
+  const changeWatchers = new Set()
   /** The tower's latest word on the board: `{ board, self }`, or `{ error }` while it can't build one. @type {Latest | undefined} */
   let latest
   /** What the tower serves, as its latest board said it. @type {Served | undefined} */
@@ -225,7 +250,7 @@
       return
     }
     latest = { board: msg.board, self }
-    followThemes(msg.board.themes?.[servedAs] ?? [])
+    refollow()
     for (const fn of subscribers) fn(msg.board, self)
   }
 
@@ -234,26 +259,63 @@
   let themesLoaded = 0
 
   /**
-   * A renderer's page follows its themes as the board says them: the tower links the stylesheet importing them into the
-   * page it serves, naming their URLs in `data-tower-themes`, and when they change this links it again, drops the old
-   * link once the new one has loaded, and tells `onThemes` then, so what a page computes from the tokens (a terminal's
-   * colours) is read again.
-   * @param {string[]} urls
+   * A renderer's page follows its themes as the board says them, the screen's choice of theme in place of the
+   * config's when it has one (`pick`, `undefined` while it follows the tower's): the tower links the stylesheet
+   * importing them into the page it serves, naming their URLs in `data-tower-themes`, and when they or the pick change
+   * this links one again, naming the pick in `data-tower-theme`, drops the old link once the new one has loaded, and
+   * tells `onThemes` then, so what a page computes from the tokens (a terminal's colours) is read again. A pick that
+   * fails to load (one no extension offers any more, kept from before) is dropped and the links before it kept.
+   * @param {string[]} urls @param {ThemePick | undefined} pick
    */
-  const followThemes = (urls) => {
+  const followThemes = (urls, pick) => {
     if (served !== 'r') return
     const heard = urls.join(' ')
-    const linked = [...document.querySelectorAll('link[data-tower-themes]')]
-    if (heard === (/** @type {HTMLLinkElement | undefined} */ (linked.at(-1))?.dataset.towerThemes ?? '')) return
+    const picking = pick === undefined ? undefined : pick ?? ''
+    const linked = /** @type {HTMLLinkElement[]} */ ([...document.querySelectorAll('link[data-tower-themes]')])
+    const last = linked.at(-1)
+    if (heard === (last?.dataset.towerThemes ?? '') && picking === last?.dataset.towerTheme) return
     const done = () => (linked.forEach((link) => link.remove()), themeWatchers.forEach((fn) => fn()))
-    if (!urls.length) return done()
+    if (!urls.length && pick === undefined) return done()
     const link = document.createElement('link')
     link.rel = 'stylesheet'
-    link.href = `/renderers/${encodeURIComponent(servedAs)}/themes.css?${++themesLoaded}`
+    link.setAttribute('blocking', 'render')
+    link.href = pick === undefined ? `${themesCssOf(themedAs)}?${++themesLoaded}` : `${themeSheet(pick)}&${++themesLoaded}`
     link.dataset.towerThemes = heard
+    if (picking !== undefined) link.dataset.towerTheme = picking
     link.addEventListener('load', done, { once: true })
-    link.addEventListener('error', done, { once: true })
+    link.addEventListener('error', pick === undefined ? done : () => link.remove(), { once: true })
     document.head.append(link)
+  }
+
+  /** @param {string} renderer */
+  const themesCssOf = (renderer) => `/renderers/${encodeURIComponent(renderer)}/themes.css`
+  /** The stylesheet of this renderer's themes picking `theme`, the config's tweak sheets over it. @param {ThemePick} theme */
+  const themeSheet = (theme) => `${themesCssOf(themedAs)}?${new URLSearchParams({ theme: theme ?? '' })}`
+
+  /** Where `tower.store` keeps this screen's choice of theme for this renderer: `{ theme }`, null while it follows the tower's. */
+  const themeKey = () => `theme:${themedAs}`
+  /** This screen's choice of theme, as `tower.store` last said it. @type {ThemePick | undefined} */
+  let screenTheme
+  /** @param {unknown} kept */
+  const heardScreenTheme = (kept) => {
+    screenTheme = kept && typeof kept === 'object' && 'theme' in kept ? /** @type {{ theme: ThemePick }} */ (kept).theme : undefined
+    if (screenTheme !== undefined || latest?.board) refollow()
+  }
+
+  /** The config's theme for this renderer, the offered one the board marks picked. @param {Board} board @returns {ThemePick} */
+  const towerTheme = (board) => board.offeredThemes[themedAs]?.find((t) => t.picked)?.id ?? null
+  /** The screen's choice while an extension offers it to this renderer, `undefined` otherwise. @param {Board} board @returns {ThemePick | undefined} */
+  const screenPick = (board) =>
+    screenTheme === null || (screenTheme !== undefined && board.offeredThemes[themedAs]?.some((t) => t.id === screenTheme)) ? screenTheme : undefined
+
+  /**
+   * The themes followed again: the board's with the screen's pick; before a board, the ones the tower linked into the
+   * page with the screen's choice as kept, so a screen's own theme loads before the board arrives.
+   */
+  const refollow = () => {
+    if (latest?.board) return followThemes(latest.board.themes?.[themedAs] ?? [], screenPick(latest.board))
+    const linked = /** @type {HTMLLinkElement | undefined} */ ([...document.querySelectorAll('link[data-tower-themes]')].at(-1))
+    followThemes(linked?.dataset.towerThemes?.split(' ').filter(Boolean) ?? [], screenTheme)
   }
 
   /** The tower stopped answering: told once, until a board comes back. */
@@ -308,6 +370,9 @@
    * of their own.
    */
   const viewerId = () => randomHex(12)
+
+  /** What `tower.store` prefixes its keys with in the browser's `localStorage`. */
+  const STORE_PREFIX = 'tower-store:'
 
   /** At the tower's origin: the board on first subscribe, and every stream on one connection (`/mux`). @returns {Api} */
   const viaRoutes = () => {
@@ -394,6 +459,37 @@
     }
     /** The renderer this page is, which its board stream names: a renderer is served at `/r/<name>/`. */
     const renderer = kind === 'r' ? `&renderer=${encodeURIComponent(name)}` : ''
+    /** The board the stream's next change applies to: none before its first board or after an error. @type {Board | undefined} */
+    let held
+    /** Each message of the board stream, taken in order once the modules that fold it have loaded. @type {Promise<unknown>} */
+    let taking = Promise.resolve()
+    /**
+     * A whole board starts the chain again, frozen; a change is applied to the board held and frozen where it is new. A
+     * change that fails to apply leaves no board held, so every change after it fails too, until a whole board comes,
+     * in place of changes folded onto a board that missed one.
+     * @param {BoardMsg | ChangeMsg} msg
+     * @param {typeof import('../shared/board-patch.ts')} patch
+     * @param {typeof import('../shared/frozen.ts')} freeze
+     */
+    const fold = (msg, { changedBoard }, { frozen }) => {
+      if (!('change' in msg)) return ((held = 'board' in msg ? frozen(msg.board) : undefined), publish(msg, self))
+      checkVersion(msg.v)
+      if (!held) throw new Error('tower.js: the board stream sent a change with no board to apply it to: a change came first, or one before it failed to apply')
+      const prev = held
+      held = undefined
+      const board = frozen(changedBoard(prev, msg.change))
+      held = board
+      for (const fn of changeWatchers) fn(msg.change, board, prev)
+      publish({ v: msg.v, served: msg.served, board }, self)
+    }
+    /** The modules that fold the board stream, loaded with its first message. @type {Promise<[typeof import('../shared/board-patch.ts'), typeof import('../shared/frozen.ts')]> | undefined} */
+    let folding
+    /** @param {BoardMsg | ChangeMsg} msg */
+    const take = (msg) => {
+      folding ??= Promise.all([import('/shared/board-patch.js'), import('/shared/frozen.js')])
+      const loaded = folding
+      taking = taking.then(() => loaded).then(([patch, freeze]) => fold(msg, patch, freeze)).catch(reportError)
+    }
     /** A new mux id means the connection came back, as after a tower restart: every stream starts over with a snapshot. */
     const connect = () => {
       source = stream('/mux', (/** @type {MuxMsg} */ msg) => {
@@ -402,7 +498,7 @@
       }, () => (mux = undefined))
     }
     return {
-      board: () => (stream(`/board?viewer=${viewer}${renderer}`, (/** @type {BoardMsg} */ msg) => publish(msg, self), lost), watchActing()),
+      board: () => (stream(`/board/changes?viewer=${viewer}${renderer}`, take, lost), watchActing()),
       viewer,
       select: (id) => ((selection = id), saySelected()),
       call,
@@ -436,10 +532,10 @@
       },
       store: {
         set: (key, value) => {
-          try { localStorage.setItem(`tower-store:${key}`, JSON.stringify(value)) } catch {}
+          try { localStorage.setItem(`${STORE_PREFIX}${key}`, JSON.stringify(value)) } catch {}
         },
         get: async (key) => {
-          try { return JSON.parse(localStorage.getItem(`tower-store:${key}`) ?? 'null') } catch { return null }
+          try { return JSON.parse(localStorage.getItem(`${STORE_PREFIX}${key}`) ?? 'null') } catch { return null }
         },
       },
     }
@@ -581,6 +677,8 @@
   const api = framed ? viaTower() : viaRoutes()
   /** A renderer's page is served below `/r/<name>/`, framed on a shelf or not: its name is in its own path. */
   const [, served, servedAs] = location.pathname.split('/')
+  /** The renderer whose themes this page draws in: the one its `renderer.json` names as `themesOf`, else its own. */
+  const themedAs = document.documentElement.dataset.towerThemesOf || servedAs
   let listening = false
   const listen = () => listening || ((listening = true), api.board())
 
@@ -659,7 +757,11 @@
 
   /** @type {Set<(key: string) => void>} */
   const storeWatchers = new Set()
-  /** `tower.store`, telling its watchers each key this page sets, a framed page's through `relay` included. @type {import('../shared/shelf-page.ts').Tower['store']} */
+  /**
+   * `tower.store`, telling its watchers each key this page sets, a framed page's through `relay` included, and each key
+   * another window of the viewer's sets, which the browser says with a `storage` event.
+   * @type {import('../shared/shelf-page.ts').Tower['store']}
+   */
   const store = {
     set: (key, value) => (api.store.set(key, value), storeWatchers.forEach((fn) => fn(key))),
     get: api.store.get,
@@ -667,6 +769,31 @@
       storeWatchers.add(fn)
       return () => storeWatchers.delete(fn)
     },
+  }
+  if (!framed) addEventListener('storage', (e) => e.key?.startsWith(STORE_PREFIX) && storeWatchers.forEach((fn) => fn(/** @type {string} */ (e.key).slice(STORE_PREFIX.length))))
+
+  if (served === 'r') {
+    void api.store.get(themeKey()).then(heardScreenTheme)
+    store.on((key) => key === themeKey() && void api.store.get(key).then(heardScreenTheme))
+  }
+
+  /** @type {Tower['theme']} */
+  const theme = {
+    get() {
+      const board = latest?.board
+      const tower = board ? towerTheme(board) : null
+      const shown = board ? screenPick(board) : screenTheme
+      return { screen: screenTheme, tower, drawn: shown === undefined ? tower : shown }
+    },
+    use: (pick) => store.set(themeKey(), { theme: pick }),
+    follow: () => store.set(themeKey(), null),
+    async pick(pick) {
+      const key = ['renderers', themedAs, 'theme']
+      const was = (await api.get('config')).renderers?.[themedAs]?.theme
+      if (pick === null) return void (was !== undefined && (await api.call('config/remove', { key, was })))
+      await (was === undefined ? api.call('config/add', { key, value: pick }) : api.call('config/set', { key, value: pick, was }))
+    },
+    sheet: themeSheet,
   }
 
   /**
@@ -776,6 +903,11 @@
       if (latest?.board) fn(latest.board, latest.self)
       return () => subscribers.delete(fn)
     },
+    onChange(fn) {
+      changeWatchers.add(fn)
+      listen()
+      return () => changeWatchers.delete(fn)
+    },
     onBoardError(fn) {
       errorWatchers.add(fn)
       listen()
@@ -822,5 +954,6 @@
       listen()
       return () => themeWatchers.delete(fn)
     },
+    theme,
   }
 })()

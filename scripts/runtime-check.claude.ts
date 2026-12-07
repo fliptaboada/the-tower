@@ -153,7 +153,7 @@ export const CLAUDE: Runtime<ClaudeLaunch> = {
   word: 'Claude',
   tested: CLAUDE_TESTED,
   installed: () => execFileSync('claude', ['--version'], { encoding: 'utf8' }).trim().split(/\s/)[0],
-  root: '/tmp/tower-claude-check',
+  root: '/var/tmp/tower-claude-check',
   port: 4396,
   model: 'haiku',
   baseline: path.join(REPO, 'test', 'claude-shapes.json'),
@@ -167,9 +167,7 @@ export const CLAUDE: Runtime<ClaudeLaunch> = {
     if (blocked ? screen !== blocked : screen && screen !== 'trust') throw new Error(`${live.name} showed the ${screen} screen, not the ${blocked ?? 'trust'} one`)
     if (screen === 'trust') {
       await io.quiet(live.tail)
-      await io.keys(live.id, '\x1b[B')
-      await io.sleep(500)
-      await io.keys(live.id, '\r')
+      await io.trust(live.id)
     }
     return at
   },

@@ -23,6 +23,9 @@ export const MODEL = 'openrouter/google/gemini-4-argon'
 const ESC = '\x1b'
 const ENTER = '\r'
 const DOWN = '\x1b[B'
+const UP = '\x1b[A'
+const ERASE = '\x7f'
+const TAB = '\t'
 const RIGHT = '\x1b[C'
 
 const DONE: On = { status: 'done' }
@@ -84,6 +87,50 @@ export const SCENARIOS: Scenario[] = [
       { on: IDLE, do: { submit: 'Run echo hi in the shell.' } },
       { on: ASKED, pause: 1500, do: { keys: RIGHT } },
       { pause: 500, do: { keys: ENTER } },
+      { on: DONE },
+      ...exit(),
+    ],
+  }),
+  one('permission-parallel', {
+    seed: config({ permission: { bash: 'ask' } }),
+    prompt: 'In one step, make two shell tool calls at once, in parallel: `mkdir -p one` and `mkdir -p two`. Then reply with one short sentence.',
+    steps: [
+      { on: { event: 'permission.asked', count: 2 }, pause: 1500, do: { keys: ENTER } },
+      { on: { event: 'permission.replied' }, pause: 1500, do: { keys: ENTER } },
+      { on: DONE },
+      ...exit(),
+    ],
+  }),
+  one('ask-permission', {
+    seed: config({ permission: { bash: 'ask' } }),
+    prompt: 'In one step, make two shell tool calls at once, in parallel: `mkdir -p one` and `mkdir -p two`. Then reply with one short sentence.',
+    steps: [
+      { on: { event: 'permission.asked', count: 2 }, pause: 1500, do: { answer: { t: 'deny', reason: 'not now' }, refused: 'not_offered' } },
+      { pause: 500, do: { answer: { t: 'allow' } } },
+      { on: { event: 'permission.replied' }, pause: 1500, do: { answer: { t: 'deny' } } },
+      { on: IDLE },
+      ...exit(),
+    ],
+  }),
+  one('ask-questions', {
+    prompt:
+      'Use your question tool once with three questions: lentil colour (red, green, brown), cooking method (boil, pressure cook) and which spices (cumin, turmeric, chili; allow several). Then summarise my answers in one sentence.',
+    steps: [
+      { on: { event: 'form.created' }, pause: 2000, do: { answer: { t: 'pick', answers: [{ labels: ['Green'] }, { labels: [], other: 'Slow cooker' }, { labels: ['Cumin', 'Chili'], other: 'Paprika' }] } } },
+      { on: DONE },
+      ...exit(),
+    ],
+  }),
+  one('ask-undo', {
+    prompt:
+      'Use your question tool once with two questions, in this order: which herbs (basil, mint, dill; allow several), then lentil colour (red, green, brown). Then summarise my answers in one sentence.',
+    steps: [
+      { on: { event: 'form.created' }, pause: 2000, do: { keys: DOWN } },
+      ...[DOWN, DOWN, 'Sage', ERASE.repeat(4) + UP + DOWN, ENTER, UP + DOWN, 'Sage', ENTER, ENTER, ENTER + ENTER, TAB, DOWN, DOWN, DOWN, 'Teal', ERASE.repeat(4) + UP + DOWN, UP, UP, UP].map((keys) => ({
+        pause: 900,
+        do: { keys },
+      })),
+      { pause: 900, do: { answer: { t: 'pick', answers: [{ labels: [], other: 'Sage' }, { labels: ['Green'] }] } } },
       { on: DONE },
       ...exit(),
     ],

@@ -1,0 +1,401 @@
+{
+  "id": "inbox",
+  "version": "1.3",
+  "title": "Inbox",
+  "description": "The user's Inbox, derived from the board: what waits on them (a worker's ask or failure, an extension's ask, a stranded worker) and what is new to them (answers past their read mark, documents shown since, review notes others left), with the read and Done marks it needs kept as facts, so every renderer on every device reads the same. What a worker gone home some days ago left is forgotten, unless it is pinned; a document it showed that is pinned stays.",
+  "requires": {
+    "tower": "2.75"
+  },
+  "wants": {
+    "reviews": "2.0",
+    "pins": "1.1"
+  },
+  "settings": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "retentionDays": {
+        "x-settings": "extensions",
+        "title": "Forget gone workers after (days)",
+        "type": "integer",
+        "minimum": 0,
+        "default": 3,
+        "description": "Days after a worker went home that what it left, its answers, what it showed and its checkout's review notes, leaves the Inbox, whether or not its work landed. A pinned worker's stays, and so does a pinned document it showed. What needs the user is never forgotten."
+      }
+    }
+  },
+  "server": "server.ts",
+  "client": "client",
+  "streams": {
+    "marks": {
+      "scope": "system",
+      "description": "What the user saw, read and is done with, oldest first. The first fact is the baseline: every worker then on the board seen up to its turns, every review note then on it done.",
+      "facts": {
+        "s": {
+          "description": "Workers seen up to some of their turns, at the fact's time: their answers up to those turns, and what they showed until then, are no news. Each worker by its first session, so a mark survives a resume. A mark never lowers a worker's turns.",
+          "schema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "workers"
+            ],
+            "properties": {
+              "workers": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            }
+          }
+        },
+        "a": {
+          "description": "Workers' answers read up to some of their turns, done in the Inbox: what they showed stays news until they are seen.",
+          "schema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "workers"
+            ],
+            "properties": {
+              "workers": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            }
+          }
+        },
+        "d": {
+          "description": "Inbox items done with, by key.",
+          "schema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "keys"
+            ],
+            "properties": {
+              "keys": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "verbs": {
+    "seen": {
+      "scope": "system",
+      "description": "Mark a worker seen up to the turns the viewer saw (`turns`, its card's when they opened it): its answers up to them, and what it showed until now, leave the Inbox. Writes nothing when that tells nothing new.",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "session",
+          "turns"
+        ],
+        "properties": {
+          "session": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The worker's session id, any of the sessions it ran as."
+          },
+          "turns": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Its turns the viewer saw: `card.turns` as the board gave it."
+          }
+        }
+      },
+      "reply": {
+        "type": "object",
+        "required": [
+          "said"
+        ],
+        "properties": {
+          "said": {
+            "type": "string"
+          }
+        }
+      },
+      "cli": {
+        "print": "said",
+        "usage": "seen --session <id> --turns <n>"
+      }
+    },
+    "done": {
+      "scope": "system",
+      "description": "Mark Inbox items done, by key: they leave the Inbox for good, an answer by reading its worker's answers up to its turns, what it showed left as news. Refuses a key no item of the Inbox has now, and an extension's ask, which leaves by its own actions.",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "keys"
+        ],
+        "properties": {
+          "keys": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "The items' keys, as the Inbox lists them."
+          }
+        }
+      },
+      "reply": {
+        "type": "object",
+        "required": [
+          "said"
+        ],
+        "properties": {
+          "said": {
+            "type": "string"
+          }
+        }
+      },
+      "words": {
+        "label": "Done",
+        "hint": "out of the Inbox, on every device"
+      },
+      "cli": {
+        "positional": [
+          "keys"
+        ],
+        "print": "said",
+        "usage": "done <key>..."
+      }
+    },
+    "clear": {
+      "scope": "system",
+      "description": "Clear the Inbox's news the viewer saw: each worker in `workers` seen up to the turns they saw, what it showed with it, and each review note in `notes` done. A turn or a note that came after they looked stays news; a worker gone from the board, or a note done or followed since, has nothing to clear. What needs the user stays. Writes one fact of each it needs, none when there is nothing to clear. `GET /inbox/list` answers `clears`, the input that clears the news it lists.",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "workers": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "description": "The workers to see, each by its key (its first session) with the turns the viewer saw: `clears.workers` of `inbox list`. None when left out."
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "The review notes' keys to mark done: `clears.notes` of `inbox list`. None when left out."
+          }
+        }
+      },
+      "reply": {
+        "type": "object",
+        "required": [
+          "said"
+        ],
+        "properties": {
+          "said": {
+            "type": "string"
+          }
+        }
+      },
+      "words": {
+        "label": "Clear all",
+        "hint": "every worker seen and every review note done, on every device"
+      },
+      "cli": {
+        "print": "said",
+        "usage": "clear --workers '<json>' --notes <key>..."
+      }
+    }
+  },
+  "reads": {
+    "list": {
+      "scope": "system",
+      "description": "The Inbox: what needs the user first, in the board's order, then what is new to them, newest first, but what a worker gone home `retentionDays` ago left, unless pinned (the worker, or the document it showed); each item's key is what `done` takes.",
+      "reply": {
+        "type": "object",
+        "required": [
+          "items",
+          "clears",
+          "said"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "t",
+                "key",
+                "at",
+                "subject"
+              ],
+              "properties": {
+                "t": {
+                  "enum": [
+                    "ask",
+                    "failed",
+                    "offer",
+                    "stranded",
+                    "answer",
+                    "shown",
+                    "note"
+                  ]
+                },
+                "key": {
+                  "type": "string"
+                },
+                "at": {
+                  "type": "number"
+                },
+                "subject": {
+                  "type": "string"
+                },
+                "unread": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "turns": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "n": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "author": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "clears": {
+            "type": "object",
+            "required": [
+              "workers",
+              "notes"
+            ],
+            "description": "The input `clear` takes to clear the news listed: each worker it is about with its turns now, each review note's key.",
+            "properties": {
+              "workers": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "notes": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "said": {
+            "type": "string",
+            "description": "One line per item: ! when it needs the user, whose, what, its key."
+          }
+        }
+      },
+      "cli": {
+        "word": "list",
+        "print": "said"
+      }
+    }
+  },
+  "folds": {
+    "card": {
+      "x": {
+        "type": "object",
+        "required": [
+          "unread"
+        ],
+        "properties": {
+          "unread": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The worker's turns the user hasn't read."
+          }
+        }
+      }
+    },
+    "board": {
+      "x": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "description": "The Inbox but the extensions' asks (board.asks), which `inboxOf` in /x/inbox/inbox.js adds: what needs the user first, then what is new, newest first, but what a worker gone home `retentionDays` ago left, unless pinned (the worker, or the document it showed). `t`: ask, failed, stranded, answer (`unread` of its `turns`), shown, note (the newest, `n`, by `author`). `subject`: the subject opening it shows. `key`: what `done` takes.",
+            "items": {
+              "type": "object",
+              "required": [
+                "t",
+                "key",
+                "at",
+                "subject"
+              ],
+              "properties": {
+                "t": {
+                  "enum": [
+                    "ask",
+                    "failed",
+                    "stranded",
+                    "answer",
+                    "shown",
+                    "note"
+                  ]
+                },
+                "key": {
+                  "type": "string"
+                },
+                "at": {
+                  "type": "number"
+                },
+                "subject": {
+                  "type": "string"
+                },
+                "unread": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "turns": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "n": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "author": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "guidance": {
+    "brief": "The user's Inbox, what waits on them and what is new to them: `tower x inbox list`. It is the user's: don't mark it done unless they ask.",
+    "full": "The Inbox is the user's: what waits on them (a worker's ask or failure, an extension's ask, a worker stranded on duty) and what is new to them (a worker's answers past their read mark, a document shown since they read its worker, the newest review note someone else left on a live thread). What a worker gone home `retentionDays` ago (a setting, 3 by default) left leaves the Inbox, unless the worker is pinned (`tower x pins pin`); a document it showed that is pinned (`tower x pins pin-shown`) stays. Renderers draw it; read marks and Done marks are kept as facts, shared by every renderer and device. `tower x inbox list` prints it, one line each, `!` when it waits on the user, the item's key last. Mark items done only when the user asks you to: `tower x inbox done <key>...`. `tower x inbox clear --workers '<json>' --notes <key>...` clears the news `GET /inbox/list` listed, from its `clears` (workers seen, review notes done), only when the user asks. `tower x inbox seen --session <id> --turns <n>` marks a worker seen up to its turns, as opening its Brief does."
+  }
+}

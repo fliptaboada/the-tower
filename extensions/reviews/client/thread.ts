@@ -7,12 +7,12 @@ import { plural } from '/lib/words.js'
 import { anchorOf } from './anchors.ts'
 import type { FloorThread, NoteCall } from '../threads.ts'
 import { reviewsPanelCss } from './panel-css.ts'
-import { type ThreadPlace, cardReviews, cardThread, floorThread, floorThreadsOf, heldThread, readThread, resolveAction, reviewsHtml, threadCheckout, threadFailure, threadViewAt, threadWant } from './panel.ts'
+import { type ThreadPlace, cardReviews, cardThread, floorThread, floorThreadsOf, heldThread, readThread, resolveAction, reviewsHtml, sendMenuItems, threadCheckout, threadFailure, threadViewAt, threadWant } from './panel.ts'
 import { THE_USER, sendText, unseenBy, type AnchorStates, type AppendInput, type Appended, type ReviewThread } from './reviews.ts'
 
 /**
- * `reviews/thread`: a worker's checkout's review thread in its tabs; `reviews/checkout-thread`: a checkout's thread
- * where no worker's view is, read as the worker on duty there. Each is read once per version of its file, its notes'
+ * `reviews/thread`: a worker's checkout's review thread in its tabs, the card's frame around it; `reviews/checkout-thread`:
+ * a checkout's thread where no worker's view is, read as the worker on duty there, fitted to the pane on its own. Each is read once per version of its file, its notes'
  * quotes marked as they stand among its reader's changes against its default branch (`anchors/<project>`); a note
  * written, answered and resolved by the user, the notes sent to a worker, and a note's lines shown (`display` of a
  * `lines` subject) while a worker reads it.
@@ -21,7 +21,8 @@ import { THE_USER, sendText, unseenBy, type AnchorStates, type AppendInput, type
 const CSS = `:where([data-view="reviews/thread"], [data-view="reviews/checkout-thread"]) {
   position: absolute; inset: 0;
   & > .reviews { position: absolute; inset: 0; overflow: auto; padding: 0 var(--sp-xl) 48px; background: var(--panel); color: var(--ink); scrollbar-gutter: stable; }
-}`
+}
+:where([data-view="reviews/checkout-thread"]) > .reviews { border: var(--fit-hair) solid var(--line); border-radius: var(--fit-outer) var(--fit-outer) var(--fit-inner) var(--fit-inner); }`
 
 /**
  * The note being written on each checkout, by `<project>/<checkout>`, and the worker picked to send its notes to: this
@@ -92,13 +93,18 @@ const threadMount = (placeOf: (board: Board, subject: Subject) => ThreadPlace): 
     if (want) threadReads.dispatch(want)
   }
 
-  function draw() {
+  /** The thread as it stands, to draw or to offer its workers to send to. */
+  function viewNow() {
     const at = place()
     const thread = threadOf()
-    const view = threadViewAt(board, at, {
+    return threadViewAt(board, at, {
       thread, failed: thread ? undefined : threadFailure(threadReads.state(), at), states: at.reader && valueOf(stateReads.state().held[at.reader.id]), picked: picked(), re, scope,
     })
-    morphPanel(el, reviewsHtml(view))
+  }
+
+  function draw() {
+    const at = place()
+    morphPanel(el, reviewsHtml(viewNow()))
     /** The box shows its thread's draft, which every view of the thread shares: a box made anew, or one another view typed into, takes it. */
     const box = el.querySelector<HTMLTextAreaElement>('[data-note-text]')
     const draft = noteDrafts.get(draftKey(at)) ?? ''
@@ -169,11 +175,19 @@ const threadMount = (placeOf: (board: Board, subject: Subject) => ThreadPlace): 
     if (copy) void copyTelling(copy, copy, kit.toast)
   })
 
-  host.addEventListener('change', (e) => {
-    const picker = (e.target as Element).closest<HTMLSelectElement>('[data-send-pick]')
-    if (!picker) return
-    sendPicks.set(draftKey(place()), picker.value)
+  host.addEventListener('payloadchange', (e) => {
+    const menu = e.target as Element & { items: unknown }
+    if (menu.matches('tower-menu.send-menu')) menu.items = sendMenuItems(viewNow())
+  })
+
+  /** A worker picked to send to: Send names it, and the menu closes, as a radio item doesn't close it itself. */
+  host.addEventListener('valuechange', (e) => {
+    const menu = e.target as Element & { api?: { close(): void } }
+    const { value } = (e as CustomEvent<{ value: unknown }>).detail
+    if (!menu.matches('tower-menu.send-menu') || typeof value !== 'string') return
+    sendPicks.set(draftKey(place()), value)
     draw()
+    menu.api?.close()
   })
 
   host.addEventListener('input', (e) => {
