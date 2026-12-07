@@ -41,6 +41,7 @@
  *   data-stats-read            read the stats again
  *   data-tip="<text>"          a bar's readout, shown by the renderer's tooltip (`watchTips`, src/shared/tips.ts)
  *   data-tip-side="top"        on a tipped element or around it: its tip stands above it, `bottom` below (the default)
+ *   data-tip-avoid             an area every tip stands clear of where it can (a native view the page can't draw over)
  */
 export { markRanges, wordRanges, WORDS_ALIKE, WORDS_EDITS, WORDS_LONGEST, type CharRange } from './words.ts'
 export { fileButtonsHtml, fileSpansHtml, fileCall } from './file-acts.ts'

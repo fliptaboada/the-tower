@@ -8,6 +8,14 @@
 //   {"t":"focus","id":…} / {"t":"close","id":…}           → {}
 //   {"t":"text","id":…}                                   → {"url","title","text"}: the page's visible text
 //   {"t":"shot","id":…,"file":…}                          → {"file"}: a PNG of what the tab shows
+//   {"t":"claim","key":…,"url":…}                         → {"tab"}: the tab held for `key`, opened on `url` the first time
+//   {"t":"navigate","id":…,"url":…}                       → {"tab"}: the tab sent to a URL, a bare host or words to search
+//   {"t":"go","id":…,"action":…}                          → {"tab"}: back, forward, reload or stop
+//   {"t":"console","id":…}                                → {"entries":[{level,text,frame,at}]}: what its pages said to
+//                                                            the console and threw uncaught, the latest 500
+//   {"t":"eval","id":…,"js":…,"args"?:{…}}                → {"value"}: `js` as an async function's body, run in the page
+//                                                            in a world of its own (the page's scripts can't see it), its
+//                                                            arguments `args`; `value` is what it returns, when a string
 
 import AppKit
 import Foundation
@@ -78,6 +86,9 @@ final class BrowserSocket {
     }
   }
 
+  /** Where `eval` runs: the page's document, apart from its scripts, its globals kept while the document lives. */
+  static let world = WKContentWorld.world(name: "tower")
+
   private func refuse(_ code: String, _ message: String) -> [String: Any] { ["ok": false, "code": code, "message": message] }
 
   /** Answers one request on the main queue. */
@@ -122,8 +133,39 @@ final class BrowserSocket {
           reply(["ok": true, "file": file])
         } catch { reply(self.refuse("failed", error.localizedDescription)) }
       }
+    case "claim":
+      guard let key = request["key"] as? String, let text = request["url"] as? String, let url = BrowserTab.destination(text) else {
+        return reply(refuse("invalid", "claim needs `key` and `url`"))
+      }
+      reply(["ok": true, "tab": browser.info(browser.claim(key, url: url)).json])
+    case "navigate":
+      guard let tab else { return reply(missing) }
+      guard let text = request["url"] as? String, let url = BrowserTab.destination(text) else { return reply(refuse("invalid", "navigate needs `url`")) }
+      tab.load(url)
+      reply(["ok": true, "tab": browser.info(tab).json])
+    case "go":
+      guard let tab else { return reply(missing) }
+      guard let action = request["action"] as? String, ["back", "forward", "reload", "stop"].contains(action) else {
+        return reply(refuse("invalid", "go needs `action`: back, forward, reload or stop"))
+      }
+      tab.go(action)
+      reply(["ok": true, "tab": browser.info(tab).json])
+    case "console":
+      guard let tab else { return reply(missing) }
+      reply(["ok": true, "entries": tab.console])
+    case "eval":
+      guard let tab else { return reply(missing) }
+      guard let js = request["js"] as? String else { return reply(refuse("invalid", "eval needs `js`, an async function's body")) }
+      tab.web.callAsyncJavaScript(js, arguments: request["args"] as? [String: Any] ?? [:], in: nil, in: BrowserSocket.world) { result in
+        switch result {
+        case .success(let value): reply(["ok": true, "value": value as? String ?? NSNull()])
+        case .failure(let error):
+          let said = (error as NSError).userInfo["WKJavaScriptExceptionMessage"] as? String ?? error.localizedDescription
+          reply(self.refuse("failed", said))
+        }
+      }
     default:
-      reply(refuse("invalid", "no request \(t): tabs, open, focus, close, text, shot"))
+      reply(refuse("invalid", "no request \(t): tabs, open, claim, focus, close, navigate, go, text, shot, eval, console"))
     }
   }
 }

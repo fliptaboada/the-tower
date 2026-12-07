@@ -649,7 +649,10 @@ A renderer that draws any of the library's views installs the shared tooltip onc
 popover stays hidden until it is placed. A tip stands below its element unless only above has room;
 `data-tip-side="top"` on the element or any element around it stands it above unless only below has room, and
 `data-tip-side="bottom"` keeps it below inside one that says `top`. The toolbar over a picked passage carries the side it
-opens on, so its tips stand away from the passage.
+opens on, so its tips stand away from the passage. A tip stands clear of every element marked `data-tip-avoid` on
+screen, in the page and in its frames at the tower's origin: slid along its row, or on the other side, while still
+beside its element, and over the area only where nothing else fits. Mark what the page can't draw over: the box
+`mountBrowserTab` lays a Tower.app page on carries it, so no tip lands on a page and needs its picture.
 
 A key pressed in a frame never reaches the page around it. A view that holds a frame of the tower's origin in a dialog
 or popover calls `passEscapeOut(frame)` from `/lib/chrome.js` once per frame: an Escape pressed inside it is passed on
