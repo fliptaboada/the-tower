@@ -161,7 +161,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
    * `{t:'hide'}` takes it off; `{t:'open', url?}` and `{t:'close', id}`.
    */
   func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-    guard message.frameInfo.isMainFrame, let page = web.url, isTower(page), let body = message.body as? [String: Any], let t = body["t"] as? String else { return }
+    let origin = message.frameInfo.securityOrigin
+    guard message.webView === web, message.frameInfo.isMainFrame, let home,
+      origin.protocol == home.scheme, origin.host == home.host, origin.port == (home.port ?? 0),
+      let body = message.body as? [String: Any], let t = body["t"] as? String
+    else { return }
     switch t {
     case "ready":
       browser.unplace()
