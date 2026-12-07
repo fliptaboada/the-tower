@@ -1606,7 +1606,9 @@ tally beside its label, `hint` the tab's tip; `undefined` is no tab on that work
 mounted view's `tab()` answers it from what it read, and it dispatches a bubbling `tab` event on its host when that
 changes. `show(subject)` reaches a tab through the card: `display` of a conversation opens the Brief, of lines
 (`linesSubject` in `/lib/board.js`, a viewer subject: a card's repo, path and line range) Changes at them, of a showing
-its tab. The tower page fills a region in the elements of the host marked `data-holds` when it has them: `card.head`'s
+its tab. In Tower.app, a web link clicked in a worker's terminal is a `web` page (`webSubject`, a viewer subject: the
+card and the address), which `tower/web` shows in Tower.app's browser, on a Web tab the worker has while it has pages
+(spike). The tower page fills a region in the elements of the host marked `data-holds` when it has them: `card.head`'s
 badges, lines and actions each where `tower/card` places them, `card.panes`' tab strip (`tabs`) and its views
 (`views`). It keeps the last four workers left drawn and hidden, told `visible(false)`, so one is as it was left when
 gone back to.

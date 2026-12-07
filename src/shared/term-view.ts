@@ -160,9 +160,14 @@ export const termHandlers = (): Handlers<TermView, TermEvent, TermEffect> => ({
  */
 export type Xterm = { Terminal: typeof Terminal; FitAddon: typeof FitAddon; WebLinksAddon?: typeof WebLinksAddon; UnicodeGraphemesAddon?: typeof UnicodeGraphemesAddon }
 
-/** A link clicked in a terminal, written as an address or as a hyperlink (OSC 8), opens in a new tab: only the web's. */
-const openLink = (_: MouseEvent, uri: string) => {
-  if (URL.canParse(uri) && ['http:', 'https:'].includes(new URL(uri).protocol)) window.open(uri, '_blank', 'noreferrer')
+/**
+ * A link clicked in a terminal, written as an address or as a hyperlink (OSC 8), only the web's: to the renderer's
+ * `link` when it takes them, else a new tab of the browser's.
+ */
+const linkOpener = (io: TermViewIo) => (_: MouseEvent, uri: string) => {
+  if (!URL.canParse(uri) || !['http:', 'https:'].includes(new URL(uri).protocol)) return
+  if (io.link) io.link(uri)
+  else window.open(uri, '_blank', 'noreferrer')
 }
 
 /**
@@ -236,6 +241,8 @@ export type TermViewIo = {
   upload?(name: string, data: string): Promise<string>
   /** Given, the file paths written in the terminal are links too, read from `cwd()` and opened through `edit` (the verb). */
   files?: { cwd(): string; edit(path: string, line?: number): Promise<unknown> }
+  /** Given, a web link clicked in the terminal goes here rather than to a new tab of the browser's. @since 2.77 */
+  link?(url: string): void
 }
 
 export type TermViewHandle = {
@@ -297,6 +304,7 @@ export function mountTermView(host: HTMLElement, xterm: Xterm, io: TermViewIo): 
   let term: Terminal | undefined
   let fit: FitAddon | undefined
   let fontShown = io.font()
+  const openLink = linkOpener(io)
   /** Colours asked for while the box was out of the document, where no token resolves: taken when it is back. */
   let recolour = false
   const typed = (data: string) => document.activeElement === term?.textarea && machine.dispatch({ type: 'typed', data })

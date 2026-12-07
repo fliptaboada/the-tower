@@ -25,6 +25,28 @@ export type BrowserTabHandle = { visible(on: boolean): void; close(): void }
 export const browserBridge = (): BrowserBridge | undefined =>
   (globalThis as { webkit?: { messageHandlers?: { towerBrowser?: BrowserBridge } } }).webkit?.messageHandlers?.towerBrowser
 
+/**
+ * The app's tabs as it last told this page, one list for every reader of it here (a view's tab, a renderer's strip),
+ * since the modules of one page share this one. A cache of the app's state: the app holds the tabs.
+ */
+let told: WebTab[] = []
+
+/** The app's tabs as it last told this page: none outside Tower.app, and none until its first word. */
+export const browserTabs = (): readonly WebTab[] => told
+
+const atLoad = browserBridge()
+if (atLoad) {
+  addEventListener('tower-browser', (e) => (told = (e as CustomEvent<BrowserNews>).detail.tabs))
+  void (atLoad.postMessage({ t: 'tabs' }) as Promise<WebTab[]>).then((tabs) => (told = tabs))
+}
+
+/** The tab the app holds for `key`, opened on `url` the first time: in `browserTabs` as soon as it answers. */
+export const claimTab = async (bridge: BrowserBridge, key: string, url: string): Promise<WebTab> => {
+  const tab = (await bridge.postMessage({ t: 'claim', key, url })) as WebTab
+  told = [...told.filter((t) => t.id !== tab.id), tab]
+  return tab
+}
+
 /** What a tab is called: its title, else its host, else new. */
 export const tabName = (tab: WebTab): string => tab.title || (tab.url ? new URL(tab.url).host : '') || 'New tab'
 
@@ -109,7 +131,7 @@ export function mountBrowserTab(host: HTMLElement, bridge: BrowserBridge, source
     if (tab) return draw(tab)
     if (!('claim' in source) || claiming) return
     claiming = (async () => {
-      const claimed = (await bridge.postMessage({ t: 'claim', key: source.claim, url: source.url })) as WebTab
+      const claimed = await claimTab(bridge, source.claim, source.url)
       id = claimed.id
       box.dataset.browserTab = id
       draw(claimed)

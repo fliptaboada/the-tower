@@ -1,4 +1,5 @@
-import { can, findCard, parentOf, shownSubject } from '/lib/board.js'
+import { can, findCard, parentOf, shownSubject, webSubject } from '/lib/board.js'
+import { browserBridge, claimTab } from '/lib/browser-tab.js'
 import { shownFrom } from '/lib/brief.js'
 import { subjectAreaHtml, subjectButtonHtml } from '/lib/elements.js'
 import { heldActions, shownKey, shownTitle } from '/lib/cards.js'
@@ -126,6 +127,22 @@ export function regions(deps) {
     return { ...handle, close: () => (terminals.delete(handle), handle.close()) }
   }
 
+  /** Tower.app's browser, when the page runs in it. */
+  const native = browserBridge()
+
+  /**
+   * A web link clicked in worker `id`'s terminal, in Tower.app: the app's tab held for the page, then the page shown
+   * in the worker's Web tab (`tower/web`), which lists the worker's tabs once the app holds this one.
+   * @param {string} id @param {string} url
+   */
+  const openWeb = async (id, url) => {
+    const card = findCard(board(), id)
+    if (!card || !native) return
+    const subject = webSubject({ card: id, project: card.project, url })
+    await claimTab(native, subject.key, url)
+    commandKit.display(subject)
+  }
+
   /** @param {HTMLElement} host @param {`terminal/${string}` | `shell/${string}` | `job/${string}`} path @returns {TermViewHandle} */
   const terminal = (host, path) => {
     if (path.startsWith('job/')) return jobTerminal(host, path.slice('job/'.length))
@@ -149,6 +166,7 @@ export function regions(deps) {
         cwd: () => /** @type {string} */ (shell ? board().shells.find((sh) => sh.id === id)?.cwd : findCard(board(), id)?.cwd),
         edit: (path, line) => tower.call('edit', { path, line }),
       },
+      ...(!shell && native && { link: (/** @type {string} */ url) => void openWeb(id, url).catch((err) => commandKit.toast(err.message)) }),
     })
     terminals.add(handle)
     return { ...handle, close: () => (terminals.delete(handle), host.classList.remove('claude-term'), handle.close()) }

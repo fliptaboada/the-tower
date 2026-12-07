@@ -75,6 +75,8 @@ export {
   subjectAt,
   /** @provisional */ subsectionSubject,
   textOf,
+  /** @provisional */ webAt,
+  /** @provisional */ webSubject,
 } from '../shared/subjects.ts'
 export type {
   Board,
@@ -136,4 +138,5 @@ export type {
   Lines,
   /** @provisional */ SettingsTab,
   Subject,
+  /** @provisional */ WebPage,
 } from '../shared/subjects.ts'

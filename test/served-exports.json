@@ -827,6 +827,14 @@
         "textOf": {
           "since": "2.0"
         },
+        "webAt": {
+          "since": "2.77",
+          "stability": "provisional"
+        },
+        "webSubject": {
+          "since": "2.77",
+          "stability": "provisional"
+        },
         "workerIn": {
           "since": "2.0"
         },
@@ -959,6 +967,10 @@
         "Wait": {
           "since": "2.0"
         },
+        "WebPage": {
+          "since": "2.77",
+          "stability": "provisional"
+        },
         "Writes": {
           "since": "2.66"
         },
@@ -1080,6 +1092,12 @@
         },
         "browserBridge": {
           "since": "2.76"
+        },
+        "browserTabs": {
+          "since": "2.77"
+        },
+        "claimTab": {
+          "since": "2.77"
         },
         "mountBrowserTab": {
           "since": "2.76"
