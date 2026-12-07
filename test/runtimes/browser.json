@@ -16,6 +16,7 @@
   },
   "files": [
     "../../src/lib/view.ts",
+    "../../src/lib/browser-tab.ts",
     "../../src/lib/keys.ts",
     "../../src/lib/layout.ts",
     "../../src/lib/brief.ts",

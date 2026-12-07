@@ -128,8 +128,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
 
   @objc func newTab() { browser.open(nil) }
 
+  /** ⌘L: the address field of the tab the focus is in, which the page draws; a new tab when it is in none. */
   @objc func openLocation() {
-    if let tab = browser.current { tab.focusAddress() } else { browser.open(nil) }
+    guard let tab = browser.current else {
+      browser.open(nil)
+      return
+    }
+    window.makeFirstResponder(web)
+    tellPage(["address": tab.id])
   }
 
   /** ⌘2: the tab in view, else the newest, else a new one. */
@@ -139,27 +145,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
 
   /**
    * The browser's side of the renderer in the window: told of every change to the tabs, as a `tower-browser` event on the
-   * page whose detail is `{ tabs, show? }`; `show`, a tab to bring into view, also brings the window to front.
+   * page whose detail is `{ tabs, show?, address? }`; `show`, a tab to bring into view, also brings the window to front;
+   * `address`, a tab whose address field to focus (⌘L).
    */
   func startBrowserHost() {
     browser.host = web
     browser.onChange = { [weak self] show in
       guard let self else { return }
-      var detail: [String: Any] = ["tabs": self.browser.list.map(\.json)]
-      if let show {
-        detail["show"] = show
-        self.showTower()
-      }
-      guard let json = try? JSONSerialization.data(withJSONObject: detail), let text = String(data: json, encoding: .utf8) else { return }
-      self.web.evaluateJavaScript("dispatchEvent(new CustomEvent('tower-browser', { detail: \(text) }))")
+      if show != nil { self.showTower() }
+      self.tellPage(show.map { ["show": $0] } ?? [:])
     }
+  }
+
+  func tellPage(_ extra: [String: Any]) {
+    let detail = extra.merging(["tabs": browser.list.map(\.json)]) { a, _ in a }
+    guard let json = try? JSONSerialization.data(withJSONObject: detail), let text = String(data: json, encoding: .utf8) else { return }
+    web.evaluateJavaScript("dispatchEvent(new CustomEvent('tower-browser', { detail: \(text) }))")
   }
 
   /**
    * What the renderer asks of the browser (`webkit.messageHandlers.towerBrowser`), from the tower's own page only:
    * `{t:'ready'}` once it listens; `{t:'place', id, rect:{x,y,width,height}}` lays tab `id` over its box, in CSS px;
    * `{t:'hide', id}` takes it off; `{t:'open', url?}` and `{t:'close', id}`; `{t:'claim', key, url}` answers the id of
-   * the tab held for `key`, opened on `url` the first time (a worker's showing); `{t:'pictures', ids}` answers each
+   * the tab held for `key`, opened on `url` the first time (a worker's showing); `{t:'tabs'}` answers the tabs;
+   * `{t:'go', id, action}` (back, forward, reload, stop) and `{t:'navigate', id, text}` are a toolbar's the page
+   * draws; `{t:'pictures', ids}` answers each
    * tab's picture as a data URL, and `{t:'cover'|'uncover', ids}` hides those tabs while the page draws their pictures
    * under a menu of its own, or shows them again. `postMessage` answers a promise.
    */
@@ -183,6 +193,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
       browser.open((body["url"] as? String).flatMap(BrowserTab.destination))
     case "close":
       if let id { _ = browser.close(id) }
+    case "tabs":
+      return replyHandler(browser.list.map(\.json), nil)
+    case "go":
+      guard let id, let tab = browser.tabs[id], let action = body["action"] as? String else { return replyHandler(nil, "go needs id and action") }
+      tab.go(action)
+    case "navigate":
+      guard let id, let tab = browser.tabs[id], let text = body["text"] as? String else { return replyHandler(nil, "navigate needs id and text") }
+      tab.navigate(text)
     case "pictures":
       return browser.pictures(body["ids"] as? [String] ?? []) { replyHandler($0, nil) }
     case "cover", "uncover":

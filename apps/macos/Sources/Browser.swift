@@ -1,6 +1,6 @@
-// The browser (spike): web pages in tabs of Tower.app's own, inside the tower's window. A tab is a view (its toolbar
-// and its web view) that the renderer in the window places: it draws the tab strip and keeps a box for the page, and
-// says where the box is (`towerBrowser` messages, App.swift); the app lays the tab's view over it. Each web view is on
+// The browser (spike): web pages in tabs of Tower.app's own, inside the tower's window. A tab is a web view that the
+// renderer in the window places: it draws the tab strip and each tab's toolbar in the tower's look, keeps a box for the
+// page, and says where the box is (`towerBrowser` messages, App.swift); the app lays the web view over it. Each web view is on
 // a profile's persistent data store, so a login lasts across launches, and says it is Safari, as WebKit is, so sites
 // that refuse an unknown embed let it in. Links that leave the tower open here, and the tower drives the tabs through
 // `browser.sock` (BrowserSocket.swift).
@@ -16,11 +16,13 @@ struct TabInfo {
   let title: String
   let loading: Bool
   let profile: String
+  let canGoBack: Bool
+  let canGoForward: Bool
   /** The key a box of the renderer's holds it by, when one claimed it. */
   var claim: String?
 
   var json: [String: Any] {
-    var json: [String: Any] = ["id": id, "url": url, "title": title, "loading": loading, "profile": profile]
+    var json: [String: Any] = ["id": id, "url": url, "title": title, "loading": loading, "profile": profile, "canGoBack": canGoBack, "canGoForward": canGoForward]
     if let claim { json["claim"] = claim }
     return json
   }
@@ -42,14 +44,16 @@ func dataStore(profile: String) -> WKWebsiteDataStore {
   return WKWebsiteDataStore(forIdentifier: id)
 }
 
-/** One tab: its toolbar and its page, in a view the renderer's box holds. */
-final class BrowserTab: NSObject, NSTextFieldDelegate {
+/**
+ * One tab: its page, the view a renderer's box holds. Its toolbar is the renderer's to draw (`/lib/browser-tab.js`),
+ * in the tower's look, driven by `go` and `navigate`.
+ */
+final class BrowserTab: NSObject {
   let id: String
   let profile: String
   let web: WKWebView
-  let view: NSStackView
-  let address = NSTextField()
-  /** Called when its title, address or loading changes. */
+  var view: NSView { web }
+  /** Called when its title, address, loading or history changes. */
   var onChange: (() -> Void)?
   private var watches: [NSKeyValueObservation] = []
 
@@ -60,49 +64,38 @@ final class BrowserTab: NSObject, NSTextFieldDelegate {
     web.isInspectable = true
     web.allowsBackForwardNavigationGestures = true
     web.allowsMagnification = true
-    view = NSStackView()
     super.init()
     web.navigationDelegate = browser
     web.uiDelegate = browser
-
-    let back = BrowserTab.button("chevron.left", "Back", #selector(WKWebView.goBack(_:)), web)
-    let forward = BrowserTab.button("chevron.right", "Forward", #selector(WKWebView.goForward(_:)), web)
-    let reload = BrowserTab.button("arrow.clockwise", "Reload", #selector(WKWebView.reload(_:)), web)
-    address.placeholderString = "Address"
-    address.delegate = self
-    address.lineBreakMode = .byTruncatingTail
-    address.cell?.isScrollable = true
-    let bar = NSStackView(views: [back, forward, reload, address])
-    bar.orientation = .horizontal
-    bar.spacing = 6
-    bar.edgeInsets = NSEdgeInsets(top: 6, left: 8, bottom: 6, right: 8)
-    view.setViews([bar, web], in: .top)
-    view.orientation = .vertical
-    view.alignment = .width
-    view.spacing = 0
-    view.wantsLayer = true
-    view.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
-
     watches = [
       web.observe(\.title) { [weak self] _, _ in self?.onChange?() },
       web.observe(\.isLoading) { [weak self] _, _ in self?.onChange?() },
-      web.observe(\.url) { [weak self] web, _ in
-        guard let self else { return }
-        if self.address.currentEditor() == nil { self.address.stringValue = web.url?.absoluteString ?? "" }
-        self.onChange?()
-      },
+      web.observe(\.url) { [weak self] _, _ in self?.onChange?() },
+      web.observe(\.canGoBack) { [weak self] _, _ in self?.onChange?() },
+      web.observe(\.canGoForward) { [weak self] _, _ in self?.onChange?() },
     ]
   }
 
-  static func button(_ symbol: String, _ label: String, _ action: Selector, _ target: AnyObject) -> NSButton {
-    let button = NSButton(image: NSImage(systemSymbolName: symbol, accessibilityDescription: label)!, target: target, action: action)
-    button.bezelStyle = .texturedRounded
-    button.toolTip = label
-    return button
+  var info: TabInfo {
+    TabInfo(id: id, url: web.url?.absoluteString ?? "", title: web.title ?? "", loading: web.isLoading, profile: profile, canGoBack: web.canGoBack, canGoForward: web.canGoForward)
   }
 
-  var info: TabInfo {
-    TabInfo(id: id, url: web.url?.absoluteString ?? "", title: web.title ?? "", loading: web.isLoading, profile: profile)
+  /** The toolbar's buttons: back, forward, reload, stop. */
+  func go(_ action: String) {
+    switch action {
+    case "back": web.goBack()
+    case "forward": web.goForward()
+    case "reload": web.reload()
+    case "stop": web.stopLoading()
+    default: return
+    }
+  }
+
+  /** The address field, sent: what `destination` makes of it. */
+  func navigate(_ typed: String) {
+    guard let url = BrowserTab.destination(typed) else { return }
+    web.load(URLRequest(url: url))
+    web.window?.makeFirstResponder(web)
   }
 
   /** What the address field holds, as a URL: a URL as typed, a bare host with https, anything else a search. */
@@ -116,20 +109,6 @@ final class BrowserTab: NSObject, NSTextFieldDelegate {
     var search = URLComponents(string: "https://duckduckgo.com/")!
     search.queryItems = [URLQueryItem(name: "q", value: text)]
     return search.url
-  }
-
-  func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
-    guard selector == #selector(NSResponder.insertNewline(_:)) else { return false }
-    if let url = BrowserTab.destination(address.stringValue) {
-      web.load(URLRequest(url: url))
-      view.window?.makeFirstResponder(web)
-    }
-    return true
-  }
-
-  func focusAddress() {
-    view.window?.makeFirstResponder(address)
-    address.selectText(nil)
   }
 
   /** Whether the user's focus is in it. */
@@ -213,15 +192,13 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDel
   }
 
   /**
-   * Lays tab `id` over a box of the renderer's, `rect` in the page's CSS pixels, at the page's zoom. A tab placed with
-   * no page yet takes the address field.
+   * Lays tab `id` over a box of the renderer's, `rect` in the page's CSS pixels, at the page's zoom.
    */
   func place(_ id: String, rect: NSRect, zoom: CGFloat) {
     guard let host, let tab = tabs[id] else { return }
     if !placed.contains(id) {
       host.addSubview(tab.view)
       placed.insert(id)
-      if tab.web.url == nil { DispatchQueue.main.async { tab.focusAddress() } }
     }
     let frame = NSRect(x: rect.minX * zoom, y: rect.minY * zoom, width: rect.width * zoom, height: rect.height * zoom)
     tab.view.frame = host.isFlipped ? frame : NSRect(x: frame.minX, y: host.bounds.height - frame.maxY, width: frame.width, height: frame.height)
@@ -241,8 +218,7 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDel
 
   /**
    * Pictures of tabs, as JPEG data URLs by id: what the page draws in their boxes while something of its own (a menu, a
-   * dialog) is open over them, since a page draws nothing over a view laid on it. The toolbar is drawn as AppKit draws
-   * it, the page as WebKit pictures it.
+   * dialog) is open over them, since a page draws nothing over a view laid on it.
    */
   func pictures(_ ids: [String], _ done: @escaping ([String: String]) -> Void) {
     var out: [String: String] = [:]
@@ -252,15 +228,7 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDel
       group.enter()
       tab.web.takeSnapshot(with: nil) { image, _ in
         defer { group.leave() }
-        let bounds = tab.view.bounds
-        guard let image, let rep = tab.view.bitmapImageRepForCachingDisplay(in: bounds) else { return }
-        tab.view.cacheDisplay(in: bounds, to: rep)
-        let whole = NSImage(size: bounds.size)
-        whole.lockFocusFlipped(tab.view.isFlipped)
-        rep.draw(in: bounds)
-        image.draw(in: tab.web.frame)
-        whole.unlockFocus()
-        guard let tiff = whole.tiffRepresentation, let jpeg = NSBitmapImageRep(data: tiff)?.representation(using: .jpeg, properties: [.compressionFactor: 0.85]) else { return }
+        guard let tiff = image?.tiffRepresentation, let jpeg = NSBitmapImageRep(data: tiff)?.representation(using: .jpeg, properties: [.compressionFactor: 0.85]) else { return }
         out[id] = "data:image/jpeg;base64,\(jpeg.base64EncodedString())"
       }
     }

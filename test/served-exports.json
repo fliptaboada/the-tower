@@ -1072,6 +1072,24 @@
         }
       }
     },
+    "/lib/browser-tab.js": {
+      "runtime": "browser",
+      "values": {
+        "BROWSER_TAB_CSS": {
+          "since": "2.76"
+        },
+        "browserBridge": {
+          "since": "2.76"
+        },
+        "mountBrowserTab": {
+          "since": "2.76"
+        },
+        "tabName": {
+          "since": "2.76"
+        }
+      },
+      "types": {}
+    },
     "/lib/capabilities.js": {
       "runtime": "generic",
       "values": {

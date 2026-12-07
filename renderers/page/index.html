@@ -449,9 +449,9 @@ tower-menu-button:has(button[hidden]) { display: none; }
   box-shadow: inset 0 3px 0 var(--p, var(--deco)); }
 .main.shell-open .shell-pane { display: block; }
 .shell-pane .term { width: 100%; height: 100%; }
-/* Tower.app lays the open browser tab over this box (browser.js); the page draws nothing in it. */
-.web-pane { display: none; flex: 1; min-height: 0; margin: 0 var(--main-pad) var(--main-pad); background: var(--enamel); border-radius: var(--fit-inner); }
-.main.web-open .web-pane { display: block; }
+/* The open browser tab: its toolbar and the box Tower.app lays its page over (browser.js, /lib/browser-tab.js). */
+.web-pane { display: none; flex: 1; min-height: 0; margin: 0 var(--main-pad) var(--main-pad); padding: var(--sp-s); background: var(--enamel); border-radius: var(--fit-inner); }
+.main.web-open .web-pane { display: flex; }
 .web-tabs { border-left: 1px solid var(--line); }
 .web-tabs[hidden] { display: none; }
 .strip { display: flex; align-items: center; }
