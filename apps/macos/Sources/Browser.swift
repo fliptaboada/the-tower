@@ -166,6 +166,9 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDel
     return config
   }
 
+  /** The levels the hook tells. */
+  static let consoleLevels: Set<String> = ["log", "info", "warn", "error", "debug", "uncaught", "unhandled rejection"]
+
   /** Tells `towerConsole` of each console call and each error the page doesn't catch, as text. */
   static let consoleHook = """
   (() => {
@@ -189,13 +192,15 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDel
   """
 
   func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-    guard let web = message.webView, let tab = tab(of: web), var entry = message.body as? [String: Any] else { return }
+    // The page posts here as freely as the hook does: an entry is made of a known level and the text alone, as strings,
+    // so nothing a page sends can stop the socket writing it as JSON.
+    guard let web = message.webView, let tab = tab(of: web), let body = message.body as? [String: Any],
+      let level = body["level"] as? String, Browser.consoleLevels.contains(level), let text = body["text"] as? String
+    else { return }
     // A page's uncaught error reaches every world's listeners: the page's tells it; eval's own throws answer eval.
-    if message.world != .page, ["uncaught", "unhandled rejection"].contains(entry["level"] as? String ?? "") { return }
-    entry["at"] = Int(Date().timeIntervalSince1970 * 1000)
-    entry["frame"] = message.frameInfo.isMainFrame ? "main" : message.frameInfo.request.url?.absoluteString ?? "a frame"
-    if message.world != .page { entry["frame"] = "eval" }
-    tab.console.append(entry)
+    if message.world != .page, ["uncaught", "unhandled rejection"].contains(level) { return }
+    let frame = message.world != .page ? "eval" : message.frameInfo.isMainFrame ? "main" : message.frameInfo.request.url?.absoluteString ?? "a frame"
+    tab.console.append(["level": level, "text": String(text.prefix(4000)), "frame": frame, "at": Int(Date().timeIntervalSince1970 * 1000)])
     if tab.console.count > BrowserTab.CONSOLE_KEPT { tab.console.removeFirst(tab.console.count - BrowserTab.CONSOLE_KEPT) }
   }
 
