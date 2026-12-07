@@ -214,8 +214,10 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDel
       console[level] = function (...args) { tell(level, args); return own.apply(this, args) }
     }
     // An error this world may not read (a script of another origin's, or another world's) WebKit tells as "Script error."
-    addEventListener('error', (e) => tell('uncaught', e.filename ? [e.error ?? e.message, `at ${e.filename}:${e.lineno}`]
-      : e.message === 'Script error.' && !e.error ? ['Script error. (its details are hidden: a script of another origin threw it, or one eval ran)'] : [e.error ?? e.message]))
+    // An Error carries its own stack; a bare message is placed by the event, when it says where.
+    addEventListener('error', (e) => tell('uncaught', isError(e.error) ? [e.error]
+      : e.message === 'Script error.' ? ['Script error. (its details are hidden: a script of another origin threw it, or one eval ran)']
+      : [e.message, ...(e.filename ? [`at ${e.filename}:${e.lineno}`] : [])]))
     addEventListener('unhandledrejection', (e) => tell('unhandled rejection', [e.reason]))
   })()
   """
@@ -226,9 +228,8 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDel
     guard let web = message.webView, let tab = tab(of: web), let body = message.body as? [String: Any],
       let level = body["level"] as? String, Browser.consoleLevels.contains(level), let text = body["text"] as? String
     else { return }
-    // Every world hears every uncaught error and rejection. The page's world tells rejections, whoever's, readable; eval's
-    // world tells its own uncaught errors, which the page's hears hidden, and not the page's, which it hears hidden.
-    if message.world != .page, level == "unhandled rejection" || (level == "uncaught" && text.hasPrefix("Script error.")) { return }
+    // Every world hears every uncaught error and rejection, whoever's: the page's world tells them, once.
+    if message.world != .page, level == "unhandled rejection" || level == "uncaught" { return }
     let frame = message.world != .page ? "eval" : message.frameInfo.isMainFrame ? "main" : message.frameInfo.request.url?.absoluteString ?? "a frame"
     tab.tell(level, text, frame: frame)
   }
