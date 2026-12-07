@@ -1,0 +1,299 @@
+// The browser (spike): web pages in tabs of Tower.app's own, beside the tower's window. Each tab is a window in one
+// native tab group, its web view on a profile's persistent data store, so a login lasts across launches; it says it is
+// Safari, as WebKit is, so sites that refuse an unknown embed let it in. Links that leave the tower open here, and the
+// tower drives the tabs through `browser.sock` (BrowserSocket.swift).
+
+import AppKit
+import CryptoKit
+import WebKit
+
+/** A tab as the socket lists it. */
+struct TabInfo {
+  let id: String
+  let url: String
+  let title: String
+  let loading: Bool
+  let profile: String
+
+  var json: [String: Any] { ["id": id, "url": url, "title": title, "loading": loading, "profile": profile] }
+}
+
+/** The user agent's tail Safari sends, with the installed Safari's version: WKWebView sends none, and some sign-ins refuse it then. */
+let safariUserAgent: String = {
+  let plist = NSDictionary(contentsOfFile: "/Applications/Safari.app/Contents/Info.plist")
+  let version = plist?["CFBundleShortVersionString"] as? String ?? "18.0"
+  return "Version/\(version) Safari/605.1.15"
+}()
+
+/** A profile's data store: persistent, one per name, the same across launches (its id derived from the name). */
+func dataStore(profile: String) -> WKWebsiteDataStore {
+  var bytes = Array(Insecure.MD5.hash(data: Data("tower.browser.\(profile)".utf8)))
+  bytes[6] = (bytes[6] & 0x0F) | 0x30
+  bytes[8] = (bytes[8] & 0x3F) | 0x80
+  let id = UUID(uuid: (bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7], bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15]))
+  return WKWebsiteDataStore(forIdentifier: id)
+}
+
+/** A window of the browser's: one tab, its toolbar and its page. */
+final class BrowserTab: NSObject, NSWindowDelegate, NSTextFieldDelegate {
+  let id: String
+  let profile: String
+  let web: WKWebView
+  let window: NSWindow
+  let address = NSTextField()
+  private var watches: [NSKeyValueObservation] = []
+
+  init(id: String, profile: String, configuration: WKWebViewConfiguration, browser: Browser) {
+    self.id = id
+    self.profile = profile
+    web = WKWebView(frame: .zero, configuration: configuration)
+    web.isInspectable = true
+    web.allowsBackForwardNavigationGestures = true
+    web.allowsMagnification = true
+    window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 860), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+    super.init()
+    web.navigationDelegate = browser
+    web.uiDelegate = browser
+    window.isReleasedWhenClosed = false
+    window.tabbingIdentifier = "tower.browser"
+    window.tabbingMode = .preferred
+    window.title = "New Tab"
+    window.delegate = self
+
+    let back = BrowserTab.button("chevron.left", "Back", #selector(WKWebView.goBack(_:)), web)
+    let forward = BrowserTab.button("chevron.right", "Forward", #selector(WKWebView.goForward(_:)), web)
+    let reload = BrowserTab.button("arrow.clockwise", "Reload", #selector(WKWebView.reload(_:)), web)
+    address.placeholderString = "Address"
+    address.delegate = self
+    address.lineBreakMode = .byTruncatingTail
+    address.cell?.isScrollable = true
+    let bar = NSStackView(views: [back, forward, reload, address])
+    bar.orientation = .horizontal
+    bar.spacing = 6
+    bar.edgeInsets = NSEdgeInsets(top: 6, left: 8, bottom: 6, right: 8)
+    let content = NSStackView(views: [bar, web])
+    content.orientation = .vertical
+    content.alignment = .width
+    content.spacing = 0
+    window.contentView = content
+
+    watches = [
+      web.observe(\.title) { [weak self] web, _ in self?.window.title = (web.title?.isEmpty == false ? web.title : web.url?.host) ?? "New Tab" },
+      web.observe(\.url) { [weak self] web, _ in
+        guard let self, self.window.firstResponder != self.address.currentEditor() else { return }
+        self.address.stringValue = web.url?.absoluteString ?? ""
+      },
+    ]
+  }
+
+  static func button(_ symbol: String, _ label: String, _ action: Selector, _ target: AnyObject) -> NSButton {
+    let button = NSButton(image: NSImage(systemSymbolName: symbol, accessibilityDescription: label)!, target: target, action: action)
+    button.bezelStyle = .texturedRounded
+    button.toolTip = label
+    return button
+  }
+
+  var info: TabInfo {
+    TabInfo(id: id, url: web.url?.absoluteString ?? "", title: web.title ?? "", loading: web.isLoading, profile: profile)
+  }
+
+  /** What the address field holds, as a URL: a URL as typed, a bare host with https, anything else a search. */
+  static func destination(_ typed: String) -> URL? {
+    let text = typed.trimmingCharacters(in: .whitespaces)
+    if text.isEmpty { return nil }
+    if let url = URL(string: text), let scheme = url.scheme, ["http", "https", "file", "about"].contains(scheme) { return url }
+    if !text.contains(" "), text.contains(".") || text.hasPrefix("localhost"), let url = URL(string: "https://\(text)") {
+      return text.hasPrefix("localhost") ? URL(string: "http://\(text)") : url
+    }
+    var search = URLComponents(string: "https://duckduckgo.com/")!
+    search.queryItems = [URLQueryItem(name: "q", value: text)]
+    return search.url
+  }
+
+  func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+    guard selector == #selector(NSResponder.insertNewline(_:)) else { return false }
+    if let url = BrowserTab.destination(address.stringValue) {
+      web.load(URLRequest(url: url))
+      window.makeFirstResponder(web)
+    }
+    return true
+  }
+
+  func focusAddress() {
+    window.makeFirstResponder(address)
+    address.selectText(nil)
+  }
+
+  var onClose: (() -> Void)?
+
+  func windowWillClose(_ notification: Notification) {
+    web.stopLoading()
+    web.loadHTMLString("", baseURL: nil)
+    onClose?()
+  }
+}
+
+/** Every tab, by id, and what the pages in them ask of a browser: new windows, dialogs, files, downloads. */
+final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
+  private(set) var tabs: [String: BrowserTab] = [:]
+  private var next = 1
+  /** The order tabs were opened in, for listing. */
+  private var order: [String] = []
+
+  func configuration(profile: String) -> WKWebViewConfiguration {
+    let config = WKWebViewConfiguration()
+    config.websiteDataStore = dataStore(profile: profile)
+    config.applicationNameForUserAgent = safariUserAgent
+    config.preferences.isElementFullscreenEnabled = true
+    config.preferences.javaScriptCanOpenWindowsAutomatically = true
+    return config
+  }
+
+  /** A new tab, in the browser's tab group, in front unless `background`. */
+  @discardableResult
+  func open(_ url: URL?, profile: String = "default", background: Bool = false, configuration: WKWebViewConfiguration? = nil) -> BrowserTab {
+    let id = "t\(next)"
+    next += 1
+    let tab = BrowserTab(id: id, profile: profile, configuration: configuration ?? self.configuration(profile: profile), browser: self)
+    tab.onClose = { [weak self] in
+      self?.tabs[id] = nil
+      self?.order.removeAll { $0 == id }
+    }
+    tabs[id] = tab
+    order.append(id)
+    if let group = order.dropLast().compactMap({ tabs[$0]?.window }).first(where: { $0.isVisible }) {
+      group.addTabbedWindow(tab.window, ordered: .above)
+    } else {
+      tab.window.center()
+      tab.window.setFrameAutosaveName("TowerBrowser")
+    }
+    if background {
+      tab.window.orderBack(nil)
+    } else {
+      tab.window.makeKeyAndOrderFront(nil)
+      NSApp.activate()
+    }
+    if let url { tab.web.load(URLRequest(url: url)) } else if !background { tab.focusAddress() }
+    return tab
+  }
+
+  var list: [TabInfo] { order.compactMap { tabs[$0]?.info } }
+
+  func tab(of web: WKWebView) -> BrowserTab? { tabs.values.first { $0.web === web } }
+
+  /** The tab whose window is key, if one is. */
+  var current: BrowserTab? { tabs.values.first { $0.window.isKeyWindow } }
+
+  func focus(_ id: String) -> Bool {
+    guard let tab = tabs[id] else { return false }
+    tab.window.makeKeyAndOrderFront(nil)
+    NSApp.activate()
+    return true
+  }
+
+  func close(_ id: String) -> Bool {
+    guard let tab = tabs[id] else { return false }
+    tab.window.close()
+    return true
+  }
+
+  // MARK: Pages
+
+  /** A page's new window is a new tab on the same configuration, which an OAuth popup needs to talk to its opener. */
+  func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+    let profile = tab(of: webView)?.profile ?? "default"
+    return open(nil, profile: profile, configuration: configuration).web
+  }
+
+  func webViewDidClose(_ webView: WKWebView) {
+    tab(of: webView)?.window.close()
+  }
+
+  func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+    if let url = action.request.url, !["http", "https", "about", "blob", "data", "file"].contains(url.scheme ?? "") {
+      NSWorkspace.shared.open(url)
+      return decisionHandler(.cancel)
+    }
+    if action.shouldPerformDownload { return decisionHandler(.download) }
+    // ⌘-click opens the link in a tab behind this one.
+    if action.navigationType == .linkActivated, action.modifierFlags.contains(.command), let url = action.request.url {
+      open(url, profile: tab(of: webView)?.profile ?? "default", background: true)
+      return decisionHandler(.cancel)
+    }
+    decisionHandler(.allow)
+  }
+
+  func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse, decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+    decisionHandler(response.canShowMIMEType ? .allow : .download)
+  }
+
+  func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) { download.delegate = self }
+  func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) { download.delegate = self }
+
+  /** A download goes to ~/Downloads under its suggested name, numbered when that is taken. */
+  func download(_ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String, completionHandler: @escaping (URL?) -> Void) {
+    let folder = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
+    let name = suggestedFilename as NSString
+    var url = folder.appendingPathComponent(suggestedFilename)
+    var n = 2
+    while FileManager.default.fileExists(atPath: url.path) {
+      url = folder.appendingPathComponent("\(name.deletingPathExtension) \(n)").appendingPathExtension(name.pathExtension)
+      n += 1
+    }
+    completionHandler(url)
+  }
+
+  func downloadDidFinish(_ download: WKDownload) {
+    NSWorkspace.shared.activateFileViewerSelecting([FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]])
+  }
+
+  func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { webView.reload() }
+
+  // MARK: Dialogs
+
+  private func sheet(_ webView: WKWebView, _ alert: NSAlert, _ done: @escaping (NSApplication.ModalResponse) -> Void) {
+    if let window = webView.window { alert.beginSheetModal(for: window, completionHandler: done) } else { done(alert.runModal()) }
+  }
+
+  func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
+    let alert = NSAlert()
+    alert.messageText = message
+    sheet(webView, alert) { _ in completionHandler() }
+  }
+
+  func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
+    let alert = NSAlert()
+    alert.messageText = message
+    alert.addButton(withTitle: "OK")
+    alert.addButton(withTitle: "Cancel")
+    sheet(webView, alert) { completionHandler($0 == .alertFirstButtonReturn) }
+  }
+
+  func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (String?) -> Void) {
+    let alert = NSAlert()
+    alert.messageText = prompt
+    let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 320, height: 24))
+    field.stringValue = defaultText ?? ""
+    alert.accessoryView = field
+    alert.addButton(withTitle: "OK")
+    alert.addButton(withTitle: "Cancel")
+    sheet(webView, alert) { completionHandler($0 == .alertFirstButtonReturn ? field.stringValue : nil) }
+  }
+
+  /** `<input type=file>`: the open panel. */
+  func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
+    let panel = NSOpenPanel()
+    panel.allowsMultipleSelection = parameters.allowsMultipleSelection
+    panel.canChooseDirectories = parameters.allowsDirectories
+    if let window = webView.window {
+      panel.beginSheetModal(for: window) { completionHandler($0 == .OK ? panel.urls : nil) }
+    } else {
+      completionHandler(panel.runModal() == .OK ? panel.urls : nil)
+    }
+  }
+
+  /** Camera and microphone: asked of the user per origin, as Safari asks. */
+  func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin, initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType, decisionHandler: @escaping (WKPermissionDecision) -> Void) {
+    decisionHandler(.prompt)
+  }
+}

@@ -63,6 +63,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
   let renderersMenu = NSMenu(title: "Renderer")
   /** Windows the page opened with no address yet (`createWebViewWith`), held until they are given one. */
   var blanks = Set<WKWebView>()
+  /** The browser's tabs (spike), and the socket the tower drives them through. */
+  let browser = Browser()
+  var browserSocket: BrowserSocket?
 
   func applicationDidFinishLaunching(_ notification: Notification) {
     NSApp.mainMenu = mainMenu()
@@ -99,7 +102,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     window.makeKeyAndOrderFront(nil)
     attention = Attention(open: { [weak self] id in self?.openSession(id) }, watching: { [weak self] id in self?.isWatching(id) ?? false })
     NSApp.activate()
+    startBrowserSocket()
     start()
+  }
+
+  /** `browser.sock` in the system root: the config's folder, as for the daemons' sockets. */
+  func startBrowserSocket() {
+    let socket = BrowserSocket(path: (tower.config as NSString).deletingLastPathComponent + "/browser.sock", browser: browser)
+    do {
+      try socket.start()
+      browserSocket = socket
+    } catch {
+      NSLog("Tower: the browser socket at \(socket.path) didn't start: \(error)")
+    }
+  }
+
+  func applicationWillTerminate(_ notification: Notification) {
+    browserSocket?.stop()
+  }
+
+  /** The web view the View menu acts on: the browser tab in front, else the tower's page. */
+  var currentWeb: WKWebView { browser.current?.web ?? web }
+
+  @objc func newTab() { browser.open(nil) }
+
+  @objc func openLocation() {
+    if let tab = browser.current { tab.focusAddress() } else { browser.open(nil) }
+  }
+
+  /** ⌘2: the browser's tab in front, or a new one when none is open. */
+  @objc func showBrowser() {
+    if let tab = browser.list.last.flatMap({ browser.tabs[$0.id] }) {
+      tab.window.makeKeyAndOrderFront(nil)
+      NSApp.activate()
+    } else {
+      browser.open(nil)
+    }
   }
 
   /** Opens the tower's default renderer once the tower answers, saying meanwhile how to start it; asks every 2 seconds. */
@@ -179,12 +217,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
   }
 
   @objc func reloadPage() {
+    if let tab = browser.current { tab.web.reload(); return }
     if home == nil { start() } else { web.reload() }
   }
 
-  @objc func zoomIn() { web.pageZoom = min(web.pageZoom + 0.1, 3) }
-  @objc func zoomOut() { web.pageZoom = max(web.pageZoom - 0.1, 0.5) }
-  @objc func actualSize() { web.pageZoom = 1 }
+  @objc func zoomIn() { currentWeb.pageZoom = min(currentWeb.pageZoom + 0.1, 3) }
+  @objc func zoomOut() { currentWeb.pageZoom = max(currentWeb.pageZoom - 0.1, 0.5) }
+  @objc func actualSize() { currentWeb.pageZoom = 1 }
 
   @objc func showInspector() {
     // The inspector has no public opener; the context menu's Inspect Element is the other way in.
@@ -268,7 +307,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
 
   /** Opens a link that leaves the tower in the default browser, as a tab's `_blank` would. */
   func openOutside(_ url: URL) {
-    if ["http", "https", "mailto"].contains(url.scheme ?? "") { NSWorkspace.shared.open(url) }
+    if ["http", "https"].contains(url.scheme ?? "") { browser.open(url) } else if url.scheme == "mailto" { NSWorkspace.shared.open(url) }
   }
 
   func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
@@ -377,6 +416,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
       .separator(),
       item("Quit Tower", #selector(NSApplication.terminate(_:)), "q"),
     ])
+    submenu("File", [
+      item("New Tab", #selector(newTab), "t"),
+      item("Open Location…", #selector(openLocation), "l"),
+    ])
     submenu("Edit", [
       item("Undo", Selector(("undo:")), "z"),
       item("Redo", Selector(("redo:")), "z", [.command, .shift]),
@@ -408,6 +451,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
       item("Close", #selector(NSWindow.performClose(_:)), "w"),
       .separator(),
       item("Tower", #selector(showTower), "1"),
+      item("Browser", #selector(showBrowser), "2"),
     ])
     return main
   }
