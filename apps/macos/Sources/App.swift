@@ -166,8 +166,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
   /**
    * What the renderer asks of the browser (`webkit.messageHandlers.towerBrowser`), from the tower's own page only:
    * `{t:'ready'}` once it listens; `{t:'place', id, rect:{x,y,width,height}}` lays tab `id` over its box, in CSS px;
-   * `{t:'hide', id}` takes it off; `{t:'open', url?}` and `{t:'close', id}`; `{t:'claim', key, url}` answers the id of
-   * the tab held for `key`, opened on `url` the first time (a worker's showing); `{t:'tabs'}` answers the tabs;
+   * `{t:'hide', id}` takes it off; `{t:'open', url?}` and `{t:'close', id}`; `{t:'claim', key, url}` answers
+   * the tab held for `key` as `tabs` lists it, opened on `url` the first time (a worker's showing); `{t:'tabs'}` answers the tabs;
    * `{t:'go', id, action}` (back, forward, reload, stop) and `{t:'navigate', id, text}` are a toolbar's the page
    * draws; `{t:'pictures', ids}` answers each
    * tab's picture as a data URL, and `{t:'cover'|'uncover', ids}` hides those tabs while the page draws their pictures
@@ -209,7 +209,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
       guard let key = body["key"] as? String, let text = body["url"] as? String, let url = URL(string: text), ["http", "https"].contains(url.scheme ?? "") else {
         return replyHandler(nil, "claim needs key and an http(s) url")
       }
-      return replyHandler(browser.claim(key, url: url).id, nil)
+      return replyHandler(browser.info(browser.claim(key, url: url)).json, nil)
     default:
       return replyHandler(nil, "no request \(t)")
     }

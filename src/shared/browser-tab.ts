@@ -84,14 +84,23 @@ export function mountBrowserTab(host: HTMLElement, bridge: BrowserBridge, source
     reload.dataset.tip = reload.dataset.go
   }
 
+  /** A claim on its way: news arriving meanwhile waits for it rather than claiming again. */
+  let claiming: Promise<void> | undefined
+
+  /** Draws the tab as `tabs` has it; a claimed tab missing from them (never claimed yet, or closed) is claimed. */
   const take = async (tabs: WebTab[]) => {
     const tab = tabs.find((t) => t.id === id)
     if (tab) return draw(tab)
-    if (!('claim' in source)) return
-    id = undefined
-    id = (await bridge.postMessage({ t: 'claim', key: source.claim, url: source.url })) as string
-    box.dataset.browserTab = id
-    place()
+    if (!('claim' in source) || claiming) return
+    claiming = (async () => {
+      const claimed = (await bridge.postMessage({ t: 'claim', key: source.claim, url: source.url })) as WebTab
+      id = claimed.id
+      box.dataset.browserTab = id
+      draw(claimed)
+      place()
+    })()
+    await claiming
+    claiming = undefined
   }
 
   const onNews = (e: Event) => {
