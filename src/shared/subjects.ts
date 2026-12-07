@@ -41,6 +41,27 @@ export const shownSubject = (c: Card, s: CardShown): Subject => ({
   value: { ...s, card: c.id, project: c.project, ...(s.kind === 'file' ? { text: shownHref(s).slice(1), type: mediaTypeOf(s.target) } : { body: s.target, type: ADDRESS_TYPE }) },
 })
 
+/**
+ * A web page the user opened from a worker, a link clicked in its terminal, as a renderer holds it: the worker, its
+ * floor and the address it was opened at, which with the worker is its identity (the page may go elsewhere after).
+ * @since 2.77
+ */
+export type WebPage = { card: string; project: string; url: string }
+
+/** A web page opened from a worker, handed with its card and floor: a viewer subject, never on the board. @since 2.77 */
+export const webSubject = (page: WebPage): Subject => ({
+  kind: 'web',
+  key: `web:${page.card}/${page.url}`,
+  project: page.project,
+  value: { ...page, body: page.url, type: ADDRESS_TYPE },
+})
+
+/** The worker and the address a `web` key names, read from the key alone; undefined for a key of another kind. @since 2.77 */
+export const webAt = (key: string): Pick<WebPage, 'card' | 'url'> | undefined => {
+  const match = /^web:([^/]+)\/(.+)$/s.exec(key)
+  return match ? { card: match[1], url: match[2] } : undefined
+}
+
 /** Lines of a file a worker changed, as a renderer holds them: a viewer subject of the card. @since 1.111 */
 export type Lines = { card: string; project: string; repo: string; path: string; from: number; to: number; quote?: { lang: string; lines: string[] } }
 
@@ -210,7 +231,7 @@ const ownParts = (rest: string): { instance: string; entry: string } => {
 
 /**
  * The key of the subject `subject` belongs to: a floor's and a settings tab's the board, a card's, a collection's and a shelf entry's its
- * floor, a conversation's, a showing's and lines' its card, an item's its collection, a said's its conversation, a
+ * floor, a conversation's, a showing's, lines' and a web page's its card, an item's its collection, a said's its conversation, a
  * section's and a passage's the document it is part of, an own kind's the subject it was found in. The board belongs to
  * none. @since 1.98
  */
@@ -220,7 +241,7 @@ export const parentOf = (subject: Subject): string | undefined => {
   if (kind === 'board') return undefined
   if (kind === 'floor' || kind === 'settings') return 'board'
   if (kind === 'card' || kind === 'collection' || kind === 'shelf') return `floor:${project}`
-  if (kind === 'conversation' || kind === 'shown' || kind === 'lines' || kind === 'file') return `card:${value.card}`
+  if (kind === 'conversation' || kind === 'shown' || kind === 'lines' || kind === 'file' || kind === 'web') return `card:${value.card}`
   if (kind === 'said') return `conversation:${value.conversation}`
   if (kind === 'section' || kind === 'subsection' || kind === 'passage') return value.of
   if (kind.startsWith('item.')) return `collection:${project}/${value.collection}`

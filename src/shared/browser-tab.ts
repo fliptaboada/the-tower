@@ -25,6 +25,28 @@ export type BrowserTabHandle = { visible(on: boolean): void; close(): void }
 export const browserBridge = (): BrowserBridge | undefined =>
   (globalThis as { webkit?: { messageHandlers?: { towerBrowser?: BrowserBridge } } }).webkit?.messageHandlers?.towerBrowser
 
+/**
+ * The app's tabs as it last told this page, one list for every reader of it here (a view's tab, a renderer's strip),
+ * since the modules of one page share this one. A cache of the app's state: the app holds the tabs.
+ */
+let told: WebTab[] = []
+
+/** The app's tabs as it last told this page: none outside Tower.app, and none until its first word. */
+export const browserTabs = (): readonly WebTab[] => told
+
+const atLoad = browserBridge()
+if (atLoad) {
+  addEventListener('tower-browser', (e) => (told = (e as CustomEvent<BrowserNews>).detail.tabs))
+  void (atLoad.postMessage({ t: 'tabs' }) as Promise<WebTab[]>).then((tabs) => (told = tabs))
+}
+
+/** The tab the app holds for `key`, opened on `url` the first time: in `browserTabs` as soon as it answers. */
+export const claimTab = async (bridge: BrowserBridge, key: string, url: string): Promise<WebTab> => {
+  const tab = (await bridge.postMessage({ t: 'claim', key, url })) as WebTab
+  told = [...told.filter((t) => t.id !== tab.id), tab]
+  return tab
+}
+
 /** What a tab is called: its title, else its host, else new. */
 export const tabName = (tab: WebTab): string => tab.title || (tab.url ? new URL(tab.url).host : '') || 'New tab'
 
@@ -44,6 +66,22 @@ export const BROWSER_TAB_CSS = `
 .tower-browser-bar input:not(:focus) { color: var(--muted); }
 .tower-browser-page { flex: 1; min-height: 0; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-control); }
 `
+
+/**
+ * A rect of this document's, in the window's CSS px, where the app lays tabs: offset by each frame this page runs in
+ * (a renderer the dock frames), out to the window's page. A frame's content starts inside its border and padding.
+ */
+const inWindow = (r: DOMRect): { x: number; y: number; width: number; height: number } => {
+  let { x, y } = r
+  for (let w: Window = window; w !== w.parent && w.frameElement; w = w.parent) {
+    const frame = w.frameElement as HTMLElement
+    const at = frame.getBoundingClientRect()
+    const style = w.parent.getComputedStyle(frame)
+    x += at.x + frame.clientLeft + parseFloat(style.paddingLeft)
+    y += at.y + frame.clientTop + parseFloat(style.paddingTop)
+  }
+  return { x, y, width: r.width, height: r.height }
+}
 
 /**
  * Mounts a tab in `host`: the toolbar, and the box the app lays the page over, placed again whenever the box changes
@@ -69,8 +107,8 @@ export function mountBrowserTab(host: HTMLElement, bridge: BrowserBridge, source
 
   const place = () => {
     if (!id || closed) return
-    const r = box.getBoundingClientRect()
-    void bridge.postMessage(shown && r.width && r.height ? { t: 'place', id, rect: { x: r.x, y: r.y, width: r.width, height: r.height } } : { t: 'hide', id })
+    const r = inWindow(box.getBoundingClientRect())
+    void bridge.postMessage(shown && r.width && r.height ? { t: 'place', id, rect: r } : { t: 'hide', id })
   }
 
   /** The toolbar as the tab stands: its address unless the user is typing one, its history, loading or not. */
@@ -93,7 +131,7 @@ export function mountBrowserTab(host: HTMLElement, bridge: BrowserBridge, source
     if (tab) return draw(tab)
     if (!('claim' in source) || claiming) return
     claiming = (async () => {
-      const claimed = (await bridge.postMessage({ t: 'claim', key: source.claim, url: source.url })) as WebTab
+      const claimed = await claimTab(bridge, source.claim, source.url)
       id = claimed.id
       box.dataset.browserTab = id
       draw(claimed)
@@ -125,11 +163,29 @@ export function mountBrowserTab(host: HTMLElement, bridge: BrowserBridge, source
   input.addEventListener('focus', () => input.select())
   input.addEventListener('keydown', (e) => e.key === 'Escape' && input.blur())
 
+  const handle: BrowserTabHandle = {
+    visible(on) {
+      shown = on
+      place()
+    },
+    close() {
+      if (closed) return
+      if (id) void bridge.postMessage({ t: 'hide', id })
+      closed = true
+      resized.disconnect()
+      removeEventListener('resize', place)
+      removeEventListener('tower-browser', onNews)
+      removeEventListener('pagehide', handle.close)
+    },
+  }
+
   if (id) box.dataset.browserTab = id
   const resized = new ResizeObserver(place)
   resized.observe(box)
   addEventListener('resize', place)
   addEventListener('tower-browser', onNews)
+  // A page going away (a frame the dock closes, a reload) takes its tab off the window: nothing else would.
+  addEventListener('pagehide', handle.close)
   void (bridge.postMessage({ t: 'tabs' }) as Promise<WebTab[]>).then(async (tabs) => {
     await take(tabs)
     place()
@@ -137,17 +193,5 @@ export function mountBrowserTab(host: HTMLElement, bridge: BrowserBridge, source
     if (!tabs.find((t) => t.id === id)?.url) input.focus()
   })
 
-  return {
-    visible(on) {
-      shown = on
-      place()
-    },
-    close() {
-      if (id) void bridge.postMessage({ t: 'hide', id })
-      closed = true
-      resized.disconnect()
-      removeEventListener('resize', place)
-      removeEventListener('tower-browser', onNews)
-    },
-  }
+  return handle
 }
