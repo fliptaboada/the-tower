@@ -49,7 +49,7 @@ final class TowerWindow: NSWindow {
   }
 }
 
-final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandlerWithReply {
   let tower = Tower.bundled
   var window: TowerWindow!
   var web: TowerWebView!
@@ -70,7 +70,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
   func applicationDidFinishLaunching(_ notification: Notification) {
     NSApp.mainMenu = mainMenu()
     let config = WKWebViewConfiguration()
-    config.userContentController.add(self, name: "towerBrowser")
+    config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "towerBrowser")
     config.mediaTypesRequiringUserActionForPlayback = []
     config.preferences.isElementFullscreenEnabled = true
     // Hidden (⌘W) the page keeps hearing the board, as a background tab does, and rings.
@@ -134,7 +134,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
 
   /** ⌘2: the tab in view, else the newest, else a new one. */
   @objc func showBrowser() {
-    if let id = browser.placed ?? browser.list.last?.id { _ = browser.focus(id) } else { browser.open(nil) }
+    if let id = browser.list.last(where: { $0.claim == nil })?.id { _ = browser.focus(id) } else { browser.open(nil) }
   }
 
   /**
@@ -158,30 +158,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
   /**
    * What the renderer asks of the browser (`webkit.messageHandlers.towerBrowser`), from the tower's own page only:
    * `{t:'ready'}` once it listens; `{t:'place', id, rect:{x,y,width,height}}` lays tab `id` over its box, in CSS px;
-   * `{t:'hide'}` takes it off; `{t:'open', url?}` and `{t:'close', id}`.
+   * `{t:'hide', id}` takes it off; `{t:'open', url?}` and `{t:'close', id}`; `{t:'claim', key, url}` answers the id of
+   * the tab held for `key`, opened on `url` the first time (a worker's showing). `postMessage` answers a promise.
    */
-  func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+  func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage, replyHandler: @escaping (Any?, String?) -> Void) {
     let origin = message.frameInfo.securityOrigin
     guard message.webView === web, message.frameInfo.isMainFrame, let home,
-      origin.protocol == home.scheme, origin.host == home.host, origin.port == (home.port ?? 0),
-      let body = message.body as? [String: Any], let t = body["t"] as? String
-    else { return }
+      origin.protocol == home.scheme, origin.host == home.host, origin.port == (home.port ?? 0)
+    else { return replyHandler(nil, "towerBrowser answers only the tower's own page") }
+    guard let body = message.body as? [String: Any], let t = body["t"] as? String else { return replyHandler(nil, "send an object with `t`") }
+    let id = body["id"] as? String
     switch t {
     case "ready":
       browser.unplace()
       browser.onChange?(nil)
     case "place":
-      guard let id = body["id"] as? String, let r = body["rect"] as? [String: Double] else { return }
+      guard let id, let r = body["rect"] as? [String: Double] else { return replyHandler(nil, "place needs id and rect") }
       browser.place(id, rect: NSRect(x: r["x"] ?? 0, y: r["y"] ?? 0, width: r["width"] ?? 0, height: r["height"] ?? 0), zoom: web.pageZoom)
     case "hide":
-      browser.unplace()
+      if let id { browser.hide(id) }
     case "open":
       browser.open((body["url"] as? String).flatMap(BrowserTab.destination))
     case "close":
-      if let id = body["id"] as? String { _ = browser.close(id) }
+      if let id { _ = browser.close(id) }
+    case "claim":
+      guard let key = body["key"] as? String, let text = body["url"] as? String, let url = URL(string: text), ["http", "https"].contains(url.scheme ?? "") else {
+        return replyHandler(nil, "claim needs key and an http(s) url")
+      }
+      return replyHandler(browser.claim(key, url: url).id, nil)
     default:
-      return
+      return replyHandler(nil, "no request \(t)")
     }
+    replyHandler(nil, nil)
   }
 
   /** Opens the tower's default renderer once the tower answers, saying meanwhile how to start it; asks every 2 seconds. */

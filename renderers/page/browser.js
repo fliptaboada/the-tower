@@ -3,7 +3,7 @@ import { esc } from '/lib/words.js'
 import { $ } from './kit.js'
 
 /**
- * @typedef {{ id: string, url: string, title: string, loading: boolean, profile: string }} WebTab
+ * @typedef {{ id: string, url: string, title: string, loading: boolean, profile: string, claim?: string }} WebTab
  * @typedef {{ tabs: WebTab[], show?: string }} BrowserNews
  * @typedef {{ postMessage(message: unknown): void }} NativeBridge
  */
@@ -67,8 +67,9 @@ export function browser(deps) {
   /** Takes the tab out of the dock: it keeps its page until it is closed. */
   function closeWeb() {
     if (!open) return
+    const id = open
     open = undefined
-    native?.postMessage({ t: 'hide' })
+    native?.postMessage({ t: 'hide', id })
     $('main').classList.remove('web-open')
     split.setAttribute('disabled', '')
     render()
@@ -91,7 +92,8 @@ export function browser(deps) {
     })
     addEventListener('tower-browser', (e) => {
       const news = /** @type {CustomEvent<BrowserNews>} */ (e).detail
-      tabs = news.tabs
+      // A tab a worker's showing holds is drawn in that worker's tab, never here.
+      tabs = news.tabs.filter((t) => !t.claim)
       if (open && !tabs.some((t) => t.id === open)) closeWeb()
       if (news.show) openWeb(news.show)
       render()

@@ -16,8 +16,14 @@ struct TabInfo {
   let title: String
   let loading: Bool
   let profile: String
+  /** The key a box of the renderer's holds it by, when one claimed it. */
+  var claim: String?
 
-  var json: [String: Any] { ["id": id, "url": url, "title": title, "loading": loading, "profile": profile] }
+  var json: [String: Any] {
+    var json: [String: Any] = ["id": id, "url": url, "title": title, "loading": loading, "profile": profile]
+    if let claim { json["claim"] = claim }
+    return json
+  }
 }
 
 /** The user agent's tail Safari sends, with the installed Safari's version: WKWebView sends none, and some sign-ins refuse it then. */
@@ -162,10 +168,12 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDel
    * hands both to the renderer in its window, which places it.
    */
   var onChange: ((_ show: String?) -> Void)?
-  /** The view the placed tab is laid over: the tower's page. */
+  /** The view placed tabs are laid over: the tower's page. */
   weak var host: NSView?
-  /** The tab laid over the renderer's box, if one is. */
-  private(set) var placed: String?
+  /** The tabs laid over a box of the renderer's: the dock's, a worker's tab. */
+  private(set) var placed: Set<String> = []
+  /** The tab a box of the renderer's holds for good, by the key it claimed it with (a showing's subject). */
+  private var claimed: [String: String] = [:]
 
   /** A new tab, brought into view unless `background`. */
   @discardableResult
@@ -181,33 +189,54 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDel
     return tab
   }
 
-  var list: [TabInfo] { order.compactMap { tabs[$0]?.info } }
+  var list: [TabInfo] { order.compactMap { id in tabs[id].map { info($0) } } }
+
+  /** A tab as listed: a claimed one says by what. */
+  func info(_ tab: BrowserTab) -> TabInfo {
+    var info = tab.info
+    info.claim = claimed.first { $0.value == tab.id }?.key
+    return info
+  }
 
   func tab(of web: WKWebView) -> BrowserTab? { tabs.values.first { $0.web === web } }
 
   /** The tab the user's focus is in, if one is. */
-  var current: BrowserTab? { placed.flatMap { tabs[$0] }.flatMap { $0.hasFocus ? $0 : nil } }
+  var current: BrowserTab? { placed.compactMap { tabs[$0] }.first { $0.hasFocus } }
+
+  /** The tab held for `key`, opened on `url` the first time it is claimed (in no one's view until placed). */
+  func claim(_ key: String, url: URL) -> BrowserTab {
+    if let id = claimed[key], let tab = tabs[id] { return tab }
+    let tab = open(url, background: true)
+    claimed[key] = tab.id
+    onChange?(nil)
+    return tab
+  }
 
   /**
-   * Lays tab `id` over the renderer's box, `rect` in the page's CSS pixels, at the page's zoom. A tab placed with no page
-   * yet takes the address field.
+   * Lays tab `id` over a box of the renderer's, `rect` in the page's CSS pixels, at the page's zoom. A tab placed with
+   * no page yet takes the address field.
    */
   func place(_ id: String, rect: NSRect, zoom: CGFloat) {
     guard let host, let tab = tabs[id] else { return }
-    if placed != id {
-      placed.flatMap { tabs[$0] }?.view.removeFromSuperview()
+    if !placed.contains(id) {
       host.addSubview(tab.view)
-      placed = id
+      placed.insert(id)
       if tab.web.url == nil { DispatchQueue.main.async { tab.focusAddress() } }
     }
     let frame = NSRect(x: rect.minX * zoom, y: rect.minY * zoom, width: rect.width * zoom, height: rect.height * zoom)
     tab.view.frame = host.isFlipped ? frame : NSRect(x: frame.minX, y: host.bounds.height - frame.maxY, width: frame.width, height: frame.height)
   }
 
-  /** Takes the placed tab off the page: the renderer's box is gone, or the page is. */
+  /** Takes tab `id` off the page: its box is gone or hidden. */
+  func hide(_ id: String) {
+    tabs[id]?.view.removeFromSuperview()
+    placed.remove(id)
+  }
+
+  /** Takes every placed tab off the page: the page is gone. */
   func unplace() {
-    placed.flatMap { tabs[$0] }?.view.removeFromSuperview()
-    placed = nil
+    placed.forEach { tabs[$0]?.view.removeFromSuperview() }
+    placed = []
   }
 
   /** Asks the renderer to bring tab `id` into view. */
@@ -220,7 +249,8 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDel
   func close(_ id: String) -> Bool {
     guard let tab = tabs.removeValue(forKey: id) else { return false }
     order.removeAll { $0 == id }
-    if placed == id { placed = nil }
+    placed.remove(id)
+    claimed = claimed.filter { $0.value != id }
     tab.shut()
     onChange?(nil)
     return true

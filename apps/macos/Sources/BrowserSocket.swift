@@ -3,7 +3,7 @@
 // it asks; one JSON line back, `{"ok":true,…}` or `{"ok":false,"code":…,"message":…}`. Same-user processes are
 // trusted, as with every socket in the root; the file is the user's alone.
 //
-//   {"t":"tabs"}                                          → {"tabs":[{id,url,title,loading,profile}],"inView"?:id}
+//   {"t":"tabs"}                                          → {"tabs":[{id,url,title,loading,profile,claim?}],"inView":[id]}
 //   {"t":"open","url":…,"profile"?:…,"background"?:bool}  → {"tab":{…}}
 //   {"t":"focus","id":…} / {"t":"close","id":…}           → {}
 //   {"t":"text","id":…}                                   → {"url","title","text"}: the page's visible text
@@ -90,7 +90,7 @@ final class BrowserSocket {
     switch t {
     case "tabs":
       var answer: [String: Any] = ["ok": true, "tabs": browser.list.map(\.json)]
-      if let placed = browser.placed { answer["inView"] = placed }
+      answer["inView"] = browser.placed.sorted()
       reply(answer)
     case "open":
       guard let text = request["url"] as? String, let url = BrowserTab.destination(text) else { return reply(refuse("invalid", "open needs a url")) }
