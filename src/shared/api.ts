@@ -13,7 +13,7 @@ import type { Restored } from './launch.ts'
  * a read, a stream. The major moves, and the minor returns to 0, when a change breaks a renderer: a rename, a removal, a
  * changed meaning; CHANGELOG.md says why.
  */
-export const API_VERSION = '2.78'
+export const API_VERSION = '2.79'
 
 const id = z.string().min(1)
 
@@ -525,7 +525,7 @@ export const QUERIES = {
         .default('all')
         .describe("`all`: everything since the branch's base; `uncommitted`: only what isn't committed (since `HEAD`); a commit of the repo's `commits`: that commit's own changes."),
     })
-    .describe("What changed in each of the session's repos, as git reads it now, with the commits since each repo's base."),
+    .describe("What changed in each of the session's repos, as git reads it now, with the commits since each repo's base. Once its worktree is gone, its branch's commits in each repo that still holds the branch, nothing uncommitted (@since 2.78)."),
   stats: z
     .object({
       from: z.coerce.number().int().optional().describe("The window's start; the local day's start six days before `to` when left out."),
@@ -552,7 +552,7 @@ export const TRANSPORT = {
 /**
  * `invalid`: the request is malformed. `not_found`: no such verb, read, session, shell, collection or item. `refused`: the
  * system won't do it now (the daemon said no, the thing isn't in a state for it). `unavailable`: a daemon doesn't
- * answer. Worktrees add `exists` (the name, path or branch is taken), `would_lose` (removing would lose uncommitted or
+ * answer, or this platform has no means to do it (a thumbnail off macOS), which no retry changes. Worktrees add `exists` (the name, path or branch is taken), `would_lose` (removing would lose uncommitted or
  * unpushed work), `lost` (the worktree's folder is gone: recut it), `offline` (origin couldn't be fetched) and
  * `worktree_failed` (git failed partway, and what was made is rolled back). `config`: the config can't be read, or holds a
  * value the tower can't take, until the user fixes it. `limited`: the config's limits refuse it now (a hire past the

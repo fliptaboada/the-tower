@@ -34,7 +34,8 @@
  *                                         and `ask`, the call as the ask about it, one shape for every runtime
  *   GET  /archive/<project>  the project's cards the board leaves out, newest first (src/bridge/board.ts `onBoard`)
  *   GET  /landing?project&branch  what landing changed on a branch: each commit landed as an edited copy, and git range-diff
- *   GET  /changes/<id>  what changed in each of the session's repos, as git reads it now, `?scope=all|uncommitted|<commit>` (src/changes.ts)
+ *   GET  /changes/<id>  what changed in each of the session's repos, as git reads it now, `?scope=all|uncommitted|<commit>`; once its
+ *                       worktree's folders are gone, the commits of the branch cut under its name in each repo still holding it (src/changes.ts)
  *   GET  /stats?from&to&bucket&project   stats over every session's log and what landed on each project's default
  *                                        branches, read from git now (src/bridge/stats.ts), the query by its schema
  *   GET  /shell/<id>    SSE: a snapshot of the shell's screen, then its output, from the terms daemon
@@ -48,6 +49,8 @@
  *   GET  /collection/<project>/<collection>/<item>   one of a collection's files
  *   GET  /shown/<id>/<path>   a file the session showed (its absolute path), or what a page it showed pulls in: anything
  *                             beside or below an html file, an image beside or below a markdown one, none of it hidden
+ *   GET  /thumbnail/<id>/<path>   an image the session showed, drawn small and cached (src/thumbnails.ts)
+ *   GET  /titles/shown/<id>   each file the session showed as a list names it: title, first line, when it changed
  *   GET  /design.css    the design tokens as variables, and the faces
  *   GET  /lib/<module>.js   the library: what code outside the core builds on, each module a file of `src/lib/` naming its
  *                       re-exports, served like the files below and held by test/served-exports.json; `/lib/extension.js`
@@ -98,7 +101,9 @@ import { eventStream, sendBody } from './encoding.ts'
 import { withLiveness } from '../bridge/status.ts'
 import { briefOf, toolCallOf, wholeConversation } from '../bridge/turns.ts'
 import { isLive } from '../bridge/verbs.ts'
-import { changesIn } from '../changes.ts'
+import { changesIn, goneChangesIn } from '../changes.ts'
+import { platform } from '../platform.ts'
+import { thumbnailOf } from '../thumbnails.ts'
 import { itemPath, itemsIn, itemText, itemVersion } from '../collections.ts'
 import { readLanded } from '../landed.ts'
 import { originUrl } from '../machine.ts'
@@ -119,10 +124,10 @@ import { MANIFEST_SCHEMA, qualifiedOf, tooDeep, type Caller, type Deprecated } f
 import { bundledClient, clientSource } from '../extensions.ts'
 import { fileVersions } from '../file-versions.ts'
 import { placedOn } from '../bridge/board.ts'
-import { briefConfig, callsignsOf, ConfigError, outsideProject, projectDirs, sessionDirs, shelfItem, towerHosts, type Config, type Project, type Renderer, type SessionLog, type ShelfEntry } from '../shared/model.ts'
+import { briefConfig, callsignsOf, ConfigError, outsideProject, projectDirs, sessionDirs, shelfItem, towerHosts, worktreeName, type Config, type Project, type Renderer, type SessionLog, type ShelfEntry } from '../shared/model.ts'
 import type { Reads, ScreenMsg, TerminalMsg, VersionMsg } from '../shared/shelf-page.ts'
 import type { ShellStream } from '../shared/terms.ts'
-import { MEDIA_TYPES, mediaTypeOf, UNKNOWN_TYPE } from '../shared/media.ts'
+import { MEDIA_TYPES, mediaTypeOf, THUMBNAIL_TYPES, UNKNOWN_TYPE } from '../shared/media.ts'
 import { tagOf } from '../shared/tags.ts'
 import { headlineOf, titled, type Headline } from '../shared/titles.ts'
 import { shelfFiles, shelfServes, shownServes } from '../shelf.ts'
@@ -348,9 +353,13 @@ export const httpServer = defineResource({
       const config = readConfig()
       const { project, cwd } = placedOn(config)(session).header
       if (!Object.hasOwn(config.projects, project)) return failed('not_found', `No project "${project}" in the config`)
+      const read = scope === 'all' || scope === 'uncommitted' ? scope : { commit: scope }
       const outside = outsideProject(config.projects[project], cwd)
       if (outside) return failed('not_found', outside)
-      return json(await changesIn(sessionDirs(config.projects[project], cwd), scope === 'all' || scope === 'uncommitted' ? scope : { commit: scope }))
+      if (existsSync(cwd)) return json(await changesIn(sessionDirs(config.projects[project], cwd), read))
+      const name = worktreeName(config.projects[project], cwd)
+      if (name === undefined) return failed('not_found', `${cwd} is gone, and it is no worktree whose branch could be read instead`)
+      return json(await goneChangesIn(projectDirs(config.projects[project]), name, read))
     }
 
     const DAY_MS = 86_400_000
@@ -814,6 +823,28 @@ export const httpServer = defineResource({
       return { t: 'file', file }
     }
 
+    /** A file the session showed, as `shownFile` serves it, drawn small (`thumbnailOf`): an image of a type `sips` reads. */
+    async function shownThumbnail(id: string, file: string): Promise<ReadReply> {
+      const shown = shownFile(id, file)
+      if (shown.t !== 'file') return shown
+      if (!THUMBNAIL_TYPES.has(mediaTypeOf(file))) return failed('invalid', `"${file}" is no image a thumbnail is drawn of (${[...THUMBNAIL_TYPES].join(', ')}): read it whole at /shown/${id}${file}`)
+      const { name, drawThumbnail } = platform()
+      if (!drawThumbnail) return failed('unavailable', `The tower draws no thumbnails on ${name}, which has no thumbnailer it counts on: read the image whole at /shown/${id}${file}`)
+      return { t: 'file', file: await thumbnailOf(drawThumbnail, paths.cache, file) }
+    }
+
+    /** Each file the session showed as a list names it, by its path (`Headline`), newest first, each once; a file since gone left out. */
+    function shownTitles(id: string): ReadReply {
+      const session = system.session(id)
+      if (!session) return failed('not_found', `No session "${id}"`)
+      const targets = [...new Set(session.facts.shown.filter((s) => s.kind === 'file').map((s) => s.target).reverse())]
+      return json(
+        targets.flatMap((file): Headline[] =>
+          existsSync(file) ? [headlineOf(file, path.basename(file).replace(/\.[^.]+$/, ''), titled(file) ? readFileSync(file, 'utf8') : undefined, itemVersion(file))] : [],
+        ) satisfies Reads['titles/shown/<id>'],
+      )
+    }
+
     /** An item's file: the store's, or else the one an extension contributes under its id; `undefined` with neither. */
     const itemFile = (project: string, collection: string, id: string): string | undefined => {
       const own = itemPath(paths, project, collection, id)
@@ -1109,6 +1140,8 @@ export const httpServer = defineResource({
       plain('page', { path: /^\/r\/(?<name>[\w-]+(?:\.[\w-]+)?)(?:\/(?<file>.*))?$/, serve: ({ req, res, params, search }) => rendered(req, res, params.name!, params.file, search) }),
       plain('page', { path: /^\/x\/(?<cap>[a-z][a-z0-9-]*)\/(?<file>.+)$/, serve: ({ req, res, params }) => clientFile(req, res, params.cap!, params.file!) }),
       apiRead('shown/<id>/<path>', { path: /^\/shown\/(?<id>[\w-]+)(?<path>\/.+)$/, answer: ({ params }) => shownFile(params.id!, params.path!) }),
+      apiRead('thumbnail/<id>/<path>', { path: /^\/thumbnail\/(?<id>[\w-]+)(?<path>\/.+)$/, answer: ({ params }) => shownThumbnail(params.id!, params.path!) }),
+      apiRead('titles/shown/<id>', { path: /^\/titles\/shown\/(?<id>[\w-]+)$/, answer: ({ params }) => shownTitles(params.id!) }),
     ] as const satisfies readonly Read[]
 
     /** A route's pattern as a client reads it: its named groups as `{name}`, an optional tail in brackets. */

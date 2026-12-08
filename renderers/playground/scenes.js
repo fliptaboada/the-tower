@@ -1,10 +1,12 @@
 import { scene as ask } from './scenes/ask.js'
+import { scene as attach } from './scenes/attach.js'
 import { scene as brief } from './scenes/brief.js'
 import { scene as collapsible } from './scenes/collapsible.js'
 import { scene as zoom } from './scenes/zoom.js'
 import { scene as choice } from './scenes/choice.js'
 import { scene as combobox } from './scenes/combobox.js'
 import { scene as defined } from './scenes/defined.js'
+import { scene as floorPicker } from './scenes/floor-picker.js'
 import { scene as dialog } from './scenes/dialog.js'
 import { scene as drawer } from './scenes/drawer.js'
 import { scene as documentView } from './scenes/document.js'
@@ -16,6 +18,7 @@ import { scene as menu } from './scenes/menu.js'
 import { scene as tabs } from './scenes/tabs.js'
 import { scene as settings } from './scenes/settings.js'
 import { scene as shelf } from './scenes/shelf.js'
+import { scene as shown } from './scenes/shown.js'
 import { scene as split } from './scenes/split.js'
 import { scene as popover } from './scenes/popover.js'
 import { scene as toolbar } from './scenes/toolbar.js'
@@ -37,4 +40,4 @@ import { scene as writes } from './scenes/writes.js'
  */
 
 /** Every scene, in the playground's order: the elements, then the behaviors. @type {Scene[]} */
-export const SCENES = [menu, combobox, dialog, drawer, split, popover, toolbar, collapsible, choice, tabs, zoom, markdownEditor, settings, documentView, shelf, defined, tips, toasts, ask, writes, brief, fit, framePress, escapeOut]
+export const SCENES = [menu, combobox, dialog, drawer, split, popover, toolbar, collapsible, choice, tabs, zoom, markdownEditor, settings, documentView, shelf, shown, defined, tips, toasts, floorPicker, attach, ask, writes, brief, fit, framePress, escapeOut]

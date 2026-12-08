@@ -209,6 +209,9 @@
       "--working-text",
       ".aside",
       ".at-risk",
+      ".attach",
+      ".attach-btn",
+      ".attach-status",
       ".broken",
       ".chip",
       ".choice",
@@ -242,6 +245,7 @@
       ".provider",
       ".quiet",
       ".ready",
+      ".refused",
       ".setup",
       ".sign",
       ".some",
@@ -2043,6 +2047,9 @@
         "MAIN_CHECKOUT": {
           "since": "2.0"
         },
+        "THUMBNAIL_TYPES": {
+          "since": "2.78"
+        },
         "checkoutDirs": {
           "since": "2.0"
         },
@@ -2796,6 +2803,9 @@
     "/lib/spawn.js": {
       "runtime": "browser",
       "values": {
+        "closedIn": {
+          "since": "2.79"
+        },
         "cutLine": {
           "since": "2.0",
           "stability": "provisional"
@@ -2819,6 +2829,9 @@
           "since": "2.0",
           "stability": "provisional"
         },
+        "spawnIn": {
+          "since": "2.79"
+        },
         "wireSpawn": {
           "since": "2.0"
         }
@@ -2835,6 +2848,9 @@
         "SpawnForm": {
           "since": "2.0",
           "stability": "provisional"
+        },
+        "SpawnShell": {
+          "since": "2.79"
         },
         "Spawning": {
           "since": "2.0",
@@ -2986,6 +3002,12 @@
         "SHELF_ICON": {
           "since": "2.0"
         },
+        "allFloorsRow": {
+          "since": "2.79"
+        },
+        "attachHtml": {
+          "since": "2.79"
+        },
         "byMonth": {
           "since": "2.71"
         },
@@ -3024,6 +3046,18 @@
         },
         "fileSpansHtml": {
           "since": "2.0"
+        },
+        "floorPickCss": {
+          "since": "2.79"
+        },
+        "floorPickHtml": {
+          "since": "2.79"
+        },
+        "floorRows": {
+          "since": "2.79"
+        },
+        "floorSheet": {
+          "since": "2.79"
         },
         "foldTrayHtml": {
           "since": "2.0"
@@ -3125,6 +3159,9 @@
         "settledHtml": {
           "since": "2.0"
         },
+        "typeAtCaret": {
+          "since": "2.79"
+        },
         "viewCss": {
           "since": "2.0"
         },
@@ -3133,6 +3170,9 @@
         },
         "viewLayer": {
           "since": "2.26"
+        },
+        "wireAttach": {
+          "since": "2.79"
         },
         "withIcons": {
           "since": "2.0"
@@ -3204,6 +3244,9 @@
         },
         "TabWords": {
           "since": "2.0"
+        },
+        "Upload": {
+          "since": "2.79"
         },
         "View": {
           "since": "2.0"
@@ -3475,8 +3518,14 @@
           }
         },
         "events": {
+          "closed": {
+            "since": "2.77"
+          },
           "openchange": {
             "since": "2.71"
+          },
+          "opened": {
+            "since": "2.77"
           }
         },
         "states": {}
