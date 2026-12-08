@@ -7,22 +7,24 @@
  *
  * The hash is the route: empty for the Inbox, `#workers`, `#library`, `#l/<collection or shelf entry>` a list,
  * `#g/<project>` a floor's past workers, `#w/<id>` a worker, `#d/<subject>[~<file>]` a document (a shelf entry's file
- * after the `~`). Each screen keeps its scroll, its floor and its search on its history entry, and the drawer is an
- * entry of its own, so Back and the OS gesture find everything as it was left.
+ * after the `~`). Each screen keeps its scroll, its floor and its search on its history entry, and each sheet, the
+ * phone's own and every drawer a view opens, is an entry of its own, so Back and the OS gesture close it first and
+ * find everything as it was left.
  */
 import '/lib-ui/drawer.js'
 import '/lib-ui/popover.js'
 import '/lib-ui/toolbar.js'
-import { callOf, cardSubject, runVerb, sentHome, shownSubject, subjectAt } from '/lib/board.js'
+import { callOf, can, cardSubject, runVerb, sentHome, shownSubject, subjectAt } from '/lib/board.js'
 import { archivedCard, archivesMoved, archiveWant, lampOf, sendHomeAsk, shelfKind, shownTitle, statusWord, verbLabel, wordsOf } from '/lib/cards.js'
 import { closableNoticer, toaster, toastsCss, watchTips } from '/lib/chrome.js'
 import { clientOf } from '/lib/client.js'
 import { writesCss } from '/lib/diff.js'
 import { placeIn, pushOnLinks } from '/lib/history.js'
-import { actionId, actionRegion, actionWords, addedActions, busOf, declaredLayout, isCommand, layoutKey, layoutOf, offeredIn, pickView, runCommandWith, usableConfigLayout, viewsOf } from '/lib/layout.js'
+import { actionId, actionRegion, actionWords, addedActions, busOf, declaredLayout, isCommand, layoutKey, layoutOf, offeredIn, ordered, pickView, runCommandWith, usableConfigLayout, viewsOf } from '/lib/layout.js'
 import { failureOf, heldHandlers, loop, noReads, reading, valueOf } from '/lib/machine.js'
 import { markdownCss } from '/lib/markdown.js'
-import { componentsLayer, copyTelling, ICON, itemListCss, morphPanel, mountItemList, panelsCss, viewHost } from '/lib/view.js'
+import { closedIn, spawnIn } from '/lib/spawn.js'
+import { allFloorsRow, componentsLayer, copyTelling, floorPickCss, floorPickHtml, floorRows, floorSheet, ICON, itemListCss, morphPanel, mountItemList, panelsCss, viewHost } from '/lib/view.js'
 import { esc } from '/lib/words.js'
 import { answerOf, askKind, callOfWait, ownWords, picked, readsWrites, refusalSaid, revising, sheetHtml, sheetOf, wholeWrites } from './ask.js'
 import { clearAsk, inboxHtml, inboxLine } from './inbox.js'
@@ -33,23 +35,25 @@ import { goneRowsHtml, needsLook, onDuty, workersHtml, workersLine } from './wor
 /**
  * @import { Board, Card, CardShown, FloorCollection, Renderer, ShelfEntry, Subject, Wait } from '/lib/board.js'
  * @import { ArchiveReads } from '/lib/cards.js'
- * @import { CommandKit, DisplayOpts, Hosted, Kit, ListRow, Location, View } from '/lib/view.js'
+ * @import { CommandKit, DisplayOpts, Hosted, Kit, ListRow, Location, Tab, View } from '/lib/view.js'
  * @import { Layout, Region } from '/lib/layout.js'
  * @import { Headline } from './library.js'
  * @import { HistoryEntry } from '/lib/history.js'
  * @import { Call, Sheet } from './ask.js'
+ * @import { Draft } from '../../extensions/drafts/client/drafts.ts'
  * @typedef {typeof import('/x/inbox/inbox.js')} InboxClient
+ * @typedef {typeof import('/x/drafts/drafts.js')} DraftsClient
  */
 
 /**
  * Where the phone stands.
- * @typedef {{ t: 'inbox' } | { t: 'workers' } | { t: 'library' } | { t: 'list', key: string } | { t: 'gone', project: string } | { t: 'worker', id: string } | { t: 'doc', key: string, arg: string | undefined, view: string | undefined }} Route
+ * @typedef {{ t: 'inbox' } | { t: 'workers' } | { t: 'library' } | { t: 'list', key: string } | { t: 'gone', project: string } | { t: 'worker', id: string, pane: string | undefined } | { t: 'doc', key: string, arg: string | undefined, view: string | undefined }} Route
  */
 
 const bar = /** @type {HTMLElement} */ (document.getElementById('bar'))
 const screen = /** @type {HTMLElement} */ (document.getElementById('screen'))
 const tabs = /** @type {HTMLElement} */ (document.getElementById('tabs'))
-document.head.append(Object.assign(document.createElement('style'), { textContent: componentsLayer(panelsCss + markdownCss + toastsCss + writesCss + itemListCss) }))
+document.head.append(Object.assign(document.createElement('style'), { textContent: componentsLayer(panelsCss + markdownCss + toastsCss + writesCss + itemListCss + floorPickCss) }))
 watchTips(document)
 /**
  * Nothing zooms the page: iOS Safari pinches it whatever `touch-action` says once a pinch outlasts its first gesture
@@ -83,6 +87,7 @@ const fitViewport = () => {
   const height = vv && typing() ? vv.height : innerHeight
   if (scrollX || scrollY) scrollTo(0, 0)
   root.setProperty('--vvh', `${height}px`)
+  document.body.toggleAttribute('data-keyboard', height < innerHeight)
   if (height < before && typing()) caret()?.scrollIntoView({ block: 'nearest' })
 }
 window.visualViewport?.addEventListener('resize', fitViewport)
@@ -100,9 +105,22 @@ const bus = busOf()
 /** The Inbox as the bundled `inbox` extension derives it; empty, and nothing marked, where it doesn't run. */
 const inbox = await /** @type {typeof clientOf<InboxClient>} */ (clientOf)('/x/inbox/inbox.js', { inboxOf: () => [], needsYou: () => false, unreadOn: () => 0 })
 
+/** Drafts as the bundled `drafts` extension keeps them: a new worker's prompt kept in one, or started from one. None where it doesn't run. */
+const drafts = await /** @type {typeof clientOf<DraftsClient>} */ (clientOf)('/x/drafts/drafts.js', { draftsOf: () => undefined })
+/** The drafts collection's reads and writes. */
+const draftIo = {
+  call: tower.call,
+  /** @param {string} project @param {string} id */
+  read: (project, id) => tower.text(drafts.draftPath(project, id)),
+  /** @param {Error} err */
+  failed: (err) => toast(err.message),
+}
+
 const declared = /** @type {Renderer} */ ((await tower.get('renderers')).renderers.find((/** @type {Renderer} */ r) => r.name === 'phone'))
 /** The region a document's screen is: a shown file or a shelf entry opens there in the view the tower picks for its type. */
 const SCREEN = /** @type {Region} */ ((declared.regions ?? []).find((r) => r.id === 'board.main'))
+/** The region a worker's screens are, its segments: its Brief first, and every other view on its card the layout keeps. */
+const PANES = /** @type {Region} */ ((declared.regions ?? []).find((r) => r.id === 'card.panes'))
 const LAYOUT_KEY = layoutKey('phone')
 const CONFIG_LAYOUT = usableConfigLayout(declared)
 /** @type {Layout | undefined} */
@@ -138,7 +156,10 @@ const docRoute = (at) => {
 const routeOf = (hash) => {
   const at = hash.replace(/^#/, '')
   const rest = (/** @type {number} */ n) => decodeURIComponent(at.slice(n))
-  if (at.startsWith('w/')) return { t: 'worker', id: rest(2) }
+  if (at.startsWith('w/')) {
+    const [id, pane] = rest(2).split('~')
+    return { t: 'worker', id, pane }
+  }
   if (at.startsWith('l/')) return { t: 'list', key: rest(2) }
   if (at.startsWith('g/')) return { t: 'gone', project: rest(2) }
   if (at.startsWith('d/')) return { ...docRoute(at.slice(2)), view: undefined }
@@ -244,12 +265,21 @@ const hrefOf = (at) => {
   return named ? viewHash(named.id, key, at.args?.[0]) : docHash(key, at.args?.[0])
 }
 
+/**
+ * Runs `fn` once the phone stands where a sheet close on its way lands, at once when none is on its way: a view that
+ * closes its sheet and then opens another or moves, in one press, does so after the browser has stepped off the sheet's
+ * entry, which it does later.
+ * @param {() => void} fn
+ */
+const afterClose = (fn) => (closing ? void arrivals.push(fn) : fn())
+
 /** Displays a subject on its screen; one the phone has no screen for is said so. @param {Subject | string} subject @param {DisplayOpts} [opts] */
-const display = (subject, opts) => {
-  const hash = screenOf(subject, opts)
-  if (hash === undefined) toast('The phone has no screen for this: open it in the tower page.')
-  else place.push(hash)
-}
+const display = (subject, opts) =>
+  afterClose(() => {
+    const hash = screenOf(subject, opts)
+    if (hash === undefined) toast('The phone has no screen for this: open it in the tower page.')
+    else place.push(hash)
+  })
 
 /**
  * Goes to a location a view names. The first a view mounted on a document names, a file of that document where the
@@ -275,8 +305,8 @@ const kit = {
   toast: (text, action) => toast(text, action),
   notice: (text, action) => notice(text, action, () => {}),
   confirm: (text, verb) => confirm(text, verb),
-  run: runAction,
-  go: (at) => goTo(at),
+  run: (command, on) => (command === 'spawn' ? spawnFrom(on) : runAction(command, on)),
+  go: (at) => afterClose(() => goTo(at)),
   href: (at) => ('kind' in at ? docHash(at.key) : hrefOf(at)),
   bus,
 }
@@ -447,6 +477,19 @@ const enter = (at) => {
   return true
 }
 
+/** The view, subject and file a hosted view's kept state is of. @param {string} key @param {string | undefined} arg */
+const hostedAt = (key, arg) => (arg === undefined ? key : `${key}~${arg}`)
+
+/**
+ * What the view `key` (`<view>|<subject>`) on the file `arg` kept of itself on the entry stood on, where the entry
+ * kept it of that view: a step through a list names the entry another document in place.
+ * @param {string} key @param {string | undefined} arg
+ */
+const keptFor = (key, arg) => {
+  const held = /** @type {{ at?: unknown, kept?: unknown } | undefined} */ (place.view('hosted'))
+  return held?.at === hostedAt(key, arg) ? held.kept : undefined
+}
+
 /** Mounts the view on `subject` in `el`, or hands the mounted one its subject again. @param {HTMLElement} el @param {View} view @param {Subject} subject @param {string | undefined} arg */
 const mountOn = (el, view, subject, arg) => {
   const key = `${view.id}|${subject.key}`
@@ -457,7 +500,7 @@ const mountOn = (el, view, subject, arg) => {
   drawn.key = key
   drawn.arg = arg
   drawn.went = false
-  drawn.hosted = hosting.mountView(view, root, subject, { scale: undefined, options: {}, args: arg === undefined ? undefined : [arg] })
+  drawn.hosted = hosting.mountView(view, root, subject, { scale: undefined, options: {}, args: arg === undefined ? undefined : [arg], kept: keptFor(key, arg) })
 }
 
 /**
@@ -507,8 +550,43 @@ const drawGone = (project) => {
   morphPanel(/** @type {HTMLElement} */ (screen.querySelector('.rows')), goneRowsHtml(f, archive, wordsOf(kept.query)))
 }
 
-/** @param {string} id */
-const drawWorker = (id) => {
+/** The hash of a worker's screen on its view `pane`, its Brief when none. @param {string} id @param {string | undefined} pane */
+const workerHash = (id, pane) => `#w/${encodeURIComponent(id)}${pane === undefined ? '' : `~${pane}`}`
+
+/**
+ * The views a worker's screen offers as its segments, in the layout's order: those the tower offers on its card in
+ * `card.panes` that the phone can host, a view that itself holds the region (the page's worker view) not among them.
+ * @param {Subject} s
+ */
+const panesOn = (s) =>
+  ordered(
+    offeredIn(viewsOf(board()), PANES, layout(), declared.kit ?? [], s).filter((v) => v.module && !v.regions?.includes(PANES.id)),
+    layout()[PANES.id]?.order,
+  )
+
+/** What a segment says of `v` on `s`, by its module's `tab`: `undefined` where the view draws no tab there; its label alone until its module is here. @param {View} v @param {Subject} s */
+const paneWords = (v, s) => {
+  if (!v.tab) return {}
+  const module = hosting.loaded(v)
+  if (!module) return (void hosting.moduleOf(v).then(() => draw()), {})
+  return /** @type {Tab} */ (module[v.tab])(board(), s)
+}
+
+/** A worker's segments, the one on `at` current. @param {Card} c @param {View[]} panes @param {View} at */
+const segmentsHtml = (c, panes, at) =>
+  panes
+    .flatMap((v) => {
+      const words = paneWords(v, cardSubject(c))
+      if (!words) return []
+      const n = words.text ? `<span class="n${words.tone === 'unseen' ? ' unseen' : ''}">${esc(words.text)}</span>` : ''
+      return [`<a href="${workerHash(c.id, v.id === BRIEF ? undefined : v.id)}" class="seg"${v.id === at.id ? ' aria-current="page"' : ''}${words.tip ? ` title="${esc(words.tip)}"` : ''}>${esc(v.words.label)}${n}</a>`]
+    })
+    .join('')
+
+const BRIEF = 'tower/brief'
+
+/** @param {string} id @param {string | undefined} pane */
+const drawWorker = (id, pane) => {
   const c = cardOf(id)
   if (!c) {
     readArchives()
@@ -516,14 +594,16 @@ const drawWorker = (id) => {
     const reading = Object.values(archives.state().held).some((h) => h.t === 'reading')
     return drawHtml(`gone:w/${id}`, `<p class="empty">${reading ? 'Reading the archive…' : 'No worker of this id is on the board or in its archive.'}</p>`)
   }
-  if (enter(`w/${id}`)) screen.innerHTML = '<div class="worker"><div class="brief-host"></div><div class="ask-host"></div></div>'
-  const brief = viewsOf(board()).find((v) => v.id === 'tower/brief')
-  if (!brief) throw new Error('the tower offers no tower/brief view, which every worker screen draws')
-  mountOn(/** @type {HTMLElement} */ (screen.querySelector('.brief-host')), brief, cardSubject(c), undefined)
-  if (!drawer.open) {
-    const waits = askIn(c)
-    screen.querySelector('.worker')?.classList.toggle('asks', waits)
-  }
+  const subject = cardSubject(c)
+  const panes = panesOn(subject)
+  const at = panes.find((v) => v.id === (pane ?? BRIEF))
+  if (!at) return drawHtml(`gone:w/${id}~${pane}`, `<p class="empty">The phone offers no ${esc(pane ?? BRIEF)} on a worker.</p>`)
+  if (enter(`w/${id}~${at.id}`)) screen.innerHTML = '<div class="worker"><nav class="segs" aria-label="Its screens"></nav><div class="brief-host"></div><div class="ask-host"></div></div>'
+  const worker = /** @type {HTMLElement} */ (screen.querySelector('.worker'))
+  morphPanel(/** @type {HTMLElement} */ (worker.querySelector('.segs')), segmentsHtml(c, panes, at))
+  worker.dataset.pane = at.id
+  mountOn(/** @type {HTMLElement} */ (worker.querySelector('.brief-host')), at, subject, undefined)
+  if (!drawer.open) worker.classList.toggle('asks', at.id === BRIEF && askIn(c))
 }
 
 /** Draws the subject `key` in `named`, the view its route names, or the view the phone picks for it. @param {string} key @param {string | undefined} arg @param {string | undefined} named */
@@ -550,16 +630,27 @@ const drawDoc = (key, arg, named) => {
  */
 let asking
 
-/** A drawer over any screen, open while the entry stood on names its sheet: closing it closes the sheet. @param {string} id */
+/**
+ * Makes the viewer closing `el` (a swipe, a press outside, Escape) close the sheet the entry stood on names. Only its
+ * own `openchange` says so: a combobox's list or a drawer stacked inside it fires one too, which bubbles up through it.
+ * @param {HTMLElement} el
+ */
+const closesSheet = (el) =>
+  el.addEventListener('openchange', (e) => {
+    if (e.target !== el || (/** @type {CustomEvent<{ value: boolean }>} */ (e).detail.value)) return
+    el.dataset.shutting = ''
+    place.closeSheet()
+  })
+
+/**
+ * A drawer over any screen, open while the entry stood on names its sheet: closing it closes the sheet.
+ * @param {string} id
+ */
 const sheetDrawer = (id) => {
   const el = /** @type {HTMLElement & { open: boolean, body: HTMLElement }} */ (Object.assign(document.createElement('tower-drawer'), { id }))
   el.dataset.owned = 'children'
   document.body.append(el)
-  el.addEventListener('openchange', (e) => {
-    if ((/** @type {CustomEvent<{ value: boolean }>} */ (e).detail.value)) return
-    el.dataset.shutting = ''
-    place.closeSheet()
-  })
+  closesSheet(el)
   return el
 }
 
@@ -686,6 +777,43 @@ const drawMenu = () => {
   menu.open = true
 }
 
+/**
+ * The drawer a view opened over the screen (a document's ⋯ section menu, a draft's actions), while one is: an entry of
+ * its own (`view`), so Back and the OS back gesture close it, and nothing else.
+ * @type {(HTMLElement & { open: boolean }) | undefined}
+ */
+let viewSheet
+screen.addEventListener('opened', (e) => {
+  const el = /** @type {HTMLElement & { open: boolean }} */ (e.target)
+  afterClose(() => {
+    if (!el.open || !el.isConnected) return
+    viewSheet = el
+    delete el.dataset.shutting
+    if (place.entry().sheet !== 'view') place.openSheet('view')
+  })
+})
+screen.addEventListener('closed', (e) => {
+  if (e.target !== viewSheet) return
+  viewSheet = undefined
+  if (place.entry().sheet !== 'view') return
+  closing = true
+  place.closeSheet()
+})
+
+/**
+ * A view's drawer as the entry stood on names it: closed once the entry leaves it (Back, the OS gesture, another sheet
+ * taking its place); an entry naming one that no longer stands (the view closed under it, a reload) is stepped off.
+ */
+const drawViewSheet = () => {
+  if (viewSheet && !viewSheet.isConnected) viewSheet = undefined
+  const on = place.entry().sheet === 'view'
+  if (on && !viewSheet && !closing) return void ((closing = true), place.closeSheet())
+  if (on || !viewSheet) return
+  const was = viewSheet
+  viewSheet = undefined
+  shut(was)
+}
+
 /** Sends a worker home with everyone under it that runs, asked first. @param {Card} c */
 const sendHomeFrom = async (c) => {
   const sent = sentHome(cards(), c)
@@ -759,6 +887,129 @@ const drawConfirm = () => {
   confirming.open = true
 }
 
+/** The drawer the new-worker form opens in: the floor it is on, then the form. */
+const spawnSheet = sheetDrawer('spawn-drawer')
+spawnSheet.setAttribute('label', 'New worker')
+const spawnHead = Object.assign(document.createElement('div'), { className: 'spawn-head' })
+const spawnRoot = document.createElement('div')
+spawnSheet.body.append(spawnHead, spawnRoot)
+
+/**
+ * The new-worker form (`spawnIn`) in its sheet, an entry of its own (`spawn`): a prompt it closes on is kept as a draft,
+ * or in the draft it was opened on, which is deleted once a worker starts on it; the phone then opens the new worker, in
+ * place of the draft's screen when it started from one, so Back finds no draft gone.
+ * Opened, it leaves the caret alone, so the keyboard rises only once the viewer taps a field.
+ */
+const spawning = spawnIn(
+  {
+    root: spawnRoot,
+    open: () => (place.entry().sheet === 'spawn' ? draw() : place.openSheet('spawn')),
+    close: () => place.entry().sheet === 'spawn' && ((closing = true), place.closeSheet()),
+    focus: () => {},
+  },
+  {
+    board,
+    run: (call, body) => tower.run(call, body),
+    sign: (f) => `<span class="sign"${f.color ? ` style="--p:${esc(f.color)}"` : ''}><span class="name">${esc(f.name)}</span></span>`,
+    drafts: { draftsOf: drafts.draftsOf, keepUnsent: drafts.keepUnsent, titleOf: drafts.titleOf },
+    draftIo,
+    held: async (/** @type {Draft} */ d) => d,
+    kept: () => {},
+    shown: () => {},
+    started: (id, /** @type {Draft | undefined} */ d) => {
+      afterClose(() => (d ? (place.replace(workerHash(id, undefined)), draw()) : place.push(workerHash(id, undefined))))
+      if (d) void drafts.discard(draftIo, d)
+    },
+    toast,
+    upload: (name, data) => tower.call('upload', { name, data }).then((r) => r.path),
+  },
+)
+
+/**
+ * A press on the form's buttons leaves the focus in the field typed in: iOS takes its keyboard down as the field loses
+ * it, the sheet grows back under the finger, and the click lands on whatever is there by then.
+ */
+spawnSheet.addEventListener('mousedown', (e) => {
+  if (typing() && /** @type {Element} */ (e.target).closest(':is(footer button, [data-attach], [data-floor-pick])')) e.preventDefault()
+})
+
+/**
+ * Opens the new-worker form on `project`, or on no floor yet, on the draft `sent` when given, taking the place of any sheet open.
+ * @param {string | undefined} project @param {{ d: Draft, text: string }} [sent]
+ */
+const openSpawn = async (project, sent) => {
+  await new Promise((resolve) => afterClose(() => resolve(undefined)))
+  const sheet = place.entry().sheet
+  if (sheet !== undefined && sheet !== 'spawn') await moving(() => place.closeSheet())
+  spawning.dispatch({ type: 'open', project, on: sent?.d, text: sent?.text ?? '' })
+}
+
+/**
+ * The new-worker form on `on`: its floor, and the draft when it is one, its text read as it is on disk now. Answers
+ * whether it opened; a draft that can't be read is said so.
+ * @param {Subject | undefined} on
+ */
+const spawnFrom = async (on) => {
+  const f = on?.project === undefined ? undefined : board().floors.find((f) => f.id === on.project)
+  if (!on || !f || !can(f, 'spawn')) return false
+  if (on.kind !== `item.${drafts.DRAFTS}`) return (void openSpawn(f.id), true)
+  const d = await drafts.draftToStart(draftIo, board().floors, f.id, /** @type {{ id: string }} */ (on.value).id)
+  if (typeof d === 'string') return (toast(d), true)
+  void openSpawn(f.id, { d, text: d.text })
+  return true
+}
+
+/**
+ * The form's drawer as the entry stood on names it: open while the form is (`spawn`, or `spawn/floor` with the floors
+ * over it), closed otherwise, the form told it closed however it went (Back, a swipe, Cancel); an entry naming a form
+ * that no longer stands is stepped off. Its head names the floor it is on.
+ */
+const drawSpawn = () => {
+  const sheet = place.entry().sheet
+  const on = sheet === 'spawn' || sheet === 'spawn/floor'
+  const st = spawning.state()
+  if (on && st.t === 'closed' && !closing) return void ((closing = true), place.closeSheet())
+  if (!on) {
+    if (spawnSheet.open) shut(spawnSheet)
+    if (st.t === 'editing' || (st.t === 'starting' && st.shown)) spawning.dispatch(closedIn(spawnRoot))
+    return
+  }
+  if (st.t === 'closed') return
+  morphPanel(spawnHead, floorPickHtml(board().floors.find((f) => f.id === st.project), 'Pick a floor'))
+  if (spawnSheet.open) return
+  delete spawnSheet.dataset.shutting
+  spawnSheet.open = true
+}
+
+/**
+ * The floors' sheets, each an entry of its own so Back closes it and only it: one over the Workers screen picking the
+ * floor it shows (`floors`), and one stacked over the new-worker form picking the floor it starts on (`spawn/floor`),
+ * which keeps everything typed in the form. A floor picked for the screen is written once the phone stands on the
+ * screen's entry again, which would otherwise bring back the floor it kept.
+ */
+const filterFloors = floorSheet(document.body, (key) => void moving(() => place.closeSheet()).then(() => ((kept.floor = key), draw())))
+const spawnFloors = floorSheet(spawnSheet.body, (key) => (spawning.dispatch({ type: 'floor', project: key }), place.closeSheet()))
+closesSheet(filterFloors.drawer)
+closesSheet(spawnFloors.drawer)
+
+/**
+ * A floors' sheet as the entry stood on names it: opened on `rows()` with `chosen` marked while `on`, closed otherwise.
+ * @param {ReturnType<typeof floorSheet>} s @param {boolean} on @param {() => ListRow[]} rows @param {string | undefined} chosen
+ */
+const drawFloorSheet = (s, on, rows, chosen) => {
+  if (!on) return void (s.drawer.open && shut(s.drawer))
+  if (s.drawer.open) return
+  delete s.drawer.dataset.shutting
+  s.show(rows(), chosen)
+}
+
+const drawFloors = () => {
+  const sheet = place.entry().sheet
+  const st = spawning.state()
+  drawFloorSheet(filterFloors, sheet === 'floors', () => [allFloorsRow, ...floorRows(board().floors)], kept.floor)
+  drawFloorSheet(spawnFloors, sheet === 'spawn/floor' && st.t === 'editing', () => floorRows(board().floors.filter((f) => can(f, 'spawn'))), st.t === 'editing' ? st.project : undefined)
+}
+
 /** Sends the answer a press on `press` makes, and says what the tower answered. @param {string} press */
 const answer = (press) => {
   if (!asking || asking.sheet.sending) return
@@ -821,7 +1072,7 @@ function draw() {
   document.body.dataset.route = r.t
   document.body.toggleAttribute('data-tabs', tabOf(r) !== undefined)
   if (r.t !== 'worker' && !drawer.open) asking = undefined
-  if (r.t === 'worker') drawWorker(r.id)
+  if (r.t === 'worker') drawWorker(r.id, r.pane)
   else if (r.t === 'doc') drawDoc(r.key, r.arg, r.view)
   else if (r.t === 'list') drawList(r.key)
   else if (r.t === 'gone') drawGone(r.project)
@@ -831,6 +1082,9 @@ function draw() {
   drawDrawer()
   drawMenu()
   drawConfirm()
+  drawSpawn()
+  drawFloors()
+  drawViewSheet()
   followBarColour()
 }
 
@@ -849,21 +1103,28 @@ const markSeen = (r) => {
 }
 
 /**
- * Where the phone stands in the tab's history: each screen keeps its scroll, the floor picked and its search on its
- * entry as the viewer leaves it, and finds them there again on Back, a back gesture or a reload.
+ * Where the phone stands in the tab's history: each screen keeps its scroll, the floor picked, its search and what the
+ * view it hosts keeps of itself (a Brief's place and open tool calls, a document's scroll) on its entry as the viewer
+ * leaves it, and finds them there again on Back, a back gesture or a reload.
  */
 const place = placeIn(
   window,
-  () => ({ scroll: scroller()?.scrollTop, floor: kept.floor, query: kept.query }),
+  () => ({ scroll: scroller()?.scrollTop, floor: kept.floor, query: kept.query, hosted: drawn.hosted && { at: hostedAt(drawn.key, drawn.arg), kept: drawn.hosted.kept() } }),
   (/** @type {HistoryEntry} */ entry) => arrive(entry),
 )
 
-/** Draws the entry stood on as it was left. @param {HistoryEntry} entry */
+/**
+ * Draws the entry stood on as it was left. A sheet's entry keeps nothing of the screen under it, which stays as it
+ * stood: its floor and search are left as they are.
+ * @param {HistoryEntry} entry
+ */
 const arrive = (entry) => {
   closing = false
   const was = drawn.at
-  kept.floor = typeof entry.view.floor === 'string' ? entry.view.floor : ''
-  kept.query = typeof entry.view.query === 'string' ? entry.view.query : ''
+  if (entry.sheet === undefined) {
+    kept.floor = typeof entry.view.floor === 'string' ? entry.view.floor : ''
+    kept.query = typeof entry.view.query === 'string' ? entry.view.query : ''
+  }
   draw()
   if (drawn.at !== was) markSeen(route())
   restore(entry)
@@ -880,6 +1141,7 @@ const restore = (entry) => {
 /** Back goes where the viewer came from in this tab, or up from the screen the phone opened on. */
 const back = () => place.back(() => place.push(parentOf(route())))
 pushOnLinks(document, place)
+screen.addEventListener('kept', () => place.keep())
 
 /** Revives a worker stranded on duty from its Inbox card: carries its cut-off turn on, or resumes it. @param {HTMLElement} at */
 const revive = (at) => {
@@ -922,8 +1184,10 @@ document.addEventListener('click', (e) => {
   if (hit('[data-back]')) return back()
   const step = hit('[data-step]')
   if (step) return (place.replace(step.dataset.step ?? ''), draw())
-  const floor = hit('[data-floor]')
-  if (floor) return ((kept.floor = floor.dataset.floor ?? ''), draw())
+  const floorPick = hit('[data-floor-pick]')
+  if (floorPick) return place.openSheet(spawnSheet.contains(floorPick) ? 'spawn/floor' : 'floors')
+  const spawnAt = hit('[data-spawn]')
+  if (spawnAt) return void openSpawn(spawnAt.dataset.spawn || undefined)
   const menuAt = hit('[data-menu]')
   if (menuAt) return place.openSheet(menuAt.dataset.menu ? `menu:${menuAt.dataset.menu}` : 'menu')
   const confirmed = hit('[data-confirm]')

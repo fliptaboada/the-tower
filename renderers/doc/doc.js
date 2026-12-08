@@ -2,21 +2,26 @@
  * Doc: one view on one subject, in a browser tab of its own. The hash names both by the page's grammar
  * (`#v/<cap>/<name>/<key>[/<read>]`, `hashOf`): `shownTabHref` writes it for a shown markdown file, `tower/document` on
  * the showing, the read that serves the file its one arg. The subject is found on each board; while the board holds
- * none of that key the tab says so, and links the file when the read still answers it.
+ * none of that key the tab says so, and links the file when the read still answers it. A view here goes to a location
+ * (`kit.go`) or links one (`kit.href`, a document's image drawn alone, a row of a shelf entry's list) in this tab while
+ * the tab can draw it, a view the tower offers on a subject the board holds, so Back returns; anything else opens the
+ * tower's page there, in this tab too, Back coming back to the document. What the view keeps of itself (a document's
+ * scroll) is kept on the history entry of its location, so Back draws it as it was left.
  */
 import '/lib-ui/popover.js'
 import '/lib-ui/toolbar.js'
 import { parentOf, runVerb, subjectAt } from '/lib/board.js'
 import { shownTitle } from '/lib/cards.js'
 import { ask, closableNoticer, closePopoversOnFramePress, toaster, toastsCss, watchTips } from '/lib/chrome.js'
-import { actionId, actionWords, actionRegion, addedActions, busOf, declaredLayout, isCommand, layoutKey, layoutOf, locationOf, runCommandWith, usableConfigLayout, viewsOf } from '/lib/layout.js'
+import { actionId, actionWords, actionRegion, addedActions, busOf, declaredLayout, hashOf, isCommand, layoutKey, layoutOf, locationOf, runCommandWith, usableConfigLayout, viewsOf } from '/lib/layout.js'
+import { entryOf, keeping, OPENED, stateWith } from '/lib/history.js'
 import { markdownCss } from '/lib/markdown.js'
 import { componentsLayer, panelsCss, viewHost } from '/lib/view.js'
 import { esc } from '/lib/words.js'
 
 /**
  * @import { Board, Renderer, Subject } from '/lib/board.js'
- * @import { CommandKit, Hosted, Location, View } from '/lib/view.js'
+ * @import { CommandKit, Hosted, Kit, Location, View } from '/lib/view.js'
  * @import { Layout } from '/lib/layout.js'
  */
 
@@ -101,21 +106,35 @@ const runAction = async (command, on) => {
 }
 
 /**
- * Displays `subject` where the tower shows it: the tower's own page, in a tab of its own, on the worker it is of, or
- * at its home when it is of none.
+ * The tower's page on the worker `subject` is of, or at its home when it is of none.
  * @param {Subject | string} subject
  */
-const display = (subject) => {
+const pageOf = (subject) => {
   /** @param {Subject | undefined} s @returns {string | undefined} */
   const cardOf = (s) => (!s ? undefined : s.kind === 'card' ? s.key.slice('card:'.length) : cardOf(subjectAt(board(), parentOf(s) ?? '') ?? bus.at(parentOf(s) ?? '')))
   const at = typeof subject === 'string' ? (subjectAt(board(), subject) ?? bus.at(subject)) : subject
   const card = cardOf(at)
-  window.open(card ? `/#${encodeURIComponent(card)}` : '/', '_blank', 'noreferrer')
+  return card ? `/#${encodeURIComponent(card)}` : '/'
 }
 
-/** What this tab lends the commands it runs and the views it hosts. @type {CommandKit} */
+/** Displays `subject` where the tower shows it: the tower's own page, in a tab of its own. @param {Subject | string} subject */
+const display = (subject) => void window.open(pageOf(subject), '_blank', 'noreferrer')
+
+/**
+ * Where a location is drawn: this tab, by its hash, while the tab can draw it (one view, so no tab of it is named);
+ * else the tower's page at it.
+ * @param {Location} at
+ */
+const hrefOf = (at) => {
+  const here = { view: at.view, subject: at.subject, ...(at.args && { args: at.args }) }
+  return placementOf(here, board()).t === 'view' ? hashOf(here) : `/${hashOf(at)}`
+}
+
+/** What this tab lends the commands it runs and the views it hosts. @type {CommandKit & Required<Pick<Kit, 'go' | 'href'>>} */
 const kit = {
   display,
+  go: (at) => (keep(), location.assign(hrefOf(at))),
+  href: (to) => ('kind' in to ? pageOf(to) : hrefOf(to)),
   toast: (text, action) => toast(text, action),
   notice: (text, action) => notice(text, action, () => {}),
   confirm: (text, verb) => ask(text, verb),
@@ -141,13 +160,26 @@ const hosting = viewHost({
 })
 
 /**
- * What the tab drew last: the view mounted on its subject, by key; or the words it said in the view's place, and the
+ * What the tab drew last: the view mounted on its subject, by key, and on its location's args, at the hash `at`; or the words it said in the view's place, and the
  * hash it said the showing was gone for, so a later board doesn't ask after its file again.
- * @type {{ mounted: { view: string, key: string, hosted: Hosted } | undefined, said: string | undefined, gone: string | undefined }}
+ * @type {{ mounted: { view: string, key: string, arg: string | undefined, at: string, hosted: Hosted } | undefined, said: string | undefined, gone: string | undefined }}
  */
 const drawn = { mounted: undefined, said: undefined, gone: undefined }
 
 /** Closes the mounted view, if any, its element emptied. */
+/** Writes what the mounted view keeps of itself onto the history entry of its location, while the tab stands on it. */
+const keep = () => {
+  const m = drawn.mounted
+  if (!m || location.hash !== m.at) return
+  history.replaceState(stateWith(history.state, keeping(entryOf(history.state) ?? OPENED, { hosted: { at: m.at, kept: m.hosted.kept() } })), '')
+}
+
+/** What the view mounted at the hash `at` kept of itself on the entry stood on, where it kept it there. @param {string} at */
+const keptAt = (at) => {
+  const held = /** @type {{ at?: unknown, kept?: unknown } | undefined} */ (entryOf(history.state)?.view.hosted)
+  return held?.at === at ? held.kept : undefined
+}
+
 const unmount = () => {
   drawn.mounted?.hosted.close()
   drawn.mounted = undefined
@@ -184,16 +216,21 @@ function draw() {
   }
   const { view, subject } = placed
   document.title = titleOf(subject, view)
-  if (drawn.mounted?.view === view.id && drawn.mounted.key === subject.key) return drawn.mounted.hosted.update(subject)
+  const args = locationOf(hash, board())?.args
+  const arg = args?.join('/')
+  if (drawn.mounted?.view === view.id && drawn.mounted.key === subject.key && drawn.mounted.arg === arg) return drawn.mounted.hosted.update(subject)
   unmount()
   drawn.said = undefined
   const el = Object.assign(document.createElement('div'), { className: 'view-root' })
   viewEl.append(el)
-  drawn.mounted = { view: view.id, key: subject.key, hosted: hosting.mountView(view, el, subject, { scale: undefined, options: {} }) }
+  const kept = keptAt(hash)
+  drawn.mounted = { view: view.id, key: subject.key, arg, at: hash, hosted: hosting.mountView(view, el, subject, { scale: undefined, options: {}, ...(args && { args }), ...(kept !== undefined && { kept }) }) }
 }
 
 boards.next = draw
 window.addEventListener('hashchange', draw)
+viewEl.addEventListener('kept', keep)
+window.addEventListener('pagehide', keep)
 tower.store.on((key) => {
   if (key !== LAYOUT_KEY) return
   void tower.store.get(LAYOUT_KEY).then((stored) => {

@@ -12,6 +12,61 @@ the entries it passes. A change is flagged when it asks something of you:
 
 Commit messages hold the detail.
 
+## v2.38.1
+
+Attach in the New worker form works in Tower.app (#838). Nothing to restart beyond the tower (`tower update` does
+it); `tower app` rebuilds Tower.app with its file picker.
+
+- **Fixes.** A click on Attach no longer closes the New worker form in Tower.app, and closing the file picker without
+  choosing a file no longer closes it in a browser. Tower.app shows a file picker, so Attach can pick files there.
+
+## v2.38.0
+
+The phone starts workers, and files attach from any composer (#836). API 2.79, an addition. Nothing to restart
+beyond the tower (`tower update` does it).
+
+- **New worker from the phone.** Workers has one New worker button; the form opens in a sheet, Start opens the new
+  worker, and closing it keeps the prompt as a draft. A draft's Start session works on the phone too.
+- **A floor picker that scales.** Workers filters by a "Floor" row that opens a searchable list, floors with workers
+  on duty first. In the New worker sheet the floor is always shown and can be changed at any time; it starts on the
+  floor you filtered to, or waits for you to pick one.
+- **Attach.** A paperclip in the New worker form and the chat composer, on the page and the phone, uploads files
+  (on iOS: photos, camera, files) and types their paths where the caret is.
+- **Fixes.** A picker inside a phone sheet no longer closes the sheet, and an open sheet no longer resets the
+  Workers floor filter.
+- **For renderers:** `spawnIn` and `closedIn` on `/lib/spawn.js`; `attachHtml`, `wireAttach`, `typeAtCaret` and the
+  floor picker on `/lib/view.js`.
+
+## v2.37.0
+
+A worker's side screens on the phone (#834). API 2.78, an addition. Nothing to restart beyond the tower
+(`tower update` does it).
+
+- **The phone: Brief, Shown, Changes, Reviews.** Under a worker's header, a row of segments, each with its count,
+  drawn from the views the tower offers on a worker (an extension's included). Back walks them and each comes back
+  where you left it.
+- **Shown:** everything a worker showed, as a list by day with titles, first lines and thumbnails, or a grid. On the
+  desktop page each shown document is already a tab, so the page leaves this view out; naming `tower/shown` in the
+  `card.panes` order of `renderers.page.layout` brings it back.
+- **Changes** of a worker whose worktree is gone are read from its kept branch, and fit a phone's width.
+- **Reviews** fit a narrow pane, and a reply or a new note is written in a sheet.
+- **For renderers:** `titles/shown/<id>` and `thumbnail/<id>/<path>` (macOS only; elsewhere it answers
+  `unavailable`).
+
+## v2.36.0
+
+Back on the phone goes where you expect (#832). API 2.77, an addition. Nothing to restart beyond the tower
+(`tower update` does it).
+
+- **Back closes a sheet.** On the phone, Back (Safari's button or the edge swipe) closes a sheet a view opened, such
+  as a document's contents or ⋯, and leaves you on the screen beneath it.
+- **Back returns you where you were.** A Brief comes back at its scroll with the same tool runs open, and a document
+  at its scroll, after opening one of its images alone, for example.
+- **The doc renderer (`/r/doc`) follows links.** Picking a row in the shelf view there opens it, and a document's
+  images open alone; what it can't draw opens on the tower page.
+- **For renderers:** `<tower-drawer>` fires `opened` and `closed`; a view's `kept` hands back where it was left, and
+  `place.keep` saves it on the history entry.
+
 ## v2.35.0
 
 Autotidy finds more landed work, and documents can be pinned (#826-#828). API 2.76, an addition. Nothing to restart

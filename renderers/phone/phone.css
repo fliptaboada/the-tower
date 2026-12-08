@@ -136,10 +136,12 @@ body[data-tabs] .scroll { padding-bottom: 0; }
 .news .done { flex: none; width: 56px; border: 0; background: none; color: var(--muted); font-size: 1.25rem; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .news .done:active { background: var(--hover); }
 
-/* Workers: the floor chips, a row's unread count. */
-.chips { display: flex; gap: var(--sp-s); padding: var(--sp-l) var(--sp-l) 0; overflow-x: auto; scrollbar-width: none; }
-.chips button { flex: none; min-height: var(--tap); padding: 0 var(--sp-l); border-radius: 22px; border: 1px solid var(--line); background: none; color: var(--ink); font-weight: 700; cursor: pointer; }
-.chips button[aria-pressed="true"] { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+/* Workers: the floor shown and New worker, a row's unread count. */
+.workers-head { display: flex; gap: var(--sp-s); padding: var(--sp-l) var(--sp-l) 0; }
+.workers-head .floor-pick { flex: 1; min-width: 0; min-height: var(--tap); border-radius: 10px; }
+.new-worker { flex: none; display: inline-flex; align-items: center; gap: var(--sp-xs); min-height: var(--tap); padding: 0 var(--sp-l) 0 var(--sp-m); border-radius: 10px;
+  border: 1px solid var(--line); background: none; color: var(--ink); font: inherit; font-weight: 700; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.new-worker svg { width: 16px; height: 16px; color: var(--accent); }
 .row .unread { min-width: 20px; height: 20px; padding: 0 6px; box-sizing: border-box; border-radius: 10px; display: inline-grid; place-items: center; align-self: center; background: var(--accent); color: var(--on-primary, #fff); font-size: .6875rem; font-weight: 700; }
 .row .shown { color: var(--faint); font-size: var(--fs-s); white-space: nowrap; }
 .row .gist { overflow-wrap: anywhere; }
@@ -187,4 +189,52 @@ tower-drawer[data-shutting] :is(.opt, .act).primary { visibility: hidden; }
 /* Toasts stand under the screen's header, clear of the answers and the composer at its foot. */
 #toasts { position: fixed; left: var(--sp-l); right: var(--sp-l); width: auto; max-width: none; translate: none; top: calc(env(safe-area-inset-top) + var(--bar-h) + var(--sp-s)); bottom: auto; z-index: 20; display: grid; gap: var(--sp-s); pointer-events: none; }
 #toasts > * { pointer-events: auto; }
+
+/* A worker's screens: a segment each under its header, the view of the current one below. */
+.worker .segs { flex: none; display: flex; gap: 2px; padding: var(--sp-s) var(--sp-l); background: var(--panel-2); border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
+.worker .segs:empty { display: none; }
+.worker .seg { flex: 1 0 auto; position: relative; display: flex; align-items: center; justify-content: center; gap: 5px; min-height: 36px; padding: 0 var(--sp-m); border-radius: 9px; color: var(--muted); font-size: var(--fs-s); font-weight: 700; text-decoration: none; white-space: nowrap; -webkit-tap-highlight-color: transparent; }
+.worker .seg[aria-current] { background: var(--panel); color: var(--ink); box-shadow: 0 0 0 1px var(--line), 0 1px 2px color-mix(in oklab, black 12%, transparent); }
+.worker .seg .n { color: var(--faint); font-weight: 600; font-variant-numeric: tabular-nums; }
+.worker .seg .n.unseen { min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; display: inline-grid; place-items: center; background: var(--needs); color: #fff; font-size: .6875rem; }
+/* While a field has the keyboard up, the screen is the field's. */
+body[data-keyboard] .worker .segs { display: none; }
 }
+
+/* The new-worker form in its sheet: one column at the sheet's width, its buttons kept at the sheet's foot. */
+#spawn-drawer [data-tower-drawer="body"] { padding: 0; }
+#spawn-drawer .spawn-form, #spawn-drawer .spawn-form * { box-sizing: border-box; }
+#spawn-drawer .spawn-form { display: block; width: auto; height: auto; min-height: 0; max-height: none; overflow: visible; font-size: var(--fs-m); }
+#spawn-drawer .spawn-form header { gap: var(--sp-m); padding: 0 var(--sp-l) var(--sp-m); border-bottom: 0; flex-wrap: wrap; }
+#spawn-drawer .spawn-form h2 { display: none; }
+#spawn-drawer .spawn-form .draft { margin-left: 0; white-space: normal; }
+#spawn-drawer .spawn-form .cols { display: block; overflow: visible; }
+#spawn-drawer .spawn-form .task { padding: 0 var(--sp-l) var(--sp-l); border: 0; }
+#spawn-drawer .spawn-form textarea { min-height: 140px; font-size: max(16px, var(--fs-m)); padding: var(--sp-m); }
+#spawn-drawer .spawn-form :is(input:not([type=radio]), select) { font-size: max(16px, 1em); min-height: var(--tap); }
+#spawn-drawer .spawn-form .setup { padding: 0 var(--sp-l) var(--sp-l); overflow: visible; }
+#spawn-drawer .spawn-form .fields { grid-template-columns: 1fr; }
+#spawn-drawer .spawn-form .choice { min-height: var(--tap); }
+#spawn-drawer .spawn-form :is(footer button, .attach-btn) { min-height: var(--tap); padding: 0 var(--sp-l); border-radius: 10px; border: 1px solid var(--line-strong, var(--line)); background: var(--panel); color: var(--ink); font: inherit; font-weight: 700; -webkit-tap-highlight-color: transparent; }
+#spawn-drawer .spawn-form .pick { min-height: var(--tap); align-items: center; }
+#spawn-drawer .spawn-form .spawn-error { padding: var(--sp-m) var(--sp-l); }
+#spawn-drawer .spawn-form footer { position: sticky; bottom: 0; flex-wrap: wrap; padding: var(--sp-m) var(--sp-l) calc(var(--sp-m) + env(safe-area-inset-bottom)); }
+#spawn-drawer .spawn-form .summary { flex-basis: 100%; margin-bottom: var(--sp-xs); font-size: var(--fs-xs); }
+#spawn-drawer .spawn-form footer button { flex: 1; min-height: var(--tap); }
+#spawn-drawer .spawn-form footer kbd { display: none; }
+#spawn-drawer .spawn-form footer .primary { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
+#spawn-drawer .spawn-head { padding: 0 var(--sp-l) var(--sp-m); }
+#spawn-drawer .spawn-head .floor-pick { min-height: var(--tap); border-radius: 10px; font-size: var(--fs-m); }
+#spawn-drawer .spawn-form header .sign { display: none; }
+#spawn-drawer .spawn-form header:not(:has(.draft)) { display: none; }
+#spawn-drawer .spawn-form .floorless-note { margin: 0; color: var(--muted); font-size: var(--fs-s); }
+/* The floors' sheet: its search stays at the top as the floors scroll under it. */
+.floor-sheet [data-tower-drawer="body"] { padding: 0 0 env(safe-area-inset-bottom); --item-list-bg: var(--panel); }
+.floor-sheet .item-search { position: sticky; top: 0; z-index: 2; margin: 0 var(--sp-l) var(--sp-s); min-height: 44px; box-shadow: 0 0 0 var(--sp-s) var(--panel); }
+.floor-sheet .item-search input { align-self: stretch; font-size: 16px; }
+.floor-sheet .item-row { padding: var(--sp-m) var(--sp-l); font-size: var(--fs-m); min-height: 52px; }
+.floor-sheet .item-row .line { font-size: var(--fs-s); }
+tower-drawer[data-shutting] .spawn-form footer .primary { visibility: hidden; }
+/* With the keyboard up a sheet fits above it, and the form's summary gives its room to the field typed in. */
+body[data-keyboard] tower-drawer [data-slot="drawer-content"] { max-height: calc(var(--vvh) - env(safe-area-inset-top) - var(--sp-l)); }
+body[data-keyboard] #spawn-drawer .spawn-form .summary { display: none; }

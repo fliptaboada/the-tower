@@ -37,6 +37,38 @@ export const scrollToFragment = (doc: Document, fragment: string) => {
   return to !== null
 }
 
+/** How long a document frame's scroll is held where it was put back, in ms: the frame's first layouts and its images. */
+const HOLD_MS = 1000
+
+/**
+ * Scrolls a document frame's document to `y`, and back to it on each resize of the frame or its body for a moment after:
+ * a frame put back where the viewer left it is often laid out again (sized to its pane, its images loaded) once it
+ * opens, which would leave the same offset on other text. It lets go once the viewer scrolls: nothing is heard inside a
+ * frame where nothing runs, so each animation frame reads whether the scroll moved from where it was last put, which a
+ * relayout puts back before the next frame and only the viewer moves.
+ */
+export const holdScroll = (doc: Document, y: number) => {
+  const win = doc.defaultView!
+  let at = y
+  const put = () => {
+    win.scrollTo(0, y)
+    at = win.scrollY
+  }
+  const held = new ResizeObserver(put)
+  let tick = 0
+  const stop = () => {
+    held.disconnect()
+    cancelAnimationFrame(tick)
+    clearTimeout(timer)
+  }
+  const watch = () => (win.scrollY === at ? (tick = requestAnimationFrame(watch)) : stop())
+  const timer = setTimeout(stop, HOLD_MS)
+  put()
+  held.observe(win.frameElement!)
+  held.observe(doc.body)
+  tick = requestAnimationFrame(watch)
+}
+
 /** `text` decoded, or undefined when it holds a % that starts no escape, which decoding it throws on. */
 export const decoded = (text: string) => {
   try {

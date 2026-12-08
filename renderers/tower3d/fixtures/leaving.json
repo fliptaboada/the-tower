@@ -417,7 +417,7 @@
           {
             "id": "reviews",
             "provides": "reviews",
-            "version": "2.0",
+            "version": "2.1",
             "title": "Review threads",
             "bundled": true,
             "state": "started",
@@ -540,7 +540,7 @@
             "untested": [],
             "tested": {
               "lowest": "2.1.292",
-              "highest": "2.1.335"
+              "highest": "2.1.337"
             },
             "statuses": [
               "booting",
@@ -1065,7 +1065,7 @@
           {
             "id": "reviews",
             "provides": "reviews",
-            "version": "2.0",
+            "version": "2.1",
             "title": "Review threads",
             "bundled": true,
             "state": "started",
@@ -1188,7 +1188,7 @@
             "untested": [],
             "tested": {
               "lowest": "2.1.292",
-              "highest": "2.1.335"
+              "highest": "2.1.337"
             },
             "statuses": [
               "booting",
@@ -1670,7 +1670,7 @@
           {
             "id": "reviews",
             "provides": "reviews",
-            "version": "2.0",
+            "version": "2.1",
             "title": "Review threads",
             "bundled": true,
             "state": "started",
@@ -1793,7 +1793,7 @@
             "untested": [],
             "tested": {
               "lowest": "2.1.292",
-              "highest": "2.1.335"
+              "highest": "2.1.337"
             },
             "statuses": [
               "booting",
@@ -2318,7 +2318,7 @@
           {
             "id": "reviews",
             "provides": "reviews",
-            "version": "2.0",
+            "version": "2.1",
             "title": "Review threads",
             "bundled": true,
             "state": "started",
@@ -2441,7 +2441,7 @@
             "untested": [],
             "tested": {
               "lowest": "2.1.292",
-              "highest": "2.1.335"
+              "highest": "2.1.337"
             },
             "statuses": [
               "booting",
@@ -2923,7 +2923,7 @@
           {
             "id": "reviews",
             "provides": "reviews",
-            "version": "2.0",
+            "version": "2.1",
             "title": "Review threads",
             "bundled": true,
             "state": "started",
@@ -3046,7 +3046,7 @@
             "untested": [],
             "tested": {
               "lowest": "2.1.292",
-              "highest": "2.1.335"
+              "highest": "2.1.337"
             },
             "statuses": [
               "booting",
@@ -3571,7 +3571,7 @@
           {
             "id": "reviews",
             "provides": "reviews",
-            "version": "2.0",
+            "version": "2.1",
             "title": "Review threads",
             "bundled": true,
             "state": "started",
@@ -3694,7 +3694,7 @@
             "untested": [],
             "tested": {
               "lowest": "2.1.292",
-              "highest": "2.1.335"
+              "highest": "2.1.337"
             },
             "statuses": [
               "booting",
@@ -4176,7 +4176,7 @@
           {
             "id": "reviews",
             "provides": "reviews",
-            "version": "2.0",
+            "version": "2.1",
             "title": "Review threads",
             "bundled": true,
             "state": "started",
@@ -4299,7 +4299,7 @@
             "untested": [],
             "tested": {
               "lowest": "2.1.292",
-              "highest": "2.1.335"
+              "highest": "2.1.337"
             },
             "statuses": [
               "booting",
@@ -4824,7 +4824,7 @@
           {
             "id": "reviews",
             "provides": "reviews",
-            "version": "2.0",
+            "version": "2.1",
             "title": "Review threads",
             "bundled": true,
             "state": "started",
@@ -4947,7 +4947,7 @@
             "untested": [],
             "tested": {
               "lowest": "2.1.292",
-              "highest": "2.1.335"
+              "highest": "2.1.337"
             },
             "statuses": [
               "booting",
@@ -5429,7 +5429,7 @@
           {
             "id": "reviews",
             "provides": "reviews",
-            "version": "2.0",
+            "version": "2.1",
             "title": "Review threads",
             "bundled": true,
             "state": "started",
@@ -5552,7 +5552,7 @@
             "untested": [],
             "tested": {
               "lowest": "2.1.292",
-              "highest": "2.1.335"
+              "highest": "2.1.337"
             },
             "statuses": [
               "booting",
@@ -6077,7 +6077,7 @@
           {
             "id": "reviews",
             "provides": "reviews",
-            "version": "2.0",
+            "version": "2.1",
             "title": "Review threads",
             "bundled": true,
             "state": "started",
@@ -6200,7 +6200,7 @@
             "untested": [],
             "tested": {
               "lowest": "2.1.292",
-              "highest": "2.1.335"
+              "highest": "2.1.337"
             },
             "statuses": [
               "booting",
@@ -6682,7 +6682,7 @@
           {
             "id": "reviews",
             "provides": "reviews",
-            "version": "2.0",
+            "version": "2.1",
             "title": "Review threads",
             "bundled": true,
             "state": "started",
@@ -6805,7 +6805,7 @@
             "untested": [],
             "tested": {
               "lowest": "2.1.292",
-              "highest": "2.1.335"
+              "highest": "2.1.337"
             },
             "statuses": [
               "booting",
@@ -7330,7 +7330,7 @@
           {
             "id": "reviews",
             "provides": "reviews",
-            "version": "2.0",
+            "version": "2.1",
             "title": "Review threads",
             "bundled": true,
             "state": "started",
@@ -7453,7 +7453,7 @@
             "untested": [],
             "tested": {
               "lowest": "2.1.292",
-              "highest": "2.1.335"
+              "highest": "2.1.337"
             },
             "statuses": [
               "booting",
@@ -7935,7 +7935,7 @@
           {
             "id": "reviews",
             "provides": "reviews",
-            "version": "2.0",
+            "version": "2.1",
             "title": "Review threads",
             "bundled": true,
             "state": "started",
@@ -8058,7 +8058,7 @@
             "untested": [],
             "tested": {
               "lowest": "2.1.292",
-              "highest": "2.1.335"
+              "highest": "2.1.337"
             },
             "statuses": [
               "booting",
@@ -8583,7 +8583,7 @@
           {
             "id": "reviews",
             "provides": "reviews",
-            "version": "2.0",
+            "version": "2.1",
             "title": "Review threads",
             "bundled": true,
             "state": "started",
@@ -8706,7 +8706,7 @@
             "untested": [],
             "tested": {
               "lowest": "2.1.292",
-              "highest": "2.1.335"
+              "highest": "2.1.337"
             },
             "statuses": [
               "booting",
@@ -9188,7 +9188,7 @@
           {
             "id": "reviews",
             "provides": "reviews",
-            "version": "2.0",
+            "version": "2.1",
             "title": "Review threads",
             "bundled": true,
             "state": "started",
@@ -9311,7 +9311,7 @@
             "untested": [],
             "tested": {
               "lowest": "2.1.292",
-              "highest": "2.1.335"
+              "highest": "2.1.337"
             },
             "statuses": [
               "booting",
