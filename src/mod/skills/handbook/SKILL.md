@@ -92,7 +92,8 @@ A **policy** is standing work a floor keeps in its `policies` collection: the to
 
 - `tower x policies list`: each policy's rule in words, approval, live runs, last run and where it stands now, the same reason the tower acts on. A slot a run on duty holds (`live` full) shows as `needs you`: end that run for the next slot to start.
 - `tower x policies approve-now <tag>`: approves its words as they are now. Read it first (`tower read <tag>`): you approve what you read. Only when the user asks.
-- `tower x policies run-now <tag>`: starts it now, or takes its open offer.
+- `tower x policies run-now <tag>`: starts it now, or takes its open offer. A paused policy runs once and stays paused.
+- `tower x policies pause-now <tag> [--for 7d]`: its slots pass without running until `tower x policies resume-now <tag>`, or for the length given. Only when the user asks.
 
 Write a policy with `tower keep policies` (markdown on stdin) and edit it in place like any item.
 
@@ -129,6 +130,6 @@ When `tower whoami` names a worktree, the tower cut you a copy of each of the fl
 
 ## The API
 
-When you're asked to customize the tower, build a renderer or a shelf page, or script it, read `docs/extending.md` in the tower's checkout first (`realpath $(which tower)` is `<checkout>/src/mod/bin/tower`): its extension points, the recipe for copying a renderer, and what not to touch.
+When you're asked to customize the tower, build a renderer or a shelf page, or script it, read `docs/extending.md` in the tower's checkout first (`realpath $(which tower)` is `<checkout>/src/mod/bin/tower`): its extension points and what not to touch, and for the one your task needs, its reference in `docs/extending/` (renderers, regions, api, library, extensions, views).
 
 You hold every verb of the tower's API, as the user does: starting, prompting, resuming and killing workers included. `tower api` lists each verb and read with what it does, and `tower api <name>` prints one's JSON Schema (all of them: `GET <address>/schema`). `tower flows` lists where an extension can take part in each core verb, and `tower flows <verb>` every stage of one with who takes part. `tower api board` describes the board, the tower's main read: how to read one event, and the schema of its message (`{v, board}`). `tower whoami` names the tower's address, where the user's page is served too (`http://127.0.0.1:<port>`, the `port` in the tower's config); each verb is a `POST <address>/<verb>` with the header `origin: <address>`. Use them when the task calls for it or the user asks, and say what you did. Most tasks need none.

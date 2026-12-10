@@ -1,0 +1,391 @@
+# Extensions
+
+An extension is a folder holding `extension.json`, its manifest, and optionally the server module it names, whose
+default export is `start(ctx)`. The config adds one by its absolute folder ([config.md](../config.md#extensions)); the
+tower reads every manifest before any code runs, refuses what can't load, starts the rest beside its own pieces, and
+restarts one when its config entry changes. Code edits wait for `tower extensions restart <id>` (`extension/restart`):
+it reads the folder again and restarts the extension with what depends on it, importing its server module and every
+module it imports inside the folder afresh (its `node_modules` aside); meanwhile its calls answer `unavailable` and its
+state is `restarting`. `tower extensions` and `GET /extensions` say how each stands.
+
+To start from a working one, copy a folder of [`examples/extensions/`](../../examples/extensions/) and add it to the
+config by its path. `npm test` loads every example as `tower extensions check` does, so each works with the tower it
+ships with.
+
+```json
+{
+  "id": "pulse",
+  "version": "1.0",
+  "title": "Pulse",
+  "requires": { "tower": "2.0", "chime": "1.0" },
+  "server": "server.ts",
+  "settings": { "type": "object", "properties": { "every": { "type": "integer", "default": 60000 } } },
+  "verbs": {
+    "ping": {
+      "input": { "type": "object", "required": ["project"], "properties": { "project": { "type": "string" } } },
+      "reply": { "type": "object" },
+      "scope": "project",
+      "words": { "label": "Ping", "hint": "rings chime for the floor" }
+    }
+  },
+  "reads": {
+    "beats/<project>": { "reply": { "type": "object" }, "scope": "project" }
+  }
+}
+```
+
+```ts
+import type { Start } from '/lib/extension.js'
+
+const start: Start = (ctx) => {
+  const { every } = ctx.settings as { every: number }
+  ctx.every(every, () => ctx.log('pulse'))
+  return {
+    verbs: { ping: async ({ project }, call) => ({ project, chimed: await call.deps.chime!.ring({}) }) },
+    reads: { 'beats/<project>': ({ params }) => ({ project: params.project, every }) },
+    halt: () => ctx.log('halted'),
+  }
+}
+export default start
+```
+
+The manifest is strict: a key this tower doesn't know refuses the extension. Every key is described at `GET /schema`,
+under `extension`. `start` returns a handler for every verb and read the manifest declares, and nothing else, plus what
+its other keys ask of it (a `parse` per collection, a `reduce` per stream, a fold per subject kind, a link per
+`around`, an answer per `answers` entry, `launch`) and `halt`. `Started`, `StartCtx`, a handler's `CallCtx` and a
+fold's `FoldCtx` in `/lib/extension.js` describe each member. The manifest's keys, the ctx members and the problem codes
+are part of the contract, held like the library: removing one is a major.
+
+**Which version a thing arrived in** is the tower's to say. Each manifest key carries it as `x-since` at
+`GET /schema`, under `extension`: `2.0` for every key 2.0 shipped with, a 2.x minor for one added since. Each core hook
+under `hooks` carries the minor it arrived in, a 1.x one included. `tower extensions check <dir>` warns of every key
+newer than the manifest's `requires.tower` (`under-declared`), naming the keys and the version to raise it to. The
+declarations [`tower types`](library.md#types-outside-the-checkout) writes say it in the comment of each ctx member,
+and of many of the library's names, a view's kit, the subjects and the board's fields, as `@since` or as "since" in a
+type's description; `tower api` lists each verb with its description, its `@since` in it where it has one. Every
+manifest requires tower 2.0 or later, so a 1.x version named beside a thing is in every tower that loads it; a 2.x one
+tells you to raise `requires.tower`.
+
+Server code reaches the tower's helpers by name, never by a path into its checkout, so a folder copied anywhere still
+loads: `import { mediaTypeOf } from '/lib/files.js'` imports [the library](library.md#the-library), the same line a
+client writes and the same source the tower runs. A module the library doesn't hold fails at import, listing the
+modules it has. A relative import into the tower's `src/` works only from inside the checkout. `import type` lines are
+erased before the module runs, so they never break a copy at run time. Inside the checkout, `tsconfig.json` maps
+`/lib/*.js` to `src/lib/*`, so `npm run typecheck` checks server code; a copy elsewhere types itself with
+[`tower types`](library.md#types-outside-the-checkout), and without it still runs.
+
+An extension with npm dependencies of its own declares them in its own `package.json` and installs them in its
+folder: its server code and its client's TypeScript, which the tower bundles at serve time, resolve packages from the
+folder up, so in place they may find the tower's `node_modules`, and a copy finds only its own.
+
+`requires` names the capabilities it can't run without, each at the version it is written for, the core's `tower`
+among them: it is refused while one is missing, and off on a floor where one is off. `wants` takes the same form and
+names those it uses when they run: it starts without one (`ctx.deps.<cap>` is then `undefined`), and stays on on a
+floor where one is off, where it finds none of that capability's subjects.
+
+**Verbs and reads.** A verb is `POST /<capability>/<verb>`, a read `GET /<capability>/<path>` (its `<param>`s from the
+path, its query values strings); the tower parses both with their manifest's JSON Schemas and lists them at `/schema`.
+Every verb and read declares its `scope`, `system` or `project`, and one without it is refused. A `project`-scoped
+verb's input requires `project`, a project-scoped read names it as a `<project>` param or in its query, and either is
+refused on a floor where the capability is off. A handler that throws, or answers off its reply schema, fails that call
+as `internal` and lists a problem on the extension; to refuse, it answers an error, `{t: 'error', code, message}`. A
+`deprecated` verb or read answers over HTTP with `Deprecation` and a `Link` to its `use`. `tower x` lists the running
+extensions, each with its brief; `tower x <capability>` one extension's guidance, its words and its raw calls; `tower x
+<capability> <word> [flags]` calls one. While the capability isn't running, the name goes to the tower as a verb, which
+says why it can't answer.
+
+**Words** type an extension's verbs and reads like commands. Every verb is a word by its name, with nothing to
+declare; a read is a word when its `cli` names one, and any read is reached by its path too (`tower x policies
+runs/app --policy nightly`). `facts/<fact>` is a writable fact's door, typed `--value …`, which is required: `--value
+""` sends an empty string, which clears a string fact; a door that takes JSON types `null` as `--value null`, and a
+number or boolean door has no typed `null`. `tower x <cap> <name>` reaches, in order, a word, a door or verb by its
+name, then the read whose path matches.
+
+- **Flags come from the input schema**, one per top-level field (a read's: its path's params and its query's fields):
+  `--re 3`, `--re=3`. A string is taken as typed, even one that starts with `--`; a number or boolean is converted, or
+  refused naming the type it wants. A boolean is a bare `--tell` (or `--tell=false`), an array repeats its flag, and
+  an object or an array of objects takes JSON. `--` ends the flags.
+- **The caller is filled in.** The command sends the worker's session as the caller, and a project-scoped word's
+  `project` is the caller's floor unless `--project` names one; outside a session, `--project` is needed.
+- **`cli`** on a verb or read says the rest: `stdin`, `positional`, `print`, `usage` and `word`, each described at
+  `/schema`. `stdin` is read only from a pipe or a file (a heredoc, `|`, `<`): a terminal, `/dev/null` or a socket gives
+  no text, so a program that spawns the command with a socket for stdin (Node's `spawn` or `execFile`) passes the text
+  as the flag, a file or a pipe.
+
+  ```json
+  "verbs": {
+    "note": { "input": { … }, "reply": { … }, "scope": "project",
+              "cli": { "stdin": "body", "print": "said", "usage": "note [--re <n>] [--at <where> …]" } },
+    "hire": { "input": { … }, "reply": { … }, "scope": "system",
+              "cli": { "word": "review", "positional": ["of"] } }
+  },
+  "reads": { "said/<project>": { "reply": { … }, "scope": "project",
+             "cli": { "word": "thread", "positional": ["checkout"], "print": "text" } } }
+  ```
+
+  So a worker types `tower x reviews note --re 3 <<'EOF'` … `EOF`. A word's shape is its verb's: a word that needs a
+  friendlier input than a renderer's is a verb of its own over the same function, never a mode on one verb. No
+  extension code runs in the command, so work on files belongs in the verb.
+- **Checked at load.** A `cli` naming a missing or mistyped field, a read's `cli` with no `word`, a `usage` that doesn't
+  start with its word, or a word another word or name of the extension answers to refuses the extension with the
+  problem `cli`. A word's name and shape are names of its `contract.json` (`words.note`, `words.note.--re`,
+  `words.note.stdin.body`, `words.note.positional.0.to`, `words.note.print.said`), so a replacement must offer them.
+- **The words are data:** `GET /extensions` carries each extension's `words`, so any client can type them.
+- **Errors say what to do next**: a missing input with an example, a wrong value with the type it wants, an unknown
+  word or flag with the nearest there is. `tower x <cap> <word> --help` lists a word's flags.
+
+Teach your words in your `guidance`, which is what workers read: use the flags, not JSON. An extension that declares a
+`cli` and has no guidance gets the warning `cli`, at `guidance`. For Claude sessions, a skill in
+[a plugin of its own](#an-extensions-claude-plugin) can carry the triggers.
+
+**A read that serves a file** declares `"serves": "file"` and no `reply`: its handler answers `{ file }`, an absolute
+path, and the tower serves it as it serves a file a worker showed: by its media type, under the same sandbox headers,
+an html page with the frame keys appended, so the page runs at an origin of its own and reaches nothing of the
+tower's. Which paths it serves is the handler's to confine. A read path's last segment may be a rest param,
+`raw/<id>/<file...>`, which takes every segment left (one at least) joined by `/`, so a page loads what lies beside
+it by relative URL.
+
+**Calls.** `ctx.call('tower/spawn', input)` and `ctx.read('tower/conversations/<id>', params, query)` take qualified
+names, the core's under `tower/`, and reach the core, the extension itself, and what it `requires` or `wants`; anything
+else is refused until declared. `ctx.deps.<capability>` holds the same calls as functions. Each answers the reply, or an
+error as a value; a core read that serves a file (`tower/shelf/…`, `tower/collection/…`, `tower/shown/…`) answers its
+text, and refuses a file that isn't text as `invalid`. A handler's `ctx.caller` says who the call is for, and the calls
+it makes carry that caller one step deeper; past 8 deep a call is refused.
+
+**Stores** are declared in the manifest and named by the capability. `collections` join the floors the extension is
+on, or with `"scope": "system"` are one tower-wide collection that `ctx.collections` reaches with the project
+`_tower`. One marked `owned` declares its five `doors`, each a verb or read of its own manifest, not deprecated, a read
+of the core's such as `tower/board`, or `{ "none": "<why the domain has no such act>" }`; the generic writes
+(`collection/*`, `tower keep`) are refused there, naming its create door. `streams` live at
+`streams/{system|projects/<p>}/<cap>.<name>/`, written only by the extension. `facts` are session facts logged as
+`tower.x.<cap>.<name>`, appended to any session whose log the tower holds, running or not. `ctx.streams`,
+`ctx.facts` and `ctx.collections` write them, each checked by its schema; `ctx.own` reads what the tower folds of
+them, read-only. A `reduce`'s `step` gets the state frozen and returns a new one; a step that throws stops the fold
+before that fact, and an item whose `parse` throws is held with `parsed` undefined until it changes, each said in the
+tower's log.
+
+**Writable facts** put a value on a card with no server code. A fact that declares `writable` has a door,
+`POST /<cap>/facts/<name> { session?, value }`, which logs the value as the fact on the session through the host.
+`value` holds to the fact's schema, or is `null`; `writable` names who may write it: `user`, a caller with no
+`tower-session`, which names the `session`; `self`, a worker writing its own, which leaves `session` out or names its
+own. Both are claims, as every caller is. Its errors are `invalid` (the body or the value off its schema, a user
+naming no session), `refused` (a caller `writable` doesn't name, a worker naming another session, any other caller,
+since an extension logs its own facts with `ctx.facts.append`, or a floor where the capability is off), `not_found` (no
+capability, no such writable fact, no session) and `unavailable` (the capability starting or down). It answers
+`{ session, value }`. No `around` link wraps a door. A read whose path matches `facts/<name>` of a writable fact is a
+`conflict` warning, reached by `GET` and never by `tower x`.
+
+**Guidance** tells the workers when to use an extension and how: `brief`, one line of at most 200 characters, and
+optionally `full`, markdown of at most 4000, with the exact commands. `tower whoami` lists the brief of each running
+extension on the worker's floor, and `tower x <capability>` prints the full text before its doors, verbs and reads.
+The user's config replaces either and adds to the full text (`extensions.<id>.guidance`, [config](../config.md));
+`ExtensionView.guidance` is the result, on the board and at `GET /extensions`, changed by a config edit without a
+restart.
+
+`folds.card.project` is a card's fold written in the manifest: `{ "lines": { "from": "fact:<name>", "pick": "last" } }`
+puts one line on the card, the newest value of that fact over the worker's lineage, wherever a renderer draws a
+card's `lines`. Anything that computes is a fold of the server's.
+[`examples/extensions/tabline`](../../examples/extensions/tabline/) is one: a fact, its projection and a command that
+asks for the line.
+
+```json
+"facts": { "line": { "schema": { "type": "string", "maxLength": 80 }, "writable": ["user", "self"] } },
+"folds": { "card": { "project": { "lines": { "from": "fact:line", "pick": "last" } } } }
+```
+
+**Fact kinds.** A stream's fact code may declare a `kind` the core folds, its facts then holding to the kind's schema
+as well as their own. The one kind is `tower/rate-limits` (`RateLimitsReading` in `/lib/extension.js`), in a
+system stream: the core folds every started extension's readings beside the sessions' turns' into the board's
+`limits` (one entry per `argv` command, the default first: `limitsOf` and `defaultLimits` in `/lib/board.js`), the
+weekly budget and `/stats`, those two the default command's. Set a reading's `command` from `ctx.commands('claude')`,
+run Claude as the sessions do with `ctx.run(argv, { …, env })`, and read one account at a time. The bundled quota
+probe (`extensions/quota`) is one.
+
+**Folds and contributions** put an extension on the board. A subject is anything the board shows that extensions add
+to and commands run on, keyed `card:<id>`, `floor:<project>`, `board`, `conversation:<id>`,
+`item.<collection>:<project>/<id>`, `shown:<card>/<at>` (`at` the epoch ms of its `card.shown` entry),
+`collection:<project>/<collection>` and `shelf:<project>/<n>`, or `<cap>.<kind>:<instance>/<key>` for an extension's
+own kinds, which it declares in `subjects` (`"thread": { "in": "floor", "list": "threads" }`), keyed by the subject the
+entry was found in (`reviews.thread:floor:<project>/<key>`). `parentOf(subject)` and `subjectAt(board, key)` in
+`/lib/board.js` walk and find them. `folds` declares, per subject kind, the `x` schema of its own part and the `adds`
+it contributes, both optional; a fold that only contributes declares `adds` alone. `start` returns a fold for each but
+a card's the manifest projects, `(subject, ctx) => part`, pure and synchronous over frozen inputs. After the core's
+board is built, each running extension folds in dependency order (card, conversations, showings, items, collections,
+shelf entries, floor, its own kinds, board), on floors where it is on, seeing only the parts of what it `requires` or
+`wants`. Its part lands at `subject.x.<cap>`, checked by its schema; its actions, badges, tidy entries, lines and
+marks at `board.adds[<subject key>]`, each tagged with its `cap`; its asks in `board.asks`, keyed `<cap>:<key>`, which
+every renderer orders and rings beside the waits. Their shapes are `Part`, `Action`, `Badge`, `Mark` and `Ask` in
+`/lib/extension.js`: an action names its verb qualified (`<cap>/<verb>`) or its command bare, and an ask's `subject` is
+a core subject's key. A mark's `display` is drawn by no renderer yet. A fold that throws or returns what its manifest
+doesn't declare costs its part on that subject, and its dependents' there, as a `threw` or `shape` problem; an
+extension whose folds take over 50 ms of one board is `slow`. Calling `ctx.board()` inside a fold throws: the fold
+has its `ctx.board`.
+
+`client` names a folder served at `/x/<cap>/`, with CORS; a `<name>.ts` there is served bundled as `<name>.js`, with
+its own modules and packages, and what it imports from the tower's `src/` loaded from the URL the tower serves it at,
+so it shares one instance with the page. An import of the library (`/lib/…`), of `/tower.js` or of an extension's
+client (`/x/…`) stays that URL, so a client outside the tower's folder imports them the same way. `/tower.js` run on a
+page that already has `window.tower` leaves it as it is. Each of `commands` is one of its modules' exports, with
+`words`; a command's or a view's `icon` that names an SVG path with no file in the client folder refuses the
+extension. A command's `on` offers it on every subject of those kinds with no fold needed, whether the extension folds
+or not; one with no `on` is the palette's alone. `accepts` narrows that by media type, and a subject with no type is
+offered none of them.
+
+A renderer draws and runs a subject's contributions with the library:
+
+- name the subject: `cardSubject`, `floorSubject`, `shownSubject`, `itemSubject`, `boardSubject` (`/lib/board.js`);
+- what is offered on it: `addedActions` (drawn after a card's, a floor's or a conversation's own `actions`),
+  `badgesOf`, `actionWords` for a label, `glyphOf`, `badgeGlyphOf`, `viewGlyphOf` and `glyphHtml` for icons
+  (`/lib/layout.js`); `heldActions(region.holds, actions)` (`/lib/cards.js`) keeps what a region holds;
+- press one: `isCommand(action) ? runCommandWith(board, action, subject, kit) : runVerb(action)` (`runVerb` in
+  `/lib/board.js`). A command's module is imported from `/x/<cap>/` and its export called with
+  `{ tower, board, target, args, kit }`. `kit` is what the renderer lends (`CommandKit` in `/lib/view.js`), so "Add to
+  grid" is `kit.display(target, { view: 'grid/grid' })`; a renderer that lends nothing passes `NO_KIT`
+  (`/lib/layout.js`), whose every member fails, naming itself. `bus` is the page's viewer subjects
+  ([the bus](views.md#views)): a command on a section reads its document's other sections with
+  `bus.under(target.value.of, 'section')`.
+
+A command's `keys` are its default chords: see [Views](views.md#views), keys.
+
+`target` is the subject, `{ kind, key, project?, value }`, its value as the constructors build it. A subject whose
+content is text or a file carries `text`, the path `tower.text` reads it at, or `body`, the text itself, and `type`,
+its media type (`text/uri-list` for an address a worker showed). `textOf(tower, target)` in `/lib/board.js` reads
+either; it throws on a subject that bears neither, so a command that reads text declares `accepts`.
+
+Not every renderer draws every subject or every contribution. Each declares where it draws in its `renderer.json` ([Your
+own renderer](renderers.md#your-own-renderer)): its regions, each for one subject kind, holding some of `verbs` (actions
+that call a verb), `commands` (actions that run a client command), `badges`, `lines`, `marks`, `tidy`, `asks` and
+`views` ([Views](views.md#views)). `tower extensions check <folder>` says where each of your commands and contributions
+lands in every renderer the config declares; this table says it for the ones that ship, generated from their
+declarations:
+
+<!-- regions: generated by `npm run served:update` from each renderer.json and /schema's cli.regions -->
+| Subject | The tower page (`page`) | Tower 3D (`tower3d`) | The Week (`week`) | The `tower` command (`cli`) |
+|---|---|---|---|---|
+| `card` | `card.row`, the worker's row in the sidebar: badges, lines<br>`card.head`, the worker's header, and the palette: badges, lines, verbs, commands<br>`card.panes`, the worker's tabs (terminal, brief, changes, reviews, shown files): views<br>`card.composer`, at the foot of the worker's Brief, under its latest turn: what writes to the worker: views | `card.desk`, the worker's panel at its desk: badges, lines, verbs | not drawn | `card.whoami`, under the worker in `tower whoami`: lines |
+| `conversation` | `conversation.head`, the conversation's heading in the Brief: badges, verbs, commands | `conversation.head`, the conversation's heading in the logbook: badges | not drawn | not drawn |
+| `floor` | `floor.sign`, the floor's sign in the sidebar while the floor is open, and the palette: each command its icon alone, its label and hint the tip: commands<br>`floor.section`, the floor's section in the sidebar, its Tidy and the palette: badges, verbs, asks, tidy | `floor.console`, the floor's Tidy: tidy | not drawn | not drawn |
+| `shown` | `shown.head`, beside the worker's tabs while the showing is open: badges, verbs<br>`shown.tab`, inside the showing's tab while it is open, before its ⋯: what is pinned of its menu, an extension's command or one of the menu's own lines (out, a file's reveal and edit, worker; a link's tab no out), each its icon alone, its label and hint the tip; the rest tucked in the ⋯, which pins them: commands | not drawn | not drawn | not drawn |
+| `lines` | `lines.acts`, under lines picked in a worker's Changes: what acts on them, a review's note box among them: commands, views | `lines.acts`, under lines picked in a worker's Changes at its desk: what writes a note on them: views | not drawn | not drawn |
+| `said` | `said.acts`, beside a prompt's or an answer's copy in the Brief: commands | not drawn | not drawn | not drawn |
+| `section` | `section.acts`, in a menu from a ⋯ level with each section of a markdown document: what acts on that section, as a toolbar: commands, views | not drawn | not drawn | not drawn |
+| `subsection` | `subsection.acts`, in a menu from a ⋯ level with each heading below a markdown document's sections: what acts on that sub-section, from its heading to the next at its level or above, as a toolbar: commands, views | not drawn | not drawn | not drawn |
+| `passage` | `passage.acts`, over a markdown document, a text file or a page a worker showed, at text picked in it: what acts on the passage, asking its worker about it among them, as a toolbar: commands, views | not drawn | not drawn | not drawn |
+| `item.*` | `item.head`, the item's view, the drafts editor for a draft, and the palette: badges, verbs, commands | not drawn | not drawn | not drawn |
+| `collection` | `floor.trays`, a floor's row of trays in the sidebar, one view for each of its collections: the id names where it sits, its subject is the collection: views | not drawn | not drawn | not drawn |
+| `shelf` | not drawn | not drawn | not drawn | not drawn |
+| `board` | `board.main`, the main pane (a worker, the skyline, a floor's archive, a collection, a shelf entry): views<br>`board.dialog`, over the page, modal: a view to read or act in while the page goes on behind it, opened by display with that view, closed by its close button, Escape or a press outside: views<br>`board.strip`, a strip at the top of the sidebar, its view mounted for as long as the page is open: what an extension keeps in sight, or plays, whatever the main pane shows: views<br>`board.sections`, the sidebar's sections, between the limits and the floors: every view offered, each under a heading with its tally, folded to it or open, in the layout's order: views<br>`board.nav`, the sidebar's row above the floors: Floors first, then an entry per view on the board the main pane draws that asks for the row, each opening it there, marked while it is open; past its budget or its one line, the rest behind More…: views<br>`board.sign`, at the end of the sidebar's entries row, and the palette: commands about no one floor, such as a new floor, each its icon alone, its label and hint the tip: commands<br>`board.skyline`, in the skyline's greeting, the welcome on a new tower included: commands about no one floor, each its icon and label: commands<br>`board.notes`, the notes at the top of the sidebar, for asks about no floor: asks | not drawn | not drawn | not drawn |
+<!-- /regions -->
+
+An extension's own kinds are drawn by none of them (`subjectAt` finds one, for a renderer of your own). A renderer
+whose regions hold commands also lists the actions on the subject in focus in its palette, and runs there the
+commands that have no `on`. An ask (`board.asks`) is listed with the waits by the tower page and said, notified and
+rung there and in Tower 3D; going to it opens its subject, or the view its `opens` names (`AskOpens`).
+
+A command is an action: a place of its own on screen is a view ([Views](views.md#views)). Its module is imported once
+per page and stays loaded between presses until the page reloads (`tower extensions restart` doesn't reach a page
+already open), so it may keep state in the module. It runs in the renderer's document at the tower's origin: it may
+add elements of its own, such as a dialog or an overlay, which the renderer doesn't know of, so it removes them when
+done; it leaves the renderer's own elements alone. A pane of your own is a renderer the config declares or the
+extension contributes ([Contributing surfaces](#contributing-surfaces)), framed on a floor's shelf as a `renderer`
+entry ([Shelf pages](renderers.md#shelf-pages)).
+
+To show a worker's terminal, `mountTermView(host, xterm, io)` from `/lib/terminal.js` runs one on a `terminal/<id>`
+stream; `Xterm` and `TermViewIo` there say what it takes. In the tower page, xterm.js is loaded as globals: pass `{
+Terminal, FitAddon: FitAddon.FitAddon, WebLinksAddon: WebLinksAddon.WebLinksAddon, UnicodeGraphemesAddon:
+UnicodeGraphemesAddon.UnicodeGraphemesAddon }`. Elsewhere, load the copies the tower serves ([Beside the
+library](library.md#beside-the-library)) or your own. `io.run` gets the id of each command a key runs, an extension's
+`<cap>/<name>` too, and answers whether it did something; when it didn't, the key goes on to the terminal. A command
+passes `keymap: () => board.keys` and `run: () => false`, which sends every key to the PTY.
+
+## Contributing surfaces
+
+A capability often starts as a config key and moves into an extension once it is worth sharing. Four of the config's
+surfaces take the same data from a manifest, so an extension ships them with nothing in the user's config. Each key is
+described at `/schema`'s `extension.<key>`:
+
+| Manifest key | The config's twin | Where it shows |
+|---|---|---|
+| `renderers` | `renderers` | At `/r/<name>/` while the extension is accepted, after the built-ins; the config's `renderers.<name>` sets fields over it. |
+| `shelf` | `projects.<p>.shelf` | On every floor where the extension is on, after the config's entries. |
+| `items` | the files of `collections/<p>/<c>/` | In the collection on every floor where the extension is on, read in place ([Collections](../extending.md#collections)). |
+| `themes` | `renderers.<name>.theme` | Offered to that renderer as `<provides>/<name>` while the extension is accepted ([Write a theme](renderers.md#write-a-theme)). |
+
+Each contributed thing carries `from`, the capability it came from: a renderer in `GET /renderers`, a shelf entry
+and an item on the board. The extension's folder is read when the tower resolves its extensions, so an edit there
+shows after `tower extensions restart <id>`, as code does. Turning the capability off on a floor
+(`projects.<p>.capabilities.<cap>.off`) hides its shelf entries and items there; its renderers are the tower's, on no
+floor. `tower config check` checks each contributed shelf entry on each floor, at `extensions.<id>.shelf[<n>]`.
+
+```json
+{
+  "id": "lobby", "version": "1.0", "title": "Lobby", "requires": { "tower": "2.13" },
+  "renderers": { "lobby": { "root": "out" } },
+  "shelf": [{ "label": "Lobby", "renderer": "lobby" }]
+}
+```
+
+## An extension's Claude plugin
+
+An extension teaches a Claude session with a plugin of its own: skills whose descriptions tell the worker when to reach
+for them. `guidance` is the neutral text every runtime's worker reads; a plugin is Claude's, so it sits under
+`runtimes`, keyed by runtime as the config's `runtimes` is.
+[`examples/extensions/handoff`](../../examples/extensions/handoff/) is the smallest: an extension that is only a skill.
+
+```
+handoff/
+  extension.json                     "runtimes": { "claude": { "plugins": "plugin" } }
+  plugin/
+    .claude-plugin/plugin.json       { "name": "handoff", "version": "1.0.0" }
+    skills/note/SKILL.md             name, description, then what it teaches
+```
+
+- **The folder** is relative to the extension's and holds `.claude-plugin/plugin.json`, with any number of skills.
+- **Names:** a skill is `<plugin>:<skill>`, here `handoff:note`, the plugin's name from its `plugin.json`.
+- **What triggers it** is the skill's `description`: write the words a user says. Worth a line in the extension's
+  `guidance` too, so `tower whoami` names it.
+- **When it arrives:** Claude reads its plugins as a session starts, so a change reaches the next session started. It
+  loads on floors where the extension is on, passed to Claude as `--plugin-dir` beside the tower's own.
+- **Checked at load.** Claude skips a plugin folder it can't read and says nothing, so a folder that is missing or has
+  no `.claude-plugin/plugin.json` is a warning on the extension, in `tower extensions` and `tower extensions check`. The
+  rest of the extension runs.
+
+## An extension's README
+
+Every extension, bundled or an example, carries a `README.md` that lets a reader decide in a minute whether it does
+what they want, with its pictures in its own folder, so a copy of the folder carries both. A pull request that adds or
+changes an extension keeps its README to this standard. [`narrate`](../../examples/extensions/narrate/README.md) is the
+one to copy.
+
+A README says what is true of this extension and what we would recommend, and no more: 40 to 70 lines is the aim, and a
+contract or settings a user must write may run longer. Two parts are required:
+
+1. **`# <Title>`**, then one line: what it does for the user.
+2. **`## What it adds`**: one entry per surface it reaches, each with its picture: the tower page by region, the CLI
+   (`tower x <id>`, its commands), Tower 3D, and the workers (its guidance in `tower whoami`). A text block stands in
+   for a picture of the terminal. Then the surfaces it leaves out, in one line.
+
+The rest come in this order, each only when it says something true and useful for this extension:
+
+3. **`## Add it`**: the config entry. An example: copy the folder outside the checkout and name its path, or run it in
+   place when it depends on the tower's own packages. A bundled one: on by default, and how to turn it off when that
+   is worth knowing.
+4. **`## What it needs from you`**: the settings and config keys it reads, with an example value. Say plainly what
+   works out of the box only as a placeholder, and what makes it good.
+5. **`## How it works`**: the manifest's pieces it uses and what its server and client do, as much as a reader needs
+   to copy or adapt it.
+6. **`## Make it yours`**: only real extension points: its settings, a guidance `also` in the config, and for an
+   example, copying the folder and changing its own files. Never advise editing the core, the mod or its skills, or
+   a bundled extension in place: `tower update` moves those.
+7. **`## Pictures`**: one line, how to retake them.
+
+Pictures come from `npm run tool:extension-shots -- <folder>`, never from the real system: it runs the scenes in the
+folder's `shots.json` (documented in the script's header) against a throwaway sandbox seeded with made-up content, and
+writes `<folder>/shots/<scene>-<light|dark>.png`, cropped to the region that matters, and `<folder>/shots/<name>.txt`
+for text blocks. Take light and dark when the look differs, and show them side by side:
+
+```md
+| Light | Dark |
+| --- | --- |
+| ![The memo strip](shots/memos-light.png) | ![The memo strip](shots/memos-dark.png) |
+```

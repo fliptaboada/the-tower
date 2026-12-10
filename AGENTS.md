@@ -49,6 +49,10 @@ Each piece, and the kb entity that holds the rest:
 State lives in the system root, `~/.tower/` (`system-root`): `config.json` (every key: `docs/config.md`), the logs
 (`sessions/`, `streams/`), `collections/`, and `cache/`, which is never authoritative (`logs-are-facts`).
 
+The docs: `docs/usage.md` says what the tower does, `docs/config.md` every config key, `docs/extending.md` each
+extension point, with one reference per topic in `docs/extending/`. The contract itself is `/schema` (`tower api
+<name>`) and the library's JSDoc (`tower types`).
+
 ## Knowledge base
 
 `kb/` is the project's working theory: systems, flows, decisions and terms, each backed by refs into the code (schema:
@@ -115,7 +119,12 @@ CI (`.github/workflows/ci.yml`) runs these; run the same before pushing, and lea
   renderers use instead.
 - One concern per commit. A UI change carries screenshots and says what was and wasn't run. A host change says it
   kills running sessions when the host restarts.
-- `CHANGELOG.md`, tags and releases are the maintainer's: leave them.
+- Tags and releases are the maintainer's: leave them unless asked to release. A release's notes are its annotated
+  tag's message (`CHANGELOG.md` is frozen): `vX.Y.Z`, a blank line, then the notes, flagging **host restart**, **API
+  major** and **config**, with `###` or bold for sub-headings. `git tag -a vX.Y.Z --cleanup=whitespace -F notes.md`,
+  then `git push origin vX.Y.Z`; without `--cleanup`, git drops the lines that start with `#`. A pushed tag is never
+  moved (it breaks `tower update` where it was fetched): read it back before pushing (decision `releases`), and
+  correct in the next release's notes.
 
 ## Who's who
 

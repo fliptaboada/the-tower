@@ -4,7 +4,7 @@
   "name": "tower",
   "summary": "tower init | doctor | config check | up | down | update | spawn | resume | submit | kill | live | ls | ps | reap | screen | attach | app | types, beside the workers' verbs of the same command.",
   "in": "cli",
-  "reviewed": "2026-12-06",
+  "reviewed": "2026-12-08",
   "refs": ["hub/src/cli.ts", "hub/src/cli-verbs.ts#CLI_VERBS", "hub/src/cli-verbs.ts#movedLine", "hub/src/directory.ts#wordOwners", "hub/src/cli.ts#USER_RUNS", "hub/src/directory.ts#WORKER_RUNS", "hub/src/shared/api.ts#callerHeaders", "hub/src/cli.ts#towerCommand", "hub/src/cli.ts#readSessions", "hub/src/mod/bin/tower", "hub/package.json", "hub/src/checkpoints.ts#foldLog", "hub/src/attach.ts#attach", "hub/src/machine.ts#bringUp", "hub/src/machine.ts#bringDown", "hub/src/init.ts#init", "hub/src/doctor.ts#doctor", "hub/src/update.ts#update", "hub/src/config-check.ts#configProblems", "hub/src/cli-error.ts#reported", "hub/src/app.ts#openApp", "hub/src/types.ts#writeTypes", "hub/docs/config.md"],
   "links": [
     { "to": "host-daemon", "verb": "calls", "carries": "write, resize, kill, live and fact (a worker's kill named in the target's log) over control.sock" },
@@ -26,6 +26,11 @@ One command for the user and the workers: the verbs above are the user's, the re
 directory (`src/directory.ts`, [[agent-directory]]); among them `tower job start|cancel|list`, a worker's own [[jobs]]
 over `job/start`, `job/cancel` and `GET /jobs`, its env given by `--env`, never logged. The tower mod puts the command on every session's PATH; `npm link`
 puts it on the user's (`bin` in `package.json`).
+
+Both run [`src/mod/bin/tower`](ref:hub/src/mod/bin/tower), a shell script that follows its symlinks to the checkout and
+becomes one node process: `node --import` of the checkout's own tsx loader (ESM and CommonJS, as the daemons load it),
+by its file URL, so the caller's folder resolves nothing. It runs no tsx CLI, which binds an IPC socket under `$TMPDIR`
+that a sandbox may forbid.
 
 The verbs are data: one table, [`CLI_VERBS`](ref:hub/src/cli-verbs.ts#CLI_VERBS), each entry's name, whose it is
 (`of`: `user` or `worker`), what it takes (`usage`) and what it does (`help`). `tower --help` prints it, the user's then
