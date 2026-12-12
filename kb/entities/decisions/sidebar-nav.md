@@ -6,7 +6,7 @@
   "in": "tower",
   "status": "accepted",
   "date": "2026-11-25",
-  "reviewed": "2026-12-08",
+  "reviewed": "2026-12-12",
   "refs": [
     "hub/src/shared/regions.ts#Region",
     "hub/src/renderers.ts#DeclaredFile",
@@ -20,7 +20,7 @@
     "hub/renderers/page/regions.js#regions",
     "hub/renderers/page/page.js#paintNav",
     "hub/src/shared/fill.ts#fill",
-    "hub/docs/extending.md"
+    "hub/docs/extending/views.md"
   ]
 }
 ---

@@ -6,7 +6,7 @@
   "in": "tower",
   "status": "accepted",
   "date": "2026-11-25",
-  "reviewed": "2026-12-08",
+  "reviewed": "2026-12-12",
   "refs": [
     "hub/src/shared/regions.ts#SCALES",
     "hub/src/shared/regions.ts#Region",
@@ -30,7 +30,7 @@
     "hub/src/shared/layout-choices.ts#withShown",
     "hub/src/shared/layout-choices.ts#withFolded",
     "hub/src/views/settings.ts#sections",
-    "hub/docs/extending.md",
+    "hub/docs/extending/views.md",
     "hub/docs/config.md"
   ]
 }

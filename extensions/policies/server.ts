@@ -16,6 +16,8 @@ import {
   currentCard,
   liveRuns,
   offersOf,
+  pauseChange,
+  pausedOf,
   policyViews,
   runsRead,
   shortHash,
@@ -29,11 +31,16 @@ import {
   type Parsed,
   type PassFact,
   type PassInput,
+  type PauseChange,
+  type PauseFact,
+  type PauseInput,
   type PolicyFacts,
   type PolicyFile,
   type PolicyView,
   type RunFact,
   type RunInput,
+  type ResumeFact,
+  type ResumeInput,
   type RunReply,
 } from './policies.ts'
 import { hashOf, parsePolicy } from './policy-file.ts'
@@ -53,7 +60,7 @@ const RUNS_MOST = 20
 const RETRY_MS = 30_000
 
 type Runs = { runs: PolicyFacts['runs']; passes: PolicyFacts['passes'] }
-type Approvals = { approvals: PolicyFacts['approvals'] }
+type Approvals = { approvals: PolicyFacts['approvals']; pauses: PolicyFacts['pauses'] }
 type OwnStreams = { runs: Runs; approvals: Approvals }
 
 const RUNS_REDUCE: Reduce = {
@@ -63,11 +70,22 @@ const RUNS_REDUCE: Reduce = {
 }
 
 const APPROVALS_REDUCE: Reduce = {
-  init: { approvals: [] } satisfies Approvals,
-  step: (state: Approvals, [at, code, fact]: StreamFact): Approvals => (code === 'a' ? { approvals: [...state.approvals, [at, fact as ApprovalFact]] } : state),
+  init: { approvals: [], pauses: [] } satisfies Approvals,
+  step: (state: Approvals, [at, code, fact]: StreamFact): Approvals => {
+    if (code === 'a') return { ...state, approvals: [...state.approvals, [at, fact as ApprovalFact]] }
+    const change = pauseChange(code, fact)
+    return change ? { ...state, pauses: [...state.pauses, [at, change] as [number, PauseChange]] } : state
+  },
 }
 
-const factsOf = ({ runs, approvals }: OwnStreams): PolicyFacts => ({ runs: runs.runs, passes: runs.passes, approvals: approvals.approvals })
+const factsOf = ({ runs, approvals }: OwnStreams): PolicyFacts => ({ runs: runs.runs, passes: runs.passes, approvals: approvals.approvals, pauses: approvals.pauses })
+
+/** A pause's length as typed, `30m`, `2h` or `7d`, in ms; none for anything else. */
+const PAUSE_UNITS: Record<string, number> = { m: 60_000, h: 3_600_000, d: 86_400_000 }
+const pauseMs = (length: string): number | undefined => {
+  const m = /^([1-9][0-9]{0,3})([mhd])$/.exec(length)
+  return m ? Number(m[1]) * PAUSE_UNITS[m[2]] : undefined
+}
 
 /** A policy item's parse: the hash of its bytes, and the file read as a policy. */
 type Kept = { hash: string; parsed: Parsed }
@@ -122,6 +140,14 @@ type NamedInput = { project: string; policy: string }
 
 /** The policies extension's part of a floor, as the board holds it. */
 export const policiesOf = (floor: Floor | undefined): FloorPolicies | undefined => floor?.x?.policies as FloorPolicies | undefined
+
+/** Whether a pause since a slot's offer withdrew it: its latest offered pass is no later than the policy's latest pause. */
+const withdrawn = (policy: string, slot: number, facts: PolicyFacts): boolean => {
+  const name = slotName(slot)
+  const offered = facts.passes.findLast(([, p]) => p.policy === policy && p.slot === name && p.outcome === 'offered')
+  const paused = facts.pauses.findLast(([, c]) => c.policy === policy && c.t === 'p')
+  return offered !== undefined && paused !== undefined && offered[0] <= paused[0]
+}
 
 const start: Start = (ctx) => {
   const facts = (project: string): PolicyFacts => factsOf({ runs: ctx.own.streams(RUNS, project) as Runs, approvals: ctx.own.streams(APPROVALS, project) as Approvals })
@@ -178,6 +204,10 @@ const start: Start = (ctx) => {
         const refused = slotRefusal(policy, file.parsed, slot)
         if (refused) return refused
         const { header, prompt } = file.parsed as Extract<Parsed, { ok: true }>
+        if (input.start !== 'hand' && pausedOf(policy, facts(project), Date.now()))
+          return apiError('refused', `${tagOf(policy)} is paused: its slots pass until it is resumed (\`tower x policies resume-now ${tagOf(policy)}\`); a run by hand still starts`)
+        if (input.start === 'offer' && withdrawn(policy, slot!, facts(project)))
+          return apiError('refused', `${tagOf(policy)}'s offer of ${slotName(slot!)} was withdrawn by a pause: \`tower x policies run-now ${tagOf(policy)}\` runs it by hand`)
         if (input.start === 'auto' && !facts(project).approvals.some(([, a]) => a.policy === policy && a.hash === file.hash))
           return apiError('refused', `${tagOf(policy)} is not approved as it is now (${shortHash(file.hash)}): it starts on its own only on approved words`)
         if (slot !== undefined && facts(project).runs.some(([, r]) => r.policy === policy && r.slot === slotName(slot))) return apiError('refused', `${tagOf(policy)} already ran for ${slotName(slot)}`)
@@ -209,6 +239,7 @@ const start: Start = (ctx) => {
       const refused = slotRefusal(policy, file.parsed, slot)
       if (refused) return refused
       if (slotSeen(policy, slot, facts(project))) return apiError('refused', `${slotName(slot)} of ${tagOf(policy)} already has a fact`)
+      if (outcome !== 'paused' && pausedOf(policy, facts(project), Date.now())) return apiError('refused', `${tagOf(policy)} was paused since the slot was decided: decide it again, it passes as paused`)
       const fact: PassFact = { policy, hash: file.hash, slot: slotName(slot), outcome, ...(check && { check }) }
       await append(project, RUNS, 's', fact, (held) => slotSeen(policy, slot, held))
       return { t: 'ok' }
@@ -225,6 +256,38 @@ const start: Start = (ctx) => {
         const count = facts(project).approvals.length
         const fact: ApprovalFact = { policy, hash, ...(by && { by }) }
         await append(project, APPROVALS, 'a', fact, (held) => held.approvals.length > count)
+        return { t: 'ok' }
+      }),
+    )
+
+  /**
+   * A pause of a policy: its slots passed as `paused` until it is resumed or `until` comes; a run by hand still starts.
+   * A pause while paused replaces the one in force. Refused for another runner's policy, or an `until` already past.
+   */
+  const pausePolicy = ({ project, policy, until, by }: PauseInput) =>
+    fromWorker(by, () =>
+      onPolicy(project, policy, async () => {
+        const file = await fileOf(project, policy)
+        if ('t' in file) return file
+        if (file.parsed.ok && file.parsed.header.runner !== undefined) return apiError('refused', `The policy ${tagOf(policy)} is left to the runner "${file.parsed.header.runner}"`)
+        if (until !== undefined && until <= Date.now()) return apiError('invalid', `until: ${new Date(until).toISOString()} is past: a pause ends later than now`)
+        const count = facts(project).pauses.length
+        const fact: PauseFact = { policy, ...(by && { by }), ...(until !== undefined && { until: new Date(until).toISOString() }) }
+        await append(project, APPROVALS, 'p', fact, (held) => held.pauses.length > count)
+        return { t: 'ok' }
+      }),
+    )
+
+  /** The end of a policy's pause: refused unless it is paused now. */
+  const resumePolicy = ({ project, policy, by }: ResumeInput) =>
+    fromWorker(by, () =>
+      onPolicy(project, policy, async () => {
+        const file = await fileOf(project, policy)
+        if ('t' in file) return file
+        if (!pausedOf(policy, facts(project), Date.now())) return apiError('refused', `${tagOf(policy)} isn't paused`)
+        const count = facts(project).pauses.length
+        const fact: ResumeFact = { policy, ...(by && { by }) }
+        await append(project, APPROVALS, 'u', fact, (held) => held.pauses.length > count)
         return { t: 'ok' }
       }),
     )
@@ -270,6 +333,34 @@ const start: Start = (ctx) => {
     if (isApiError(reply)) return reply
     const words = policy.header.start === 'auto' ? 'It starts on its own at its slots while its file stays as it is now: any edit needs a new approval.' : 'It is `start: "ask"`: its slots stay offers until it says `"auto"`.'
     return { t: 'ok', said: `Approved ${called} at ${shortHash(policy.hash)}: ${policy.rule}. ${words}` }
+  }
+
+  /** A policy paused by its name, with no end or for `length` (`30m`, `2h`, `7d`). */
+  const pauseNow = async ({ project, policy: name, for: length }: NamedInput & { for?: string }, { call, caller }: CallCtx) => {
+    const policy = policyNamed(project, name)
+    if (isApiError(policy)) return policy
+    const called = `"${policy.title ?? policy.tag}" (${policy.tag})`
+    const ms = length === undefined ? undefined : pauseMs(length)
+    if (length !== undefined && ms === undefined) return apiError('invalid', `for: "${length}" is no length: say minutes, hours or days, as 30m, 2h or 7d`)
+    const until = ms === undefined ? undefined : Date.now() + ms
+    const reply = await call('policies/pause', { project, policy: policy.id, ...(until !== undefined && { until }), ...byCaller(caller) })
+    if (isApiError(reply)) return reply
+    const tz = policy.header?.when.tz
+    const end = until === undefined ? 'until resumed (`tower x policies resume-now ' + policy.tag + '`)' : `until ${slotWords(until, tz, Date.now())}`
+    return { t: 'ok', said: `Paused ${called} ${end}: its slots pass without running. \`tower x policies run-now ${policy.tag}\` still runs it once, by hand, and leaves it paused.` }
+  }
+
+  /** A policy's pause ended, by its name. */
+  const resumeNow = async ({ project, policy: name }: NamedInput, { call, caller }: CallCtx) => {
+    const policy = policyNamed(project, name)
+    if (isApiError(policy)) return policy
+    const called = `"${policy.title ?? policy.tag}" (${policy.tag})`
+    const target = callOf(policy, 'resume')
+    if (!target) return apiError('refused', `${called} isn't paused`)
+    const reply = await call(target[0], { ...target[1], ...byCaller(caller) })
+    if (isApiError(reply)) return reply
+    const next = policy.header && policy.next !== undefined ? `: its next slot is ${slotWords(policy.next, policy.header.when.tz, Date.now())}` : ''
+    return { t: 'ok', said: `Resumed ${called}${next}.` }
   }
 
   /** A policy's runs, newest first, each worker as it is now, the floor's archive included, with its latest answer in full. */
@@ -418,8 +509,12 @@ const start: Start = (ctx) => {
       run: (input: RunInput, { call }: CallCtx) => run(input, call),
       pass: (input: PassInput) => pass(input),
       approve: (input: ApproveInput) => approve(input),
+      pause: (input: PauseInput) => pausePolicy(input),
+      resume: (input: ResumeInput) => resumePolicy(input),
       'run-now': runNow,
       'approve-now': approveNow,
+      'pause-now': pauseNow,
+      'resume-now': resumeNow,
     },
     reads: {
       'runs/<project>': ({ params, query }: { params: Record<string, string>; query: { policy: string; limit?: string } }) => runs(params.project, query.policy, query.limit === undefined ? 20 : Number(query.limit)),

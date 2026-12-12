@@ -6,12 +6,14 @@
  * environment and are never listed.
  */
 
-export type Process = { pid: number; ppid: number; command: string; session: string | undefined }
+/** `configDir`: the `CLAUDE_CONFIG_DIR` in the process's environment, where Claude Code keeps its account's files. */
+export type Process = { pid: number; ppid: number; command: string; session: string | undefined; configDir?: string }
 
 /** `orphan`: re-parented out of the host's tree, so nothing will end it with its session. */
 export type Resource = { pid: number; session: string; command: string; ports: number[]; orphan: boolean }
 
 const SESSION_MARKER = / TOWER_SESSION_ID=([\w-]+)/
+const CONFIG_DIR = / CLAUDE_CONFIG_DIR=(\S+)/
 
 const COMMAND_LINE = /^\s*(\d+)\s+(\d+)\s+(.*)$/
 const ENVIRONMENT_LINE = /^\s*(\d+)\s+(.*)$/
@@ -24,15 +26,18 @@ const matches = (text: string, line: RegExp): RegExpExecArray[] =>
 
 /**
  * `commands` is `ps -A -ww -o pid=,ppid=,command=`; `environments` is `ps -A -ww -E -o pid=,command=` (`e` for `-E` under WSL), whose
- * command runs into the environment with nothing to tell them apart, so it is read only for the session marker.
+ * command runs into the environment with nothing to tell them apart, so it is read only for the session marker and the Claude config dir (a path with a space is cut at it).
  */
 export const parseProcesses = (commands: string, environments: string): Process[] => {
-  const sessions = new Map(matches(environments, ENVIRONMENT_LINE).map(([, pid, rest]) => [Number(pid), SESSION_MARKER.exec(rest)?.[1]]))
+  const read = matches(environments, ENVIRONMENT_LINE).map(([, pid, rest]) => [Number(pid), SESSION_MARKER.exec(rest)?.[1], CONFIG_DIR.exec(rest)?.[1]] as const)
+  const sessions = new Map(read.map(([pid, session]) => [pid, session]))
+  const configDirs = new Map(read.map(([pid, , configDir]) => [pid, configDir]))
   return matches(commands, COMMAND_LINE).map(([, pid, ppid, command]) => ({
     pid: Number(pid),
     ppid: Number(ppid),
     command,
     session: sessions.get(Number(pid)),
+    ...(configDirs.get(Number(pid)) === undefined ? {} : { configDir: configDirs.get(Number(pid)) }),
   }))
 }
 
@@ -74,17 +79,17 @@ export const resources = (procs: Process[], listening: Map<number, number[]>, ho
   )
 }
 
-/** What Claude Code registers for each running Claude in `~/.claude/sessions/<pid>.json`, read for its name. */
-export type ClaudeRegistration = { pid: number; name: string }
-
 /** `name`: the session name Claude Code's other sessions message this session's Claude by. */
 export type Peer = { session: string; name: string }
 
+export type SessionClaude = Process & { session: string }
+
 /** A session's own Claude is the host's child that carries the session's marker. */
-export const peers = (procs: Process[], registrations: ClaudeRegistration[], hosts: Set<number>): Peer[] => {
-  const byPid = new Map(procs.map((proc) => [proc.pid, proc]))
-  return registrations.flatMap(({ pid, name }) => {
-    const proc = byPid.get(pid)
-    return proc?.session !== undefined && hosts.has(proc.ppid) ? [{ session: proc.session, name }] : []
-  })
-}
+export const sessionClaudes = (procs: Process[], hosts: Set<number>): SessionClaude[] =>
+  procs.filter((proc): proc is SessionClaude => proc.session !== undefined && hosts.has(proc.ppid))
+
+/**
+ * Where Claude Code registers a running Claude with its `name`: `<config dir>/sessions/<pid>.json`, the config dir
+ * being the Claude's own `CLAUDE_CONFIG_DIR`, or `~/.claude` without one.
+ */
+export const registrationFile = (claude: Process, home: string): string => `${claude.configDir ?? `${home}/.claude`}/sessions/${claude.pid}.json`

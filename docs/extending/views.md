@@ -1,0 +1,384 @@
+# Views
+
+A view is a module that draws one subject into an element a renderer gives it, the core's and an extension's alike: the
+tower page mounts one in its main pane at a location, so a reload, a link and Back keep it.
+[`examples/extensions/grid`](../../examples/extensions/grid/) is one to copy. The manifest declares each by name, served
+as `<cap>/<name>`; `/schema`'s `extension.views` and `extension.regions` describe every key:
+
+```json
+"views": {
+  "grid": {
+    "module": "grid.js", "export": "mount",
+    "on": ["floor", "board"], "shows": ["card"], "scales": ["pane"], "needs": ["region", "display"],
+    "regions": ["card.cell"], "words": { "label": "Grid", "hint": "Workers side by side" }, "keys": ["Meta+Shift+G"]
+  }
+},
+"regions": { "card.cell": { "subject": "card", "holds": ["views"], "scale": "cell", "arity": "one" } }
+```
+
+What the schema leaves to say:
+
+- `on`: `item.*` is every collection's item and `collection.<id>` one collection alone (the drafts editor is on
+  `item.drafts` and on `collection.drafts`, a new draft); a collection's view draws a `+` for a view on it alone.
+- `options`: `tower config check` holds the config's layout to its schema.
+- `regions`: one id has one meaning: two extensions declaring it with other fields are both refused. A declared
+  region's default `layout` (`order`, `hidden`, each view's `options`) is the bottom layer, under the renderer's
+  `renderer.json`, the config's and the viewer's (`layoutOf` and `declaredLayout` in `/lib/layout.js`). Pins, the form
+  and budgets are the user's: a manifest naming them is refused. An extension lays out only its own regions: a layout
+  of a region a renderer declares (`card.head`, `card.panes`) is left off the board, and `tower extensions check` and
+  the board warn about it.
+- `keys`: on a view that is a worker's tab (`on` holds `card`, `scales` holds `pane`), a bound chord makes the tab a
+  pane (`panesOf` in `/lib/keys.js`), opened from a terminal too, on the worker in focus, else the main pane's. With
+  no worker on screen it does nothing, unless focus is on another subject the view is on. A renderer that draws no
+  views opens only the panes it knows by `name`.
+- `tower extensions check` names the `requires.tower` each key you use needs.
+
+**An extension's settings reach its client on the board**, with no server code: `settingsOf(board, cap)` and
+`floorSettingsOf(board, cap, floor)` in `/lib/board.js` read them, the schema's defaults filled in, and a view hears a
+change in its `update`. Change one through `config/add` at `extensions.<id>.settings.<key>` when the config doesn't hold
+it yet, `config/set` when it does. Settings never hold a credential ([the config](../config.md)): an integration that
+needs one keeps it in the script or command its settings name.
+
+**The module.** Its export is a `Mount` (`/lib/view.js`): `mount(host, ctx)` returns or resolves to a `Mounted`
+(`update` on each board, `close`, and optionally `show`, `visible`, `tab`, `options`, `kept`). A view without `options`
+is mounted afresh when its options change. `ctx` is a `ViewCtx`, `kit` a `Kit`: their JSDoc says what each member is
+for, and [renderers.md](renderers.md#your-own-renderer) lists the kit members a renderer lends. A view uses the
+optional members (`href`, `showing`, `location`, `spawn`, `now`, `displays`) as `kit.x?.(…)`, so a renderer without
+them still hosts it. A view that can be
+mounted twice at once (a worker in the main pane and in a grid cell) puts `ctx.scope` first in every id it spells,
+`domId(scope + '/row', key)`.
+
+The renderer calls `update` on each board, `show` with a subject below the one the view is on, and `close` as its
+location leaves or its subject leaves the board. The rules a view keeps:
+
+- It draws only inside its host, which carries `data-view="<id>"`, with styles scoped `:where([data-view="<id>"])` over
+  `/design.css`'s tokens. `viewCss`, or `viewLayer` for rules it writes whole, puts its rules over the renderer's own
+  sheet (brought through `rendererLayer`), and `componentsLayer` the shared components it draws under it; a `<style>`
+  with neither outweighs both.
+- A body that meets a pane's edges draws its border `--fit-hair` wide and its corners `--fit-inner`, and what meets the
+  pane's top takes `--fit-outer`: the view host gives every view the class `.tower-fit` that declares them (`PANE_FIT`).
+  A renderer that mounts views without the view host gives their elements the class itself.
+- It never imports another view, keeps its state in `ctx.state`, wires its own presses and calls verbs only on a press
+  inside it. What it keeps in the viewer's record (a dismissal) goes through `tower.store.set`.
+
+A view whose module doesn't load, lacks its export, throws or hasn't mounted in 10 s is one line where it would draw,
+and the page goes on.
+
+**The core's views** are modules too, served at `/x/tower/<name>.js`, each an entry of `viewsOf(board)` in
+`/lib/layout.js` (the core's first) with its `module`, `export` and `needs`: a renderer whose kit lends those hosts it
+as it hosts any extension's.
+
+**Trays.** A floor's collections are drawn in `floor.trays`, a region on the collection at `row` scale, once per
+collection. `tower/tray` draws any collection; an extension draws its own collection's tray with a view on
+`collection.<id>` at `row`, picked over `tower/tray` with no layout line (`pickView`, below). `mountKeptTray` of
+`/lib/view.js` is `tower/tray`'s shape, for an extension's tray with its own icon, titles and actions. A tray draws its
+button, and its unfolded part in an element of class `tray-open`; one with nothing to show draws nothing.
+
+**Hosting views.** `viewHost` in `/lib/view.js` mounts views, the page's and a sibling renderer's alike; its JSDoc says
+what the renderer owes it (each board to `update`, `visible`, `close`, the element and its look):
+
+```js
+const host = viewHost({
+  tower, board: () => latest, views: () => viewsOf(latest), layout: () => layoutNow, declared: () => myRegions,
+  kit: ['region', 'toast'],                  // your renderer.json's kit: a view needing more isn't offered
+  lent: { toast },                           // the kit members you have; one left out throws naming itself if called
+  fills: { contributions: drawMyContributions }, // the regions you draw your way; `tabs` if you declare a tabs region
+})
+const hosted = host.mountView(view, el, subject, { scale: 'pane', options: {} }) // a view you picked
+const region = host.region(el, 'lines.acts', subject, {})                        // the one the layout picks
+```
+
+Modules are imported by their whole address, so a host works in a classic script framed at an opaque origin.
+`ask(text, verb)` in `/lib/chrome.js` is a confirm dialog for any renderer (lend it as `confirm: ask`), and `asking()`
+says whether it waits, so your keys stand back.
+
+**The worker view.** `tower/card` on a card draws its head and declares `card.panes`, its tabs. A tabs region's tabs are
+(view, subject) pairs: the views on the card in the layout's `order`, then one per thing the worker showed, by the view
+its type picks, or another that takes its type when the location's tab names one (Open Text on a markdown file). A tab
+mounts the first time it is opened and then stays mounted, told `visible(false)` while hidden, so a view that reads
+only while seen stops there. A view on `card` has a tab where its `tab` export answers (`TabWords`, `Tab` in
+`/lib/view.js`); a mounted view's `tab()` answers from what it read, and it dispatches a bubbling `tab` event on its
+host when that changes. `show(subject)` reaches a tab through the card: `display` of a conversation opens the Brief, of
+lines (`linesSubject`) Changes at them, of a showing its tab. In Tower.app, a web link clicked in a worker's terminal
+is a `web` page (`webSubject`, a viewer subject: the card and the address), held as Tower.app's tab claimed by its key
+(`claimTab` in `/lib/browser-tab.js`). Each is a tab of its own after the worker's showings, drawn by `tower/link`, while
+the app holds it: the tower page lists the app's tabs claimed `web:<card>/` (`browserTabs`), and a tab's close closes
+the app's (spike). The core's `tower/shown` is offered in `card.panes` too;
+the page's own layout hides it, and naming it in `card.panes`' `order` shows it again.
+
+**Picked lines.** Lines picked in a worker's Changes are a `lines` subject (`linesSubject` in `/lib/board.js`), held
+only by the page that picked them. The Changes ask the kit for `lines.acts`, a region of commands and one view at `row`:
+a command `on: ["lines"]` runs on them, and a view `on: ["lines"]` is drawn there (`reviews/composer`). A view done with
+the lines dispatches a bubbling `done` event on its host, and the Changes let the pick go. Lines can be picked while
+the worker's checkout is live and something is offered on them. The viewer kinds (`lines`, `file`, `said`, `section`,
+`subsection`, `passage`, `settings`) are ones a view, a command or a region may be on; a fold on one is refused, since
+the board never carries the subject to fold.
+
+**The composer region.** At the foot of a worker's Brief the page asks the kit for `card.composer`, a region holding one
+view `on: ["card"]` at `row` scale: what writes to the worker. With none offered, or the layout hiding it, the Brief
+keeps no room for it. Whether the worker takes a prompt is the card's `prompt` verb (`callOf(card, 'prompt')`), and the
+call is `submit/at-prompt`, which says why it refused ([The API](api.md#the-api)). A draft kept across reloads goes in
+`tower.store`, by card. The bundled [`chat`](../../extensions/chat/) is the one to read: a text box that sends with the
+keymap's `submit` chord and says each refusal under it, keeping the text.
+
+**The dialog region.** `board.dialog` holds one view on the board at `dialog` scale: a modal over the page, which goes
+on behind it. Declare `"scales": ["dialog", "pane"]`: a renderer that draws no dialog offers the view at `pane` in its
+main region, and one with `dialog` alone is offered nowhere there. It opens by display with the view named,
+`kit.display('board', { view: 'guides/center' })`, from a command, the view's chord or "Open <label>"; the main pane and
+the location stay as they are, so a reload closes it, and so do Escape, a press outside and display of anything else.
+A view there reads `ctx.scale === 'dialog'` to leave out a title and close of its own.
+[`extensions/guides`](../../extensions/guides/) is one to copy.
+
+**The sidebar's sections.** `board.sections` is a region of arity `all` at `list` scale: every view on the board it
+offers, each a section under a heading with its label and tally, in the layout's `order` less its `hidden`
+(`sectionViews` in `/lib/layout.js`). A view on the board lands there by declaring `"scales": ["list"]`. Its heading's
+tally is its `tab`, read as for a worker's tab; a `tab` that answers `undefined` leaves the section undrawn for now, its
+view still mounted, and a view with no `tab` export is always drawn. A folded section's view is told `visible(false)`;
+the config's `renderers.page.layout["board.sections"].folded` folds one by default. A renderer with no `list` region
+offers a `list` view nowhere. An extension's own regions are `one` or `tabs`.
+
+**The sidebar's entries.** `board.nav` is a region of arity `all` at `pane` that `opens` in `board.main` and is
+`optIn`: it offers only the views on the board at `pane` that name it, `"optsInto": ["board.nav"]`; the palette still
+offers each as "Open <label>". The view's `tab` export is the entry's tally. Its layout's `order`, `hidden`, `pinned`,
+`views` and `overflow` arrange it. A renderer of your own lists the entries with `placedEntries(placing, region)`, and
+`offeredIn` already applies `optIn`.
+
+**The settings dialog.** `tower/settings` is a core view in `board.dialog`, a tab per region it declares
+(`settings.appearance`, `settings.access`, `settings.alerts`, `settings.layout`, `settings.extensions`), each of arity
+`all` at `list` and `optIn`, on a `settings` subject (`settingsSubject(tab)` in `/lib/board.js`), so a view for it is
+offered nowhere else. A section of your own is a view on it that names its tab:
+
+```json
+"voice": { "module": "voice.js", "export": "mount", "on": ["settings"], "scales": ["list"], "optsInto": ["settings.alerts"], "words": { "label": "Voice", "hint": "…" } }
+```
+
+It draws its own heading, `section(title, aside, body)` of `/lib/settings.js` drawing one as the core's do. To open the
+dialog at a tab: `kit.display('board', { view: 'tower/settings', options: { tab: 'appearance' } })`. The core's
+sections write the viewer's layer of the layout with `withShown`, `withFolded` and `withOnScreen` of `/lib/layout.js`,
+under `layoutKey(name)`. The Layout tab's sections are read from the renderer's `renderer.json` (`sectionRegions`,
+`screenGroups`). A renderer offering the dialog declares the five regions, as the tower page does.
+
+**Your settings in the dialog.** A setting appears only when your schema marks it `"x-settings": "<tab>"`, drawn in that
+tab under your extension's title; nothing unmarked is offered on a screen.
+
+```json
+"settings": { "type": "object", "additionalProperties": false, "properties": {
+  "every": { "type": "string", "pattern": "^[1-9]\\d*m$", "default": "10m", "x-settings": "alerts", "title": "Read every", "description": "How often it reads." },
+  "ring": { "type": "string", "default": "once", "x-settings": "alerts", "title": "Ring", "oneOf": [
+    { "const": "once", "title": "Once", "description": "A sound as a read first fails." },
+    { "const": "off", "title": "Off", "description": "No sound: a failed read shows on its lamp only." } ] },
+  "token_cmd": { "type": "string", "description": "The command that prints the token." } } }
+```
+
+`title` is the label (else the key), `description` the line under it. A boolean, an `enum` or a `oneOf` of `const`s is a
+choice, a `oneOf` member's `title` its label and `description` its tip: prefer described choices, since a value's name
+rarely says what it changes. A `oneOf` of anything but scalar `const`s, or beside an `enum`, refuses the extension. A
+string or a number is a field checked by your whole settings schema before it is written; an emptied field takes the
+key out of the config, unless `required` names it. The dialog writes the system's value; a floor that sets the key
+shows "set on <floor>". `x-settings` on an object or an array, or naming no tab, refuses the extension, said by
+`tower config check`. A richer section is a view of your own asking for the tab: `/lib/settings.js` draws the same rows
+(`settingsFormHtml`, `offeredSettings`, also on the board as each extension's `offeredSettings`, `checkedSetting`,
+`settingWrite`, `settingUnset`, `floorSets`).
+
+**The bus.** What a view draws that the board never carries, and that a user can still point at, is a viewer subject. A
+view publishes one on `kit.bus` (`Bus` in `/lib/view.js`) under the key of the subject it is of: one bus per page, so
+four grid cells each drawing a document hold four sets of sections. The renderer resolves a key through it after the
+board, so a command pressed in a region on the subject, a chord with the focus there, and `display(key)` all reach it;
+what a view published is cleared when it closes. `busOf()` makes one for a renderer of your own. Whoever puts a mark
+(`bus.mark`) lifts it: narrate marks the section it reads `Listening` and lifts it as it stops. `tower/document` and
+`tower/shelf` draw marks; other views draw none yet.
+
+The viewer subjects, each made by its function in `/lib/board.js`:
+
+- `said` (`saidSubject`): a prompt, an answer or a step of a turn in the Brief, keyed
+  `said:<session>:<conversation>:<startedAt>:<side>`. The Brief asks the kit for `said.acts` beside each copy button,
+  where anything is offered on `said`, and takes `show(said)`, scrolling to it.
+- `section` (`sectionSubject`): a section of a markdown document, keyed `section:<of key>#<n>`. A document splits before
+  each heading of the shallowest level that occurs more than once; `sectionsOf`, `sectionsHtml` and `sectionLabels` in
+  `/lib/markdown.js` split and name it so. Don't parse `sectionsHtml`'s html.
+- `subsection` (`subsectionSubject`): a heading deeper than the split level, keyed `subsection:<of key>@<from>`, beside
+  the sections (`subsectionsOf`).
+- `passage` (`passageSubject`): text picked in a document drawn by sections or a text file drawn as written, keyed
+  `passage:<of key>#<from>-<to>:<hash>`; for a showing of a file it carries `card` and `file`. How the core's views
+  read a pick's lines is theirs, not part of the API. `tower/document`, `tower/shelf`, `tower/text` and `tower/html` ask
+  the kit for `passage.acts` and draw it in a `<tower-popover>` at the passage; a renderer that declares it `one` gets
+  its view drawn at once there. A view in it that dispatches a bubbling `done` lets the pick go, as do Escape and a
+  click outside. The bundled `quote` extension's `composer` asks the worker about the passage.
+
+**Documents.** `tower/document` draws each section in a frame where nothing runs, with a ⋯ per section that opens its
+`section.acts` (and per sub-section, `subsection.acts`): a command `on: ["section"]` is under every section's ⋯, a view
+on it opens in the menu, and `show(section)` scrolls to it; a command offered on both lists both kinds. A section
+offered nothing has no ⋯. `tower/shelf` draws an `md` entry's file the same way. The viewer's choices are in
+`tower.store` under `VIEWER_KEYS` (`/lib/viewer.js`). A renderer mounting `tower/document` with the view host declares
+`section.acts` of arity `toolbar`; a region declared otherwise is drawn in the menu as the renderer fills it. Since
+WebKit calls no listener in a frame that can't run scripts, the view writes each link's target as it draws: a
+`#fragment` stays in the frame; a web or mail link opens its own tab; a shelf entry's file opens in place; a relative
+link in a file of a worker's checkout goes to `kit.href` of the file it names; any other link loses its href, its title
+saying why. Nested frames, objects and embeds are emptied, and a `<base>` or meta refresh removed. Keys pressed with the
+focus in a document frame reach the page's keymap in Chrome only.
+
+**A worker in a view of yours.** Declare a region on `card` holding views at `cell` scale, arity `one`, as the grid
+declares `card.cell`, and ask the kit for it: `kit.region(el, 'card.cell', card, { 'tower/card': { head } })`. The
+renderer mounts `tower/card` there, its tabs a tabs region of their own (their open tab the cell's, not the location's),
+and its head unless `head` is false (then one row: the lamp, the callsign, the tabs); at `cell` it draws no close.
+`update` the handle with the card on each board and `close` it as the cell goes. A tab's chord acts on the worker whose
+cell holds the focus. `tower/card`'s other options:
+
+- `acts`: `[{ id, label, tip?, icon? }]`, your controls at the end of its head (`icon` a name of `ICON` in
+  `/lib/view.js`). A press dispatches a bubbling `act` event on the card's host, `detail.id` the act's.
+- `pick`: `{ label, tip?, choices: [{ id, note? }] }`, the callsign as a menu of the workers whose card ids you list. A
+  choice dispatches a bubbling `pick` event, `detail.id` the worker picked.
+- `omit`: commands (`<cap>/<name>`) its head leaves out.
+
+Listen on the element you gave the region, and hand the handle new options with `options(next)`: the card draws them in
+place, keeping its tab, scroll and terminal.
+
+**Views by type.** A kept item, a thing a worker showed and a checkout file are drawn by the view that accepts their
+type (`value.type`, `mediaTypeOf` in `/lib/files.js`). The core's (`tower/document`, `tower/html`, `tower/image`,
+`tower/video`, `tower/pdf` (since 2.81), `tower/text`, the fallback `tower/file`, and `tower/link` for an address on `shown`) are on `item.*`,
+`shown` and `file`; `viewsOf` lists what each accepts. `pickView` decides among the views a region offers. So a view for
+a type no core view takes draws it by being installed, and one for a type the core draws takes it over through the
+layout, in the main pane for items and in the worker's tabs for showings, the region's whole list since `order` also
+places its tabs:
+
+```json
+"renderers": { "page": { "layout": {
+  "board.main": { "order": ["mydocs/markdown"] },
+  "card.panes": { "order": ["tower/terminal", "tower/brief", "tower/changes", "reviews/thread", "mydocs/markdown"] }
+} } }
+```
+
+A file in a worker's checkout is a viewer subject, `file:<card>/<repo>/<path>`, made by `fileSubject` in
+`/lib/board.js`, a child of its card (`repo` as `repoName` names it, `text` the read path its content is served at). A
+view that finds a file hands it to a region on `file` it declares, and the layout picks the view. `fragment` is where to
+open it, which `tower/document` scrolls to. `linkedFile(from, href)` resolves a relative link to another file of the
+repo. Display walks up to its card, whose tabs hand it to a view that `shows: ["file"]`, as the files example's
+explorer does; the location names the file in its pane, so the link is an address a reload reads again. What the pick
+passes over is offered as "Open <label>" (`openable`).
+
+**Locations.** Where a renderer is (`Location` in `/lib/view.js`) is written in its URL by one grammar, which `hashOf`
+and `locationOf(hash, board)` in `/lib/layout.js` write and read: `#v/grid/grid/floor%3Alab`. `locationOf` also reads a
+worker's short form, `#<id>`, `#<id>/<tab>` or `#<id>/shown:<target>`. Reading a location, the renderer hands the tab
+`show` with the subject its pane `shows` (`shownOf`), so a view that shows a kind reads what it needs from the key.
+
+**Display** is the one navigation: `kit.display(subject, { view?, options? })`, or `tower.ui('display', …)` from a framed
+page; `displayed` in `/lib/layout.js` says where it lands. A view given that is mounted and takes the subject through
+`show` stays mounted; when it is on that subject's kind, the location follows it there with no remount (the drafts
+editor's new draft, once its first save is on the board). A worker the board doesn't carry is held as read when a view
+hands the card whole (`kit.display(cardSubject)`), else looked up in the floors' archives, else awaited when the
+renderer started it.
+
+**Keys.** `views.<v>.keys` and `commands.<c>.keys` give default chords, acting on the subject in focus (the innermost
+region holding the document's focus, else the main pane's): a view's displays it with that view, a command's runs it on
+the nearest subject of a kind it is on. `board.keys` holds them by `<cap>/<name>` (`addedCommandOf` in `/lib/keys.js`
+matches one). The config's `keys."<cap>/<name>"` replaces a default. A default that would fire with a keymap chord, a
+chord a renderer keeps, one the config set for another extension, or another extension's default is dropped (both, in
+the last case), each with a problem on its extension. From a framed page with scripts only a view's chord runs.
+
+**Middleware and hooks.** `around` wraps verbs and hooks by qualified name (`"tower/spawn": {}`, `"chime/ring": {
+"after": ["audit"] }`), with `around[<name>](input, next, ctx)` (`Start` in `/lib/extension.js`). Every call runs
+through the chain around its verb, whoever makes it: outermost first, each `before` and `after` holding first, then a
+capability inside every capability that depends on it, so the verb's owner is innermost, then by capability name. A link
+that throws, or passes on or answers what the verb doesn't take, fails the call (`internal` or `invalid`, naming the
+link) and lists a problem on its extension: a link may be a guard, so it is never passed over. Links in a cycle of
+`before` and `after` are left out, each with a `cycle` problem. A link off on the input's floor is passed over. The
+core's composites call other verbs through the same dispatch for the same caller (`composites` at `GET /extensions`), so
+a link on `tower/kill` sees Tidy's kills. A worker's `tower show`, `open`, `keep` and `home` log through `tower/fact`,
+so a link there sees each and may redact, copy or hold it; `keep` creates its item first, so a link that refuses the
+fact leaves the item kept and unannounced. `GET /extensions` lists each `chains`, `answers`, `composites` and
+`launchers`.
+
+`hooks` are points an extension raises inside its own verbs: `ctx.raise('<name>', payload)` answers each answerer's
+answer in fold order, `{cap, ok: true, answer}` or `{cap, ok: false, code, message}`, and the raising verb does what
+the hook's `failure` (`refuses` or `reported`) says with a failed one. An extension answers a hook by listing it in
+`answers` with `answers[<name>](payload, ctx)`; one that throws, answers off the schema or hasn't settled by the hook's
+deadline (10 s for `tower/spawn.gate`, 30 s for every other) is a failed answer and a `hook` problem, and what it
+answers later is ignored. The core's hooks (`tower/spawn.gate`, `tower/tidy.apply`, `tower/discard.record`,
+`tower/discard.done`) are listed at `/schema` under `hooks`, each with its payload, answer, `description`, `combine`,
+`required`, `absent`, `field` and `deadline`. On a floor where no running extension answers a core hook with `absent`
+words, the core shows them as a badge on the floor (`cap: 'tower'`): with reviews off, "Discards refused" and
+"Nothing filed". A hook the core answers itself (`core`) is never flagged.
+
+`tower/tidy.apply` goes to each capability in the plan's `x` alone, with the keys of its floor tidy entries
+(`board.adds['floor:<project>'].tidy`, each a `TidyEntry` of `/lib/extension.js`) that the plan carries: an entry no
+longer listed refuses the whole Tidy. A renderer offering Tidy all passes the entries, `addedTidyOf(board, floor)` from
+`/lib/cards.js`, to `tidyLine`, `tidyRows` and `tidyAllAsk`.
+
+**The gate.** `tower/spawn.gate`'s answer is `{}` to pass, or `{code: 'limited' | 'refused', message}` to refuse; the
+refusal's message is followed by whose gate it was: `the week is 95% spent (budget-gate's gate)`. A failed answer is
+never a refusal, and the worker starts. So does a link around `tower/spawn.gate` that refuses or fails, and then no
+answerer is asked: while an extension holding such a link is down, every spawn passes every extension's gate (the
+core's limits still hold). A gate that counts workers reads `ctx.cards()`:
+
+```ts
+export default (ctx) => ({
+  answers: { 'tower/spawn.gate': () => ((ctx.board().today.budget?.percentUsed ?? 0) > 95 ? { code: 'refused', message: 'the week is 95% spent' } : {}) },
+})
+```
+
+**Flows.** `tower flows` lists every core verb with the stages open to extensions, and `tower flows <verb> [--floor
+<project>]` prints its stages in order with who takes part there now: `open` (a hook, or a launch contributor),
+`wrapped` (the links of `around`) or `sealed` (the core's alone), each with why. `/schema` serves them as `flows`. A
+stage marked `planned` is raised nowhere yet, so no extension can answer it.
+
+**Slots, triggers and checks.** The schema describes `slots`, `triggers` and `checks`, and `Start` and `Slot` in
+`/lib/extension.js` type their handlers. The tower's 30 s loop fires a slot once, the latest at or before
+now, while it is within 5 minutes; a `project`-scoped slot fires once per floor where the capability is on. A floor's or
+the board's fold that declares `"adds": ["slots"]` gives slots of its own, `slots: [{ key, when }]`, fired through
+`start`'s `slots['*']`. Fired is kept in memory only: a slot missed while the tower was down stays missed, and one fired
+just before a restart may fire again, so an extension that needs exactly once keeps its own facts. `triggers.board`'s
+calls are made as the tower, first on the second board after it starts, and a floor that appears is taken as already
+there, so a restart or a floor turned on replays nothing. Past 30 calls a minute it pauses for 5 minutes. A throw, or a
+call that fails, is a problem of the extension's. A check by `read` says "tower down" while the tower is.
+`/lib/time.js` says a rule in words and finds its next slot (`ruleWords`, `nextSlot`, `slotWords`).
+
+`ctx.run(argv, { cwd, timeoutMs?, stdin?, env? })` runs a command, env scrubbed, killed at its timeout (60 s) and at
+halt. Its `stdin` arrives as a socket, which `tower`'s own words don't read: pass their text as a flag. Work that must
+outlive a restart (a clone, an install, a build) is a job: `ctx.jobs.start(argv, { cwd, env?, label })` answers
+`{ id }` and `ctx.jobs.cancel(id)` stops it. The jobs daemon runs it in a PTY nobody types into, so `env` must stop
+prompts (`GIT_TERMINAL_PROMPT=0`); `env` is never logged, while `argv` is kept in the jobs log every renderer and worker
+reads, so a secret never goes in `argv`. The job is the capability's. A job's `pid` on `board.jobs` is its process
+group, to read only while its `state` is `running`. What a job led to is the extension's to decide: read the ended jobs
+it owns on `board.jobs`, act through a verb of its own, and record what it did in a stream of its own, so a restart that
+fires the trigger again changes nothing.
+
+**The author's loop.** `tower extensions check <dir>` reads a folder as the tower would, resolves it against the
+running tower's extensions, and starts it in a throwaway process whose ctx reaches nothing, to say whether `start`
+returns what the manifest declares. `tower extensions freeze <dir>` writes its `contract.json`: its verbs, reads,
+facts, stream codes, collections and client modules' exports (`client.<module>#<export>`) at its major. At load, a name
+listed there and gone from the manifest at the same major is a `contract` warning (an error for a bundled extension),
+and an extension replacing a bundled capability must hold every name of the bundled one's `contract.json` at the major
+it claims, or it is refused. At a new major it may leave a client file out, and the tower page goes on without what
+that file drew.
+
+A bundled extension's id is its capability's: no other extension takes it. A new bundled extension that does nothing
+until its settings turn it on arrives at an API minor, and the release's notes name it: a user's extension of that id
+is refused from then on, until it is renamed or sets `provides` to replace the bundled one on purpose. One that acts
+once it ships arrives at a major.
+
+To try an extension away from your own system, a checkout of the tower starts a throwaway one with `npm run sandbox --
+up`: add the extension to the config there, and run `tower` against it with `npm run -s sandbox -- run tower
+extensions` (header of `scripts/sandbox.ts`).
+
+**Launch** shapes the workers the tower starts. `spawn.fields` declares fields a spawn sets as `x.<cap>.<field>` (`{
+"role": { "schema": {"type": "string"}, "words": {"label": "Role"}, "options": { "from": "floor.x.roles.options" } }
+}`): each value is logged in the new session's log as `tower.x.<cap>.<field>` before its PTY starts, so a card fold
+reads it from `own.facts`. Every renderer's spawn form draws a field unless its `form` is `false`, its choices read from
+the path `options.from` names in the extension's own floor part, which its floor fold's `x` declares as an array. A
+capability nobody provides, off on the floor, or a field it doesn't declare is `invalid`. A worker sets one with `tower
+hire … x.<cap>.<field> <value>`; a command line's value is a string, so a field set there takes a string schema.
+
+`spawn.launch: true` means `start` returns `launch(request, ctx)`, called for every spawn, resume and fork on a floor
+where the extension is on, in dependency order. `LaunchRequest` and `LaunchParts` in `/lib/extension.js` say what it
+is asked and what it may return; its `ctx` reads only the floor's `settings`, `read`, and its collections' `list` and
+`read`. A contributed `fields` value is logged as a spawn's field
+is, so its folds, its gate answer and every later launch of the lineage read it as a fact; a field the spawn set keeps
+the spawn's value. `env` is kept in the session log's header for good, so it is no place for secrets. A flag the tower
+passes (`--name`, `--settings`, `--plugin-dir`, `--append-system-prompt`, `--model`, `--effort`, `--resume`, `--`) or
+the config's `argv` command passes, an env key the config's `env` sets, and a flag, env key, `defaults` member or
+`reportsTo` two extensions both give, refuses the launch, naming both. A contributor that throws, doesn't settle within
+10 s, or returns what the runtime can't place refuses a spawn that carries its fields (an undeclared field or a value
+off its schema drops every part it gave), and otherwise is left out with a `launch` problem. `exempt` and `reportsTo`
+are logged as core facts (`tower.exempt`, `tower.reports-to`) before the worker starts, shown on its card and by `tower
+whoami`. `runtimes.claude.plugins` names a Claude plugin folder in the extension, loaded into every session on floors
+where it is on: [An extension's Claude plugin](extensions.md#an-extensions-claude-plugin).
