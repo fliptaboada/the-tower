@@ -57,6 +57,7 @@ and a framed document's section are the same thing.
 - *The views by type* draw a kept item (`item.*`), a thing a worker showed (`shown`) and a checkout file (`file`), each
   accepting media types: `tower/document` markdown ([`mount`](ref:hub/src/views/document.ts#mount), in a frame where
   nothing runs, drawn by sections), `tower/html`, `tower/image`, [`tower/video`](ref:hub/src/views/video.ts#mount),
+  [`tower/pdf`](ref:hub/src/views/pdf.ts#mount) (the browser's viewer, framed and served unsandboxed),
   `tower/text` (`text/*`, JSON, NDJSON) and `tower/file`, the fallback accepting none; and, on `shown` alone,
   [`tower/link`](ref:hub/src/views/link.ts#mount) for `text/uri-list`, an address a worker showed, whose subject
   carries the address as its body ([`shownSubject`](ref:hub/src/shared/subjects.ts#shownSubject)). Typed, an address
@@ -284,7 +285,10 @@ and a framed document's section are the same thing.
   but for the regions it fills there. Where a `one` region would close its view as the location leaves, the page keeps
   the workers left last drawn and hidden ([`CARDS_KEPT`](ref:hub/renderers/page/regions.js#CARDS_KEPT)), each told
   `visible(false)`, so a worker is as it was left when gone back to, its terminal focused as on its first opening
-  when that is the tab open. A worker the board left is a read subject the page
+  when that is the tab open. Gone back to by a location naming no tab (its row), it keeps the tab it was left on, and
+  the location is told it, so the address names what is open. A wait gone to (its notification, the next-waiting
+  key) names the terminal while the worker drives ([`waitingView`](ref:hub/renderers/page/page.js#waitingView)), since
+  a prompt is answered there. A worker the board left is a read subject the page
   holds ([`archive`](ref:hub/renderers/page/archive.js#archive)).
 - *The grid* ([`examples/extensions/grid`](ref:hub/examples/extensions/grid/extension.json)) proves the model: reloaded
   at its location, its cells and head toggle kept in its state, each cell its own region `card.cell`, holding
