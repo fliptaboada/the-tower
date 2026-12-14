@@ -273,6 +273,28 @@ export const readLog = <E>(logPath: string, filter: EventFilter<E>): { log: { he
 }
 
 /**
+ * A reader that keeps, of the last `limit` logs it read, the events their filter kept and where each log's next line
+ * starts: a log read again is read on from there, as its writer only appends, so a long session's log is read whole once,
+ * not on every read of it. Each log is read with one filter, the one its first read gave. A cache, dropped with the
+ * reader and never authoritative: a log archived since is another path, read whole again.
+ */
+export const keptReads = <E>(limit: number) => {
+  const kept = new Map<string, { log: { header: SessionHeader; events: E[] }; offset: number; filter: EventFilter<E> }>()
+  const readOn = (logPath: string, was: { log: { header: SessionHeader; events: E[] }; offset: number; filter: EventFilter<E> }) => {
+    const more = readEvents(logPath, was.offset, was.filter)
+    return more.events.length === 0 && more.offset === was.offset ? was : { ...was, log: { header: was.log.header, events: [...was.log.events, ...more.events] }, offset: more.offset }
+  }
+  return (logPath: string, filter: EventFilter<E>): { header: SessionHeader; events: E[] } => {
+    const was = kept.get(logPath)
+    kept.delete(logPath)
+    const read = was ? readOn(logPath, was) : { ...readLog(logPath, filter), filter }
+    kept.set(logPath, read)
+    if (kept.size > limit) kept.delete(kept.keys().next().value!)
+    return read.log
+  }
+}
+
+/**
  * Calls `onEvent` with each event `filter` keeps in the log from byte `offset` on, as the host appends them, until the
  * returned function is called. The first events arrive after this returns, so `onEvent` may stop the tail.
  */

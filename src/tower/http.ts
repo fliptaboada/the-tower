@@ -124,7 +124,7 @@ import { MANIFEST_SCHEMA, qualifiedOf, tooDeep, type Caller, type Deprecated } f
 import { bundledClient, clientSource } from '../extensions.ts'
 import { fileVersions } from '../file-versions.ts'
 import { placedOn } from '../bridge/board.ts'
-import { briefConfig, callsignsOf, ConfigError, outsideProject, projectDirs, sessionDirs, shelfItem, towerHosts, worktreeName, type Config, type Project, type Renderer, type SessionLog, type ShelfEntry } from '../shared/model.ts'
+import { briefConfig, callsignsOf, ConfigError, outsideProject, projectDirs, sessionDirs, shelfItem, towerHosts, worktreeName, type Config, type Project, type LogEvent, type Renderer, type SessionLog, type ShelfEntry } from '../shared/model.ts'
 import type { Reads, ScreenMsg, TerminalMsg, VersionMsg } from '../shared/shelf-page.ts'
 import type { ShellStream } from '../shared/terms.ts'
 import { MEDIA_TYPES, mediaTypeOf, THUMBNAIL_TYPES, UNKNOWN_TYPE } from '../shared/media.ts'
@@ -132,7 +132,7 @@ import { tagOf } from '../shared/tags.ts'
 import { headlineOf, titled, type Headline } from '../shared/titles.ts'
 import { shelfFiles, shelfServes, shownServes } from '../shelf.ts'
 import { readConfig as readConfigFile } from '../system.ts'
-import { logFileOf, readLog, turnEvents } from '../tail.ts'
+import { keptReads, logFileOf, turnEvents } from '../tail.ts'
 import { landingOf, WorktreeError } from '../worktrees.ts'
 import { errorOf, OK, type Answer } from './answers.ts'
 import { DispatchResource } from './dispatch.ts'
@@ -295,6 +295,9 @@ export const httpServer = defineResource({
     const STALL_MS = 30_000
     const MAX_BEHIND = 64 * 1024 * 1024
 
+    /** How many sessions' logs the brief's reads keep read (`turnLogs`): a worker's lineage, and a few more open beside it. */
+    const KEPT_LOGS = 24
+
     /** Each event stream with writes waiting, and the timer that closes it unless they drain first. */
     const stalls = new Map<Writable, NodeJS.Timeout>()
 
@@ -317,11 +320,13 @@ export const httpServer = defineResource({
       return json(archivedCards(project, Date.now()))
     }
 
-    /** Each session's log as read for one request, read once: only the events a brief or a tool call reads. */
-    const logsRead = () => {
-      const logs = new Map<string, SessionLog>()
-      return (sessionId: string) => logs.get(sessionId) ?? logs.set(sessionId, readLog(logFileOf(paths, sessionId), turnEvents(system.session(sessionId)!.header)).log).get(sessionId)!
-    }
+    /**
+     * The events a brief or a tool call reads of the last `KEPT_LOGS` sessions' logs read: a brief open on a working
+     * worker is read again on each of its events, and reads only what its logs gained since.
+     */
+    const turnLogs = keptReads<LogEvent>(KEPT_LOGS)
+    /** A session's log as a brief or a tool call reads it: only its events they read. */
+    const logOf = (sessionId: string): SessionLog => turnLogs(logFileOf(paths, sessionId), turnEvents(system.session(sessionId)!.header))
 
     function conversations(id: string): ReadReply {
       const session = system.session(id)
@@ -330,20 +335,20 @@ export const httpServer = defineResource({
       const { project } = placedOn(config)(session).header
       if (!Object.hasOwn(config.projects, project)) return failed('not_found', `No project "${project}" in the config`)
       const { pairs } = briefConfig(config, project)
-      return json(briefOf(session, system.sessions(), logsRead(), pairs, callsignsOf(config)))
+      return json(briefOf(session, system.sessions(), logOf, pairs, callsignsOf(config)))
     }
 
     function conversation(id: string, conversationId: string): ReadReply {
       const session = system.session(id)
       if (!session) return failed('not_found', `No session "${id}"`)
-      const whole = wholeConversation(session, system.sessions(), logsRead(), conversationId, callsignsOf(readConfig()))
+      const whole = wholeConversation(session, system.sessions(), logOf, conversationId, callsignsOf(readConfig()))
       if (!whole) return failed('not_found', `Session "${id}" saved no conversation "${conversationId}"`)
       return json(whole satisfies Reads['conversations/<id>/<conversation>'])
     }
 
     function toolCall(id: string, call: string): ReadReply {
       if (!system.session(id)) return failed('not_found', `No session "${id}"`)
-      const read = toolCallOf(logsRead()(id), call)
+      const read = toolCallOf(logOf(id), call)
       if (!read) return failed('not_found', `Session "${id}" logged no tool call "${call}"`)
       return json(read satisfies Reads['conversations/<id>/tool/<call>'])
     }
