@@ -20,8 +20,8 @@ the browser. Keys a browser keeps for itself (⌘W, ⌘T) are one slip from clos
 - **A thin Swift shell** in `apps/macos/Sources`: one WKWebView on the tower's address. It loads the routes a tab
   loads, at the tower's own origin, so the server's checks on a `POST`'s origin pass unchanged. Whatever a renderer
   does in a tab it does in the window; the app adds only what a browser gives a page and a WKWebView doesn't:
-  `alert`/`confirm`/`prompt` as sheets; a file input's picker as an open panel (`runOpenPanelWith`), without which WebKit shows none and the input reads as cancelled at once; links that leave the tower opening in the default browser (a window opened
-  with no address and given one after included); pointer lock for Tower 3D's mouse-look
+  `alert`/`confirm`/`prompt` as sheets; a file input's picker as an open panel (`runOpenPanelWith`), without which WebKit shows none and the input reads as cancelled at once; links that leave the tower opening in the app's own browser, or with ⌘ held in the default browser (a window opened
+  with no address and given one after included; a terminal's link through the bridge's `outside`); pointer lock for Tower 3D's mouse-look
   ([`webViewDidRequestPointerLock`](ref:hub/apps/macos/Sources/App.swift#webViewDidRequestPointerLock)), granted
   through a private delegate method, the one way an embedder can, with the window accepting mouse-moved events, without
   which the locked page hears the mouse only while a button is held; and find in the page

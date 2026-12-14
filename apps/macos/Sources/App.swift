@@ -178,7 +178,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
   /**
    * What the renderer asks of the browser (`webkit.messageHandlers.towerBrowser`), from the tower's own page only:
    * `{t:'ready'}` once it listens; `{t:'place', id, rect:{x,y,width,height}}` lays tab `id` over its box, in CSS px;
-   * `{t:'hide', id}` takes it off; `{t:'open', url?}` and `{t:'close', id}`; `{t:'claim', key, url}` answers
+   * `{t:'hide', id}` takes it off; `{t:'open', url?}` and `{t:'close', id}`; `{t:'outside', url}` opens an http(s)
+   * address in the default browser, outside the app (a ⌘-clicked link); `{t:'claim', key, url}` answers
    * the tab held for `key` as `tabs` lists it, opened on `url` the first time (a worker's showing); `{t:'tabs'}` answers the tabs;
    * `{t:'go', id, action}` (back, forward, reload, stop) and `{t:'navigate', id, text}` are a toolbar's the page
    * draws; `{t:'pictures', ids}` answers each
@@ -208,6 +209,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
       browser.open((body["url"] as? String).flatMap(BrowserTab.destination))
     case "close":
       if let id { _ = browser.close(id) }
+    case "outside":
+      guard let text = body["url"] as? String, let url = URL(string: text), ["http", "https"].contains(url.scheme ?? "") else {
+        return replyHandler(nil, "outside needs an http(s) url")
+      }
+      NSWorkspace.shared.open(url)
     case "tabs":
       return replyHandler(browser.list.map(\.json), nil)
     case "go":
@@ -423,7 +429,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
    */
   func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
     if let url = action.request.url, !isBlank(url) {
-      openOutside(url)
+      // A ⌘-clicked link leaves the app for the default browser.
+      if action.modifierFlags.contains(.command), ["http", "https"].contains(url.scheme ?? "") { NSWorkspace.shared.open(url) } else { openOutside(url) }
       return nil
     }
     let blank = WKWebView(frame: .zero, configuration: configuration)
