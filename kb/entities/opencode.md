@@ -4,7 +4,7 @@
   "name": "opencode",
   "summary": "The opencode v2 TUI, the tower's second runtime: one standalone server per session in a real PTY, configured through its env and read through the tower's plugin on its event bus.",
   "in": "tower",
-  "reviewed": "2026-12-08",
+  "reviewed": "2026-12-12",
   "refs": ["hub/src/shared/opencode.ts#OPENCODE_TESTED", "hub/src/shared/launch-opencode.ts", "hub/src/mod/opencode/tui.ts", "hub/src/opencode-state.ts#sweepOpencodeStates", "hub/src/bridge/runtimes/opencode.ts#normalizeOpencode", "hub/test/opencode.test.ts", "hub/src/doctor.ts#readiness", "hub/src/shared/spawn-form.ts#modelNote", "hub/src/bridge/runtimes/opencode-asks.ts#opencodeAsks", "hub/src/bridge/runtimes/opencode-asks.ts#readOpencodeDialog", "hub/scripts/runtime-check.opencode.scenarios.ts"],
   "links": [
     { "to": "tower-mod", "verb": "triggers", "carries": "bus events to the tower's opencode plugin (session.*, permission.*, form.*, mcp.status.changed) and its tool, shell and session context hooks" }
@@ -21,7 +21,7 @@ server (`--standalone`): opencode applies its config when its server starts, so 
 server would read that server's config, another session's brief or no plugin, without a word. The config reaches it
 as `OPENCODE_CONFIG_CONTENT`, which opencode merges over the user's and the project's own: the tower's plugin with the
 brief as its option, the plugins the config and the floor's extensions name
-([`configOf`](ref:hub/src/shared/launch-opencode.ts#configOf)), the tower's skills, and the model, its effort as the model's variant
+([`configOf`](ref:hub/src/shared/launch-opencode.ts#configOf)), the session's skills under their full names ([[extension-skills]]), and the model, its effort as the model's variant
 (`provider/model#effort`). A key it leaves out is the user's or the project's to set
 in their own `opencode.json`, such as `experimental.location_idle_timeout`: opencode unloads a directory's plugins
 after an hour with no session running (unless set) and loads them back only with the next prompt. The user's config dir, credentials and saved conversations stay theirs, and the skills and

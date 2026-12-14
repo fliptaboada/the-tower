@@ -85,6 +85,11 @@ export type Card = {
    * fix while it still runs: its status, tool and answers stand where the events stopped. @since 2.4
    */
   eventsLost?: string
+  /**
+   * What its latest turn or compaction failed with, in its runtime's words, clipped to a line or two, while it stands
+   * `failed`: absent for a runtime whose log doesn't say (Claude). A failed turn holds it whole (`Turn.error`). @since 2.83
+   */
+  failure?: string
   /** The Claude session name its peers message it by (`SendMessage`'s `to`), while its Claude runs. */
   peer?: string
   /** The runtime it runs, the key of its entry in `board.runtimes` (`runtimeOf`): any string, so a renderer reads past one it doesn't know. @since 2.0 */
@@ -562,8 +567,8 @@ const DECLARED: Record<Runtime, Pick<BoardRuntime, 'label' | 'tested' | 'statuse
   },
   codex: {
     label: CODEX_LABEL, tested: CODEX_TESTED,
-    statuses: EVERY_STATUS.filter((s) => s !== 'watching' && s !== 'failed'),
-    absent: ['rateLimits', 'watching', 'peers', 'callsignInTui', 'slashCommands', 'modelList', 'failedTurns', 'commentary', 'promptOrigin', 'subagents'],
+    statuses: EVERY_STATUS.filter((s) => s !== 'watching'),
+    absent: ['rateLimits', 'watching', 'peers', 'callsignInTui', 'slashCommands', 'modelList', 'commentary', 'promptOrigin', 'subagents'],
   },
 }
 
@@ -660,6 +665,7 @@ const card = (
     callsign,
     ...(startFailed(facts) && { startFailure: startFailure(header, isRuntime(runtime) ? DECLARED[runtime].label : runtime, facts.exitCode!) }),
     ...(facts.eventsLost !== undefined && { eventsLost: eventsLost(isRuntime(runtime) ? DECLARED[runtime].label : runtime, facts.eventsLost, life.live) }),
+    ...(life.status === 'failed' && facts.error !== undefined && { failure: facts.error }),
     peer: peers.find((p) => p.session === header.id)?.name,
     runtime,
     project: header.project,

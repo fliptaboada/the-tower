@@ -64,6 +64,32 @@ test('codex: a question is its tool call, asked about until the call ends', () =
   assert.deepEqual([turn.answer, stepWords(turn.steps)], ['Blue', ['Bash ok: tower whoami', 'request_user_input ok: Colour: Which colour do you prefer, red or blue?']])
 })
 
+test('codex: a turn or a /compact that fails reads as failed until the next prompt, and a failed turn has no answer', () => {
+  const log = fixture('codex-failed')
+  assert.deepEqual(timeline(log), [['idle', 0.323], ['working', 0.506], ['failed', 0.523], ['working', 1.656], ['done', 1.687], ['working', 3.555], ['failed', 3.576], ['exited', 6.277]])
+  assert.equal(factsOf(log).turns, 1)
+  const refused = '{"error":{"message":"The fixture model refuses this request.","type":"invalid_request_error"}}'
+  assert.deepEqual(turnsOf(log).map((t) => [t.answer, t.error]), [[undefined, refused], ['Fine, this time.', undefined]])
+  assert.equal(factsOf(log).error, refused)
+})
+
+test('codex: a request Codex tries again never reads as failed', () => {
+  const log = fixture('codex-retried')
+  assert.deepEqual(log.events.flatMap((e) => (e[1] === 'h' && e[2].hook_event_name === 'PostModelRequest' ? [e[2].status] : [])), ['failed', 'failed', 'completed'])
+  assert.deepEqual(timeline(log), [['idle', 0.273], ['working', 0.398], ['done', 2.461], ['exited', 5.162]])
+  assert.deepEqual(turnsOf(log).map((t) => [t.answer, t.error]), [['Fine, this time.', undefined]])
+})
+
+test('codex: a failure that logs no failed request says nothing, and not an earlier turn’s recovered error', () => {
+  const log = fixture('codex-retried')
+  const events = log.events.filter((e) => e[1] !== 'x')
+  const prompt = events.find((e) => e[1] === 'h' && e[2].hook_event_name === 'UserPromptSubmit')!
+  const again = { ...log, events: [...events, [10, 'h', prompt[2]], [11, 'o', '\x1b]7501;state=error:app=codex\x1b\\']] } as SessionLog
+  assert.equal(factsOf(again).state.status, 'failed')
+  assert.equal(turnsOf(again).at(-1)!.error, undefined)
+  assert.equal(factsOf(again).error, undefined)
+})
+
 test('codex: a worker sent home reads as killed by the tower', () => {
   const log = fixture('codex-sent-home')
   assert.deepEqual(timeline(log), [['idle', 0.27], ['working', 2.247], ['done', 8.26], ['exited', 9.304]])

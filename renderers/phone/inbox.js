@@ -54,7 +54,7 @@ const askBody = (c, w, deps) => {
   const off = w && deps.sending.has(w.key) ? ' disabled' : ''
   const id = esc(c.id)
   const open = (/** @type {string} */ label) => `<div class="acts">${btn(`data-ask="${id}"`, label, 'wide')}</div>`
-  if (kind === 'trust') return `<p class="what">Trust the files in ${esc(c.cwd.split('/').pop() ?? c.cwd)}?</p><div class="acts">${btn(`data-row-answer="trust" data-card="${id}"${off}`, 'Yes, I trust this folder', 'primary wide')}</div>`
+  if (kind === 'trust') return `<p class="what">Trust the files in ${esc(c.cwd.split('/').pop() ?? c.cwd)}? In a git repository this trusts all of it, and its settings can run commands.</p><div class="acts">${btn(`data-row-answer="trust" data-card="${id}"${off}`, 'Yes, I trust it', 'primary wide')}</div>`
   if (kind === 'login') return `<p class="what">Claude needs a sign-in on the computer the tower runs on.</p>`
   if (kind === 'terminal') return `<p class="what">It asks in a way the phone can't answer: answer it in its terminal on the computer.</p>`
   const ask = /** @type {NonNullable<Wait['asked']>} */ (callOfWait(w)?.ask)
@@ -83,7 +83,10 @@ const needHtml = (item, board, deps) => {
   if (!c) return ''
   const head = (/** @type {string} */ why) => workerHead(c, item.at, why).replace('<span class="floors"></span>', deps.floorHtml(c.project))
   const open = `<article class="need ${esc(lampOf(c))}" id="${domId('need', item.key)}">`
-  if (item.t === 'failed') return `${open}${head('failed')}${c.broken ? `<p class="what">${esc(c.broken.message)}</p>` : ''}</article>`
+  if (item.t === 'failed') {
+    const said = c.broken?.message ?? c.failure
+    return `${open}${head('failed')}${said ? `<p class="what">${esc(said)}</p>` : ''}</article>`
+  }
   if (item.t === 'stranded') {
     const how = c.actions.some((a) => a.verb === 'carry-on') ? 'carry-on' : 'resume'
     return `${open}${head(c.cutOff ? 'stopped mid-turn' : 'stopped while on duty')}<div class="acts">${btn(`data-revive="${esc(c.id)}" data-verb="${how}"`, how === 'carry-on' ? 'Carry on' : 'Resume', 'wide')}</div></article>`
