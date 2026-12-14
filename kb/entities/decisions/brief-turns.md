@@ -6,10 +6,11 @@
   "in": "tower",
   "status": "accepted",
   "date": "2026-10-06",
-  "reviewed": "2026-12-12",
+  "reviewed": "2026-12-14",
   "refs": [
     "hub/src/bridge/turns.ts#turnsByConversation",
     "hub/src/bridge/turns.ts#turnsOf",
+    "hub/src/tail.ts#keptReads",
     "hub/src/bridge/turns.ts#stepsOf",
     "hub/src/bridge/turns.ts#Step",
     "hub/src/bridge/runtimes/claude.ts#lineOf",
@@ -97,6 +98,9 @@ renderer can draw the brief alike, inline.
   its source session's log only while the count falls short. Every read of a brief, a conversation or a tool call
   parses only what they fold from ([`turnEvents`](ref:hub/src/tail.ts#turnEvents)), the log's hook lines and the output
   line that says a Codex turn failed ([[codex]]): the rest of the output, most of a log's bytes, is skipped unparsed, so a read stays cheap on a long session.
+  The tower keeps what it parsed of the last logs read ([`keptReads`](ref:hub/src/tail.ts#keptReads), enough for the
+  longest lineage and a few more): a brief read again on each of its worker's events reads only what its logs gained,
+  where reading a long session's logs whole held every client of the tower for a tenth of a second or more.
   [`wholeConversation`](ref:hub/src/bridge/turns.ts#wholeConversation) gives every turn of one conversation, at
   `GET /conversations/<id>/<conversation>` ([`conversation`](ref:hub/src/tower/http.ts#conversation)). `tower agent`
   prints the brief, and where a conversation's `earlier` is set, the exact `tower agent <session> <conversation>` that
@@ -169,7 +173,8 @@ renderer can draw the brief alike, inline.
   tool call opened while it runs is drawn as last read until it is read again. A
   brief shown is read again whenever its card's status, when its runtime was last heard from (`heardAt`: every tool call
   starting or ending, every step and message is heard), its conversations or their additions move
-  ([`briefKey`](ref:hub/src/shared/brief.ts#briefKey)), in the page's Brief and Tower 3D's logbook alike. A message to a subagent is its `SendMessage` call, its
+  ([`briefKey`](ref:hub/src/shared/brief.ts#briefKey)), in the page's Brief and Tower 3D's logbook alike; the page's
+  Brief keeps one read on its way, and reads again once it lands if the card moved meanwhile. A message to a subagent is its `SendMessage` call, its
   address no worker's. Each bubble copies
   its text as written, read from the reply the renderer holds ([`saidText`](ref:hub/src/shared/brief.ts#saidText),
   [`saidWhat`](ref:hub/src/shared/brief.ts#saidWhat) naming it),

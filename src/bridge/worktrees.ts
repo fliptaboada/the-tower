@@ -360,10 +360,24 @@ export const restoreOf = (reads: RepoRead[], name: string): Restore => {
 }
 
 /** The worktree a session in `cwd` works in, and the branch its repo has checked out there. */
-export const treeAt = (reads: RepoRead[], cwd: string): TreeRead | undefined =>
-  gitReads(reads)
-    .flatMap((r) => r.trees)
-    .find((t) => t.path === cwd)
+export const treeAt = (reads: RepoRead[], cwd: string): TreeRead | undefined => {
+  for (const r of gitReads(reads)) {
+    const tree = treesOf(r).get(cwd)
+    if (tree) return tree
+  }
+  return undefined
+}
+
+/** Each read repo's worktrees by path, the first of a path, made once per read: every card looks its own up in them. */
+const treesByPath = new WeakMap<TreeRead[], Map<string, TreeRead>>()
+const treesOf = ({ trees }: { trees: TreeRead[] }): Map<string, TreeRead> => {
+  const kept = treesByPath.get(trees)
+  if (kept) return kept
+  const byPath = new Map<string, TreeRead>()
+  for (const t of trees) if (!byPath.has(t.path)) byPath.set(t.path, t)
+  treesByPath.set(trees, byPath)
+  return byPath
+}
 
 /**
  * What a discarded worktree held in one repo: its branch, its `head`, and its `tip`, the head itself or a commit of its

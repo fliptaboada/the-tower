@@ -173,14 +173,32 @@ export const publisher = defineResource({
     const boardOf = (): Board => {
       if (folding) throw new Error('ctx.board() was called inside a fold: a fold reads the board as its ctx.board')
       const view = viewOf()
-      const { core, cards } = coreBuilt(view, keyOf(view))
+      const key = keyOf(view)
+      const { core, cards } = coreBuilt(view, key)
       folding = true
       try {
         const folded = foldBoard({ board: core, cards, callsignOf: callsignLookup(view), folders: extensions.folders(), subjects: extensions.subjects(), now: view.now, clock: () => performance.now() })
-        return { ...folded.board, extensions: extensions.folded(folded.problems, view.now) }
+        const board = frozen({ ...folded.board, extensions: extensions.folded(folded.problems, view.now) })
+        last = { key, at: view.now, board }
+        return board
       } finally {
         folding = false
       }
+    }
+
+    /** The last board `boardOf` built, frozen, with its key and the instant it was built at. */
+    let last: { key: ArchiveKey; at: number; board: Board } | undefined
+
+    /**
+     * The board as it is now, for an extension's `ctx.board()`: the last one built while nothing it depends on moved
+     * since and it is younger than the clock's publish, as old as the board every client holds can be; else a new one.
+     * A build holds the tower for as long as it takes, and an extension may ask every few seconds.
+     */
+    const boardNow = (): Board => {
+      if (folding) throw new Error('ctx.board() was called inside a fold: a fold reads the board as its ctx.board')
+      const view = viewOf()
+      if (last && sameKey(last.key, keyOf(view)) && view.now - last.at < CLOCK_PUBLISH_MS) return last.board
+      return boardOf()
     }
 
     /** Every change the system and the extensions have reported. */
@@ -354,7 +372,7 @@ export const publisher = defineResource({
       return () => void boardListeners.delete(listener)
     }
 
-    return { board: boardOf, everyCard, archivedCards, streamBoard, streamChanges, onBoard, viewerActive, viewerSelected, stop }
+    return { board: boardNow, everyCard, archivedCards, streamBoard, streamChanges, onBoard, viewerActive, viewerSelected, stop }
   },
   halt: ({ stop }) => stop(),
 })

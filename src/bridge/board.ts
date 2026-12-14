@@ -522,10 +522,11 @@ export const waitingOrder = (cards: Card[], askOf: (id: string) => FirstAsk | un
     .sort((a, b) => REASON_RANK.indexOf(a.reason) - REASON_RANK.indexOf(b.reason) || a.since - b.since)
 
 /** Showing a target again, in any session of the worker, moves it last. */
-const shownBy = (worker: Session[]): CardShown[] =>
-  worker
-    .flatMap(({ header, facts }) => facts.shown.map((s) => ({ ...s, at: header.startedAt + s.at * 1000, session: header.id })))
-    .filter((s, i, all) => !all.slice(i + 1).some((later) => later.target === s.target))
+const shownBy = (worker: Session[]): CardShown[] => {
+  const all = worker.flatMap(({ header, facts }) => facts.shown.map((s) => ({ ...s, at: header.startedAt + s.at * 1000, session: header.id })))
+  const lastOf = new Map(all.map((s, i) => [s.target, i]))
+  return all.filter((s, i) => lastOf.get(s.target) === i)
+}
 
 /**
  * Whether the worktree `cwd` is in is gone, by what git reads of the floor's worktrees (`reads`, `undefined` until every
@@ -606,6 +607,7 @@ const card = (
   session: Session,
   chains: Chains,
   continued: Map<Session, Session>,
+  successors: Map<Session, Session>,
   liveIds: Set<string>,
   running: Resource[],
   peers: Peer[],
@@ -656,7 +658,7 @@ const card = (
     ...conversationOffers(header.id, id, life.live, !life.unresumable, resumedBy),
   }))
   const shown = shownBy(worker)
-  const continuedBy = [...continued].find(([, before]) => before === session)?.[0].header.id
+  const continuedBy = successors.get(session)?.header.id
   const resources = running
     .filter((r) => r.session === header.id)
     .map(({ pid, command, ports, orphan }) => ({ pid, command, ports, orphan, ...resourceOffers(header.id, pid) }))
@@ -891,6 +893,13 @@ export const callsignLookup = ({ config, sessions }: Pick<SystemView, 'config' |
   }
 }
 
+/** The session that continued each session (`continuations` turned around), the first of them when more than one did. */
+const successorsOf = (continued: Map<Session, Session>): Map<Session, Session> => {
+  const after = new Map<Session, Session>()
+  for (const [next, before] of continued) if (!after.has(before)) after.set(before, next)
+  return after
+}
+
 /**
  * Every session's card, archived or not, from the sessions, host, processes, peers, shells, repos and now of `view`: what the board and the archive are cut from. `repos`: what git says in each
  * project dir (`src/worktrees.ts`), by dir. `shells`: the terms daemon's, which hold a worktree in use as a session
@@ -899,6 +908,7 @@ export const callsignLookup = ({ config, sessions }: Pick<SystemView, 'config' |
 export const allCards = ({ config, sessions, host, processes, peers, shells, repos, stores, now }: SystemView): Card[] => {
   const chains = chainsOf(sessions)
   const continued = continuations(sessions, chains)
+  const successors = successorsOf(continued)
   const reads = [...repos.values()]
   const nameOf = namer(continued, callsignsOf(config))
   const hirers = hirersOf(sessions, nameOf)
@@ -910,6 +920,7 @@ export const allCards = ({ config, sessions, host, processes, peers, shells, rep
       s,
       chains,
       continued,
+      successors,
       host?.ids ?? new Set(),
       processes,
       peers,

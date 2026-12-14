@@ -513,7 +513,9 @@ export type StartCtx = {
   log(message: string): void
   /** Aborted at halt. @since 1.81 */
   signal: AbortSignal
-  /** The board as it is now. @since 1.81 */
+  /**
+   * The board as it is now: the last one built while nothing moved since, frozen, as every caller shares it. @since 1.81
+   */
   board(): Board
   /**
    * Calls a verb through the tower's one dispatch by its qualified name: the core's (`tower/spawn`), its own, and those of
