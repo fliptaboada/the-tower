@@ -148,21 +148,31 @@ export const mount: Mount = (host, { tower, board: first, subject: at, kit, scop
     }
   }
 
-  /** Reads the conversations again when the card's moved since the last read, while the brief is seen. */
+  /** Whether a read is on its way: the card moving meanwhile is read once it lands, not once per move. */
+  let briefRead = false
+
+  /**
+   * Reads the conversations again when the card's moved since the last read, while the brief is seen: one read at a
+   * time, a working worker's card moving on each of its events.
+   */
   function read() {
     const key = briefKey(board, card)
-    if (!seen || key === readAt) return
+    if (!seen || briefRead || key === readAt) return
     const first = readAt === undefined
     readAt = key
+    briefRead = true
     void tower.conversations(card.id)
       .then((read) => withWholesRead(read, () => wholes, (session, id) => tower.conversation(session, id)))
       .then((read) => {
-        if (readAt !== key) return
         threads = read.briefs
         wholes = read.wholes
         for (const err of read.failed) kit.toast(err.message)
         draw(!first)
       }, (err: Error) => kit.toast(err.message))
+      .finally(() => {
+        briefRead = false
+        read()
+      })
   }
 
   /** The viewer's markdown, as `tower.store` keeps it for every renderer of theirs; the brief drawn again when it changed. */
@@ -253,6 +263,7 @@ export const mount: Mount = (host, { tower, board: first, subject: at, kit, scop
     },
     kept: (): BriefKept => restoring ?? { scroll: el.scrollTop, follow: follow.state(), folds: [...openFolds(body)], expanded: [...expandedSaid(body)], tools: [...openTools(body)] },
     close() {
+      seen = false
       offStore()
       unwatch()
       composer.close()
