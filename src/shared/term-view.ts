@@ -164,9 +164,9 @@ export type Xterm = { Terminal: typeof Terminal; FitAddon: typeof FitAddon; WebL
  * A link clicked in a terminal, written as an address or as a hyperlink (OSC 8), only the web's: to the renderer's
  * `link` when it takes them, else a new tab of the browser's.
  */
-const linkOpener = (io: TermViewIo) => (_: MouseEvent, uri: string) => {
+const linkOpener = (io: TermViewIo) => (click: MouseEvent, uri: string) => {
   if (!URL.canParse(uri) || !['http:', 'https:'].includes(new URL(uri).protocol)) return
-  if (io.link) io.link(uri)
+  if (io.link) io.link(uri, click)
   else window.open(uri, '_blank', 'noreferrer')
 }
 
@@ -241,8 +241,11 @@ export type TermViewIo = {
   upload?(name: string, data: string): Promise<string>
   /** Given, the file paths written in the terminal are links too, read from `cwd()` and opened through `edit` (the verb). */
   files?: { cwd(): string; edit(path: string, line?: number): Promise<unknown> }
-  /** Given, a web link clicked in the terminal goes here rather than to a new tab of the browser's. @since 2.77 */
-  link?(url: string): void
+  /**
+   * Given, a web link clicked in the terminal goes here rather than to a new tab of the browser's, with the click (its
+   * modifiers say where: ⌘ for outside, say). @since 2.77
+   */
+  link?(url: string, click: MouseEvent): void
 }
 
 export type TermViewHandle = {
