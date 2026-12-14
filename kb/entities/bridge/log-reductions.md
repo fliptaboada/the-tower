@@ -4,8 +4,8 @@
   "name": "Log reductions",
   "summary": "Pure functions over session logs and streams: status, facts, screens, conversations, briefs, resume chains, messages, leftovers and peer names, rate-limit readings, stats, and the board that gathers them for every renderer.",
   "in": "bridge",
-  "reviewed": "2026-12-04",
-  "refs": ["hub/src/bridge/defaults.ts#runtimeDefaults", "hub/src/bridge/defaults.ts#reportedModels", "hub/src/bridge/status.ts#nextState", "hub/src/bridge/status.ts#Ask", "hub/src/bridge/status.ts#tied", "hub/src/bridge/status.ts#identityOf", "hub/src/bridge/blocked.ts#blockedBy", "hub/src/bridge/facts.ts#factsAfter", "hub/src/bridge/rate-limits.ts#accountLimits", "hub/src/bridge/stats.ts#stats", "hub/src/bridge/messages.ts#deliveries", "hub/src/bridge/messages.ts#delivered", "hub/src/bridge/messages.ts#receipts", "hub/test/stats.test.ts", "hub/src/bridge/screen.ts#snapshot", "hub/src/bridge/screen.ts#lastFrame", "hub/src/bridge/status.ts#withLiveness", "hub/src/bridge/turns.ts#briefOf", "hub/src/bridge/screen.ts#mirrorOf", "hub/src/bridge/screen.ts#headlessTerminal", "hub/test/screen.test.ts", "hub/src/bridge/conversation.ts#conversationsAfter", "hub/src/bridge/chains.ts#threads", "hub/src/bridge/resources.ts#resources", "hub/src/bridge/resources.ts#peers", "hub/src/bridge/board.ts#board", "hub/src/bridge/folds.ts#foldBoard", "hub/src/bridge/life.ts#lifeOf", "hub/src/bridge/verbs.ts", "hub/src/bridge/checkouts.ts", "hub/src/bridge/worktrees.ts", "hub/src/bridge/retention.ts", "hub/src/bridge/landed.ts"]
+  "reviewed": "2026-12-12",
+  "refs": ["hub/src/bridge/defaults.ts#runtimeDefaults", "hub/src/bridge/defaults.ts#reportedModels", "hub/src/bridge/status.ts#nextState", "hub/src/bridge/status.ts#Ask", "hub/src/bridge/status.ts#tied", "hub/src/bridge/status.ts#identityOf", "hub/src/bridge/blocked.ts#blockedBy", "hub/src/bridge/facts.ts#factsAfter", "hub/src/bridge/rate-limits.ts#accountLimits", "hub/src/bridge/stats.ts#stats", "hub/src/bridge/messages.ts#deliveries", "hub/src/bridge/messages.ts#delivered", "hub/src/bridge/messages.ts#receipts", "hub/test/stats.test.ts", "hub/src/bridge/screen.ts#snapshot", "hub/src/bridge/screen.ts#lastFrame", "hub/src/bridge/status.ts#withLiveness", "hub/src/bridge/turns.ts#briefOf", "hub/src/bridge/screen.ts#mirrorOf", "hub/src/bridge/screen.ts#headlessTerminal", "hub/test/screen.test.ts", "hub/src/bridge/conversation.ts#conversationsAfter", "hub/src/bridge/chains.ts#threads", "hub/src/bridge/resources.ts#resources", "hub/src/bridge/resources.ts#sessionClaudes", "hub/src/bridge/resources.ts#registrationFile", "hub/src/bridge/board.ts#board", "hub/src/bridge/folds.ts#foldBoard", "hub/src/bridge/life.ts#lifeOf", "hub/src/bridge/verbs.ts", "hub/src/bridge/checkouts.ts", "hub/src/bridge/worktrees.ts", "hub/src/bridge/retention.ts", "hub/src/bridge/landed.ts"]
 }
 ---
 `src/bridge`. Each reduction is written as a fold step, so a log can be folded whole, from a checkpoint
@@ -14,7 +14,8 @@ never a runtime's raw fields ([[runtime-normalizers]]):
 
 - [`nextState`](ref:hub/src/bridge/status.ts#nextState): `booting | blocked | idle | working | needs_input | watching |
   done | failed | exited`, with `since`. Until Claude raises its first hook, output is read for a screen that holds
-  the session before it starts ([`blockedBy`](ref:hub/src/bridge/blocked.ts#blockedBy), [[attention-list]]). Classic
+  the session before it starts ([`blockedBy`](ref:hub/src/bridge/blocked.ts#blockedBy), [[attention-list]]); after it, only for the escape a Codex
+  writes as its turn fails ([[codex]]). Classic
   hooks decide most transitions; a `Stop` listing a running background task or a cron is `watching`, any other
   `done` ([[watching-status]]); the mod's `turn.complete` and `tower.tool.abandoned` decide interrupts and failures (a
   turn ending in an error or a refusal is `failed`). A compaction runs from its `PreCompact` to its `SessionStart`
@@ -61,7 +62,9 @@ never a runtime's raw fields ([[runtime-normalizers]]):
   name who typed or killed ([[worker-prompts]]), `tower.leave` a worker asking to go home ([[leave]]). A stop while
   idle counts no turn, and a manual compaction opens no turn span. `ran` notes the runtime showed it runs (output, or
   an event of its own, not a tower fact); a session that exited non-zero by itself before that gets the card's
-  `startFailure`, naming the command and `tower doctor`, as a command that isn't installed does. Context is a step's tokens over its model's window,
+  `startFailure`, naming the command and `tower doctor`, as a command that isn't installed does. While a session stands `failed`,
+  the card's `failure` says why, clipped, and the failed turn's `error` in the Brief says it whole, for a runtime whose log
+  holds the error (`turn.error`: Codex and opencode; Claude's `turn.complete` has only its reason). Context is a step's tokens over its model's window,
   for a runtime that reports its models' windows (`runtime.models`, opencode). Spend is each cost reading's increase on
   its conversation's running total, a resumed conversation's first reading carrying what was spent before; for a
   runtime that says what each request cost (opencode's steps and compactions, `charged`), spend is each charge at its
@@ -89,8 +92,9 @@ never a runtime's raw fields ([[runtime-normalizers]]):
   [`headlessTerminal`](ref:hub/src/bridge/screen.ts#headlessTerminal), which gives a character the cells Claude Code
   does, the rule the viewers' terminals follow ([[renderer-shared-modules]]).
 - [`resources`](ref:hub/src/bridge/resources.ts#resources): a session's [[leftover]] processes, from `ps` and `lsof`
-  output. [`peers`](ref:hub/src/bridge/resources.ts#peers): the peer name of each session's own Claude, from Claude
-  Code's registrations and the same `ps` output ([[agent-directory]]).
+  output. [`sessionClaudes`](ref:hub/src/bridge/resources.ts#sessionClaudes): each session's own Claude, from the same
+  `ps` output, and [`registrationFile`](ref:hub/src/bridge/resources.ts#registrationFile), where Claude Code
+  registers its peer name ([[agent-directory]]).
 - [`board`](ref:hub/src/bridge/board.ts#board): the whole system as one view for renderers: projects as floors of
   cards, who waits on you ([[waiting-on-you]]), the verbs each card, conversation and floor offers ([[board-verbs]]),
   each floor's hiring limits, every runtime the config starts sessions of as `runtimes[id]` (its label, its tested

@@ -5,12 +5,15 @@
  * shapes (`test/<runtime>-shapes.json`), each recording's statuses against its fixture's, and the surfaces no fixture
  * covers, which are the runtime's own (`runtime-check.<runtime>.ts`).
  *
- *   npm run tool:runtime-check -- <claude|opencode> <command>    `tool:claude-check` and `tool:opencode-check` name the
- *                                                              runtime for you: `npm run tool:opencode-check -- due`
+ *   npm run tool:runtime-check -- <claude|opencode|codex> <command>  `tool:claude-check`, `tool:opencode-check` and
+ *                                                              `tool:codex-check` name the runtime for you:
+ *                                                              `npm run tool:opencode-check -- due`
  *   run [--only <scenario,...>] [--retries <n>]                start a throwaway system, record, stop it, report.
  *                                                              Claude: about 30 Haiku sessions, 5 at a time, ~6
  *                                                              minutes; opencode: 12 sessions on its model and 4 on a
- *                                                              local fake provider, ~5 minutes. A scenario that
+ *                                                              local fake provider, ~5 minutes; Codex: 11 sessions on
+ *                                                              its fast model and 2 on a local fake provider, ~3
+ *                                                              minutes. A scenario that
  *                                                              stopped short, replays differently or misses a check of
  *                                                              its own sessions is recorded again, up to `--retries`
  *                                                              times (default 1), before the report, which reads its
@@ -56,17 +59,18 @@ import { releaseRange } from '../src/shared/claude.ts'
 import type { Config, LogEvent } from '../src/shared/model.ts'
 import { sessionLogPath, systemPaths } from '../src/shared/paths.ts'
 import { CLAUDE } from './runtime-check.claude.ts'
+import { CODEX } from './runtime-check.codex.ts'
 import { OPENCODE } from './runtime-check.opencode.ts'
 import { mergedShapes, shapesOf, type Baseline } from './runtime-check.read.ts'
 import { scenarioDifferences } from './runtime-check.report.ts'
 import type { Act, Launch, Live, On, Run, Runtime, Scenario, ScenarioRun, Step, Tail } from './runtime-check.scenario.ts'
 
-const RUNTIMES: Record<string, unknown> = { claude: CLAUDE, opencode: OPENCODE }
+const RUNTIMES: Record<string, unknown> = { claude: CLAUDE, opencode: OPENCODE, codex: CODEX }
 
 const REPO = path.join(import.meta.dirname, '..')
 const AT_ONCE = 5
 const STEP_TIMEOUT_MS = 180_000
-const USAGE = 'usage: npm run tool:runtime-check -- <claude|opencode> run [--only <scenario,...>] [--retries <n>] | report | due | accept   [--root <dir>] [--port <n>]'
+const USAGE = 'usage: npm run tool:runtime-check -- <claude|opencode|codex> run [--only <scenario,...>] [--retries <n>] | report | due | accept   [--root <dir>] [--port <n>]'
 
 const { positionals: [runtimeId, command], values } = parseArgs({
   allowPositionals: true,
@@ -112,6 +116,14 @@ const git = (dir: string, ...args: string[]) => execFileSync('git', ['-C', dir, 
 
 /** The run's places as seeds, prompts and launches name them: `{root}`, and each of `vars` (`{dir}`, `{provider}`). */
 const expand = (text: string, vars: Record<string, string>) => Object.entries({ root: ROOT, ...vars }).reduce((t, [name, value]) => t.replaceAll(`{${name}}`, value), text)
+
+/** `dir` as a linked worktree of a repository seeded beside it. */
+function seedWorktree(dir: string, seed: Record<string, string>, vars: Record<string, string>) {
+  const repo = `${dir}.repo`
+  rmSync(dir, { recursive: true, force: true })
+  seedDir(repo, seed, vars)
+  git(repo, 'worktree', 'add', '-q', '-b', 'linked', dir)
+}
 
 function seedDir(dir: string, seed: Record<string, string>, vars: Record<string, string>) {
   rmSync(dir, { recursive: true, force: true })
@@ -385,7 +397,7 @@ async function pooled<T>(jobs: (() => Promise<T>)[], limit: number): Promise<T[]
 async function recorded(hub: string, group: Scenario[], vars: Record<string, string>): Promise<ScenarioRun[]> {
   const stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)
   const dirOf = (s: Scenario) => (s.fresh ? path.join(ROOT, 'fresh', stamp, s.name) : path.join(ROOT, KEPT, s.name))
-  for (const s of group) seedDir(dirOf(s), s.seed, vars)
+  for (const s of group) (s.worktree ? seedWorktree : seedDir)(dirOf(s), s.seed, vars)
   RUNTIME.prepare?.(ROOT)
   const dirs = group.map(dirOf)
   const scenarios: ScenarioRun[] = []

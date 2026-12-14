@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { moveOf, type Answer, type AskTable, type Pick } from '../src/bridge/asks.ts'
+import { moveOf, trustMove, type Answer, type AskTable, type Pick } from '../src/bridge/asks.ts'
 import { factsAfter, initialFacts } from '../src/bridge/facts.ts'
 import { gridAt } from '../src/bridge/screen.ts'
 import { claudeAsks } from '../src/bridge/runtimes/claude-asks.ts'
+import { codexAsks } from '../src/bridge/runtimes/codex-asks.ts'
 import { opencodeAsks } from '../src/bridge/runtimes/opencode-asks.ts'
 import type { SessionLog } from '../src/shared/model.ts'
 import { fixture } from './replay.ts'
@@ -34,6 +35,24 @@ const replayed = async (log: SessionLog, table: AskTable, answers: Answer[]) => 
 }
 
 const keysMatch = (pairs: [string, string, unknown?][]) => assert.deepEqual(pairs.map(([read]) => read), pairs.map(([, sent]) => sent))
+
+test("Claude: the trust screen is answered by either option it is known to offer, in a folder and in a worktree, and by no other", async () => {
+  const { read, labels, keys } = claudeAsks.trust!
+  for (const [name, offered] of [['trust-dialog', 'Yes, I trust this folder'], ['trust-worktree', 'Yes, I trust this folder and its repository']]) {
+    const log = fixture(name)
+    const sent = log.events.filter((e) => e[1] === 'i')
+    const dialogs = await Promise.all(sent.map(async (e) => read(await gridAt(log, e[0] - 0.001))!))
+    assert.deepEqual(dialogs.map((d) => d.options.map((o) => o.label)), sent.map(() => ['No, exit', offered]))
+    assert.deepEqual(dialogs.map((d) => trustMove(d, labels, keys)).map((m) => (m.t === 'keys' ? m.data : m.code)), sent.map((e) => e[2]))
+    const reworded = { ...dialogs[0], options: dialogs[0].options.map((o) => ({ label: o.label.replace('folder', 'folder and its parents') })) }
+    const refused = trustMove(reworded, labels, keys)
+    assert.equal(refused.t !== 'keys' && refused.code, 'no_option')
+  }
+  const permission = fixture('ask-permission')
+  const asked = permission.events.find((e) => e[1] === 'i')!
+  const other = trustMove(read(await gridAt(permission, asked[0] - 0.001)), labels, keys)
+  assert.notEqual(other.t, 'keys')
+})
 
 test('Claude: a permission denied with a reason typed after Tab, then the next one allowed', async () => {
   keysMatch(await replayed(fixture('ask-permission'), claudeAsks, [{ t: 'deny', reason: 'name it notes.txt instead' }, { t: 'allow' }]))
@@ -98,4 +117,30 @@ test('opencode: an own answer typed, or opened by Enter, or unchecked, then undo
   const pairs = await replayed(log, opencodeAsks, [{ t: 'pick', answers: [{ labels: [], other: 'Sage' }, { labels: ['Green'] }] }])
   keysMatch(pairs.slice(-3))
   assert.deepEqual(pairs.slice(-3).map(([, sent]) => sent), ['\x1b[B', '\r', '\r'])
+})
+
+test('Codex: a permission allowed, then the next one denied by moving past "don\'t ask again", which no answer names', async () => {
+  const log = fixture('codex-ask-permission')
+  const pairs = await replayed(log, codexAsks, [{ t: 'allow' }, { t: 'deny' }])
+  keysMatch(pairs)
+  assert.deepEqual(pairs.map(([, sent]) => sent), ['\r', '\x1b[B', '\x1b[B', '\r'])
+  const grid = await gridAt(log, log.events.find((e) => e[1] === 'i')![0] - 0.001)
+  const dialog = codexAsks.read('permission', grid)
+  assert.deepEqual(dialog?.options.map((o) => o.label), ['Yes, proceed', "Yes, and don't ask again for commands that start with `touch /var/tmp/tower-codex-check/allowed.txt`", 'No, and tell Codex what to do differently'])
+  assert.equal((moveOf('permission', { t: 'deny', reason: 'not now' }, dialog, codexAsks) as { code: string }).code, 'not_offered')
+})
+
+test('Codex: notes typed in its terminal emptied before two questions are answered by label, the last sending both; then one answered with your own as notes on "None of the above"', async () => {
+  const log = fixture('codex-ask-questions')
+  const pairs = await replayed(log, codexAsks, [{ t: 'pick', answers: [{ labels: ['Blue'] }, { labels: ['Large'] }] }, { t: 'pick', answers: [{ labels: [], other: 'Teal' }] }])
+  const typed = pairs.slice(2)
+  keysMatch(typed)
+  assert.deepEqual(typed[0], ['\t', '\t', '\tHi'])
+  assert.deepEqual(typed.map(([, sent]) => sent), ['\t', '\x1b[B', '\r', '\x1b[B', '\r', '\x1b[B', '\x1b[B', '\t', 'Teal', '\r'])
+  const notes = await gridAt(log, log.events.filter((e) => e[1] === 'i')[2][0] - 0.001)
+  const dialog = codexAsks.read('question', notes)
+  assert.deepEqual(dialog?.options.at(-1), { label: 'None of the above', text: 'Hi', notes: true, open: true })
+  assert.deepEqual(dialog?.tabs, { at: 0, count: 2, unreviewed: true })
+  assert.equal((moveOf('question', { t: 'pick', answers: [{ labels: ['Purple'] }, { labels: ['Large'] }] }, dialog, codexAsks) as { code: string }).code, 'no_option')
+  assert.equal((moveOf('question', { t: 'pick', answers: [{ labels: ['Blue'] }] }, dialog, codexAsks) as { code: string }).code, 'no_option')
 })

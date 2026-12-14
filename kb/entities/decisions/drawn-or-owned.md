@@ -6,13 +6,13 @@
   "in": "tower-core",
   "status": "accepted",
   "date": "2026-11-18",
-  "reviewed": "2026-12-08",
+  "reviewed": "2026-12-10",
   "refs": [
     "hub/src/shared/morph.ts#morph",
     "hub/src/shared/press.ts#pressingAs",
     "hub/src/shared/tips.ts#watchTips",
     "hub/renderers/page/added.js#regionActionHtml",
-    "hub/docs/extending.md"
+    "hub/docs/extending/library.md"
   ]
 }
 ---
@@ -27,7 +27,7 @@ description.
 place. Html drawn by a pure function is one place; a node someone else fills is the other, and `data-owned` already
 names it ([[renderer-shared-modules]]). An attribute written by a third party onto a node the html describes is in
 neither, so the morph and the writer take turns overwriting each other. Extension authors draw for the same morph
-(`docs/extending.md`), so the rule is theirs too.
+(`docs/extending/library.md`), so the rule is theirs too.
 
 **How.** For each attribute script writes on a node inside a morphed root:
 - **Draw it.** When the writer also draws the html, it renders the state into the html: what is tucked, what is fresh,

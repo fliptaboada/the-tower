@@ -81,7 +81,7 @@ const LOUDNESS: Attention[] = ['needs', 'broken', 'ready', 'working', 'quiet']
 export const loudest = (cards: Card[]) => LOUDNESS.find((a) => cards.some((c) => c.attention === a))
 
 /**
- * One line of what a worker is up to: the tool it asks for, its compaction, the tool it runs, the prompt it works on,
+ * One line of what a worker is up to: what its turn failed with, the tool it asks for, its compaction, the tool it runs, the prompt it works on,
  * else Claude's latest answer, else the prompt it was given.
  */
 export type Gist = { kind: 'broken' | 'blocked' | 'asks' | 'compacts' | 'runs' | 'answer' | 'prompt'; text: string }
@@ -101,7 +101,7 @@ export const statusTitle = (c: Card) => (c.broken ? `${brokenText(c)}. ${c.broke
 
 /** What a screen that blocks a worker asks of you. */
 export const BLOCKED_TEXT: Record<BlockedKind, string> = {
-  trust: 'Claude asks whether to trust this folder: answer on its screen',
+  trust: 'Claude asks whether to trust this folder and any repository it is in: answer on its screen',
   login: 'Claude needs signing in on this machine: answer on its screen',
 }
 
@@ -110,6 +110,7 @@ export function gistOf(c: Card): Gist | undefined {
   if (c.broken) return { kind: 'broken', text: brokenText(c) }
   if (c.startFailure) return { kind: 'broken', text: c.startFailure }
   if (c.eventsLost) return { kind: 'broken', text: c.eventsLost }
+  if (c.failure) return { kind: 'broken', text: c.failure }
   if (c.blocked) return { kind: 'blocked', text: BLOCKED_TEXT[c.blocked] }
   if (c.status === 'needs_input' && c.tool) return { kind: 'asks', text: c.tool }
   if (c.compacting) return { kind: 'compacts', text: 'compacting the conversation' }

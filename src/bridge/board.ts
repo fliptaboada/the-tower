@@ -6,6 +6,7 @@ import { current } from '../shared/status-words.ts'
 import { crewsOf } from '../shared/crews.ts'
 import { HOST_PROTOCOL, type HostLive } from '../shared/protocol.ts'
 import { CLAUDE_EFFORTS, CLAUDE_LABEL, CLAUDE_MODELS, CLAUDE_TESTED, releaseRange, type TestedRange } from '../shared/claude.ts'
+import { CODEX_LABEL, CODEX_TESTED } from '../shared/codex.ts'
 import { OPENCODE_LABEL, OPENCODE_TESTED } from '../shared/opencode.ts'
 import type { SessionHeader, SystemPaths } from '../shared/model.ts'
 import { shellActivity, type Shell } from '../shared/terms.ts'
@@ -84,6 +85,11 @@ export type Card = {
    * fix while it still runs: its status, tool and answers stand where the events stopped. @since 2.4
    */
   eventsLost?: string
+  /**
+   * What its latest turn or compaction failed with, in its runtime's words, clipped to a line or two, while it stands
+   * `failed`: absent for a runtime whose log doesn't say (Claude). A failed turn holds it whole (`Turn.error`). @since 2.83
+   */
+  failure?: string
   /** The Claude session name its peers message it by (`SendMessage`'s `to`), while its Claude runs. */
   peer?: string
   /** The runtime it runs, the key of its entry in `board.runtimes` (`runtimeOf`): any string, so a renderer reads past one it doesn't know. @since 2.0 */
@@ -281,9 +287,14 @@ export type BoardRuntime = {
  * A feature a runtime's workers may lack: rate limits read, `watching` (a turn that wakes itself), messages between
  * workers, the callsign shown in its own TUI, slash commands seen in the log, and a model list that holds every model
  * it runs (`modelList`): without one, a model missing from `models` may still run, such as one the user defined, so a
- * form takes any id typed.
+ * form takes any id typed. Since 2.80: `failedTurns`, a turn that fails seen to end (without it the worker reads as
+ * working until its next event); `commentary`, what the agent says between its tool calls, beside each turn's final
+ * answer; `promptOrigin`, who sent a prompt; `subagents`, the subagents it runs; `askAnswers`, its asks answered by
+ * keys (`ask/answer`).
  */
-export type RuntimeFeature = 'rateLimits' | 'watching' | 'peers' | 'callsignInTui' | 'slashCommands' | 'modelList'
+export type RuntimeFeature =
+  | 'rateLimits' | 'watching' | 'peers' | 'callsignInTui' | 'slashCommands' | 'modelList'
+  | 'failedTurns' | 'commentary' | 'promptOrigin' | 'subagents' | 'askAnswers'
 
 /** A floor's part of one runtime (`floor.runtimes`). */
 export type FloorRuntime = {
@@ -554,6 +565,11 @@ const DECLARED: Record<Runtime, Pick<BoardRuntime, 'label' | 'tested' | 'statuse
     statuses: EVERY_STATUS.filter((s) => s !== 'blocked' && s !== 'watching'),
     absent: ['rateLimits', 'watching', 'peers', 'slashCommands', 'modelList'],
   },
+  codex: {
+    label: CODEX_LABEL, tested: CODEX_TESTED,
+    statuses: EVERY_STATUS.filter((s) => s !== 'watching'),
+    absent: ['rateLimits', 'watching', 'peers', 'callsignInTui', 'slashCommands', 'modelList', 'commentary', 'promptOrigin', 'subagents'],
+  },
 }
 
 /** The session's process exited with an error, by itself, before its runtime printed anything or raised an event. */
@@ -649,6 +665,7 @@ const card = (
     callsign,
     ...(startFailed(facts) && { startFailure: startFailure(header, isRuntime(runtime) ? DECLARED[runtime].label : runtime, facts.exitCode!) }),
     ...(facts.eventsLost !== undefined && { eventsLost: eventsLost(isRuntime(runtime) ? DECLARED[runtime].label : runtime, facts.eventsLost, life.live) }),
+    ...(life.status === 'failed' && facts.error !== undefined && { failure: facts.error }),
     peer: peers.find((p) => p.session === header.id)?.name,
     runtime,
     project: header.project,

@@ -6,7 +6,7 @@
   "in": "tower",
   "status": "accepted",
   "date": "2026-12-03",
-  "reviewed": "2026-12-05",
+  "reviewed": "2026-12-12",
   "refs": [
     "hub/src/bridge/asks.ts",
     "hub/src/bridge/asks.ts#moveOf",
@@ -16,6 +16,9 @@
     "hub/src/bridge/runtimes/claude-asks.ts#readClaudeDialog",
     "hub/src/bridge/runtimes/opencode-asks.ts#opencodeAsks",
     "hub/src/bridge/runtimes/opencode-asks.ts#readOpencodeDialog",
+    "hub/src/bridge/runtimes/codex-asks.ts#codexAsks",
+    "hub/src/bridge/runtimes/codex-asks.ts#readCodexDialog",
+    "hub/scripts/runtime-check.codex.scenarios.ts",
     "hub/src/bridge/normalize.ts#asksOf",
     "hub/src/bridge/status.ts#Ask",
     "hub/src/bridge/asks.ts#boardAskOf",
@@ -80,7 +83,11 @@ answer right matters more than always answering: a refusal leaves the dialog for
 - `POST /ask/answer {id, call, answer}`: the answer is an intent, never an index: `allow`, `deny` (with a reason where
   the runtime takes one), `pick` (each question's labels and an answer of its own, in the order asked), `approve`
   (`auto` or `manual`), `revise` (feedback). `POST /ask/trust {id}` trusts the folder on the trust screen, its own verb
-  rather than a mode of the first.
+  rather than a mode of the first. It picks one of the two options Claude is known to offer, by its exact words: "Yes, I
+  trust this folder", or, in a linked worktree or a folder inside a repository, "Yes, I trust this folder and its
+  repository", which a terminal under 47 columns (on 2.1.346) draws as the short one, so the short one says nothing of
+  where the folder is. Any other is refused `no_option`. In a repository both do the same: Claude records trust of the
+  repository's root (seen on 2.1.346), which covers its worktrees and its settings, so what asks the user says so.
 - A session's dialog is answered by one verb at a time, `ask/answer` and `ask/trust` alike: two answerers (a phone
   and the page) would each read a screen the other's keys are moving.
 - [`answerAsk`](ref:hub/src/tower/dispatch.ts#answerAsk) refuses `moved` unless the worker's first ask is on `call`,
@@ -104,22 +111,29 @@ answer right matters more than always answering: a refusal leaves the dialog for
   keeping it, and a toggle on it open is refused before it is sent. After undoing, the verb reads the dialog again and
   compares it with the dialog as it found it (or as the last key nothing undoes left it): a refusal that could not put
   it back says so. An own answer already holding text can't be erased in opencode while closed, so the verb refuses
-  it `mismatch` with nothing changed.
+  it `mismatch` with nothing changed. Where only a key opens it (`DialogKeys.open`, Codex's Tab, which also closes it
+  emptied), opening it is undone by closing it. Where it is the question's notes, sent with whichever option is picked
+  (`DialogOption.notes`, Codex's), notes a label would carry are emptied first, undone by opening them and typing them
+  back.
+- Several questions without a review (Codex's: `tabs.unreviewed`, Enter on the last sends them all) are answered one
+  after another; each is checked before the key that moves on, and only the last one's key is `final`.
 - Codes: `moved` (it no longer waits on that call), `not_shown` (the screen doesn't draw the dialog in full: widen
   the terminal), `no_option` (no option the answer names; the message lists those offered), `not_offered` (an answer
   this runtime can't give by keys, an opencode reason), `mismatch` (the screen doesn't come to show the answer).
 - Each runtime's [`AskTable`](ref:hub/src/bridge/asks.ts#AskTable) sits beside its normalizer and is reached by
   [`asksOf`](ref:hub/src/bridge/normalize.ts#asksOf): how its screen reads as a dialog, its keys, the labels an
-  intent picks, and whether a denial takes a reason. What each runtime draws is in [[claude-code]] and [[opencode]];
-  Codex adds only its table.
+  intent picks, and whether a denial takes a reason. What each runtime draws is in [[claude-code]], [[opencode]] and
+  [[codex]]. An option that widens what a runtime allows for good (Codex's "don't ask again", which writes a rule
+  into the user's own config) is named by no answer, so it stays the terminal's.
 - Typed text (a reason, feedback, an own answer) is one line with no control characters, checked by the verb's
   input schema: a newline would be Enter, sending the answer before it is read back, and Esc would answer.
 - Digits are never sent: Claude's digit picks and confirms in one key, with no check between.
 - A worker's keys into a dialog are named in its log before the first, as any keys are ([[worker-prompts]]).
 - [Tests](ref:hub/test/asks.test.ts) replay each recorded dialog and check every key against the screen just before
-  it. The runtime-check scenarios `ask-permission`, `ask-questions`, `ask-plan`, `ask-parallel` and `trust-dialog` (Claude) and
-  `ask-permission`, `ask-questions`, `ask-undo` (opencode) call the verbs on each new release, refusals included, so a release
-  that moves a dialog fails its check ([[new-claude-release]], [[new-opencode-release]]).
+  it. The runtime-check scenarios `ask-permission`, `ask-questions`, `ask-plan`, `ask-parallel`, `trust-dialog` and `trust-worktree` (Claude) and
+  `ask-permission`, `ask-questions`, `ask-undo` (opencode) and `ask-permission`, `ask-questions` (Codex) call the verbs on
+  each new release, refusals included, so a release that moves a dialog fails its check ([[new-claude-release]],
+  [[new-opencode-release]], [[new-codex-release]]).
 
 **Alternatives considered.**
 - *Claude's `PermissionRequest` hook decides*: the mod would hold the request open and answer it with the verb's

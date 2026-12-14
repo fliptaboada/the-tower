@@ -185,7 +185,7 @@ export const readClaudeTrust = ({ rows }: ScreenGrid): Dialog | undefined => {
     for (let i = y + step; i >= 0 && i < rows.length && rows[i].text.trim() && !NUMBERED.test(rows[i].text); i += step) found.push(i)
     return found
   }
-  const ys = [...block(-1).reverse(), y, ...block(1)].filter((i) => /^\s*(?:❯\s+|\s\s)\S/.test(rows[i].text) && !rows[i].text.includes('Enter to confirm'))
+  const ys = [...block(-1).reverse(), y, ...block(1)].filter((i) => /^\s*(?:❯\s+|\s\s)\S/.test(rows[i].text) && !/enter to confirm/i.test(rows[i].text))
   const options = ys.map((i) => ({ label: rows[i].text.replace(/^\s*❯?\s*/, '').trim() }))
   return { options, at: ys.indexOf(y) }
 }
@@ -194,10 +194,18 @@ const ESC = '\x1b'
 
 const KEYS: DialogKeys = { prev: `${ESC}[A`, next: `${ESC}[B`, confirm: '\r', toggle: '\r', erase: '\x7f', amend: '\t' }
 
+/**
+ * The trust screen's option that trusts: the second where the folder is a linked worktree or a folder inside a
+ * repository, in a terminal wide enough for it (47 columns on 2.1.346), the first in a narrower one, so the first says
+ * nothing of where the folder is. Either one, in a repository, has Claude record trust of the repository's root, which
+ * covers all of it.
+ */
+const TRUSTS = ['Yes, I trust this folder', 'Yes, I trust this folder and its repository']
+
 export const claudeAsks: AskTable = {
   read: readClaudeDialog,
   keys: { permission: KEYS, question: KEYS, plan: KEYS },
-  trust: { read: readClaudeTrust, label: 'Yes, I trust this folder', keys: KEYS },
+  trust: { read: readClaudeTrust, labels: TRUSTS, keys: KEYS },
   labels: {
     allow: ['Yes'],
     deny: ['No'],
