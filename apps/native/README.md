@@ -20,8 +20,10 @@ if needed. Closing the app leaves workers running.
 - **⌘⇧N** starts a worker in a floor’s hub using the chosen runtime. Use the Tower page for more launch options.
 - **⌘R** reconnects the selected pane. **⌘=**, **⌘−** and **⌘0** change or reset terminal type size.
 
-A second terminal on the same worker starts in **Watching**. Click or type in it to take control of
-the PTY size. A closed session’s terminal is read-only. The **…** menu includes **Open in Browser**.
+A second terminal on the same worker starts in **Watching**. Both windows share one grid. Dragging
+the controlling window resizes the grid as you move. The other window scales to show it. Use
+**Take Control**, click or type to fit the grid to that window. A closed session’s terminal is read-only.
+The **…** menu includes **Open in Browser**.
 
 ![The Week using the whole window with a button back to Workers](renderer.png)
 

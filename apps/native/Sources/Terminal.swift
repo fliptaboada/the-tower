@@ -32,6 +32,11 @@ private final class RuntimeView: TerminalView {
 
 let enamel = NSColor(srgbRed: 0.098, green: 0.11, blue: 0.14, alpha: 1)
 
+struct TerminalStatus {
+  let text: String
+  var takeControl: (() -> Void)?
+}
+
 /** The host already owns the PTY. This view is only a terminal emulator and a client of terminal/<id>. */
 final class TerminalSurface: NSView, TerminalViewDelegate {
   private let tower: Tower
@@ -41,7 +46,6 @@ final class TerminalSurface: NSView, TerminalViewDelegate {
   private var dispatch: JSValue?
   private var reader: Task<Void, Never>?
   private var writer: Task<Void, Never>?
-  private var settle: Task<Void, Never>?
   private var monitor: Any?
   private var connected = false
   private let key: (NSEvent) -> KeyAction
@@ -49,13 +53,13 @@ final class TerminalSurface: NSView, TerminalViewDelegate {
   private var lastSize = CGSize.zero
   private var focused = false
   private var token: Int?
-  private let status: (String) -> Void
+  private let status: (TerminalStatus) -> Void
   private let select: () -> Void
   private let report: (String) -> Void
 
   override var isFlipped: Bool { true }
 
-  init(tower: Tower, id: String, key: @escaping (NSEvent) -> KeyAction, status: @escaping (String) -> Void, select: @escaping () -> Void,
+  init(tower: Tower, id: String, key: @escaping (NSEvent) -> KeyAction, status: @escaping (TerminalStatus) -> Void, select: @escaping () -> Void,
        report: @escaping (String) -> Void) {
     self.tower = tower
     self.id = id
@@ -100,7 +104,13 @@ final class TerminalSurface: NSView, TerminalViewDelegate {
     guard bounds.width > 24, bounds.height > 24, bounds.size != lastSize else { return }
     lastSize = bounds.size
     if reader == nil { start() }
-    else { event(["type": "pane"]) }
+    // AppKit lays out the pane as it moves. SwiftTerm coalesces live changes once per frame.
+    else { event(["type": "settled"]) }
+  }
+
+  override func viewDidEndLiveResize() {
+    super.viewDidEndLiveResize()
+    event(["type": "settled"])
   }
 
   private func start() {
@@ -141,8 +151,7 @@ final class TerminalSurface: NSView, TerminalViewDelegate {
         } catch {
           guard !Task.isCancelled else { return }
           self?.connected = false
-          self?.settle?.cancel()
-          self?.status("Reconnecting · \(error.localizedDescription)")
+          self?.status(TerminalStatus(text: "Reconnecting · \(error.localizedDescription)"))
           try? await Task.sleep(for: .seconds(2))
         }
       }
@@ -151,7 +160,6 @@ final class TerminalSurface: NSView, TerminalViewDelegate {
 
   func close() {
     reader?.cancel()
-    settle?.cancel()
     emulator?.terminalDelegate = nil
     if let monitor { NSEvent.removeMonitor(monitor) }
     monitor = nil
@@ -199,19 +207,16 @@ final class TerminalSurface: NSView, TerminalViewDelegate {
       case "mode":
         let mode = effect.forProperty("mode")!
         switch mode.forProperty("t").toString() {
-        case "owning": status("\(mode.forProperty("cols").toInt32()) × \(mode.forProperty("rows").toInt32())")
-        case "watching": status("Watching · Click or type to control")
-        case "exited": status("Session ended · Read only")
+        case "owning": status(TerminalStatus(text: "\(mode.forProperty("cols").toInt32()) × \(mode.forProperty("rows").toInt32())"))
+        case "watching":
+          status(TerminalStatus(text: "Watching") { [weak self] in
+            self?.select()
+            self?.event(["type": "pressed"])
+            self?.takeFocus()
+          })
+        case "exited": status(TerminalStatus(text: "Session ended · Read only"))
         default: report("Unknown terminal mode.")
         }
-      case "timer/start":
-        settle?.cancel()
-        let ms = number("ms")
-        settle = Task { [weak self] in
-          do { try await Task.sleep(for: .milliseconds(ms)) } catch { return }
-          self?.event(["type": "settled"])
-        }
-      case "timer/cancel": settle?.cancel()
       default: report("Unknown terminal event \(text("type")).")
       }
     }
@@ -266,8 +271,8 @@ final class TerminalSurface: NSView, TerminalViewDelegate {
     guard let emulator else { return }
     let grid = emulator.terminalDimensions
     let current = emulator.getOptimalFrameSize().size
-    let size = CGSize(width: current.width * CGFloat(cols) / CGFloat(grid.cols) + 0.25,
-                      height: current.height * CGFloat(rows) / CGFloat(grid.rows) + 0.25)
+    let size = CGSize(width: current.width / CGFloat(grid.cols) * CGFloat(cols),
+                      height: current.height / CGFloat(grid.rows) * CGFloat(rows))
     let scale = min(1, bounds.width / size.width, bounds.height / size.height)
     canvas.frame = NSRect(x: 0, y: 0, width: size.width * scale, height: size.height * scale)
     canvas.bounds = NSRect(origin: .zero, size: size)
@@ -280,7 +285,10 @@ final class TerminalSurface: NSView, TerminalViewDelegate {
     event(["type": type, "data": String(decoding: data, as: UTF8.self)])
   }
 
-  func sizeChanged(source: TerminalView, newCols: Int, newRows: Int) {}
+  func sizeChanged(source: TerminalView, newCols: Int, newRows: Int) {
+    guard source === emulator, newCols > 0, newRows > 0 else { return }
+    event(["type": "grid", "cols": newCols, "rows": newRows])
+  }
   func setTerminalTitle(source: TerminalView, title: String) {}
   func hostCurrentDirectoryUpdate(source: TerminalView, directory: String?) {}
   func scrolled(source: TerminalView, position: Double) {}
@@ -294,7 +302,7 @@ struct TerminalPane: NSViewRepresentable {
   let focused: Bool
   let token: Int
   let key: (NSEvent) -> KeyAction
-  let status: (String) -> Void
+  let status: (TerminalStatus) -> Void
   let select: () -> Void
   let report: (String) -> Void
 

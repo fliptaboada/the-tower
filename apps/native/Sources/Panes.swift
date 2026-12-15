@@ -179,7 +179,7 @@ struct PaneView: View {
   let tower: Tower
   let pane: Pane
   let side: Side
-  @State private var mode = "Connecting…"
+  @State private var mode = TerminalStatus(text: "Connecting…")
   private var card: Worker? { space.board?.worker(pane.workerID) }
   private var focused: Bool { space.renderer == nil && space.side == side && !space.search && !space.creating }
 
@@ -218,14 +218,20 @@ struct PaneView: View {
               HStack(spacing: 12) {
                 Text(card.runtime)
                 if let context = card.context { Text("\(context)% context") }
-                Text(mode)
+                Text(mode.text)
               }.fixedSize()
-              Text(mode).lineLimit(1)
+              Text(mode.text).lineLimit(1)
+            }
+            if let takeControl = mode.takeControl {
+              Button("Take Control", action: takeControl)
+                .font(.system(size: 11, weight: .medium)).controlSize(.small)
+                .fixedSize().layoutPriority(2)
+                .help("Fit the shared terminal to this pane. Other windows will follow its size.")
             }
           }
           .font(.system(size: 11, weight: .regular, design: .monospaced))
           .foregroundStyle(Color(red: 0.68, green: 0.73, blue: 0.81))
-          .padding(.horizontal, 16).frame(height: 32).background(.white.opacity(0.04)).help(mode)
+          .padding(.horizontal, 16).frame(height: 32).background(.white.opacity(0.04)).help(mode.text)
         }
         .background(Color(nsColor: enamel))
       } else if card.panels.contains(where: { $0.id == pane.view }) {

@@ -84,7 +84,16 @@ export function terminalReader() {
     state: termOpening(), handlers: termHandlers(),
     execute: { open: emit, fit: emit, follow: emit, mode: emit, resize: emit, send: emit, 'timer/start': emit, 'timer/cancel': emit },
   })
-  return (event: TermEvent) => {
+  return (event: TermEvent | { type: 'grid'; cols: number; rows: number }) => {
+    // SwiftTerm can report its new grid on the next frame during a live drag. A callback may
+    // refine a size we own, but must never take control from the terminal in another window.
+    const state = machine.state()
+    if (event.type === 'grid') {
+      if (state.t !== 'owning') return []
+      event = { ...event, type: 'fitted', then: '' }
+    }
+    if (event.type === 'fitted' && !event.then && state.t === 'owning'
+        && state.pty.cols === event.cols && state.pty.rows === event.rows) return []
     machine.dispatch(event)
     return effects.splice(0)
   }
