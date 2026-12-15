@@ -153,7 +153,7 @@ import Observation
     guard !dirty.isEmpty else { return true }
     let alert = NSAlert()
     alert.messageText = dirty.count == 1 ? "Save changes to \((dirty[0].path as NSString).lastPathComponent)?" : "Save changes to \(dirty.count) files?"
-    alert.informativeText = "Your unsaved edits will be lost if you discard them."
+    alert.informativeText = dirty.map(\.path).joined(separator: "\n") + "\n\nYour unsaved edits will be lost if you discard them."
     alert.addButton(withTitle: dirty.count == 1 ? "Save" : "Save All")
     alert.addButton(withTitle: "Cancel")
     alert.addButton(withTitle: "Discard")
