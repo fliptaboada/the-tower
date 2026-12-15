@@ -7,16 +7,18 @@
 <link rel="stylesheet" href="/renderers/page/themes.css" data-tower-themes="">
 <script src="/tower.js"></script>
 <style>
-  html, body { height: 100%; margin: 0; color-scheme: light dark }
-  body { background: Canvas; color: CanvasText; font: 13px/1.45 -apple-system, system-ui; -webkit-font-smoothing: antialiased }
-  dialog { color: inherit; background: Canvas; border: 0; border-radius: 12px; padding: 18px }
-  dialog:focus { outline: none }
-  dialog::backdrop { background: transparent }
-  form { font: inherit }
-  input, textarea { outline-color: AccentColor; border: 1px solid color-mix(in srgb, currentColor 16%, transparent); border-radius: 6px; background: Field; color: FieldText }
-  button { font: inherit; font-weight: 500; background: color-mix(in srgb, currentColor 8%, transparent); border: 1px solid color-mix(in srgb, currentColor 12%, transparent); border-radius: 6px; padding: 4px 12px; color: inherit }
-  button[value=ok] { background: AccentColor; color: white; border-color: transparent }
-  button:hover { filter: brightness(1.12) }
+  @layer tower.design {
+    html, body { height: 100%; margin: 0; color-scheme: light dark }
+    body { background: Canvas; color: CanvasText; font: 13px/1.45 -apple-system, system-ui; -webkit-font-smoothing: antialiased }
+    dialog { color: inherit; background: Canvas; border: 0; border-radius: 12px; padding: 18px }
+    dialog:focus { outline: none }
+    dialog::backdrop { background: transparent }
+    form { font: inherit }
+    input, textarea { outline-color: AccentColor; border: 1px solid color-mix(in srgb, currentColor 16%, transparent); border-radius: 6px; background: Field; color: FieldText }
+    button { font: inherit; font-weight: 500; background: color-mix(in srgb, currentColor 8%, transparent); border: 1px solid color-mix(in srgb, currentColor 12%, transparent); border-radius: 6px; padding: 4px 12px; color: inherit }
+    button[value=ok] { background: AccentColor; color: white; border-color: transparent }
+    button:hover { filter: brightness(1.12) }
+  }
 </style>
 <body>
 <div id="toasts"></div>
@@ -25,12 +27,17 @@
 // The window passes the offer as data and only accepts presentation requests from this frame.
 window.runExtension = async (key, signature) => {
   const tell = message => webkit.messageHandlers.presentation.postMessage(message)
-  // A dialog can open and request focus before WebKit joins its sheet. Respect an explicit
-  // choice, otherwise move off the dialog itself when the window takes the keyboard.
+  // A dialog can request focus before WebKit joins its sheet. Remember its choice
+  // in case attaching the sheet moves focus back to the dialog itself.
+  let preferred
+  document.addEventListener('focusin', ({ target }) => {
+    if (!target.matches('dialog, body')) preferred = target
+  })
   window.focusField = () => {
     const root = document.activeElement
     if (!root?.matches('dialog, body')) return
-    const field = root.querySelector('[autofocus], input:not([type=hidden], [disabled]), textarea, [contenteditable=true]')
+    const field = preferred && root.contains(preferred) ? preferred :
+      root.querySelector('[autofocus], input:not([type=hidden], [disabled]), textarea, [contenteditable=true]')
     field?.focus()
     if (field instanceof HTMLInputElement && field.type === 'text') field.select()
   }

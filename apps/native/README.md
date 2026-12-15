@@ -74,8 +74,10 @@ for confirmation. If the action changes while the menu is open, reopen it to get
 
 Extension authors can use the existing `badges`, `lines`, `actions` and client commands.
 SwiftUI draws the controls from Tower’s board. A client command loads in WebKit on demand
-and can present its own form in a sheet. A command can open a worker’s native pane or a
-shown file. Other locations open in the full-window Tower page. **⌘[** returns to the workspace.
+and can present its own form in a sheet. The sheet keeps the command’s keyboard focus.
+For [a confirmation opened with `kit.confirm`](extension-confirm.png), **Return** accepts
+and **Escape** cancels. A command can open a worker’s native pane or a shown file.
+Other locations open in the full-window Tower page. **⌘[** returns to the workspace.
 
 ## Files and links
 
