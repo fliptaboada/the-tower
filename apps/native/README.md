@@ -11,6 +11,9 @@ The existing `tower app` stays available independently.
 With Tower running, open `apps/native/out/Tower Native.app`. Start Tower with `tower up` in a terminal
 if needed. Closing the app leaves workers running.
 
+- The macOS toolbar runs across the window. Next to the window buttons are the sidebar toggle,
+  **New Worker** and, when space permits, a menu of waiting workers. The center shows the current
+  task, callsign, floor and status. The view picker and split controls are on the right.
 - Use **⌘K** to find a worker by name, task, activity, floor, branch, runtime or status. Cards show
   the current tool, request or reply. **Waiting on you** folds above the floors, oldest wait first.
   Drag the sidebar edge to resize it, or double-click the edge to reset its width.
@@ -36,7 +39,8 @@ The **…** menu includes **Open in Browser**.
 
 The Tower icon at the top of the dock returns to **Workers**. Pick a renderer below it to use the
 full workspace. **⌃0** returns to the split, **⌃1** through **⌃9** go to the first nine dock items,
-and **⌘⇧D** hides or shows the dock. The **Renderers** menu also lists renderers hidden from the dock.
+and **⌘⇧D** or the button at the foot of the sidebar hides or shows the dock. The **Renderers** menu
+also lists renderers hidden from the dock.
 Worker extensions stay in each pane’s view menu.
 
 ![Lobby filling the workspace beside the native dock](renderer.png)

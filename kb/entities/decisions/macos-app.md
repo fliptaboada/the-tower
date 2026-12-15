@@ -10,7 +10,7 @@
   "refs": ["hub/src/app.ts#openApp", "hub/src/app.ts#infoPlist", "hub/src/app.ts#renderIcon", "hub/apps/macos/icon.svg", "hub/src/cli.ts", "hub/apps/macos/Sources/Tower.swift#Tower", "hub/apps/macos/Sources/Tower.swift#defaultRenderer", "hub/apps/macos/Sources/App.swift#start", "hub/apps/macos/Sources/App.swift#TowerWebView", "hub/apps/macos/Sources/App.swift#AppDelegate", "hub/apps/macos/Sources/App.swift#webViewDidRequestPointerLock", "hub/apps/macos/Sources/Find.swift#FindBar", "hub/apps/macos/Sources/App.swift#TowerWindow", "hub/apps/macos/Sources/Attention.swift#Attention", "hub/src/shared/waits.ts#heededWaits", "hub/src/shared/waits.ts#transitions",
     "hub/apps/macos/Sources/Browser.swift#Browser", "hub/apps/macos/Sources/BrowserSocket.swift#BrowserSocket",
     "hub/scripts/build-native.ts", "hub/apps/native/Sources/Workspace.swift#Workspace", "hub/apps/native/Sources/Transport.swift#Tower", "hub/apps/native/Sources/Terminal.swift#TerminalSurface", "hub/apps/native/core.ts#boardReader", "hub/apps/native/core.ts#crewsOn", "hub/apps/native/Sources/Sidebar.swift#Sidebar", "hub/apps/native/core.ts#terminalReader", "hub/src/shared/term-view.ts#termHandlers", "hub/src/shared/termkeys.ts#terminalBytes", "hub/apps/native/Sources/WebPane.swift#WebPane", "hub/apps/native/panel.html",
-    "hub/apps/native/Sources/Panes.swift#WorkerPanes", "hub/apps/native/Sources/Dock.swift#NativeDock", "hub/apps/native/Sources/BrowserPane.swift#BrowserBar"]
+    "hub/apps/native/Sources/Panes.swift#WorkerPanes", "hub/apps/native/Sources/Panes.swift#WindowBar", "hub/apps/native/Sources/Dock.swift#NativeDock", "hub/apps/native/Sources/BrowserPane.swift#BrowserBar"]
 }
 ---
 **Problem.** The tower lives in a browser tab, one among many: no Dock icon or window of its own, and it is gone with
@@ -94,7 +94,9 @@ to notify when it launches.
 `/board/changes` with [the shared board logic](ref:hub/apps/native/core.ts#boardReader) in JavaScriptCore.
 The [sidebar](ref:hub/apps/native/Sources/Sidebar.swift#Sidebar) follows the page’s floor order and
 uses the [[crews]] tree in first-start order, including links to hires on other floors. Cards show the
-page’s status word and gist. The inbox lists the board’s waits by age above the floors.
+page’s status word and gist. The inbox lists the board’s waits by age above the floors. The
+[window toolbar](ref:hub/apps/native/Sources/Panes.swift#WindowBar) spans the dock, sidebar and
+worker panes, with the selected task in its center and a menu for jumping to a waiting worker.
 The [AppKit terminal](ref:hub/apps/native/Sources/Terminal.swift#TerminalSurface) presents the runtime’s
 actual PTY over `/mux`. It executes the [same rules](ref:hub/src/shared/term-view.ts#termHandlers) for
 watching, taking control and resizing as the [[web-tower]]. This matters when both clients show one worker.

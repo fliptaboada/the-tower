@@ -57,7 +57,7 @@ struct NewTab: View {
       .frame(maxWidth: 520).padding(.horizontal, 30).padding(.top, 80).padding(.bottom, 32)
       .frame(maxWidth: .infinity)
     }
-    .background(Color(nsColor: .windowBackgroundColor))
+    .background(Color(nsColor: .windowBackgroundColor), ignoresSafeAreaEdges: [])
   }
 
   private func row(_ item: DockItem) -> some View {
@@ -91,28 +91,45 @@ struct NewTab: View {
   }
 }
 
-struct BrowserBar: View {
+struct BrowserBar: ToolbarContent {
   let space: Workspace
   let tab: TabInfo
   let page: BrowserTab
+  let width: CGFloat
+
+  var body: some ToolbarContent {
+    ToolbarItemGroup(placement: .navigation) {
+      Button(action: space.returnFromBrowser) {
+        Label("Return to \(space.renderer ?? "workers")", systemImage: "rectangle.portrait.and.arrow.right")
+      }.help("Return to \(space.renderer ?? "workers")")
+      Button { page.go("back") } label: { Label("Back", systemImage: "chevron.left") }
+        .disabled(!tab.canGoBack).help("Back  ⌘[")
+      Button { page.go("forward") } label: { Label("Forward", systemImage: "chevron.right") }
+        .disabled(!tab.canGoForward).help("Forward  ⌘]")
+      Button { page.go(tab.loading ? "stop" : "reload") } label: {
+        Label(tab.loading ? "Stop loading" : "Reload", systemImage: tab.loading ? "xmark" : "arrow.clockwise")
+      }.help(tab.loading ? "Stop loading" : "Reload  ⌘R")
+    }
+    ToolbarItem(placement: .principal) {
+      AddressField(page: page, address: tab.url, token: space.addressToken)
+        .id(tab.id).frame(width: min(920, max(150, width - 526)), height: 26)
+    }.ungroupedTitle()
+    ToolbarItem(placement: .primaryAction) {
+      BrowserControls(space: space, tab: tab)
+    }
+  }
+}
+
+private struct BrowserControls: View {
+  let space: Workspace
+  let tab: TabInfo
 
   var body: some View {
     HStack(spacing: 5) {
-      SymbolButton(name: "rectangle.portrait.and.arrow.right", title: "Return to \(space.renderer ?? "workers")") {
-        space.returnFromBrowser()
-      }
-      Divider().frame(height: 16)
-      SymbolButton(name: "chevron.left", title: "Back  ⌘[", enabled: tab.canGoBack) { page.go("back") }
-      SymbolButton(name: "chevron.right", title: "Forward  ⌘]", enabled: tab.canGoForward) { page.go("forward") }
-      SymbolButton(name: tab.loading ? "xmark" : "arrow.clockwise", title: tab.loading ? "Stop loading" : "Reload  ⌘R") {
-        page.go(tab.loading ? "stop" : "reload")
-      }
-      AddressField(page: page, address: tab.url, token: space.addressToken)
-        .frame(height: 25).padding(.horizontal, 5)
       if let pin = space.pin(for: tab) {
         SymbolButton(name: "pin.fill", title: "Unpin \(pin.label)", enabled: !space.savingPins) {
           space.unpin(pin)
-        }.foregroundStyle(.tint)
+        }.foregroundStyle(Color.accentColor)
       } else {
         SymbolButton(name: "pin", title: space.board?.dock == nil ? "Pin tab for this window" : "Pin tab in Dock settings",
                      enabled: tab.pinnable && !space.savingPins) { space.pinTab(tab) }
@@ -120,6 +137,7 @@ struct BrowserBar: View {
       SymbolButton(name: "safari", title: "Open in default browser", enabled: tab.pinnable) {
         if let url = URL(string: tab.url) { NSWorkspace.shared.open(url) }
       }
+      Divider().frame(height: 16)
       Menu {
         ForEach(space.tabs, id: \.id) { other in
           Button { space.showBrowserTab(other.id) } label: {
@@ -130,16 +148,11 @@ struct BrowserBar: View {
         Divider()
         Button("New Browser Tab") { space.browser.open(nil) }
       } label: {
-        Label("\(space.tabs.count)", systemImage: "square.on.square")
-      }
-      .menuStyle(.borderlessButton).fixedSize().help("Open tabs")
+        Label("\(space.tabs.count)", systemImage: "square.on.square").labelStyle(.titleAndIcon)
+      }.menuStyle(.borderlessButton).fixedSize().help("Open tabs")
       SymbolButton(name: "xmark", title: "Close browser tab  ⌘W") { _ = space.browser.close(tab.id) }
     }
-    .padding(.leading, space.dockVisible ? 27 : 82).padding(.trailing, 10).frame(height: 44)
-    .background(WindowDragArea())
-    if let failure = tab.failure {
-      Text(failure).textSelection(.enabled).foregroundStyle(.red).padding(10)
-    }
+    .padding(.horizontal, 5).fixedSize()
   }
 }
 
@@ -186,7 +199,7 @@ private struct AddressField: NSViewRepresentable {
   func makeNSView(context: Context) -> Field {
     let field = Field()
     field.page = page
-    field.placeholderString = "Search or enter an address"
+    field.placeholderString = "Search or enter URL"
     field.setAccessibilityLabel("Address")
     field.font = .systemFont(ofSize: 13)
     field.bezelStyle = .roundedBezel

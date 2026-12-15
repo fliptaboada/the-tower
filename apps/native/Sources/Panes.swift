@@ -20,35 +20,41 @@ struct RendererMenu<Content: View>: View {
   }
 }
 
-struct RendererBar: View {
+extension ToolbarContent {
+  // macOS 26 otherwise draws a shared button background around static titles and text fields.
+  @ToolbarContentBuilder func ungroupedTitle() -> some ToolbarContent {
+    if #available(macOS 26, *) { sharedBackgroundVisibility(.hidden) }
+    else { self }
+  }
+}
+
+struct RendererBar: ToolbarContent {
   let space: Workspace
   let tower: Tower
   let name: String
 
-  var body: some View {
-    HStack(spacing: 8) {
-      Button { space.backToWorkers() } label: {
-        HStack(spacing: 5) {
-          Image(systemName: "chevron.left").font(.caption.weight(.bold))
-          Text("Workers").fontWeight(.medium)
-        }.frame(height: 28).contentShape(Rectangle())
-      }
-      .buttonStyle(.plain).help("Back to workers  ⌘[")
-      Spacer()
-      SymbolButton(name: "arrow.clockwise", title: "Reload renderer  ⌘R") { space.reloadCurrent() }
-      SymbolButton(name: "safari", title: "Open in browser") { NSWorkspace.shared.open(tower.renderer(name)) }
+  var body: some ToolbarContent {
+    ToolbarItem(placement: .navigation) {
+      Button(action: space.backToWorkers) {
+        Label("Workers", systemImage: "chevron.left").labelStyle(.titleAndIcon)
+      }.help("Back to workers  ⌘[")
     }
-    .padding(.leading, space.dockVisible ? 29 : 84).padding(.trailing, 12).frame(height: 40)
-    .overlay {
+    ToolbarItem(placement: .principal) {
       RendererMenu(space: space) {
         HStack(spacing: 6) {
           Image(systemName: "square.3.layers.3d").foregroundStyle(.secondary)
-          Text(space.renderers.first { $0.name == name }?.title(on: space.board) ?? name).font(.headline).lineLimit(1)
+          Text(space.renderers.first { $0.name == name }?.title(on: space.board) ?? name)
+            .font(.headline).lineLimit(1).frame(maxWidth: 230)
           Image(systemName: "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(.secondary)
-        }.frame(height: 28).contentShape(Rectangle())
+        }.fixedSize().padding(.horizontal, 6).contentShape(Rectangle())
       }
     }
-    .background(WindowDragArea())
+    ToolbarItemGroup(placement: .primaryAction) {
+      Button(action: space.reloadCurrent) { Label("Reload renderer", systemImage: "arrow.clockwise") }.help("Reload renderer  ⌘R")
+      Button { NSWorkspace.shared.open(tower.renderer(name)) } label: {
+        Label("Open in browser", systemImage: "safari")
+      }.help("Open in default browser")
+    }
   }
 }
 
@@ -70,6 +76,7 @@ private struct PanelMenu: View {
 
   var body: some View {
     let choices = card.views
+    let title = choices.first(where: { $0.id == current })?.label ?? "View"
     Menu {
       ForEach(choices) { panel in
         Button { space.show(panel.id, in: side) } label: {
@@ -77,41 +84,62 @@ private struct PanelMenu: View {
         }
       }
     } label: {
-      Label(choices.first(where: { $0.id == current })?.label ?? "View", systemImage: symbol(current))
-        .font(.system(size: 12, weight: .medium)).lineLimit(1)
+      // An extension's label can be longer than the pane. Keep Split and Close within reach.
+      HStack(spacing: 5) {
+        Image(systemName: symbol(current))
+        Text(title).lineLimit(1).frame(maxWidth: space.right == nil ? 116 : 188)
+        Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
+      }
+      .font(.system(size: 12, weight: .medium)).fixedSize().frame(height: 27).contentShape(Rectangle())
     }
-    .menuStyle(.borderlessButton).fixedSize()
+    .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).help(title).accessibilityLabel(title)
   }
 }
 
-struct WindowBar: View {
-  @Bindable var space: Workspace
+/** Keep the title and controls in the system toolbar. AppKit reserves space for the window
+ * buttons, manages their spacing in full screen and handles dragging and double-clicks. */
+struct WindowBar: ToolbarContent {
+  let space: Workspace
+  let width: CGFloat
+
+  var body: some ToolbarContent {
+    ToolbarItemGroup(placement: .navigation) {
+      Button { space.sidebar.toggle() } label: {
+        Label(space.sidebar ? "Hide sidebar" : "Show sidebar", systemImage: "sidebar.left")
+      }.help(space.sidebar ? "Hide sidebar" : "Show sidebar")
+      Button { space.creating = true } label: {
+        Label("New worker", systemImage: "square.and.pencil")
+      }.disabled(!space.online).help("New worker  ⇧⌘N")
+    }
+    if width >= 830, let board = space.board {
+      ToolbarItem(placement: .navigation) { WorkerSummary(space: space, board: board, compact: width < 1040) }
+        .ungroupedTitle()
+    }
+    ToolbarItem(placement: .principal) {
+      WorkerHeading(space: space, width: width)
+    }.ungroupedTitle()
+    ToolbarItem(placement: .primaryAction) {
+      WorkerControls(space: space)
+    }
+  }
+}
+
+private struct WorkerControls: View {
+  let space: Workspace
   @Environment(\.openWindow) private var openWindow
 
   var body: some View {
-    HStack(spacing: 6) {
-      if !space.sidebar {
-        SymbolButton(name: "sidebar.left", title: "Show sidebar") { space.sidebar = true }
-          .padding(.leading, space.dockVisible ? 14 : 69)
-      }
-      title
-        .padding(.leading, space.sidebar ? 6 : 4)
-        .frame(minWidth: 78, maxWidth: .infinity, alignment: .leading)
-      if let card = space.worker, let current = space.pane?.view, space.right == nil {
-        ViewThatFits(in: .horizontal) {
-          Picker("View", selection: Binding(get: { current }, set: space.tab)) {
-            ForEach(card.views) { tab in
-              Label(tab.label, systemImage: symbol(tab.id)).tag(tab.id)
-            }
-          }
-          .pickerStyle(.segmented).labelsHidden().controlSize(.regular).fixedSize()
-          PanelMenu(space: space, card: card, current: current, side: space.side)
-        }
+    HStack(spacing: 5) {
+      if let card = space.worker, let view = space.pane?.view, space.right == nil {
+        PanelMenu(space: space, card: card, current: view, side: space.side)
+          .padding(.leading, 5).padding(.trailing, 2)
+        Divider().frame(height: 16)
       }
       SymbolButton(name: space.right == nil ? "rectangle.split.2x1" : "rectangle.split.2x1.fill",
-                   title: space.right == nil ? "Split this worker’s views" : "Close right pane", enabled: space.canSplit) { space.split() }
+                   title: space.right == nil ? "Split this worker’s views  ⌘\\" : "Close right pane  ⌘\\",
+                   enabled: space.canSplit, action: space.split)
         .foregroundStyle(space.right == nil ? Color.primary : .accentColor)
-      SymbolButton(name: "arrow.up.right.square", title: "Open in new window", enabled: space.pane != nil) {
+      SymbolButton(name: "arrow.up.right.square", title: "Open pane in a new window  ⇧⌘O", enabled: space.pane != nil) {
         if let pane = space.pane { openWindow(value: pane) }
       }
       Menu {
@@ -135,40 +163,76 @@ struct WindowBar: View {
         Button("Smaller Text") { space.fontSize = max(space.fontSize - 1, 9) }
         Button("Reset Text Size") { space.fontSize = 14 }
       } label: {
-        Image(systemName: "ellipsis").frame(width: 23, height: 26).contentShape(Rectangle())
+        Image(systemName: "ellipsis").frame(width: 27, height: 27).contentShape(Rectangle())
       }
-      .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel("More")
+      .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).accessibilityLabel("More").help("More")
     }
-    .padding(.horizontal, 12)
-    .frame(height: 54)
-    .background(WindowDragArea())
+    .padding(.horizontal, 5).fixedSize()
   }
+}
 
-  @ViewBuilder private var title: some View {
+/** Available without expanding the sidebar. The same oldest-first list lives above the floors. */
+private struct WorkerSummary: View {
+  let space: Workspace
+  let board: Board
+  let compact: Bool
+
+  var body: some View {
+    let cards = board.workers
+    let byID = Dictionary(uniqueKeysWithValues: cards.map { ($0.id, $0) })
+    let waiting = board.inbox.compactMap { byID[$0] }
+    let duty = cards.filter(\.onDuty).count
+    Menu {
+      Button("Search Workers…") { space.sidebar = true; space.search = true }
+      Button("Next Waiting Worker", action: space.nextWait).disabled(waiting.isEmpty)
+      if !waiting.isEmpty {
+        Divider()
+        ForEach(waiting) { card in
+          Button("\(card.callsign) · \(card.floor) · \(card.word)") { space.select(card) }
+        }
+      }
+    } label: {
+      HStack(spacing: 6) {
+        if !compact || waiting.isEmpty { Text("\(duty) on duty").fontWeight(.medium) }
+        if !waiting.isEmpty {
+          if !compact { Divider().frame(height: 12) }
+          if let urgent = waiting.first(where: { $0.attention == "needs" }) ?? waiting.first { Lamp(card: urgent) }
+          Text("\(waiting.count) waiting")
+        }
+        Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+      }.font(.callout).lineLimit(1).padding(.horizontal, 5).frame(height: 26).contentShape(Rectangle())
+    }
+    .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+    .help("Search workers or jump to a waiting worker")
+  }
+}
+
+private struct WorkerHeading: View {
+  let space: Workspace
+  let width: CGFloat
+
+  var body: some View {
     if let card = space.worker {
-      VStack(alignment: .leading, spacing: 3) {
-        Text(card.title).font(.system(size: 14, weight: .semibold)).lineLimit(1).help(card.title)
-        HStack(spacing: 6) {
+      VStack(spacing: 2) {
+        Text(card.title).font(.system(size: 13, weight: .semibold)).lineLimit(1).help(card.title)
+        HStack(spacing: 5) {
           Lamp(card: card)
-          Text(card.callsign).fontWeight(.semibold)
+          Text(card.callsign).fontWeight(.semibold).layoutPriority(1)
           Text("·")
           Text(card.floor)
           Text("·")
           Text(card.status)
+          if width > 1100 {
+            Text("·")
+            Text(card.runtime)
+          }
         }.font(.caption).foregroundStyle(.secondary).lineLimit(1)
       }
+      .frame(maxWidth: min(650, max(150, width - (width >= 1040 ? 730 : width >= 830 ? 600 : 490))))
     } else {
       Text("Tower").font(.headline)
     }
   }
-}
-
-struct WindowDragArea: NSViewRepresentable {
-  final class Handle: NSView {
-    override func mouseDown(with event: NSEvent) { window?.performDrag(with: event) }
-  }
-  func makeNSView(context: Context) -> NSView { Handle() }
-  func updateNSView(_ view: NSView, context: Context) {}
 }
 
 /** Keep the primary view mounted across split changes. In particular, a hidden terminal shouldn't
@@ -262,7 +326,7 @@ private struct PaneView: View {
           .foregroundStyle(Color(red: 0.68, green: 0.73, blue: 0.81))
           .padding(.horizontal, 16).frame(height: 32).background(.white.opacity(0.04)).help(mode.text)
         }
-        .background(Color(nsColor: enamel))
+        .background(Color(nsColor: enamel), ignoresSafeAreaEdges: [])
       } else if card.panels.contains(where: { $0.id == pane.view }) {
         web
       } else {
@@ -288,7 +352,7 @@ private struct PaneView: View {
       SymbolButton(name: "xmark", title: "Close pane") { space.close(side) }.scaleEffect(0.8)
     }
     .padding(.leading, 14).padding(.trailing, 7).frame(height: 37)
-    .background(Color.accentColor.opacity(space.side == side ? 0.065 : 0))
+    .background(Color.accentColor.opacity(space.side == side ? 0.065 : 0), ignoresSafeAreaEdges: [])
     .overlay(alignment: .top) { if space.side == side { Color.accentColor.frame(height: 2) } }
   }
 }

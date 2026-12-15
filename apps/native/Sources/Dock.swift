@@ -255,10 +255,8 @@ struct NativeDock: View {
     }
     .padding(.top, 8).padding(.bottom, 10)
     .frame(width: 54)
-    .background(Color(rgb: scheme == .dark ? 0x101013 : 0xe3e5ea))
+    .background(Color(rgb: scheme == .dark ? 0x101013 : 0xe3e5ea), ignoresSafeAreaEdges: [])
     .padding(.trailing, 1).overlay(alignment: .trailing) { Divider() }
-    .padding(.top, 34)
-    .background(space.showingWorkers && space.sidebar ? Color.sidebar(scheme) : Color(nsColor: .windowBackgroundColor))
   }
 
   private var rule: some View { Divider().frame(width: 26) }

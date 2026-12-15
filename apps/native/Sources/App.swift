@@ -11,7 +11,7 @@ import SwiftUI
     WindowGroup("Tower Native", for: Pane.self) { $initial in
       WorkspaceView(initial: initial, current: $current)
     }
-    .windowStyle(.hiddenTitleBar)
+    .windowToolbarStyle(.unified(showsTitle: false))
     .defaultSize(width: 1320, height: 820)
     .commands { TowerCommands(space: $current) }
   }
@@ -109,6 +109,7 @@ private struct WorkspaceView: View {
   let initial: Pane?
   @Binding var current: Workspace?
   @State private var space = Workspace()
+  @State private var width: CGFloat = 1320
   @Environment(\.controlActiveState) private var active
 
   var body: some View {
@@ -119,7 +120,18 @@ private struct WorkspaceView: View {
       stage
     }
     .frame(minWidth: (space.sidebar ? space.sidebarWidth + 592 : 660) + (space.dockVisible ? 55 : 0), minHeight: 480)
-    .ignoresSafeArea(.container, edges: .top)
+    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+    .toolbarBackground(.visible, for: .windowToolbar)
+    .toolbarBackground(Color(nsColor: .windowBackgroundColor), for: .windowToolbar)
+    .toolbar {
+      if let tab = space.foregroundTab, let page = space.browser.tabs[tab.id] {
+        BrowserBar(space: space, tab: tab, page: page, width: width)
+      } else if let name = space.renderer, let tower = space.tower {
+        RendererBar(space: space, tower: tower, name: name)
+      } else {
+        WindowBar(space: space, width: width)
+      }
+    }
     .background(WindowShortcuts(space: space))
     .navigationTitle(space.foregroundTab?.label ?? space.renderer ?? space.worker?.callsign ?? "Tower Native")
     .task(id: space.reconnect) { await space.connect(initial: initial) }
@@ -149,8 +161,6 @@ private struct WorkspaceView: View {
             .help("Drag to resize the sidebar. Double-click to reset.")
         }
         VStack(spacing: 0) {
-          WindowBar(space: space)
-          Divider()
           feedback
           content
         }.frame(minWidth: 590, maxWidth: .infinity, maxHeight: .infinity)
@@ -158,20 +168,19 @@ private struct WorkspaceView: View {
       .opacity(workers ? 1 : 0).allowsHitTesting(workers).accessibilityHidden(!workers)
       if let name = space.renderer, let tower = space.tower {
         VStack(spacing: 0) {
-          RendererBar(space: space, tower: tower, name: name)
-          Divider()
           feedback
           WebPane(space: space, tower: tower, page: .renderer(name), focused: !browsing, token: space.focusToken)
             .id(tower.renderer(name)).id(space.rendererReload)
         }
-        .background(.background)
+        .background(.background, ignoresSafeAreaEdges: [])
         .opacity(browsing ? 0 : 1).allowsHitTesting(!browsing).accessibilityHidden(browsing)
       }
       if let tab = space.foregroundTab, let page = space.browser.tabs[tab.id] {
         VStack(spacing: 0) {
-          BrowserBar(space: space, tab: tab, page: page)
-          Divider()
           feedback
+          if let failure = tab.failure {
+            Text(failure).textSelection(.enabled).foregroundStyle(.red).padding(10)
+          }
           BrowserPage(page: page)
             .onChange(of: tab.loading, initial: true) { _, loading in
               if !loading, !tab.url.isEmpty { page.focusIfIdle() }
@@ -180,7 +189,7 @@ private struct WorkspaceView: View {
               if tab.url.isEmpty, !tab.loading, tab.failure == nil { NewTab(space: space) }
             }
         }
-        .id(tab.id).background(.background)
+        .id(tab.id).background(.background, ignoresSafeAreaEdges: [])
       }
     }
   }

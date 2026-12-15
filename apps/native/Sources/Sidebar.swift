@@ -1,10 +1,6 @@
 import SwiftUI
 
 extension Color {
-  static func sidebar(_ scheme: ColorScheme) -> Color {
-    Color(rgb: scheme == .dark ? 0x19191c : 0xf0f1f4)
-  }
-
   init(rgb: UInt32) {
     self.init(red: Double((rgb >> 16) & 255) / 255,
               green: Double((rgb >> 8) & 255) / 255, blue: Double(rgb & 255) / 255)
@@ -124,11 +120,6 @@ struct Sidebar: View {
     let index = Dictionary(uniqueKeysWithValues: workers.map { ($0.id, $0) })
     let waiting = board?.inbox.compactMap { index[$0] } ?? []
     VStack(spacing: 0) {
-      HStack(spacing: 5) {
-        Spacer()
-        SymbolButton(name: "sidebar.left", title: "Hide sidebar") { space.sidebar = false }
-        SymbolButton(name: "square.and.pencil", title: "New worker", enabled: space.online) { space.creating = true }
-      }.padding(.horizontal, 12).frame(height: 48).background(WindowDragArea())
       HStack(spacing: 8) {
         Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
         TextField("Search workers", text: $space.query)
@@ -145,7 +136,7 @@ struct Sidebar: View {
       .padding(.horizontal, 9).frame(height: 30)
       .background(.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 8))
       .overlay { if typing { RoundedRectangle(cornerRadius: 8).stroke(.tint, lineWidth: 2) } }
-      .padding(.horizontal, 12)
+      .padding(.horizontal, 12).padding(.top, 12)
       .onChange(of: typing) { _, focused in space.search = focused }
       .onChange(of: space.search, initial: true) { _, asked in typing = asked }
 
@@ -181,14 +172,16 @@ struct Sidebar: View {
       }
       Divider()
       HStack(spacing: 6) {
-        Text(space.online ? "\(workers.filter(\.onDuty).count) on duty" : "Connecting…")
+        Button { space.dockVisible.toggle() } label: {
+          Label(space.dockVisible ? "Hide Dock" : "Show Dock", systemImage: "rectangle.leftthird.inset.filled")
+        }.buttonStyle(.plain).help("Toggle dock  ⇧⌘D")
         Spacer()
         RendererMenu(space: space) {
           Label("Renderers", systemImage: "square.3.layers.3d")
         }
       }.font(.callout).foregroundStyle(.secondary).padding(.horizontal, 16).frame(height: 36)
     }
-    .background(Color.sidebar(scheme))
+    .background(Color(rgb: scheme == .dark ? 0x19191c : 0xf0f1f4), ignoresSafeAreaEdges: [])
   }
 
   private func tray(_ waiting: [Worker]) -> some View {
