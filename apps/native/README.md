@@ -11,9 +11,8 @@ The existing `tower app` stays available independently.
 With Tower running, open `apps/native/out/Tower Native.app`. Start Tower with `tower up` in a terminal
 if needed. Closing the app leaves workers running.
 
-- The macOS toolbar runs across the window. The sidebar toggle, **New Worker** and the waiting
-  menu sit next to the window buttons. The task, callsign, floor and status line up with the
-  workspace. Use the buttons on the right to switch views, split or open a separate window.
+- The header matches the dock. The sidebar toggle, **New Worker** and the waiting menu sit next
+  to the window buttons. The task, callsign, floor and status line up with the workspace.
 - Use **⌘K** to find a worker by name, task, activity, floor, branch, runtime or status. Each card
   shows the status and age above the current tool, request or reply. Hover for more detail.
   **Waiting on you** folds above the floors, oldest wait first.
@@ -26,9 +25,10 @@ if needed. Closing the app leaves workers running.
   Extensions appear beside them as space permits. The arrow lists the remaining worker views.
   Narrow windows use icons for the core views.
 - **⌘ + backslash** opens two views of one worker, initially Terminal and Brief when available.
-  The toolbar and file tabs change the view beside Terminal. Use either pane’s own menu to
-  replace Terminal too. With two other views open, the toolbar changes the focused side.
-  Choosing an open view focuses it. **⌃Tab** switches focus. The underline marks the other view.
+  Each pane has its own switcher. A dimmed choice is open on the other side. The accent line
+  marks the focused pane. **⌃Tab** moves focus. View shortcuts and shared file tabs open beside
+  Terminal, or in the focused pane when neither side shows Terminal. A shortcut to a visible
+  view focuses it.
   Choosing another worker switches both panes together. Drag the divider to resize or double-click
   to split evenly. Your proportions survive trips to a renderer or a browser tab.
   Use **⌘⇧O** or **Open in New Window** to see a second worker.
@@ -46,10 +46,12 @@ The **…** menu includes **Open in Browser**.
 
 ![A worker’s HTML file open beside its terminal](shown.png)
 
-- A worker’s files and links appear as tabs above the workspace, newest first. Click a title to
+- A worker’s files and links appear as tabs above the workspace, newest first. In a split, the tabs
+  move into the header. The half-filled rectangle shows which pane will open a file. Click a title to
   open it. **⌘4** opens the latest one. The paperclip on any worker card jumps straight to
   that worker’s latest file. You can also click a file inside Brief.
 - **⌥-click** a file tab or choose **Open Beside** from its context menu to start a split.
+  With a split open, right-click a file to choose **Open on Left** or **Open on Right**.
   The active tab has buttons for Finder (local files) and a browser tab. Right-click for
   **Open in New Window**, **Open in Editor** or **Copy Path**. Links offer **Copy Link**.
 - **⌘W** closes the focused file tab in this window. **Shown** opens the overview.
@@ -61,8 +63,8 @@ The **…** menu includes **Open in Browser**.
 
 The Tower icon at the top of the dock returns to **Workers**. Pick a renderer below it to use the
 full workspace. **⌃0** returns to the split, **⌃1** through **⌃9** go to the first nine dock items,
-and **⌘⇧D** or the button at the foot of the sidebar hides or shows the dock. The **Renderers** menu
-also lists renderers hidden from the dock.
+and **⌘⇧D** hides or shows the dock. Its grid menu lists **Other Renderers** hidden from the rail.
+When the dock is hidden, **Show Dock** and **Renderers** appear below the floors.
 
 ![Lobby filling the workspace beside the native dock](renderer.png)
 
@@ -119,7 +121,8 @@ npm run -s sandbox -- down
 Start a sandbox worker with **⌘⇧N**, split its terminal, open a global renderer and return to the split.
 Show a file from that worker, open it with **⌘4** and close it with **⌘W**. Try a second worker and
 verify both panes switch together. Open two local pages in different browser tabs, switch between
-them, then return to the same split with **⌃0**.
+them, then return to the same split with **⌃0**. Drag the window narrower and wider in one motion.
+Try each pane’s switcher.
 The sandbox uses stand-in runtimes. Its worker terminals are real PTYs.
 
 ## Preview limits

@@ -1,5 +1,21 @@
 import SwiftUI
 
+extension ColorScheme {
+  var rail: Color { Color(rgb: self == .dark ? 0x101013 : 0xe3e5ea) }
+}
+
+struct RendererChoices: View {
+  let space: Workspace
+
+  var body: some View {
+    ForEach(space.renderers) { entry in
+      Button(entry.title(on: space.board)) { space.openRenderer(entry.name) }
+    }
+    Divider()
+    Button("Refresh Renderers") { space.refreshRenderers() }
+  }
+}
+
 /** The rail is derived from the current renderer catalogue, Dock's settings and WebKit's open tabs. */
 enum DockItem: Identifiable {
   case renderer(Renderer)
@@ -239,10 +255,18 @@ struct NativeDock: View {
       SymbolButton(name: "plus", title: "New browser tab  ⌘T") { space.browser.open(nil) }
         .padding(3).background(.primary.opacity(0.075), in: RoundedRectangle(cornerRadius: 8))
       Menu {
+        let other = space.renderers.filter { renderer in !items.contains { $0.id == "renderer/" + renderer.name } }
         Button("New Browser Tab") { space.browser.open(nil) }
         Divider()
         ForEach(items) { item in
           Button(item.label(on: space.board)) { space.visit(item) }
+        }
+        if !other.isEmpty {
+          Menu("Other Renderers") {
+            ForEach(other) { entry in
+              Button(entry.title(on: space.board)) { space.openRenderer(entry.name) }
+            }
+          }
         }
         Divider()
         Button("Refresh Renderers") { space.refreshRenderers() }
@@ -255,7 +279,7 @@ struct NativeDock: View {
     }
     .padding(.top, 8).padding(.bottom, 10)
     .frame(width: 54)
-    .background(Color(rgb: scheme == .dark ? 0x101013 : 0xe3e5ea), ignoresSafeAreaEdges: [])
+    .background(scheme.rail, ignoresSafeAreaEdges: [])
     .padding(.trailing, 1).overlay(alignment: .trailing) { Divider() }
   }
 

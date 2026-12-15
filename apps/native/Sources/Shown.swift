@@ -20,40 +20,29 @@ extension Showing {
 struct ShownTabs: View {
   let space: Workspace
   let card: Worker
+  var compact = false
   @State private var fresh: String?
-  private var compact: Bool {
-    let sidebar = space.sidebar ? space.sidebarWidth : 0
-    let dock: CGFloat = space.dockVisible ? 55 : 0
-    return space.right != nil && space.windowWidth - sidebar - dock < 700
-  }
   private var visible: [Showing] { card.shown.filter { !space.closedShowings.contains($0.id) } }
 
   var body: some View {
     HStack(spacing: 9) {
-      if space.right != nil, let left = space.left {
-        pane(left, side: .left)
-        Divider().frame(height: 18)
-      }
       overview
       Divider().frame(height: 16)
       tabs
-      if let right = space.right {
-        Divider().frame(height: 18)
-        pane(right, side: .right)
-      }
     }
     .font(.system(size: 12))
-    .padding(.leading, space.right == nil ? 16 : 9).padding(.trailing, 9)
     .frame(height: 37)
-    .background(Color(nsColor: .windowBackgroundColor), ignoresSafeAreaEdges: [])
-    .overlay(alignment: .bottom) { Divider() }
   }
 
   private var overview: some View {
     HStack(spacing: 1) {
       Button { space.tab(gallery) } label: {
         HStack(spacing: 5) {
-          Image(systemName: "square.grid.2x2")
+          if space.right == nil {
+            Image(systemName: "square.grid.2x2")
+          } else {
+            Image(systemName: space.tabSide == .left ? "rectangle.lefthalf.inset.filled" : "rectangle.righthalf.inset.filled")
+          }
           if !compact { Text("Shown").fontWeight(.medium) }
           Text(String(card.shown.count)).font(.system(size: 10, weight: .semibold)).monospacedDigit()
             .padding(.horizontal, 5).frame(minWidth: 16, minHeight: 16)
@@ -62,7 +51,9 @@ struct ShownTabs: View {
       }
       .buttonStyle(.plain)
       .foregroundStyle(space.pane?.view == gallery ? Color.accentColor : .secondary)
-      .help("Browse all shown files and links").accessibilityLabel("Shown · \(card.shown.count)")
+      .help(space.right == nil ? "Browse all shown files and links" :
+        space.tabSide == .left ? "Open shown files on the left" : "Open shown files on the right")
+      .accessibilityLabel("Shown · \(card.shown.count)")
       Menu {
         ForEach(card.shown) { item in
           Button { space.tab(item.id) } label: {
@@ -107,18 +98,6 @@ struct ShownTabs: View {
       }
     }
   }
-
-  private func pane(_ pane: Pane, side: Side) -> some View {
-    let close = SymbolButton(name: "xmark", title: side == .left ? "Close left pane" : "Close right pane") {
-      space.close(side)
-    }
-    return HStack(spacing: 3) {
-      if side == .left { close.scaleEffect(0.8) }
-      PanelMenu(space: space, card: card, current: pane.view, side: side)
-        .foregroundStyle(space.side == side ? Color.primary : .secondary)
-      if side == .right { close.scaleEffect(0.8) }
-    }.fixedSize()
-  }
 }
 
 private struct ShownTab: View {
@@ -131,6 +110,12 @@ private struct ShownTab: View {
 
   private var active: Bool { space.pane?.view == item.id }
   private var visible: Bool { space.left?.view == item.id || space.right?.view == item.id }
+
+  private var hint: String {
+    if visible { return "" }
+    if space.right == nil { return "\n⌥-click to open beside" }
+    return space.tabSide == .left ? "\nOpen on the left" : "\nOpen on the right"
+  }
 
   var body: some View {
     // Reserve a complete row of actions, even if this tab becomes active in a narrow split.
@@ -148,7 +133,7 @@ private struct ShownTab: View {
         }
         .padding(.leading, 9).padding(.trailing, 3).frame(height: 27).contentShape(Rectangle())
       }
-      .help(item.label + "\n" + item.target + (visible ? "" : "\n⌥-click to open beside"))
+      .help(item.label + "\n" + item.target + hint)
       .accessibilityAddTraits(active ? .isSelected : [])
       if active {
         if item.kind == .file {
@@ -169,7 +154,12 @@ private struct ShownTab: View {
     .buttonStyle(.plain)
     .onHover { hover = $0 }
     .contextMenu {
-      Button("Open Beside") { space.show(item.id, in: space.opposite) }.disabled(visible)
+      if space.right == nil {
+        Button("Open Beside") { space.show(item.id, in: .right) }.disabled(visible)
+      } else if !visible {
+        Button("Open on Left") { space.show(item.id, in: .left) }
+        Button("Open on Right") { space.show(item.id, in: .right) }
+      }
       Button("Open in New Window") { openWindow(value: Pane(card.id, item.id)) }
       Button("Open in Browser Tab") { space.openInBrowser(item) }
       Divider()

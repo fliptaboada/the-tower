@@ -1,25 +1,5 @@
 import SwiftUI
 
-struct RendererMenu<Content: View>: View {
-  let space: Workspace
-  @ViewBuilder let label: () -> Content
-
-  var body: some View {
-    Menu {
-      ForEach(space.renderers) { renderer in
-        Button { space.openRenderer(renderer.name) } label: {
-          if space.renderer == renderer.name {
-            Label(renderer.title(on: space.board), systemImage: "checkmark")
-          } else { Text(renderer.title(on: space.board)) }
-        }
-      }
-      Divider()
-      Button("Refresh Renderers") { space.refreshRenderers() }
-    } label: { label() }
-    .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).disabled(!space.online)
-  }
-}
-
 extension ToolbarContent {
   // macOS 26 otherwise draws a shared button background around static titles and text fields.
   @ToolbarContentBuilder func ungroupedTitle() -> some ToolbarContent {
@@ -40,15 +20,9 @@ struct RendererBar: ToolbarContent {
       }.help("Back to workers  ⌘[")
     }
     ToolbarItem(placement: .principal) {
-      RendererMenu(space: space) {
-        HStack(spacing: 6) {
-          Image(systemName: "square.3.layers.3d").foregroundStyle(.secondary)
-          Text(space.renderers.first { $0.name == name }?.title(on: space.board) ?? name)
-            .font(.headline).lineLimit(1).frame(maxWidth: 230)
-          Image(systemName: "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(.secondary)
-        }.fixedSize().padding(.horizontal, 6).contentShape(Rectangle())
-      }
-    }
+      Text(space.renderers.first { $0.name == name }?.title(on: space.board) ?? name)
+        .font(.headline).lineLimit(1).frame(maxWidth: 230)
+    }.ungroupedTitle()
     ToolbarItemGroup(placement: .primaryAction) {
       Button(action: space.reloadCurrent) { Label("Reload renderer", systemImage: "arrow.clockwise") }.help("Reload renderer  ⌘R")
       Button { NSWorkspace.shared.open(tower.renderer(name)) } label: {
@@ -68,44 +42,6 @@ private func symbol(_ id: String) -> String {
   }
 }
 
-struct PanelMenu: View {
-  let space: Workspace
-  let card: Worker
-  let current: String
-  let side: Side
-
-  var body: some View {
-    let choices = card.views
-    let document = card.showing(current)
-    let title = document?.label ?? choices.first(where: { $0.id == current })?.label ?? "View"
-    Menu {
-      ForEach(choices) { panel in
-        Button { space.show(panel.id, in: side) } label: {
-          Label(panel.label, systemImage: symbol(panel.id))
-        }
-      }
-      if !card.shown.isEmpty {
-        Section("Shown") {
-          ForEach(card.shown) { item in
-            Button { space.show(item.id, in: side) } label: { Label(item.label, systemImage: item.symbol) }
-          }
-        }
-      }
-    } label: {
-      // An extension's label can be longer than the pane. Keep Split and Close within reach.
-      HStack(spacing: 5) {
-        Image(systemName: document?.symbol ?? symbol(current))
-        if document == nil {
-          Text(title).lineLimit(1).frame(maxWidth: card.shown.isEmpty ? 188 : 80)
-        }
-        Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
-      }
-      .font(.system(size: 12, weight: .medium)).fixedSize().frame(height: 27).contentShape(Rectangle())
-    }
-    .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).help(title).accessibilityLabel(title)
-  }
-}
-
 /** AppKit owns the traffic lights, dragging and full screen. The task leads the workspace.
  * Only the worker controls change width as the sidebar or dock moves. */
 struct WindowBar: ToolbarContent {
@@ -118,21 +54,16 @@ struct WindowBar: ToolbarContent {
         SymbolButton(name: "square.and.pencil", title: "New worker  ⇧⌘N", enabled: space.online) { space.creating = true }
       }.padding(.horizontal, 4)
     }.ungroupedTitle()
-    // A toolbar item which overflowed stops receiving size changes from SwiftUI.
-    // Refit the middle to this width even when a single resize skips past its old minimum.
-    ToolbarItem(id: "worker-\(Int(space.windowWidth))", placement: .principal) {
-      WorkerMiddle(space: space).frame(width: space.windowWidth - 274)
-    }.ungroupedTitle()
-    ToolbarItem(placement: .primaryAction) {
-      WorkerControls(space: space)
-    }.ungroupedTitle()
   }
 }
 
-private struct WorkerMiddle: View {
+/** The variable-width content shares the toolbar's safe area, outside its overflow layout.
+ * Its identity and hit targets stay in place throughout a live resize. */
+struct WorkerHeader: View {
   let space: Workspace
+  let width: CGFloat
+
   var body: some View {
-    let width = space.windowWidth
     let edge = space.sidebar ? space.sidebarWidth + (space.dockVisible ? 55 : 0) : (width < 830 ? 172 : 270)
     let room = width - edge
     HStack(spacing: 0) {
@@ -141,97 +72,120 @@ private struct WorkerMiddle: View {
           .frame(width: edge - 172, alignment: .trailing).padding(.trailing, 12)
       }
       Divider().frame(height: 24)
-      WorkerHeading(space: space, width: room)
+      WorkerHeading(space: space)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 15)
-      if let card = space.worker { WorkerSwitcher(space: space, card: card, width: room) }
+      if let card = space.worker {
+        if space.right == nil {
+          WorkerSwitcher(space: space, card: card, side: .left, width: room - 348)
+        } else if !card.shown.isEmpty {
+          ShownTabs(space: space, card: card, compact: room < 794)
+            .id(card.id)
+            .frame(width: max(234, min(room - 325, room * 0.59, 218 + 177 * CGFloat(card.shown.count))))
+        }
+      }
+      WorkerControls(space: space).padding(.leading, 12)
     }
   }
 }
 
-/** The same switcher controls one pane or the view alongside Terminal.
- * At small sizes keep direct targets for the core views and fold the extensions into a menu. */
+/** One switcher per visible pane. A view already in its neighbour is dimmed so that a press here
+ * never replaces a view over there. The shared file tabs and keyboard shortcuts can still focus it. */
 private struct WorkerSwitcher: View {
   let space: Workspace
   let card: Worker
+  let side: Side
   let width: CGFloat
   @State private var hovered: String?
   @Environment(\.colorScheme) private var scheme
 
-  private var core: [Worker.Panel] { card.views.filter { [terminal, brief, changes].contains($0.id) } }
-  private var more: [Worker.Panel] { card.panels.filter { ![brief, changes, gallery].contains($0.id) } }
-  private var count: Int { width >= 1010 ? 2 : width >= 818 ? 1 : 0 }
-  private var selected: String? { space.pane?.view }
-  private var other: String? { space.side == .right ? space.left?.view : space.right?.view }
+  private var split: Bool { space.right != nil }
+  private var selected: String? { (side == .left ? space.left : space.right)?.view }
+  private var peer: String? { (side == .left ? space.right : space.left)?.view }
+  private var name: String { side == .left ? "left" : "right" }
+  private var available: CGFloat { width - (split && !card.shown.isEmpty ? 95 : 0) }
+  private var iconsOnly: Bool { available < 240 || (split && width < 315) }
 
   var body: some View {
-    // Keep the core targets in place. If an extension was chosen from More,
-    // use the last available slot to name it while it is active.
-    let extra = more
+    let core = card.views.filter { [terminal, brief, changes].contains($0.id) }
+    let extra = card.panels.filter { ![brief, changes, gallery].contains($0.id) }
+    let count = available >= 534 ? 2 : available >= 416 ? 1 : 0
+    // Keep the core targets in place. Give an active extension the last available slot.
     var pinned = Array(extra.prefix(count))
     if count > 0, let active = extra.dropFirst(count).first(where: { $0.id == selected }) {
       pinned[count - 1] = active
     }
-    return switcher(pinned, overflow: extra.filter { !pinned.contains($0) })
-  }
-
-  private func switcher(_ pinned: [Worker.Panel], overflow: [Worker.Panel]) -> some View {
-    HStack(spacing: 2) {
-      ForEach(core + pinned) { item in
-        segment(item)
-      }
-      if !overflow.isEmpty {
-        let current = overflow.first { $0.id == selected }
-        Menu {
-          ForEach(overflow) { panel in
-            Button { space.tab(panel.id) } label: {
-              if selected == panel.id { Label(panel.label, systemImage: "checkmark") }
-              else { Text(panel.label) }
-            }
-          }
-        } label: {
-          HStack(spacing: 3) {
-            if let current, width >= 578 { Text(current.label).lineLimit(1).frame(maxWidth: 59) }
-            Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold))
-          }
-          .padding(.horizontal, 7).frame(minWidth: 26, minHeight: 26)
-          .background { highlight(current != nil, over: false) }
-          .contentShape(Rectangle())
-        }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
-          .accessibilityLabel(current?.label ?? "More worker views").help(current?.label ?? "More worker views")
-      }
+    let overflow = extra.filter { !pinned.contains($0) }
+    return HStack(spacing: 2) {
+      ForEach(core + pinned) { item in segment(item) }
+      if !overflow.isEmpty || (split && !card.shown.isEmpty) { more(overflow) }
     }
     .font(.system(size: 12, weight: .medium))
     .padding(3)
-    .background(.primary.opacity(0.073), in: RoundedRectangle(cornerRadius: 9))
-    .overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(.primary.opacity(0.045)) }
+    .background(.primary.opacity(split ? 0.045 : 0.075), in: RoundedRectangle(cornerRadius: 9))
+    .overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(.primary.opacity(0.055)) }
     .fixedSize()
+    .accessibilityElement(children: .contain)
+    .accessibilityLabel(split ? "Change \(name) pane" : "Worker views")
+  }
+
+  private func more(_ overflow: [Worker.Panel]) -> some View {
+    let file = card.showing(selected)
+    let active = overflow.first { $0.id == selected }
+    let title = file?.label ?? active?.label ?? (split && selected == gallery ? "Shown" : nil)
+    let help = title ?? (split ? "More views for the \(name) pane" : "More worker views")
+    return Menu {
+      ForEach(overflow) { panel in
+        Button { space.show(panel.id, in: side) } label: {
+          Label(panel.label, systemImage: panel.id == selected ? "checkmark" : symbol(panel.id))
+        }.disabled(panel.id == peer)
+      }
+      if split, !card.shown.isEmpty {
+        Section("Shown") {
+          Button("All Shown Files") { space.show(gallery, in: side) }.disabled(peer == gallery)
+          ForEach(card.shown) { item in
+            Button { space.show(item.id, in: side) } label: {
+              Label(item.label, systemImage: selected == item.id ? "checkmark" : item.symbol)
+            }.disabled(item.id == peer)
+          }
+        }
+      }
+    } label: {
+      HStack(spacing: 4) {
+        if let title {
+          if let file { Image(systemName: file.symbol) }
+          if width >= 215 { Text(title).lineLimit(1).truncationMode(.middle).frame(maxWidth: split ? 86 : 60) }
+          else if file == nil, let selected { Image(systemName: symbol(selected)) }
+        }
+        Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold))
+      }
+      .padding(.horizontal, 7).frame(minWidth: 26, minHeight: 26)
+      .background { highlight(title != nil, over: false) }
+      .contentShape(Rectangle())
+    }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+      .accessibilityLabel(help).help(help)
   }
 
   private func segment(_ item: Worker.Panel) -> some View {
     let on = selected == item.id
+    let elsewhere = peer == item.id
     let shortcut = [terminal: "  ⌘1", brief: "  ⌘2", changes: "  ⌘3"][item.id] ?? ""
-    return Button { space.tab(item.id) } label: {
+    let hint = elsewhere ? "Already open on the \(side == .left ? "right" : "left")"
+      : split ? "Show \(item.label) on the \(name)" : item.label + shortcut
+    return Button { space.show(item.id, in: side) } label: {
       HStack(spacing: 5) {
-        if width >= 742 || width < 578 {
-          Image(systemName: symbol(item.id))
-            .foregroundStyle(on ? Color.primary : .secondary)
+        if available >= 335 || iconsOnly {
+          Image(systemName: symbol(item.id)).foregroundStyle(on ? Color.primary : .secondary)
         }
-        if width >= 578 {
-          Text(item.label).lineLimit(1).frame(maxWidth: 59)
-        }
+        if !iconsOnly { Text(item.label).lineLimit(1).frame(maxWidth: 59) }
       }
-      .foregroundStyle(on || hovered == item.id ? Color.primary : Color.primary.opacity(0.77))
-      .padding(.horizontal, width < 578 ? 8 : 9).frame(height: 26)
-      .background { highlight(on, over: hovered == item.id) }
-      .overlay(alignment: .bottom) {
-        if other == item.id { Capsule().fill(Color.accentColor).frame(width: 12, height: 2) }
-      }
+      .foregroundStyle(on || hovered == item.id ? Color.primary : Color.primary.opacity(0.8))
+      .padding(.horizontal, iconsOnly ? 7 : 9).frame(height: 26)
+      .background { highlight(on, over: hovered == item.id && !elsewhere) }
       .contentShape(Rectangle())
     }
-    .buttonStyle(.plain)
-    .help(item.label + (space.pane?.view == terminal && space.right != nil && item.id != terminal
-                       ? " beside Terminal" : "") + shortcut).accessibilityLabel(item.label)
+    .buttonStyle(.plain).disabled(elsewhere)
+    .help(hint).accessibilityLabel(item.label).accessibilityHint(hint)
     .accessibilityAddTraits(on ? .isSelected : [])
     .onHover { over in
       if over { hovered = item.id } else if hovered == item.id { hovered = nil }
@@ -239,8 +193,11 @@ private struct WorkerSwitcher: View {
   }
 
   private func highlight(_ selected: Bool, over: Bool) -> some View {
-    RoundedRectangle(cornerRadius: 6)
-      .fill(selected ? (scheme == .dark ? Color(rgb: 0x52525a) : .white) : .primary.opacity(over ? 0.06 : 0))
+    let active = split && space.side == side
+    let fill = active ? Color.accentColor.opacity(scheme == .dark ? 0.32 : 0.16)
+      : scheme == .dark ? Color(rgb: 0x48484f) : .white
+    return RoundedRectangle(cornerRadius: 6)
+      .fill(selected ? fill : .primary.opacity(over ? 0.08 : 0))
       .shadow(color: .black.opacity(selected ? 0.15 : 0), radius: 1.3, y: 1)
   }
 }
@@ -262,11 +219,6 @@ private struct WorkerControls: View {
         Button("New Worker…") { space.creating = true }.disabled(!space.online)
         Button("Next Waiting Worker") { space.nextWait() }.disabled(space.board?.waiting.isEmpty != false)
         Divider()
-        Menu("Renderers") {
-          ForEach(space.renderers) { entry in
-            Button(entry.title(on: space.board)) { space.openRenderer(entry.name) }
-          }
-        }
         if let tower = space.tower {
           Button("Open in Browser") {
             var url = tower.home
@@ -325,7 +277,6 @@ private struct WorkerSummary: View {
 
 private struct WorkerHeading: View {
   let space: Workspace
-  let width: CGFloat
 
   var body: some View {
     if let card = space.worker {
@@ -334,13 +285,11 @@ private struct WorkerHeading: View {
         HStack(spacing: 5) {
           Lamp(card: card)
           Text(card.callsign).fontWeight(.semibold).layoutPriority(1)
-          Text("·")
-          Text(card.floor)
-          Text("·")
-          Text(card.status)
-          if width > 740 {
-            Text("·")
-            Text(card.runtime)
+          ViewThatFits(in: .horizontal) {
+            Text("·  \(card.floor)  ·  \(card.status)  ·  \(card.runtime)").fixedSize()
+            Text("·  \(card.floor)  ·  \(card.status)").fixedSize()
+            Text("·  \(card.status)").fixedSize()
+            Color.clear.frame(width: 0, height: 1)
           }
         }.font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
       }
@@ -394,18 +343,29 @@ private struct PaneView: View {
 
   var body: some View {
     VStack(spacing: 0) {
-      if space.right != nil, card?.shown.isEmpty == true {
-        paneBar
-        Divider()
+      if space.right != nil, let card {
+        GeometryReader { size in
+          HStack(spacing: 4) {
+            WorkerSwitcher(space: space, card: card, side: side, width: size.size.width - 52)
+            Spacer(minLength: 0)
+            SymbolButton(name: "xmark", title: side == .left ? "Close left pane" : "Close right pane") {
+              space.close(side)
+            }.scaleEffect(0.8)
+          }
+          .padding(.leading, 10).padding(.trailing, 7)
+          .frame(maxHeight: .infinity)
+        }
+        .frame(height: 40)
+        .background(Color(nsColor: .windowBackgroundColor), ignoresSafeAreaEdges: [])
+        .overlay(alignment: .bottom) {
+          if space.side == side { Color.accentColor.frame(height: 2) } else { Divider() }
+        }
       }
       surface
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .id(space.reload[side] ?? 0)
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
-    .overlay(alignment: .top) {
-      if space.right != nil, space.side == side { Color.accentColor.frame(height: 2).allowsHitTesting(false) }
-    }
     .background(PanePress {
       guard space.showingWorkers else { return }
       if space.side != side { space.focus(side) } else { space.acted() }
@@ -475,18 +435,6 @@ private struct PaneView: View {
     if let peer = side == .left ? space.right : space.left { excluded.insert(peer.view) }
     return WebPane(space: space, tower: tower, page: .worker(pane, excluding: excluded),
                    focused: focused && pane.view != terminal, token: space.focusToken)
-  }
-
-  private var paneBar: some View {
-    HStack(spacing: 7) {
-      if let card {
-        PanelMenu(space: space, card: card, current: pane.view, side: side)
-      }
-      Spacer(minLength: 1)
-      SymbolButton(name: "xmark", title: "Close pane") { space.close(side) }.scaleEffect(0.8)
-    }
-    .padding(.leading, 14).padding(.trailing, 7).frame(height: 37)
-    .background(Color.accentColor.opacity(space.side == side ? 0.065 : 0), ignoresSafeAreaEdges: [])
   }
 }
 

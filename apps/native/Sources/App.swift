@@ -84,11 +84,7 @@ private struct ViewActions: View {
     }
     Divider()
     Button("Reload") { space?.reloadCurrent() }.keyboardShortcut("r")
-    Menu("Renderer") {
-      ForEach(space?.renderers ?? []) { renderer in
-        Button(renderer.title(on: space?.board)) { space?.openRenderer(renderer.name) }
-      }
-    }
+    if let space { Menu("Renderer") { RendererChoices(space: space) } }
   }
 }
 
@@ -116,27 +112,37 @@ private struct WorkspaceView: View {
   @Binding var current: Workspace?
   @State private var space = Workspace()
   @Environment(\.controlActiveState) private var active
+  @Environment(\.colorScheme) private var scheme
 
   var body: some View {
-    HStack(spacing: 0) {
-      if space.dockVisible {
-        NativeDock(space: space)
+    GeometryReader { layout in
+      VStack(spacing: 0) {
+        if space.showingWorkers {
+          WorkerHeader(space: space, width: layout.size.width)
+            .frame(height: max(42, layout.safeAreaInsets.top))
+            .padding(.leading, 160).padding(.trailing, 7)
+        }
+        HStack(spacing: 0) {
+          if space.dockVisible {
+            NativeDock(space: space)
+          }
+          stage
+        }
       }
-      stage
+      .ignoresSafeArea(.container, edges: space.showingWorkers ? .top : [])
+      .toolbar {
+        if let tab = space.foregroundTab, let page = space.browser.tabs[tab.id] {
+          BrowserBar(space: space, tab: tab, page: page, width: layout.size.width)
+        } else if let name = space.renderer, let tower = space.tower {
+          RendererBar(space: space, tower: tower, name: name)
+        } else {
+          WindowBar(space: space)
+        }
+      }
     }
     .frame(minWidth: (space.sidebar ? space.sidebarWidth + 592 : 660) + (space.dockVisible ? 55 : 0), minHeight: 480)
-    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { space.windowWidth = $0 }
-    .toolbarBackground(.visible, for: .windowToolbar)
-    .toolbarBackground(Color(nsColor: .windowBackgroundColor), for: .windowToolbar)
-    .toolbar {
-      if let tab = space.foregroundTab, let page = space.browser.tabs[tab.id] {
-        BrowserBar(space: space, tab: tab, page: page, width: space.windowWidth)
-      } else if let name = space.renderer, let tower = space.tower {
-        RendererBar(space: space, tower: tower, name: name)
-      } else {
-        WindowBar(space: space)
-      }
-    }
+    .background(scheme.rail, ignoresSafeAreaEdges: .top)
+    .toolbarBackground(.hidden, for: .windowToolbar)
     .background(WindowShortcuts(space: space))
     .navigationTitle(space.foregroundTab?.label ?? space.renderer ?? space.worker?.callsign ?? "Tower Native")
     .task(id: space.reconnect) { await space.connect(initial: initial) }
@@ -166,8 +172,11 @@ private struct WorkspaceView: View {
             .help("Drag to resize the sidebar. Double-click to reset.")
         }
         VStack(spacing: 0) {
-          if let card = space.board?.worker(space.left?.workerID), !card.shown.isEmpty {
+          if space.right == nil, let card = space.board?.worker(space.left?.workerID), !card.shown.isEmpty {
             ShownTabs(space: space, card: card).id(card.id)
+              .padding(.leading, 16).padding(.trailing, 9)
+              .background(Color(nsColor: .windowBackgroundColor), ignoresSafeAreaEdges: [])
+              .overlay(alignment: .bottom) { Divider() }
           }
           feedback
           content

@@ -10,7 +10,7 @@
   "refs": ["hub/src/app.ts#openApp", "hub/src/app.ts#infoPlist", "hub/src/app.ts#renderIcon", "hub/apps/macos/icon.svg", "hub/src/cli.ts", "hub/apps/macos/Sources/Tower.swift#Tower", "hub/apps/macos/Sources/Tower.swift#defaultRenderer", "hub/apps/macos/Sources/App.swift#start", "hub/apps/macos/Sources/App.swift#TowerWebView", "hub/apps/macos/Sources/App.swift#AppDelegate", "hub/apps/macos/Sources/App.swift#webViewDidRequestPointerLock", "hub/apps/macos/Sources/Find.swift#FindBar", "hub/apps/macos/Sources/App.swift#TowerWindow", "hub/apps/macos/Sources/Attention.swift#Attention", "hub/src/shared/waits.ts#heededWaits", "hub/src/shared/waits.ts#transitions",
     "hub/apps/macos/Sources/Browser.swift#Browser", "hub/apps/macos/Sources/BrowserSocket.swift#BrowserSocket",
     "hub/scripts/build-native.ts", "hub/apps/native/Sources/Workspace.swift#Workspace", "hub/apps/native/Sources/Transport.swift#Tower", "hub/apps/native/Sources/Terminal.swift#TerminalSurface", "hub/apps/native/core.ts#boardReader", "hub/apps/native/core.ts#crewsOn", "hub/apps/native/Sources/Sidebar.swift#Sidebar", "hub/apps/native/core.ts#terminalReader", "hub/src/shared/term-view.ts#termHandlers", "hub/src/shared/termkeys.ts#terminalBytes", "hub/apps/native/Sources/WebPane.swift#WebPane", "hub/apps/native/panel.html",
-    "hub/apps/native/Sources/Panes.swift#WorkerPanes", "hub/apps/native/Sources/Panes.swift#WindowBar", "hub/apps/native/Sources/Shown.swift#ShownTabs", "hub/apps/native/Sources/Dock.swift#NativeDock", "hub/apps/native/Sources/BrowserPane.swift#BrowserBar"]
+    "hub/apps/native/Sources/Panes.swift#WorkerPanes", "hub/apps/native/Sources/Panes.swift#WindowBar", "hub/apps/native/Sources/Panes.swift#WorkerHeader", "hub/apps/native/Sources/Shown.swift#ShownTabs", "hub/apps/native/Sources/Dock.swift#NativeDock", "hub/apps/native/Sources/BrowserPane.swift#BrowserBar"]
 }
 ---
 **Problem.** The tower lives in a browser tab, one among many: no Dock icon or window of its own, and it is gone with
@@ -95,17 +95,22 @@ to notify when it launches.
 The [sidebar](ref:hub/apps/native/Sources/Sidebar.swift#Sidebar) follows the page’s floor order and
 uses the [[crews]] tree in first-start order, including links to hires on other floors. Cards show the
 page’s status word and gist in two lines, with a shortcut to the latest showing. The inbox lists
-the board’s waits by age above the floors. The
-[window toolbar](ref:hub/apps/native/Sources/Panes.swift#WindowBar) spans the dock, sidebar and
-worker panes, with the selected task above the workspace, a menu for jumping to a waiting worker
-and direct controls for Terminal, Brief, Changes and worker extensions.
+the board’s waits by age above the floors.
+
+The [window toolbar](ref:hub/apps/native/Sources/Panes.swift#WindowBar) holds the fixed controls
+beside the Mac’s window buttons. The [worker header](ref:hub/apps/native/Sources/Panes.swift#WorkerHeader)
+fills the rest of the title bar in the window layout. Resizing keeps the same toolbar items.
+The header matches the dock, which handles global renderer selection.
 The [AppKit terminal](ref:hub/apps/native/Sources/Terminal.swift#TerminalSurface) presents the runtime’s
 actual PTY over `/mux`. It executes the [same rules](ref:hub/src/shared/term-view.ts#termHandlers) for
 watching, taking control and resizing as the [[web-tower]]. This matters when both clients show one worker.
 Each [workspace](ref:hub/apps/native/Sources/Workspace.swift#Workspace) has one worker selection.
 A [split](ref:hub/apps/native/Sources/Panes.swift#WorkerPanes) keeps its proportions as its two views
-follow that selection. The shared controls switch the view beside Terminal or the focused side
-when neither pane holds Terminal. Each pane’s own menu addresses that pane.
+follow that selection. Terminal, Brief, Changes and extension views share a switcher in the header
+in a single pane. In a split, one switcher sits over each pane and only changes that pane. A
+view open on the other side is dimmed. The shared file tabs move into the header and indicate
+their destination. File tabs and keyboard shortcuts open beside Terminal or in the focused pane
+if neither pane holds Terminal.
 [Shown tabs](ref:hub/apps/native/Sources/Shown.swift#ShownTabs) use the board’s showing subjects,
 newest first. A new showing of the same target replaces its open tab. Closing one hides the tab
 in this window and leaves it in the worker’s overview.

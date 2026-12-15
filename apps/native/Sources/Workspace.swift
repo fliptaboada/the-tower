@@ -61,7 +61,6 @@ final class Workspace: NSObject {
   private(set) var side = Side.left
   private(set) var closedShowings = Set<String>()
   private var underneath: [Side: String] = [:]
-  var windowWidth: CGFloat = 1320
   var sidebar = true
   var sidebarWidth: CGFloat = 312
   var query = ""
@@ -263,11 +262,9 @@ final class Workspace: NSObject {
 
   var opposite: Side { side == .left ? .right : .left }
 
-  // Keep Terminal in sight when switching views in a split. Each pane's own
-  // menu still addresses that pane, including replacing Terminal explicitly.
-  func tab(_ name: String) {
-    show(name, in: right != nil && pane?.view == terminal ? opposite : side)
-  }
+  // File tabs and shortcuts share a destination. A pane's own controls always address that pane.
+  var tabSide: Side { right != nil && pane?.view == terminal ? opposite : side }
+  func tab(_ name: String) { show(name, in: tabSide) }
 
   func show(_ view: String, in target: Side) {
     guard let worker, worker.offers(view) else { return }

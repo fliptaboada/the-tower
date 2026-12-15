@@ -76,6 +76,7 @@ struct ResizeHandle: NSViewRepresentable {
     var reset: CGFloat = 0
     private var offset: CGFloat = 0
 
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func resetCursorRects() { addCursorRect(bounds, cursor: .resizeLeftRight) }
     override func mouseDown(with event: NSEvent) {
       offset = event.locationInWindow.x - width
@@ -170,16 +171,19 @@ struct Sidebar: View {
           }
         }
       }
-      Divider()
-      HStack(spacing: 6) {
-        Button { space.dockVisible.toggle() } label: {
-          Label(space.dockVisible ? "Hide Dock" : "Show Dock", systemImage: "rectangle.leftthird.inset.filled")
-        }.buttonStyle(.plain).help("Toggle dock  ⇧⌘D")
-        Spacer()
-        RendererMenu(space: space) {
-          Label("Renderers", systemImage: "square.3.layers.3d")
-        }
-      }.font(.callout).foregroundStyle(.secondary).padding(.horizontal, 16).frame(height: 36)
+      if !space.dockVisible {
+        Divider()
+        HStack(spacing: 6) {
+          Button { space.dockVisible = true } label: {
+            Label("Show Dock", systemImage: "rectangle.leftthird.inset.filled")
+          }.buttonStyle(.plain).help("Show dock  ⇧⌘D")
+          Spacer()
+          Menu { RendererChoices(space: space) } label: {
+            Label("Renderers", systemImage: "square.3.layers.3d")
+          }
+          .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).disabled(!space.online)
+        }.font(.callout).foregroundStyle(.secondary).padding(.horizontal, 16).frame(height: 36)
+      }
     }
     .background(Color(rgb: scheme == .dark ? 0x19191c : 0xf0f1f4), ignoresSafeAreaEdges: [])
   }
