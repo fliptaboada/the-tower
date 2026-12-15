@@ -1,4 +1,4 @@
-import headless from '@xterm/headless'
+import headless, { type IBuffer, type IBufferCell } from '@xterm/headless'
 import serialize from '@xterm/addon-serialize'
 import graphemes from '@xterm/addon-unicode-graphemes'
 import type { LogEvent, SessionLog } from '../shared/model.ts'
@@ -143,14 +143,69 @@ export async function screenAt(log: SessionLog, until = Infinity): Promise<strin
   return rows
 }
 
+/** The serialize addon keeps OSC 8's underline but drops the target. Give just the addon a view
+ * whose scratch cells tag linked text with its link id. That leaves wrapping, cursor moves and
+ * styles to the addon. Identical labels can have different destinations. */
+const linkedScreen = (term: Terminal): (() => string) => {
+  // Like the addon (which reads _curAttrData), this uses xterm 6's internal attributes.
+  type Attributes = { hasExtendedAttrs(): number; extended: { urlId: number } }
+  const core = (term as unknown as { _core: {
+    _oscLinkService: { getLinkData(id: number): { id?: string; uri: string } | undefined }
+    _inputHandler: { _curAttrData: Attributes }
+  } })._core
+  const start = (id: number) => {
+    const link = core._oscLinkService.getLinkData(id)
+    if (!link || /[\x00-\x1f\x7f-\x9f]/.test(link.uri + (link.id ?? ''))) return ''
+    return '\x1b]8;' + (link.id ? 'id=' + link.id : '') + ';' + link.uri + '\x07'
+  }
+
+  const cells = (buffer: IBuffer): IBuffer => {
+    const getNullCell = () => {
+      const cell = buffer.getNullCell() as IBufferCell & Attributes
+      const chars = cell.getChars.bind(cell)
+      cell.getChars = () => {
+        const text = chars()
+        if (!text || !cell.hasExtendedAttrs() || !cell.extended.urlId) return text
+        const tag = '\0' + cell.extended.urlId + '\0'
+        return tag + text + tag
+      }
+      return cell
+    }
+    return Object.create(buffer, { getNullCell: { value: getNullCell } })
+  }
+  const buffer = {
+    get active() { return term.buffer.active },
+    get normal() { return cells(term.buffer.normal) },
+    get alternate() { return cells(term.buffer.alternate) },
+  }
+  const addon = new serialize.SerializeAddon()
+  addon.activate(Object.create(term, { buffer: { value: buffer } }))
+  return () => {
+    // NUL never occurs in printable cells. Cancel adjoining equal tags to emit one URI per run.
+    const runs = addon.serialize().replace(/\0(\d+)\0\0\1\0/g, '')
+    const screen = runs.replace(/\0(\d+)\0([^\0]+)\0\1\0/g, (_, id, text) => {
+      const open = start(Number(id))
+      return open ? open + text + '\x1b]8;;\x07' : text
+    })
+    // A viewer can join while a link is still being written.
+    const cursor = core._inputHandler._curAttrData
+    return screen + (cursor.hasExtendedAttrs() && cursor.extended.urlId ? start(cursor.extended.urlId) : '')
+  }
+}
+
 /** Watches `term` from now on; the returned function gives bytes that redraw its screen, modes included, on a real terminal. */
 export const serializer = (term: Terminal): (() => string) => {
   const ser = new serialize.SerializeAddon()
   term.loadAddon(ser as never)
+  let links: (() => string) | undefined
+  term.parser.registerOscHandler(8, () => {
+    links ??= linkedScreen(term)
+    return false
+  })
   const mouseEncoding = trackMouseEncoding(term)
   return () => {
     const encoding = mouseEncoding()
-    return ser.serialize() + (encoding ? `\x1b[?${encoding}h` : '')
+    return (links ? links() : ser.serialize()) + (encoding ? `\x1b[?${encoding}h` : '')
   }
 }
 
