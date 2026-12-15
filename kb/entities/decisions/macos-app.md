@@ -8,7 +8,7 @@
   "date": "2026-10-09",
   "reviewed": "2026-12-15",
   "refs": ["hub/src/app.ts#openApp", "hub/src/app.ts#infoPlist", "hub/src/app.ts#renderIcon", "hub/apps/macos/icon.svg", "hub/src/cli.ts", "hub/apps/macos/Sources/Tower.swift#Tower", "hub/apps/macos/Sources/Tower.swift#defaultRenderer", "hub/apps/macos/Sources/App.swift#start", "hub/apps/macos/Sources/App.swift#TowerWebView", "hub/apps/macos/Sources/App.swift#AppDelegate", "hub/apps/macos/Sources/App.swift#webViewDidRequestPointerLock", "hub/apps/macos/Sources/Find.swift#FindBar", "hub/apps/macos/Sources/App.swift#TowerWindow", "hub/apps/macos/Sources/Attention.swift#Attention", "hub/src/shared/waits.ts#heededWaits", "hub/src/shared/waits.ts#transitions",
-    "hub/scripts/build-native.ts", "hub/apps/native/Sources/Workspace.swift#Workspace", "hub/apps/native/Sources/Transport.swift#Tower", "hub/apps/native/Sources/Terminal.swift#TerminalSurface", "hub/apps/native/core.ts#boardReader", "hub/apps/native/core.ts#terminalReader", "hub/src/shared/term-view.ts#termHandlers", "hub/src/shared/termkeys.ts#terminalBytes", "hub/apps/native/Sources/WebPane.swift#WebPane", "hub/apps/native/panel.html"]
+    "hub/scripts/build-native.ts", "hub/apps/native/Sources/Workspace.swift#Workspace", "hub/apps/native/Sources/Transport.swift#Tower", "hub/apps/native/Sources/Terminal.swift#TerminalSurface", "hub/apps/native/core.ts#boardReader", "hub/apps/native/core.ts#crewsOn", "hub/apps/native/Sources/Sidebar.swift#Sidebar", "hub/apps/native/core.ts#terminalReader", "hub/src/shared/term-view.ts#termHandlers", "hub/src/shared/termkeys.ts#terminalBytes", "hub/apps/native/Sources/WebPane.swift#WebPane", "hub/apps/native/panel.html"]
 }
 ---
 **Problem.** The tower lives in a browser tab, one among many: no Dock icon or window of its own, and it is gone with
@@ -90,6 +90,8 @@ to notify when it launches.
 **Separate native preview.** [Tower Native](ref:hub/scripts/build-native.ts) is another client of the same
 [[renderer-api]]. It shares the icon with `tower app` and builds into its own bundle. Each window folds
 `/board/changes` with [the shared board logic](ref:hub/apps/native/core.ts#boardReader) in JavaScriptCore.
+The [sidebar](ref:hub/apps/native/Sources/Sidebar.swift#Sidebar) follows the page’s floor order and
+uses the [[crews]] tree in first-start order, including links to hires on other floors.
 The [AppKit terminal](ref:hub/apps/native/Sources/Terminal.swift#TerminalSurface) presents the runtime’s
 actual PTY over `/mux`. It executes the [same rules](ref:hub/src/shared/term-view.ts#termHandlers) for
 watching, taking control and resizing as the [[web-tower]]. This matters when both clients show one worker.

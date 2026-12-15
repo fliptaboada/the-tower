@@ -8,6 +8,7 @@ struct Worker: Decodable, Identifiable, Equatable {
   let context: Int?
   let enteredAt: Double
   let panels: [Panel]
+  let agents: [String]
 
   struct Panel: Decodable, Identifiable, Hashable {
     let id, label: String
@@ -25,6 +26,16 @@ struct Floor: Decodable, Identifiable, Equatable {
   let color: String?
   let spawn: Bool
   let cards: [Worker]
+  let rows: [CrewRow]
+}
+
+struct CrewRow: Decodable, Identifiable, Equatable {
+  enum Kind: String, Decodable { case worker, away, fold }
+  let kind: Kind
+  let worker: String
+  let guides: [Bool]
+  let foldedBy, label: String?
+  var id: String { kind.rawValue + "/" + worker }
 }
 
 struct Board: Decodable, Equatable {

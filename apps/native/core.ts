@@ -2,7 +2,7 @@
  * Runs in JavaScriptCore. Reuse the same reducers as Tower's other renderers without a DOM.
  * Only the fields painted by the native window cross into Swift, never whole board snapshots or patches.
  */
-import { can, cardSubject, changedBoard, type Board } from '/lib/board.js'
+import { can, cardSubject, cardsOf, changedBoard, crewFoldsOf, crewTreeIn, goneHome, goneHomeLine, hiresBy, type Board, type Card } from '/lib/board.js'
 import { current, gistOf, statusName } from '/lib/cards.js'
 import type { BoardMsg, ChangeMsg } from '/lib/client.js'
 import { terminalTheme } from '/lib/design.js'
@@ -15,11 +15,52 @@ import { plain } from '/lib/words.js'
 // The terminal machine ships in the bundle. The server only needs the existing board and routes.
 const REQUIRED_API = '2.83'
 
+type CrewRow = {
+  kind: 'worker' | 'away' | 'fold'
+  worker: string
+  guides: boolean[]
+  foldedBy?: string
+  label?: string
+}
+
+/** Same heads, hires and departures as the page. Each guide says whether its branch continues below this row. */
+function crewsOn(cards: Card[], everyone: Card[], everywhere: ReturnType<typeof hiresBy>) {
+  const rows: CrewRow[] = []
+  const ordered: Card[] = []
+  const hires = hiresBy(cards)
+  const fold = crewFoldsOf(cards)
+  const visit = (card: Card, guides: boolean[], foldedBy: string | undefined) => {
+    ordered.push(card)
+    rows.push({ kind: 'worker', worker: card.id, guides, foldedBy })
+    if (foldedBy) {
+      const children = hires(card)
+      children.forEach((child, i) => visit(child, [...guides, i + 1 < children.length], foldedBy))
+      return
+    }
+    const { drawn, home, folded } = fold(card)
+    const away = everywhere(card).filter(child => child.project !== card.project && !goneHome(everyone, child))
+    const below = (hasNext: boolean) => [...guides, hasNext || folded > 0]
+    drawn.forEach((child, i) => visit(child, below(i + 1 < drawn.length || away.length > 0), undefined))
+    away.forEach((child, i) => rows.push({ kind: 'away', worker: child.id, guides: below(i + 1 < away.length) }))
+    if (folded) {
+      rows.push({ kind: 'fold', worker: card.id, guides: [...guides, false], label: goneHomeLine(folded) })
+      home.forEach((child, i) => visit(child, [...guides, i + 1 < home.length], card.id))
+    }
+  }
+  for (const { card, depth } of crewTreeIn(cards, [])) if (!depth) visit(card, [], undefined)
+  // A finished independent worker leaves the sidebar, but an open pane and search can still show it.
+  const listed = new Set(ordered.map(card => card.id))
+  ordered.push(...cards.filter(card => !listed.has(card.id)))
+  return { rows, ordered }
+}
+
 function windowOf(board: Board, viewer: string) {
   const views = viewsOf(board).filter(v => v.cap !== 'tower' || ['tower/brief', 'tower/changes', 'tower/shown'].includes(v.id))
-  const floors = board.floors.map(f => ({
-    id: f.id, name: f.name, color: f.color, spawn: can(f, 'spawn'),
-    cards: f.cards.map(c => {
+  const everyone = cardsOf(board)
+  const everywhere = hiresBy(everyone)
+  const floors = [...board.floors].reverse().map(f => {
+    const { rows, ordered } = crewsOn(f.cards, everyone, everywhere)
+    const cards = ordered.map(c => {
       const offered = offeredIn(views, { id: 'card.panes', subject: 'card', holds: ['views'], scale: 'pane' }, {},
         ['region', 'run', 'display', 'go', 'bus', 'toast', 'notice', 'confirm', 'href', 'now'], cardSubject(c))
       const panels = offered
@@ -32,9 +73,11 @@ function windowOf(board: Board, viewer: string) {
         title: (prompt ? plain(prompt) : gistOf(c)?.text ?? statusName(c)).replace(/\s+/g, ' ').trim().slice(0, 240),
         status: statusName(c), attention: c.attention, live: c.live, onDuty: c.onDuty, context: c.context,
         enteredAt: c.enteredAt, panels,
+        agents: c.subagentRuns.filter(run => run.running).map(run => run.description),
       }
-    }),
-  }))
+    })
+    return { id: f.id, name: f.name, color: f.color, spawn: can(f, 'spawn'), cards, rows }
+  })
   return {
     floors, keys: board.keys, waiting: board.waiting.map(w => w.id),
     active: board.viewers.active, selected: board.viewers.selected?.[viewer],

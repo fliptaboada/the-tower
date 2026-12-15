@@ -54,6 +54,7 @@ struct SymbolButton: View {
 struct Sidebar: View {
   @Bindable var space: Workspace
   @State private var collapsed = Set<String>()
+  @State private var unfolded = Set<String>()
   @FocusState private var typing: Bool
   @Environment(\.openWindow) private var openWindow
 
@@ -71,6 +72,7 @@ struct Sidebar: View {
   }
 
   var body: some View {
+    let index = Dictionary(uniqueKeysWithValues: (board?.workers ?? []).map { ($0.id, $0) })
     VStack(spacing: 0) {
       HStack(spacing: 6) {
         Spacer()
@@ -141,17 +143,24 @@ struct Sidebar: View {
             } else {
               ForEach(board?.floors ?? []) { floor in
                 let cards = floor.cards.filter(matches)
-                if !cards.isEmpty || space.query.isEmpty { section(floor, cards) }
+                if !cards.isEmpty || space.query.isEmpty { section(floor, cards, index) }
               }
             }
-            if results.isEmpty, board != nil {
+            if board != nil, results.isEmpty || (!space.inbox && space.query.isEmpty && !results.contains(where: \.onDuty)) {
               Text(space.inbox ? "Nothing waiting" : space.query.isEmpty ? "No workers on duty" : "No matching workers")
                 .font(.callout).foregroundStyle(.secondary).padding(.top, 20)
             }
           }.padding(.horizontal, 9).padding(.bottom, 12)
         }
         .onChange(of: space.pane?.workerID) { _, id in
-          if let id { proxy.scrollTo(id) }
+          if let id, let selected = index[id] {
+            collapsed.remove(selected.project)
+            if let floor = board?.floors.first(where: { $0.id == selected.project }),
+               let owner = floor.rows.first(where: { $0.worker == id && $0.kind == .worker })?.foldedBy {
+              unfolded.insert(owner)
+            }
+            DispatchQueue.main.async { proxy.scrollTo(id) }
+          }
         }
       }
       Divider()
@@ -172,7 +181,7 @@ struct Sidebar: View {
     .background(.regularMaterial)
   }
 
-  private func section(_ floor: Floor, _ cards: [Worker]) -> some View {
+  private func section(_ floor: Floor, _ cards: [Worker], _ index: [String: Worker]) -> some View {
     let folded = collapsed.contains(floor.id) && space.query.isEmpty
     return VStack(spacing: 1) {
       Button {
@@ -184,11 +193,54 @@ struct Sidebar: View {
           Image(systemName: "folder").foregroundStyle(Color(floor: floor))
           Text(floor.name).fontWeight(.medium).lineLimit(1)
           Spacer()
-          Text(String(cards.count)).font(.caption).foregroundStyle(.secondary)
+          Text(String(space.query.isEmpty ? cards.filter(\.onDuty).count : cards.count)).font(.caption).foregroundStyle(.secondary)
         }.padding(.leading, 6).padding(.trailing, 11).frame(height: 28).contentShape(Rectangle())
       }.buttonStyle(.plain)
-      if !folded { ForEach(cards) { card in row(card) } }
+      if !folded {
+        if space.query.isEmpty {
+          ForEach(floor.rows) { entry in
+            if let card = index[entry.worker], entry.foldedBy.map(unfolded.contains) ?? true {
+              branch(entry, card).modifier(CrewGuides(lines: entry.guides))
+            }
+          }
+        } else {
+          ForEach(cards) { card in row(card) }
+        }
+      }
     }.padding(.bottom, 3)
+  }
+
+  @ViewBuilder private func branch(_ entry: CrewRow, _ card: Worker) -> some View {
+    switch entry.kind {
+    case .worker:
+      VStack(alignment: .leading, spacing: 0) {
+        row(card)
+        ForEach(Array(card.agents.enumerated()), id: \.offset) { _, description in
+          Label(description, systemImage: "arrow.triangle.branch")
+            .font(.caption).foregroundStyle(.secondary).lineLimit(1).help(description)
+            .padding(.leading, 34).padding(.bottom, 4)
+        }
+      }
+    case .away:
+      Button { space.select(card) } label: {
+        HStack(spacing: 6) {
+          Image(systemName: "arrow.up.right")
+          Text(card.callsign).fontWeight(.medium)
+          Text(card.floor).foregroundStyle(.secondary)
+        }.lineLimit(1).frame(maxWidth: .infinity, alignment: .leading).frame(height: 26).contentShape(Rectangle())
+      }
+      .buttonStyle(.plain).font(.caption).padding(.leading, 18)
+      .help("Go to \(card.callsign) on \(card.floor)")
+    case .fold:
+      let open = unfolded.contains(card.id)
+      Button {
+        if open { unfolded.remove(card.id) } else { unfolded.insert(card.id) }
+      } label: {
+        Label(entry.label!, systemImage: open ? "chevron.down" : "chevron.right")
+          .frame(maxWidth: .infinity, alignment: .leading).frame(height: 24).contentShape(Rectangle())
+      }
+      .buttonStyle(.plain).font(.caption).foregroundStyle(.secondary).padding(.leading, 18)
+    }
   }
 
   private func row(_ card: Worker) -> some View {
@@ -215,6 +267,39 @@ struct Sidebar: View {
       }
       Button("Reveal in Finder") { NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: card.cwd) }
     }
+  }
+}
+
+private struct CrewGuides: ViewModifier {
+  let lines: [Bool]
+
+  func body(content: Content) -> some View {
+    let step: CGFloat = 15
+    content
+      .padding(.leading, step * CGFloat(lines.count))
+      .overlay {
+        if !lines.isEmpty {
+          Canvas { context, size in
+            var path = Path()
+            for (i, continues) in lines.enumerated() {
+              let x = 22.5 + step * CGFloat(i)
+              let y = min(16.5, size.height / 2)
+              if continues {
+                path.move(to: CGPoint(x: x, y: 0))
+                path.addLine(to: CGPoint(x: x, y: size.height))
+              }
+              if i == lines.count - 1 {
+                path.move(to: CGPoint(x: x, y: 0))
+                path.addLine(to: CGPoint(x: x, y: y - 4))
+                path.addQuadCurve(to: CGPoint(x: x + 4, y: y), control: CGPoint(x: x, y: y))
+                path.addLine(to: CGPoint(x: x + 8, y: y))
+              }
+            }
+            context.stroke(path, with: .color(.secondary.opacity(0.5)), lineWidth: 1)
+          }
+          .allowsHitTesting(false)
+        }
+      }
   }
 }
 

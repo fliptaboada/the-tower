@@ -12,6 +12,10 @@ With Tower running, open `apps/native/out/Tower Native.app`. Start Tower with `t
 if needed. Closing the app leaves workers running.
 
 - Use **⌘K** to find a worker by name, task, floor, branch, runtime or status. **Waiting on you** filters the list.
+- Floors follow the web page’s order. Hires and reviewers sit under their lead. Follow the arrow to
+  a hire on a different floor, or expand **gone home** to read completed work. **⌥↑** and **⌥↓** step
+  through workers on duty. The preview uses the default crew order by first start. A custom order
+  saved in a separate browser stays in that browser.
 - Use **⌘1** for Terminal, **⌘2** for Brief or **⌘3** for Changes. The view menu also lists available worker views.
 - **⌘ + backslash** opens Brief beside a live terminal when available. Drag the divider to resize. **⌃Tab** switches focus.
   Option-click a worker to open its terminal on the right. **⌘⇧O** opens the selected pane in a separate window.
