@@ -15,8 +15,15 @@ if needed. Closing the app leaves workers running.
   to the window buttons. The task, callsign, floor and status line up with the workspace.
 - Use **⌘K** to find a worker by name, task, activity, floor, branch, runtime or status. Each card
   shows the status and age above the current tool, request or reply. Hover for more detail.
-  **Waiting on you** folds above the floors, oldest wait first.
   Drag the sidebar edge to resize it, or double-click the edge to reset its width.
+- **Waiting on you** lists the oldest waits first. Click **×** to dismiss one. The worker keeps
+  running and its next wait appears automatically. To undo, choose **Restore to Waiting on You**
+  from the worker’s **…** menu. **⌘⇧]** skips dismissed waits. Tower Native windows and the
+  renderers inside them share dismissals for this Tower. Other browsers keep their own preferences.
+- Right-click any card or use **…** for its views, files, folder and available actions. **Send home**
+  asks you to confirm the worker and any running crew members it will stop. **Let go** moves a
+  stranded worker to the archive. **Resume** reopens a saved conversation. **Carry on** also asks a
+  worker cut off mid-turn to continue. In Terminal, the default **⌥W** asks before taking anyone off duty.
 - Floors follow the web page’s order. Hires and reviewers sit under their lead. Follow the arrow to
   a hire on a different floor, or expand **gone home** to read completed work. **⌥↑** and **⌥↓** step
   through workers on duty. The preview uses the default crew order by first start. A custom order
@@ -34,7 +41,8 @@ if needed. Closing the app leaves workers running.
   Use **⌘⇧O** or **Open in New Window** to see a second worker.
 - If the terminal has an unsent draft, [Brief shows a warning above Attach and Send](narrow.png)
   in a narrow pane. Return to the terminal to finish or clear the draft.
-- **⌘⇧N** starts a worker in a floor’s hub using the chosen runtime. Use the Tower page for more launch options.
+- **⌘⇧N** opens the new worker form. Hover over a floor and click **+** to start there.
+  Use the Tower page for more launch options.
 - **⌘R** reconnects the selected pane. **⌘=**, **⌘−** and **⌘0** change or reset terminal type size.
 
 A second terminal on the same worker starts in **Watching**. Both windows share one grid. Dragging
@@ -122,7 +130,7 @@ Start a sandbox worker with **⌘⇧N**, split its terminal, open a global rende
 Show a file from that worker, open it with **⌘4** and close it with **⌘W**. Try a second worker and
 verify both panes switch together. Open two local pages in different browser tabs, switch between
 them, then return to the same split with **⌃0**. Drag the window narrower and wider in one motion.
-Try each pane’s switcher.
+Try each pane’s switcher. Dismiss and restore a wait and confirm the worker stays on duty.
 The sandbox uses stand-in runtimes. Its worker terminals are real PTYs.
 
 ## Preview limits

@@ -1,0 +1,116 @@
+import Observation
+import WebKit
+
+/** One store reader for the windows at this origin. No second board subscription.
+ * An embedded renderer and the native inbox can change the same viewer preference. */
+@MainActor @Observable
+final class WaitStore: NSObject, WKNavigationDelegate {
+  private static weak var shared: WaitStore?
+  private let home: URL
+  private let page: WKWebView
+  private(set) var dismissed: Set<String>?
+  private(set) var problem: String?
+
+  static func at(_ home: URL) -> WaitStore {
+    if let shared, shared.home == home { return shared }
+    let store = WaitStore(home)
+    shared = store
+    return store
+  }
+
+  // WebKit retains its message handler. Keep the page's reference back to the store weak.
+  private final class Listener: NSObject, WKScriptMessageHandler {
+    weak var store: WaitStore?
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+      if let keys = message.body as? [String] {
+        store?.dismissed = Set(keys)
+        store?.problem = nil
+      } else {
+        store?.failed()
+      }
+    }
+  }
+
+  private init(_ home: URL) {
+    self.home = home
+    let config = WKWebViewConfiguration()
+    config.preferences.inactiveSchedulingPolicy = .none
+    let listener = Listener()
+    config.userContentController.add(listener, name: "waits")
+    page = WKWebView(frame: .zero, configuration: config)
+    super.init()
+    listener.store = self
+    page.navigationDelegate = self
+    load()
+  }
+
+  func load() {
+    problem = nil
+    page.loadHTMLString("""
+      <!doctype html><meta charset="utf-8">
+      <script src="/tower.js"></script>
+      <script type="module">
+        const post = value => webkit.messageHandlers.waits.postMessage(value)
+        try {
+          const { DISMISSED_KEY: key } = await import('/lib/viewer.js')
+          const { dismissing } = await import('/lib/cards.js')
+          const read = async () => (await tower.store.get(key)) ?? []
+          const refresh = async () => post(await read())
+          tower.store.on(changed => { if (changed === key) refresh() })
+          window.changeWait = async (item, hide, waiting, asks) => {
+            const current = new Set(await read())
+            const keyed = key => ({ key })
+            const next = hide ? dismissing({ waiting: waiting.map(keyed), asks: asks.map(keyed) }, current, item)
+                              : [...current].filter(k => k !== item)
+            tower.store.set(key, next)
+            return (await read()).includes(item) === hide
+          }
+          await refresh()
+        } catch { post(null) }
+      </script>
+      """, baseURL: home)
+  }
+
+  private func failed() {
+    problem = "Couldn’t read dismissed waits. Check the connection to Tower and retry."
+  }
+
+  func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { load() }
+  func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { failed() }
+  func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { failed() }
+
+  func set(_ wait: Board.Wait, dismissed: Bool, on board: Board) async throws {
+    let saved = try await page.callAsyncJavaScript("return await changeWait(key, hide, waiting, asks)",
+      arguments: ["key": wait.key, "hide": dismissed, "waiting": board.waiting.map(\.key), "asks": board.askKeys],
+      in: nil, contentWorld: .page)
+    guard saved as? Bool == true else { throw Problem("Couldn’t save the change to Waiting on you. Try again.") }
+  }
+}
+
+extension Workspace {
+  var waiting: [Board.Wait] {
+    let hidden = waitStore?.dismissed ?? []
+    return board?.waiting.filter { !hidden.contains($0.key) } ?? []
+  }
+
+  var inboxWorkers: [Worker] {
+    guard let board else { return [] }
+    let cards = Dictionary(uniqueKeysWithValues: board.workers.map { ($0.id, $0) })
+    return waiting.sorted { $0.since < $1.since }.compactMap { cards[$0.id] }
+  }
+
+  func nextWait() {
+    let waits = waiting
+    guard !waits.isEmpty else { return }
+    let current = waits.firstIndex { $0.id == pane?.workerID } ?? -1
+    if let next = board?.worker(waits[(current + 1) % waits.count].id) { select(next) }
+  }
+
+  func setWait(_ wait: Board.Wait, dismissed: Bool) {
+    guard let waitStore, let board, board.waiting.contains(wait) else { return }
+    Task {
+      do { try await waitStore.set(wait, dismissed: dismissed, on: board) }
+      catch { issue = error.localizedDescription }
+    }
+  }
+}

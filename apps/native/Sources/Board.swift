@@ -4,7 +4,9 @@ import JavaScriptCore
 struct Worker: Decodable, Identifiable, Equatable {
   let id, callsign, project, floor, runtime, cwd, branch: String
   let title, status, word, attention, worktree: String
-  let live, onDuty, waiting: Bool
+  let live, onDuty: Bool
+  let actions: [Action]
+  let offDuty: String?
   let gist: Gist?
   let context: Int?
   let enteredAt: Double
@@ -18,6 +20,17 @@ struct Worker: Decodable, Identifiable, Equatable {
 
   struct Panel: Decodable, Identifiable, Hashable {
     let id, label: String
+  }
+
+  struct Action: Decodable, Equatable, Identifiable {
+    let id, label, hint: String
+    let ask: String?
+    let calls: [Call]
+
+    struct Call: Decodable, Equatable {
+      let route: String
+      let body: [String: String]
+    }
   }
 
   var initialView: String { live || !panels.contains(where: { $0.id == brief }) ? terminal : brief }
@@ -66,7 +79,8 @@ struct CrewRow: Decodable, Identifiable, Equatable {
 
 struct Board: Decodable, Equatable {
   let floors: [Floor]
-  let waiting, inbox: [String]
+  let waiting: [Wait]
+  let askKeys: [String]
   let keys: [String: [String]]
   let runtimes: [Runtime]
   let active, selected: String?
@@ -74,6 +88,11 @@ struct Board: Decodable, Equatable {
   let titles: [String: String]
   let dock: DockPreferences?
   let problem: String?
+
+  struct Wait: Decodable, Equatable {
+    let id, key: String
+    let since: Double
+  }
 
   struct Runtime: Decodable, Identifiable, Equatable {
     let id, label: String

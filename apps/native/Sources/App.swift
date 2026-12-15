@@ -60,7 +60,7 @@ private struct ViewActions: View {
       Button("Search Workers") { space?.sidebar = true; space?.search = true }
         .keyboardShortcut("k")
       Button("Next Waiting Worker") { space?.nextWait() }
-        .keyboardShortcut("]", modifiers: [.command, .shift]).disabled(space?.board?.waiting.isEmpty != false)
+        .keyboardShortcut("]", modifiers: [.command, .shift]).disabled(space?.waiting.isEmpty != false)
       Divider()
       Button("Terminal") { space?.tab(terminal) }.keyboardShortcut("1").disabled(space?.worker == nil)
       Button("Brief") { space?.tab(brief) }.keyboardShortcut("2")
@@ -154,7 +154,16 @@ private struct WorkspaceView: View {
       if current === space { current = nil }
       space.closeBrowser()
     }
-    .sheet(isPresented: $space.creating) {
+    .alert(space.confirmation?.title ?? "", isPresented: Binding(
+      get: { space.confirmation != nil },
+      set: { if !$0 { space.confirmation = nil } }
+    ), presenting: space.confirmation) { request in
+      Button("Cancel", role: .cancel) {}.keyboardShortcut(.defaultAction)
+      Button(request.action.label, role: .destructive) { space.run(request) }
+    } message: { request in
+      Text(request.detail)
+    }
+    .sheet(isPresented: $space.creating, onDismiss: { space.newWorkerFloor = nil }) {
       if let board = space.board { NewWorker(space: space, board: board) }
     }
   }
@@ -212,7 +221,7 @@ private struct WorkspaceView: View {
   }
 
   @ViewBuilder private var feedback: some View {
-    if let message = space.issue ?? space.disconnected ?? space.board?.problem {
+    if let message = space.issue ?? space.disconnected ?? space.board?.problem ?? space.waitStore?.problem {
       HStack {
         Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange)
         Text(message).lineLimit(3).textSelection(.enabled)
@@ -221,6 +230,8 @@ private struct WorkspaceView: View {
           Button("Dismiss") { space.issue = nil }
         } else if space.disconnected != nil {
           Button("Retry") { space.reconnect += 1 }
+        } else if space.board?.problem == nil {
+          Button("Retry") { space.waitStore?.load() }
         }
       }
       .font(.callout).padding(.vertical, 7).padding(.horizontal, 14).background(.orange.opacity(0.08))
@@ -290,7 +301,7 @@ private struct NewWorker: View {
     .padding(24).frame(width: 440).interactiveDismissDisabled(busy)
     .onAppear {
       let floors = board.floors.filter(\.spawn)
-      project = (floors.first { $0.id == space.worker?.project } ?? floors.first)?.id ?? ""
+      project = (floors.first { $0.id == (space.newWorkerFloor ?? space.worker?.project) } ?? floors.first)?.id ?? ""
       runtime = board.runtimes.first?.id ?? ""
     }
   }

@@ -216,8 +216,9 @@ private struct WorkerControls: View {
         if let pane = space.pane { openWindow(value: pane) }
       }
       Menu {
+        if let card = space.worker { WaitAction(space: space, card: card) }
         Button("New Worker…") { space.creating = true }.disabled(!space.online)
-        Button("Next Waiting Worker") { space.nextWait() }.disabled(space.board?.waiting.isEmpty != false)
+        Button("Next Waiting Worker") { space.nextWait() }.disabled(space.waiting.isEmpty)
         Divider()
         if let tower = space.tower {
           Button("Open in Browser") {
@@ -230,6 +231,7 @@ private struct WorkerControls: View {
         Button("Larger Text") { space.fontSize = min(space.fontSize + 1, 26) }
         Button("Smaller Text") { space.fontSize = max(space.fontSize - 1, 9) }
         Button("Reset Text Size") { space.fontSize = 14 }
+        if let card = space.worker { WorkerActions(space: space, card: card) }
       } label: {
         Image(systemName: "ellipsis").frame(width: 27, height: 27).contentShape(Rectangle())
       }
@@ -246,10 +248,8 @@ private struct WorkerSummary: View {
   let compact: Bool
 
   var body: some View {
-    let cards = board.workers
-    let byID = Dictionary(uniqueKeysWithValues: cards.map { ($0.id, $0) })
-    let waiting = board.inbox.compactMap { byID[$0] }
-    let duty = cards.filter(\.onDuty).count
+    let waiting = space.inboxWorkers
+    let duty = board.workers.filter(\.onDuty).count
     Menu {
       Button("Search Workers…") { space.sidebar = true; space.search = true }
       Button("Next Waiting Worker", action: space.nextWait).disabled(waiting.isEmpty)

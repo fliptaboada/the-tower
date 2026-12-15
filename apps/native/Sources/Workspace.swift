@@ -37,6 +37,10 @@ final class Workspace: NSObject {
   let viewer = UUID().uuidString
   var tower: Tower?
   var board: Board?
+  private(set) var waitStore: WaitStore?
+  var confirmation: WorkerRequest?
+  private(set) var runningAction = false
+  var newWorkerFloor: String?
   var renderers: [Renderer] = []
   private(set) var renderer: String?
   private(set) var rendererReload = 0
@@ -113,6 +117,8 @@ final class Workspace: NSObject {
         let address = try Tower()
         if tower != address {
           board = nil
+          waitStore = nil
+          confirmation = nil
           tower = address
         }
         try await readBoard(address, viewer: viewer) { [weak self] next in
@@ -126,6 +132,7 @@ final class Workspace: NSObject {
           let previous = board?.worker(left?.workerID)
           disconnected = nil
           board = next
+          if waitStore == nil, !next.waiting.isEmpty { waitStore = WaitStore.at(address.home) }
           if refresh { refreshRenderers() }
           if let created = next.worker(opening) {
             opening = nil
@@ -343,29 +350,65 @@ final class Workspace: NSObject {
   }
 
   func fileAction(_ action: String, on item: Showing) {
-    guard let tower, item.kind == .file else { return }
+    if item.kind == .file { openPath(action, path: item.target) }
+  }
+
+  func openPath(_ action: String, path: String) {
+    guard let tower else { return }
     Task {
-      do { try await tower.post(action, ["path": item.target]) }
+      do { try await tower.post(action, ["path": path]) }
       catch { issue = error.localizedDescription }
     }
   }
 
-  func nextWait() {
-    guard let board, !board.waiting.isEmpty else { return }
-    let current = board.waiting.firstIndex { $0 == pane?.workerID } ?? -1
-    if let next = board.worker(board.waiting[(current + 1) % board.waiting.count]) { select(next) }
+  var canManageWorkers: Bool { online && board?.problem == nil && !runningAction }
+
+  func request(_ action: Worker.Action, on card: Worker) {
+    let request = WorkerRequest(workerID: card.id, action: action)
+    if action.ask == nil { run(request) }
+    else { confirmation = request }
+  }
+
+  func run(_ request: WorkerRequest) {
+    guard canManageWorkers, let tower else { return }
+    // Check the full offer again. A confirmation for one crew cannot authorize a different one.
+    guard board?.worker(request.workerID)?.actions.contains(request.action) == true else {
+      issue = "This worker’s status or crew changed. Open its menu again to review the new action."
+      return
+    }
+    runningAction = true
+    Task {
+      defer { runningAction = false }
+      do {
+        for call in request.action.calls {
+          let data = try await tower.post(call.route, call.body)
+          if call.route == "resume" { try selectArriving(data) }
+        }
+      } catch { issue = error.localizedDescription }
+    }
   }
 
   func create(project: String, runtime: String, prompt: String) async throws {
     guard let tower, online else { throw Problem("Reconnect to Tower before starting a worker.") }
     var fields = ["project": project, "runtime": runtime]
     if !prompt.isEmpty { fields["prompt"] = prompt }
-    struct Spawned: Decodable { let id: String }
-    let data = try await tower.post("spawn", fields)
-    let id = try JSONDecoder().decode(Spawned.self, from: data).id
+    try selectArriving(await tower.post("spawn", fields))
     creating = false
+  }
+
+  private func selectArriving(_ data: Data) throws {
+    struct Spawned: Decodable { let id: String }
+    let id = try JSONDecoder().decode(Spawned.self, from: data).id
     query = ""
     if let card = board?.worker(id) { select(card) }
     else { opening = id }
   }
+}
+
+struct WorkerRequest {
+  let workerID: String
+  let action: Worker.Action
+
+  var title: String { action.ask?.components(separatedBy: "\n\n").first ?? action.label }
+  var detail: String { action.ask?.components(separatedBy: "\n\n").dropFirst().joined(separator: "\n\n") ?? action.hint }
 }

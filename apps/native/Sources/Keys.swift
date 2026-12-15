@@ -118,6 +118,9 @@ extension Workspace {
     case "leave-terminal": event.window?.makeFirstResponder(nil)
     case "spawn", "spawn-pick": creating = true
     case "next-waiting": nextWait()
+    case "send-home":
+      guard let worker, let action = worker.actions.first(where: { $0.id == worker.offDuty }) else { return .pass }
+      if canManageWorkers, !event.isARepeat { request(action, on: worker) }
     case "next-worker", "prev-worker":
       let cards = board?.workers.filter(\.onDuty) ?? []
       guard !cards.isEmpty else { return .pass }

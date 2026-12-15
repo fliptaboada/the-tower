@@ -12,24 +12,40 @@ extension Color {
   }
 }
 
+private extension ColorScheme {
+  var panel: Color { Color(rgb: self == .dark ? 0x222225 : 0xffffff) }
+  var muted: Color { Color(rgb: self == .dark ? 0xb8b8bf : 0x48484f) }
+  var accentWash: Color { Color(rgb: self == .dark ? 0x1d3150 : 0xe3edfb) }
+  var link: Color { Color(rgb: self == .dark ? 0x8bbfff : 0x064ea6) }
+  var accent: Color { Color(rgb: self == .dark ? 0x4c9bff : 0x0a62d0) }
+}
+
+private extension Color {
+  var legibleInk: Color {
+    let c = resolve(in: EnvironmentValues())
+    let luminance = 0.2126 * c.linearRed + 0.7152 * c.linearGreen + 0.0722 * c.linearBlue
+    return luminance > 0.18 ? .black : .white
+  }
+}
+
 private extension Worker {
   func tint(_ scheme: ColorScheme) -> Color {
     let dark = scheme == .dark
     switch attention {
-    case "working": return Color(rgb: dark ? 0xffbc4a : 0x8a4a00)
-    case "needs": return Color(rgb: dark ? 0xff8e84 : 0xb11c1c)
-    case "ready": return Color(rgb: dark ? 0x71dd91 : 0x116632)
-    case "broken": return Color(rgb: dark ? 0xe9a1fc : 0x853995)
+    case "working": return Color(rgb: dark ? 0xffb340 : 0x874b00)
+    case "needs": return Color(rgb: dark ? 0xff817b : 0xb11710)
+    case "ready": return Color(rgb: dark ? 0x4cdb69 : 0x196632)
+    case "broken": return Color(rgb: dark ? 0xff8a80 : 0x9b2a22)
     default: return .secondary
     }
   }
 
   var lamp: Color {
     switch attention {
-    case "working": Color(rgb: 0xf9aa2e)
-    case "needs": Color(rgb: 0xfb584e)
-    case "ready": Color(rgb: 0x2ec665)
-    case "broken": Color(rgb: 0xc77ee5)
+    case "working": Color(rgb: 0xffa926)
+    case "needs": Color(rgb: 0xff5a52)
+    case "ready": Color(rgb: 0x32d74b)
+    case "broken": Color(rgb: 0xd36358)
     default: .secondary
     }
   }
@@ -104,7 +120,8 @@ struct Sidebar: View {
   @State private var collapsed = Set<String>()
   @State private var unfolded = Set<String>()
   @FocusState private var typing: Bool
-  @Environment(\.openWindow) private var openWindow
+  @State private var hoverFloor: String?
+  @State private var trayLimit = 4
 
   @Environment(\.colorScheme) private var scheme
   private var board: Board? { space.board }
@@ -119,7 +136,7 @@ struct Sidebar: View {
   var body: some View {
     let workers = board?.workers ?? []
     let index = Dictionary(uniqueKeysWithValues: workers.map { ($0.id, $0) })
-    let waiting = board?.inbox.compactMap { index[$0] } ?? []
+    let waiting = space.inboxWorkers
     VStack(spacing: 0) {
       HStack(spacing: 8) {
         Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
@@ -185,7 +202,10 @@ struct Sidebar: View {
         }.font(.callout).foregroundStyle(.secondary).padding(.horizontal, 16).frame(height: 36)
       }
     }
-    .background(Color(rgb: scheme == .dark ? 0x19191c : 0xf0f1f4), ignoresSafeAreaEdges: [])
+    .background(Color(rgb: scheme == .dark ? 0x161618 : 0xe6e6eb), ignoresSafeAreaEdges: [])
+    .onGeometryChange(for: Int.self) { size in
+      min(6, max(3, Int(size.size.height / 140)))
+    } action: { trayLimit = $0 }
   }
 
   private func tray(_ waiting: [Worker]) -> some View {
@@ -195,7 +215,12 @@ struct Sidebar: View {
           Text("Waiting on you").fontWeight(.semibold)
           Text("\(waiting.count)").font(.system(size: 11, weight: .bold))
             .padding(.horizontal, 5).frame(minWidth: 18, minHeight: 17)
-            .background((waiting.first { $0.attention == "needs" } ?? waiting.first)?.lamp.opacity(0.26) ?? .clear, in: Capsule())
+            .foregroundStyle(Color(rgb: 0x111113))
+            .background((waiting.first { $0.attention == "needs" } ?? waiting.first)?.lamp ?? .clear, in: Capsule())
+          if space.inbox, waiting.count > trayLimit {
+            Image(systemName: "arrow.up.arrow.down").font(.caption2).foregroundStyle(.secondary)
+              .help("Scroll to see all \(waiting.count) waits")
+          }
           Spacer()
           Image(systemName: space.inbox ? "chevron.down" : "chevron.right")
             .font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
@@ -203,17 +228,28 @@ struct Sidebar: View {
       }
       .buttonStyle(.plain)
       if space.inbox {
-        ScrollView {
-          LazyVStack(spacing: 0) {
-            ForEach(waiting) { card in
-              WorkerRow(space: space, card: card, compact: true)
-            }
+        let rows = CGFloat(min(trayLimit, waiting.count))
+        ScrollViewReader { proxy in
+          ScrollView {
+            LazyVStack(spacing: 0) {
+              ForEach(waiting) { card in
+                WorkerRow(space: space, card: card, compact: true).id(card.id)
+              }
+            }.scrollTargetLayout()
+          }
+          .scrollTargetBehavior(.viewAligned)
+          .scrollIndicatorsFlash(trigger: waiting.count)
+          .onChange(of: space.left?.workerID) { _, id in
+            if let id, waiting.contains(where: { $0.id == id }) { proxy.scrollTo(id) }
           }
         }
-        .frame(height: WorkerRow.inboxHeight * CGFloat(min(4, waiting.count))).padding(.bottom, 4)
+        .frame(height: WorkerRow.inboxHeight * rows).padding(.bottom, 4)
       }
     }
-    .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 9))
+    .padding(.horizontal, 3)
+    .background(scheme.panel, in: RoundedRectangle(cornerRadius: 9))
+    .overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(.primary.opacity(0.065), lineWidth: 0.5) }
+    .shadow(color: .black.opacity(scheme == .dark ? 0.28 : 0.05), radius: 1.6, y: 1)
     .padding(.horizontal, 10).padding(.top, 8)
   }
 
@@ -227,14 +263,40 @@ struct Sidebar: View {
         HStack(spacing: 7) {
           Text(String(format: "%02d", floor.number)).font(.system(size: 11, weight: .bold, design: .rounded))
             .frame(minWidth: 23, minHeight: 19)
-            .background(color.opacity(0.42), in: RoundedRectangle(cornerRadius: 5))
+            .foregroundStyle(color.legibleInk)
+            .background(color, in: RoundedRectangle(cornerRadius: 5))
           Text(floor.name).font(.system(size: 13, weight: .semibold)).lineLimit(1)
           Image(systemName: folded ? "chevron.right" : "chevron.down").font(.system(size: 9, weight: .bold))
             .foregroundStyle(.secondary)
           Spacer()
           Text(String(query.isEmpty ? cards.filter(\.onDuty).count : cards.count)).font(.callout).foregroundStyle(.secondary)
+            .opacity(hoverFloor == floor.id && floor.spawn ? 0 : 1)
         }.padding(.leading, 4).padding(.trailing, 9).frame(height: 27).contentShape(Rectangle())
       }.buttonStyle(.plain)
+      .background(.primary.opacity(hoverFloor == floor.id ? 0.055 : 0), in: RoundedRectangle(cornerRadius: 7))
+      .overlay(alignment: .trailing) {
+        if floor.spawn {
+          SymbolButton(name: "plus", title: "New worker on \(floor.name)", enabled: space.online) {
+            space.newWorkerFloor = floor.id
+            space.creating = true
+          }.opacity(hoverFloor == floor.id ? 1 : 0)
+        }
+      }
+      .onHover { over in
+        if over { hoverFloor = floor.id } else if hoverFloor == floor.id { hoverFloor = nil }
+      }
+      .contextMenu {
+        if floor.spawn {
+          Button("New Worker on \(floor.name)…") {
+            space.newWorkerFloor = floor.id
+            space.creating = true
+          }.disabled(!space.online)
+          Divider()
+        }
+        Button(folded ? "Expand Floor" : "Collapse Floor") {
+          if folded { collapsed.remove(floor.id) } else { collapsed.insert(floor.id) }
+        }.disabled(!query.isEmpty)
+      }
       if !folded {
         if query.isEmpty {
           ForEach(floor.rows) { entry in
@@ -270,6 +332,7 @@ struct Sidebar: View {
       }
       .buttonStyle(.plain).font(.caption).padding(.leading, 18)
       .help("Go to \(card.callsign) on \(card.floor)")
+      .contextMenu { WorkerMenu(space: space, card: card) }
     case .fold:
       let open = unfolded.contains(card.id)
       Button {
@@ -283,21 +346,7 @@ struct Sidebar: View {
   }
 
   private func row(_ card: Worker) -> some View {
-    WorkerRow(space: space, card: card, compact: false)
-    .id(card.id)
-    .contextMenu {
-      ForEach(card.views) { panel in
-        Button("Open \(panel.label)") { space.select(card); space.tab(panel.id) }
-      }
-      Divider()
-      Button("Open in New Window") { openWindow(value: Pane(card.id, card.initialView)) }
-      Divider()
-      Button("Copy Callsign") {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(card.callsign, forType: .string)
-      }
-      Button("Reveal in Finder") { NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: card.cwd) }
-    }
+    WorkerRow(space: space, card: card, compact: false).id(card.id)
   }
 }
 
@@ -305,7 +354,7 @@ private struct CrewGuides: ViewModifier {
   let lines: [Bool]
 
   func body(content: Content) -> some View {
-    let step: CGFloat = 17
+    let step: CGFloat = 18
     content
       .padding(.leading, step * CGFloat(lines.count))
       .overlay {
@@ -313,8 +362,8 @@ private struct CrewGuides: ViewModifier {
           Canvas { context, size in
             var path = Path()
             for (i, continues) in lines.enumerated() {
-              let x = 9.5 + step * CGFloat(i)
-              let y = min(13.5, size.height / 2)
+              let x = 11.5 + step * CGFloat(i)
+              let y = min(14.5, size.height / 2)
               if continues {
                 path.move(to: CGPoint(x: x, y: 0))
                 path.addLine(to: CGPoint(x: x, y: size.height))
@@ -342,64 +391,103 @@ private struct WorkerRow: View {
   @State private var hover = false
   @Environment(\.colorScheme) private var scheme
 
-  private var tint: Color {
-    if selected { return .accentColor }
-    if !compact && card.waiting { return card.lamp }
-    return .primary
-  }
-
-  private var foreground: Color { Color(rgb: scheme == .dark ? 0xc2c3cb : 0x494b54) }
-
-  static let inboxHeight: CGFloat = 36
+  @State private var dismissHover = false
+  private var wait: Board.Wait? { space.board?.waiting.first { $0.id == card.id } }
+  private var muted: Bool { wait.map { space.waitStore?.dismissed?.contains($0.key) == true } ?? false }
+  private var tinted: Bool { wait != nil && !muted }
+  private var raised: Bool { !compact && card.onDuty }
+  private var inset: CGFloat { compact ? 25 : 22 }
+  static let inboxHeight: CGFloat = 38
 
   var body: some View {
     Button { space.select(card) } label: {
       VStack(alignment: .leading, spacing: 1) {
-        HStack(spacing: 5) {
-          Lamp(card: card)
-          Text(card.callsign).font(.system(size: 12, weight: .semibold)).layoutPriority(2)
-          if compact { Text(card.floor).foregroundStyle(foreground) }
+        HStack(spacing: 6) {
+          Lamp(card: card).saturation(muted ? 0 : 1).opacity(muted ? 0.65 : 1)
+          Text(card.callsign).font(.system(size: 12.5, weight: .semibold)).layoutPriority(2)
+          if compact { Text(card.floor).foregroundStyle(scheme.muted) }
           Spacer(minLength: 0)
-          Text(card.word).fontWeight(.medium).foregroundStyle(card.tint(scheme)).layoutPriority(1)
-          Age(since: card.enteredAt).foregroundStyle(foreground)
+          Text(card.word).fontWeight(.medium)
+            .foregroundStyle(muted ? scheme.muted : card.tint(scheme)).layoutPriority(1)
+          Age(since: card.enteredAt).foregroundStyle(scheme.muted)
         }
         .lineLimit(1).font(.system(size: 11))
-        detail.font(.system(size: 11.5)).foregroundStyle(foreground)
-          .lineLimit(1).padding(.leading, 13).padding(.trailing, card.shown.isEmpty ? 0 : 34)
+        detail.font(.system(size: 11.5)).foregroundStyle(scheme.muted)
+          .lineLimit(1).padding(.leading, 14).padding(.trailing, card.shown.isEmpty ? 0 : 31)
       }
-      .padding(.horizontal, 8)
+      .padding(.horizontal, 8).padding(.trailing, inset)
       .frame(maxWidth: .infinity, alignment: .leading)
-      .frame(height: compact ? Self.inboxHeight : 39)
-      .background {
-        let shape = RoundedRectangle(cornerRadius: 7)
-        if !compact && card.onDuty {
-          shape.fill(Color(rgb: scheme == .dark ? 0x27272b : 0xffffff))
-        }
-        shape.fill(tint.opacity(selected ? 0.18 : !compact && card.waiting ? 0.10 : hover ? 0.06 : 0))
-        if selected { shape.strokeBorder(Color.accentColor.opacity(0.78), lineWidth: 1) }
-      }
+      .frame(height: compact ? Self.inboxHeight : 40)
+      .background { face }
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
+    .accessibilityAddTraits(selected ? .isSelected : [])
     .help([card.callsign + " · " + card.status, card.title, card.gist?.text, card.worktree.isEmpty ? nil : card.worktree, card.cwd]
       .compactMap { $0 }.joined(separator: "\n"))
-    .overlay(alignment: .bottomTrailing) {
-      if let file = card.shown.first {
-        Button { space.openLatest(card) } label: {
-          HStack(spacing: 2) {
-            Image(systemName: "paperclip")
-            Text(String(card.shown.count)).monospacedDigit()
-          }
-          .font(.system(size: 10.5, weight: .medium)).foregroundStyle(foreground)
-          .padding(.horizontal, 6).frame(height: 18).contentShape(Rectangle())
+    .overlay(alignment: .bottomTrailing) { fileButton.padding(.trailing, inset) }
+    .overlay(alignment: .trailing) {
+      if compact, let wait {
+        dismiss(wait)
+      } else if !compact {
+        Menu { WorkerMenu(space: space, card: card) } label: {
+          Image(systemName: "ellipsis").font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(hover ? Color.primary : scheme.muted)
+            .frame(width: 21, height: 21).background(.primary.opacity(hover ? 0.11 : 0), in: RoundedRectangle(cornerRadius: 6))
+            .frame(width: 27, height: 36).contentShape(Rectangle())
         }
-        .buttonStyle(.plain).padding(.trailing, 2).padding(.bottom, compact ? 1 : 3)
-        .accessibilityLabel("Open latest file from \(card.callsign)")
-        .help("Open \(file.label)  ·  \(card.shown.count) shown")
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+        .padding(.trailing, 1)
+        .help("Actions for \(card.callsign)").accessibilityLabel("Actions for \(card.callsign)")
       }
     }
+    .contextMenu { WorkerMenu(space: space, card: card) }
     .onHover { hover = $0 }
-    .padding(.vertical, compact ? 0 : 1)
+    .padding(.vertical, compact ? 0 : 2)
+  }
+
+  private var face: some View {
+    let shape = RoundedRectangle(cornerRadius: compact ? 6 : 8)
+    let dark = scheme == .dark
+    let shadow: Double = dark ? 0.38 : 0.07
+    let border = selected ? scheme.accent.opacity(0.62) : Color.primary.opacity(raised ? (hover ? 0.13 : 0.075) : 0)
+    return ZStack {
+      shape.fill(selected ? scheme.accentWash : raised ? scheme.panel : .clear)
+        .shadow(color: .black.opacity(raised ? shadow : 0), radius: hover ? 4 : 1.4, y: hover ? 2 : 1)
+      if raised && tinted && !selected { shape.fill(card.lamp.opacity(dark ? 0.1 : 0.12)) }
+      if hover { shape.fill(Color.primary.opacity(dark ? 0.052 : 0.035)) }
+      shape.strokeBorder(border, lineWidth: selected ? 1 : 0.5)
+    }
+  }
+
+  private func dismiss(_ wait: Board.Wait) -> some View {
+    Button { space.setWait(wait, dismissed: true) } label: {
+      Image(systemName: "xmark").font(.system(size: 10, weight: .semibold))
+        .foregroundStyle(dismissHover ? Color.primary : scheme.muted)
+        .frame(width: 19, height: 19).background(.primary.opacity(dismissHover ? 0.14 : 0.045), in: Circle())
+        .frame(width: 28, height: Self.inboxHeight).contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .disabled(space.waitStore?.dismissed == nil)
+    .onHover { dismissHover = $0 }
+    .accessibilityLabel("Dismiss this wait for \(card.callsign)")
+    .help("Dismiss this wait. \(card.callsign) stays on duty and its next wait will appear.")
+  }
+
+  @ViewBuilder private var fileButton: some View {
+    if let file = card.shown.first {
+      Button { space.openLatest(card) } label: {
+        HStack(spacing: 2) {
+          Image(systemName: "paperclip")
+          Text(String(card.shown.count)).monospacedDigit()
+        }
+        .font(.system(size: 10.5, weight: .medium)).foregroundStyle(hover ? scheme.link : scheme.muted)
+        .padding(.horizontal, 6).frame(height: 18).contentShape(Rectangle())
+      }
+      .buttonStyle(.plain).padding(.trailing, 2).padding(.bottom, 2)
+      .accessibilityLabel("Open latest file from \(card.callsign)")
+      .help("Open \(file.label)  ·  \(card.shown.count) shown")
+    }
   }
 
   @ViewBuilder private var detail: some View {

@@ -2,9 +2,9 @@
  * Runs in JavaScriptCore. Reuse the same reducers as Tower's other renderers without a DOM.
  * Only the fields painted by the native window cross into Swift, never whole board snapshots or patches.
  */
-import { can, cardSubject, cardsOf, changedBoard, crewFoldsOf, crewTreeIn, goneHome, goneHomeLine, hiresBy, shownSubject, type Board, type Card } from '/lib/board.js'
+import { can, cardSubject, cardsOf, changedBoard, crewFoldsOf, crewTreeIn, goneHome, goneHomeLine, hiresBy, sentHome, shownSubject, type Board, type Card } from '/lib/board.js'
 import { shownFrom } from '/lib/brief.js'
-import { branchLine, current, gistOf, shownTitle, statusName, statusWord } from '/lib/cards.js'
+import { branchLine, current, gistOf, letGoAsk, offDutyVerb, sendHomeAsk, shownTitle, statusName, statusWord, verbHint, verbLabel } from '/lib/cards.js'
 import type { BoardMsg, ChangeMsg } from '/lib/client.js'
 import { terminalTheme } from '/lib/design.js'
 import { addedCommandOf, commandOf, PANES, type KeyPress, type Keys } from '/lib/keys.js'
@@ -55,6 +55,22 @@ function crewsOn(cards: Card[], everyone: Card[], everywhere: ReturnType<typeof 
   return { rows, ordered }
 }
 
+/** The card supplies every call, including the order in which a running crew goes home. */
+function workerActions(card: Card, everyone: Card[]) {
+  const actions = []
+  for (const action of card.actions) {
+    const { verb } = action
+    if (verb !== 'resume' && verb !== 'carry-on' && verb !== 'send-home' && verb !== 'let-go') continue
+    const calls = verb === 'send-home' ? action.call : [action.call]
+    const ask = verb === 'send-home' ? sendHomeAsk(card, sentHome(everyone, card)) : verb === 'let-go' ? letGoAsk(card) : undefined
+    actions.push({
+      id: verb, label: verbLabel('card', verb), hint: verbHint('card', verb, card), ask,
+      calls: calls.map(([route, body]) => ({ route, body })),
+    })
+  }
+  return actions
+}
+
 function windowOf(board: Board, viewer: string) {
   const dock = board.extensions.find(e => e.provides === 'dock' && e.state === 'started')
   const views = viewsOf(board).filter(v => v.cap !== 'tower' || ['tower/brief', 'tower/changes', 'tower/shown'].includes(v.id))
@@ -75,7 +91,8 @@ function windowOf(board: Board, viewer: string) {
         runtime: board.runtimes[c.runtime].label, cwd: c.cwd, branch: c.worktree?.branch ?? c.checkout,
         title: (prompt ? plain(prompt) : gist?.text ?? statusName(c)).replace(/\s+/g, ' ').trim().slice(0, 240),
         gist: gist && { kind: gist.kind, text: gist.text.replace(/\s+/g, ' ').trim().slice(0, 400) },
-        worktree: branchLine(c), word: statusWord(c), waiting: c.waiting,
+        worktree: branchLine(c), word: statusWord(c),
+        actions: workerActions(c, everyone), offDuty: offDutyVerb(c),
         status: statusName(c), attention: c.attention, live: c.live, onDuty: c.onDuty, context: c.context,
         enteredAt: c.enteredAt, panels,
         // The board already keeps the most recent showing per target, in chronological order.
@@ -89,8 +106,8 @@ function windowOf(board: Board, viewer: string) {
     return { id: f.id, number: board.floors.length - index, name: f.name, color: f.color, spawn: can(f, 'spawn'), cards, rows }
   })
   return {
-    floors, keys: board.keys, waiting: board.waiting.map(w => w.id),
-    inbox: [...board.waiting].sort((a, b) => a.since - b.since).map(w => w.id),
+    floors, keys: board.keys, waiting: board.waiting.map(({ id, key, since }) => ({ id, key, since })),
+    askKeys: board.asks.map(a => a.key),
     active: board.viewers.active, selected: board.viewers.selected?.[viewer],
     extensions: board.extensions.map(e => e.id + '/' + e.state),
     titles: Object.fromEntries(board.extensions.map(e => [e.provides, e.title])),
