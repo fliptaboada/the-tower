@@ -1,13 +1,12 @@
-/** Build a separate, local Mac preview. Run with node --import tsx apps/native/build.ts from the checkout. */
+/** Build a separate, local Mac preview. Run with node --import tsx scripts/build-native.ts from the checkout. */
 import { execFileSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { build } from 'esbuild'
-import { renderIcon } from '../../src/app.ts'
-import { API_VERSION } from '../../src/shared/api.ts'
-import { withoutParentSession } from '../../src/shared/env.ts'
+import { renderIcon } from '../src/app.ts'
+import { withoutParentSession } from '../src/shared/env.ts'
 
-const here = import.meta.dirname
+const here = path.join(import.meta.dirname, '..', 'apps', 'native')
 const out = path.join(here, 'out')
 const app = path.join(out, 'Tower Native.app')
 const run = (program: string, ...args: string[]) =>
@@ -35,7 +34,16 @@ await build({
   target: 'safari17',
   format: 'iife',
   globalName: 'Native',
-  define: { API_VERSION: JSON.stringify(API_VERSION) },
+  // The library files are named re-exports. Only initialize the modules this DOM-free client uses.
+  plugins: [{
+    name: 'tower-library',
+    setup(builder) {
+      const library = path.join(import.meta.dirname, '..', 'src', 'lib')
+      builder.onResolve({ filter: /^\.\.\/.+\.ts$/ }, (args) => {
+        if (args.resolveDir === library) return { path: path.resolve(library, args.path), sideEffects: false }
+      })
+    },
+  }],
 })
 if (existsSync(currentIcon) && statSync(currentIcon).mtimeMs >= statSync(path.join(here, '../macos/icon.svg')).mtimeMs) copyFileSync(currentIcon, icon)
 else await renderIcon(icon)

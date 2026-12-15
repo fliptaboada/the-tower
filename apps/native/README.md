@@ -28,7 +28,7 @@ Use a Mac with macOS 14 or later, a Swift 6.2 or newer toolchain and the checkou
 (`npm ci`). Use current WebKit for Tower’s web views. From the repository root, run
 
 ```sh
-node --import tsx apps/native/build.ts
+node --import tsx scripts/build-native.ts
 open 'apps/native/out/Tower Native.app'
 ```
 

@@ -2,21 +2,18 @@
  * Runs in JavaScriptCore. Reuse the same reducers as Tower's other renderers without a DOM.
  * Only the fields painted by the native window cross into Swift, never whole board snapshots or patches.
  */
-import type { Board } from '../../src/bridge/board.ts'
-import { changedBoard } from '../../src/shared/board-patch.ts'
-import { ansi } from '../../src/shared/design.ts'
-import { plain } from '../../src/shared/format.ts'
-import { addedCommandOf, commandOf, PANES, type KeyPress, type Keys } from '../../src/shared/keymap.ts'
-import { loop } from '../../src/shared/loop.ts'
-import { can } from '../../src/shared/offered.ts'
-import type { BoardMsg, ChangeMsg } from '../../src/shared/shelf-page.ts'
-import { current, gistOf, statusName } from '../../src/shared/status-words.ts'
-import { cardSubject } from '../../src/shared/subjects.ts'
-import { termHandlers, termOpening, type TermEffect, type TermEvent } from '../../src/shared/term-view.ts'
-import { terminalBytes } from '../../src/shared/termkeys.ts'
-import { offeredIn, viewsOf } from '../../src/shared/views.ts'
+import { can, cardSubject, changedBoard, type Board } from '/lib/board.js'
+import { current, gistOf, statusName } from '/lib/cards.js'
+import type { BoardMsg, ChangeMsg } from '/lib/client.js'
+import { terminalTheme } from '/lib/design.js'
+import { addedCommandOf, commandOf, PANES, type KeyPress, type Keys } from '/lib/keys.js'
+import { offeredIn, viewsOf } from '/lib/layout.js'
+import { loop } from '/lib/machine.js'
+import { terminalBytes, termHandlers, termOpening, type TermEffect, type TermEvent } from '/lib/terminal.js'
+import { plain } from '/lib/words.js'
 
-declare const API_VERSION: string
+// The terminal machine ships in the bundle. The server only needs the existing board and routes.
+const REQUIRED_API = '2.83'
 
 function windowOf(board: Board, viewer: string) {
   const views = viewsOf(board).filter(v => v.cap !== 'tower' || ['tower/brief', 'tower/changes', 'tower/shown'].includes(v.id))
@@ -47,7 +44,14 @@ function windowOf(board: Board, viewer: string) {
   }
 }
 
-export const terminalPalette = () => Object.values(ansi)
+export const terminalPalette = () => {
+  const colors = terminalTheme('dark')
+  return [
+    colors.black, colors.red, colors.green, colors.yellow, colors.blue, colors.magenta, colors.cyan, colors.white,
+    colors.brightBlack, colors.brightRed, colors.brightGreen, colors.brightYellow, colors.brightBlue,
+    colors.brightMagenta, colors.brightCyan, colors.brightWhite,
+  ]
+}
 
 export function keyReader(keys: Keys) {
   return (event: KeyPress) => {
@@ -60,11 +64,11 @@ export function keyReader(keys: Keys) {
 /** One instance per connection. The server always starts a new stream with a whole board. */
 export function boardReader(viewer: string) {
   let held: Board | undefined
-  const [major, minor] = API_VERSION.split('.').map(Number)
+  const [major, minor] = REQUIRED_API.split('.').map(Number)
   return (line: string) => {
     const msg: BoardMsg | ChangeMsg = JSON.parse(line)
     const [speaks, version] = msg.v.split('.').map(Number)
-    if (speaks !== major || !(version >= minor)) throw new Error('This build needs Tower API ' + API_VERSION + '. The server speaks ' + msg.v + '.')
+    if (speaks !== major || !(version >= minor)) throw new Error('This build needs Tower API ' + REQUIRED_API + '. The server speaks ' + msg.v + '.')
     if ('error' in msg) throw new Error(msg.error.message)
     if ('change' in msg && !held) throw new Error('A board change arrived before its snapshot.')
     held = 'board' in msg ? msg.board : changedBoard(held!, msg.change)

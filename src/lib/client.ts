@@ -4,6 +4,8 @@ export {
 } from '../shared/client-of.ts'
 export type {
   /** @provisional */ BoardError,
+  /** @provisional */ BoardMsg,
+  /** @provisional */ ChangeMsg,
   /** @provisional */ FromPage,
   /** @provisional */ ShelfSelf,
   /** @provisional */ StreamMsg,

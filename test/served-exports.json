@@ -1733,6 +1733,14 @@
           "since": "2.0",
           "stability": "provisional"
         },
+        "BoardMsg": {
+          "since": "2.84",
+          "stability": "provisional"
+        },
+        "ChangeMsg": {
+          "since": "2.84",
+          "stability": "provisional"
+        },
         "FromPage": {
           "since": "2.0",
           "stability": "provisional"
@@ -2916,6 +2924,18 @@
         "mountTermView": {
           "since": "2.0"
         },
+        "termHandlers": {
+          "since": "2.84",
+          "stability": "provisional"
+        },
+        "termOpening": {
+          "since": "2.84",
+          "stability": "provisional"
+        },
+        "terminalBytes": {
+          "since": "2.84",
+          "stability": "provisional"
+        },
         "terminalFont": {
           "since": "2.0"
         }
@@ -2927,6 +2947,14 @@
         },
         "ShellStream": {
           "since": "2.0",
+          "stability": "provisional"
+        },
+        "TermEffect": {
+          "since": "2.84",
+          "stability": "provisional"
+        },
+        "TermEvent": {
+          "since": "2.84",
           "stability": "provisional"
         },
         "TermFont": {
