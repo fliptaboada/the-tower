@@ -55,6 +55,7 @@ function crewsOn(cards: Card[], everyone: Card[], everywhere: ReturnType<typeof 
 }
 
 function windowOf(board: Board, viewer: string) {
+  const dock = board.extensions.find(e => e.provides === 'dock' && e.state === 'started')
   const views = viewsOf(board).filter(v => v.cap !== 'tower' || ['tower/brief', 'tower/changes', 'tower/shown'].includes(v.id))
   const everyone = cardsOf(board)
   const everywhere = hiresBy(everyone)
@@ -86,6 +87,8 @@ function windowOf(board: Board, viewer: string) {
     inbox: [...board.waiting].sort((a, b) => a.since - b.since).map(w => w.id),
     active: board.viewers.active, selected: board.viewers.selected?.[viewer],
     extensions: board.extensions.map(e => e.id + '/' + e.state),
+    titles: Object.fromEntries(board.extensions.map(e => [e.provides, e.title])),
+    dock: dock && { id: dock.id, settings: dock.settings },
     runtimes: Object.entries(board.runtimes).map(([id, r]) => ({ id, label: r.label })),
     problem: !board.hostUp ? 'Host offline. Run tower up in a terminal.' : undefined,
   }

@@ -1,6 +1,7 @@
 import AppKit
 import Carbon.HIToolbox
 import JavaScriptCore
+import SwiftUI
 
 /** Named editing keys and physical letter/digit keys, as Tower's shared keymap identifies them. */
 private let physical: [Int: String] = {
@@ -32,14 +33,72 @@ private let physical: [Int: String] = {
 enum KeyAction { case send(String), handled, pass }
 
 extension Workspace {
+  /** A WebKit page and the terminal both handle keys before the menu bar gets them.
+   * Resolve these against the current window, including ⌘W before macOS closes it. */
+  func navigate(_ event: NSEvent) -> Bool {
+    let flags = event.modifierFlags.intersection([.control, .command, .shift, .option])
+    guard let code = physical[Int(event.keyCode)] else { return false }
+    if flags == [.command, .shift], code == "KeyD" {
+      if !event.isARepeat { dockVisible.toggle() }
+      return true
+    }
+    if flags == .control, code.hasPrefix("Digit"), let digit = Int(code.suffix(1)) {
+      if digit == 0 { backToWorkers(); return true }
+      let items = destinations
+      if items.indices.contains(digit - 1) { visit(items[digit - 1]); return true }
+    }
+    if code == "Tab", flags == .control || flags == [.control, .shift] {
+      if browserID != nil { cycleTab(flags == .control ? 1 : -1); return true }
+      if showingWorkers, right != nil { focusOtherPane(); return true }
+    }
+    if showingWorkers, flags == [.command, .shift] {
+      switch code {
+      case "BracketRight": nextWait()
+      case "KeyN" where online: creating = true
+      default: return false
+      }
+      return true
+    }
+    guard flags == .command else { return false }
+    if event.isARepeat, ["KeyT", "KeyW", "KeyR"].contains(code) { return true }
+    switch code {
+    case "KeyT": browser.open(nil); return true
+    case "KeyL": focusAddress(); return true
+    case "KeyR": reloadCurrent(); return true
+    default: break
+    }
+    if let id = browserID {
+      switch code {
+      case "KeyW": _ = browser.close(id)
+      case "BracketLeft": browser.tabs[id]?.go("back")
+      case "BracketRight": browser.tabs[id]?.go("forward")
+      default: return false
+      }
+      return true
+    }
+    if code == "BracketLeft", renderer != nil { backToWorkers(); return true }
+    guard showingWorkers else { return false }
+    // SwiftUI can leave the View menu disabled until it is first opened.
+    switch code {
+    case "Digit1": tab(terminal)
+    case "Digit2": tab(brief)
+    case "Digit3": tab(changes)
+    case "Backslash": if !event.isARepeat { split() }
+    case "KeyK": sidebar = true; search = true
+    default: return false
+    }
+    return true
+  }
+
   /** Leave regular typing, composition, and unmatched chords to SwiftTerm. */
   func handle(_ event: NSEvent) -> KeyAction {
+    let action = mappedAction(event)
+    if case .pass = action, navigate(event) { return .handled }
+    return action
+  }
+
+  private func mappedAction(_ event: NSEvent) -> KeyAction {
     let flags = event.modifierFlags
-    // Handle the app's own non-Command shortcut before a watched terminal claims the PTY.
-    if right != nil, event.keyCode == kVK_Tab, flags.intersection([.control, .command, .shift, .option]) == .control {
-      focusOtherPane()
-      return .handled
-    }
     guard !flags.isDisjoint(with: [.shift, .option, .control, .command]), let keys else { return .pass }
     let press: [String: Any] = [
       "key": event.characters ?? "", "code": physical[Int(event.keyCode)] ?? "",
@@ -66,5 +125,42 @@ extension Workspace {
       tab(command)
     }
     return .handled
+  }
+}
+
+struct WindowShortcuts: NSViewRepresentable {
+  let space: Workspace
+  @Environment(\.openWindow) private var openWindow
+
+  final class Monitor: NSView {
+    weak var space: Workspace?
+    var openWindow: OpenWindowAction?
+    private var monitor: Any?
+
+    override func viewDidMoveToWindow() {
+      super.viewDidMoveToWindow()
+      if let monitor { NSEvent.removeMonitor(monitor); self.monitor = nil }
+      guard window != nil else { return }
+      monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+        guard let self, let window, let space, event.window === window, window.attachedSheet == nil else { return event }
+        if event.keyCode == kVK_ANSI_O,
+           event.modifierFlags.intersection([.control, .command, .shift, .option]) == [.command, .shift],
+           let pane = space.pane {
+          if !event.isARepeat { openWindow?(value: pane) }
+          return nil
+        }
+        // The terminal checks the user's configured bindings before native shortcuts.
+        if window.firstResponder is RuntimeView { return event }
+        return space.navigate(event) ? nil : event
+      }
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+  }
+
+  func makeNSView(context: Context) -> Monitor { Monitor() }
+  func updateNSView(_ monitor: Monitor, context: Context) {
+    monitor.space = space
+    monitor.openWindow = openWindow
   }
 }

@@ -8,7 +8,9 @@
   "date": "2026-10-09",
   "reviewed": "2026-12-15",
   "refs": ["hub/src/app.ts#openApp", "hub/src/app.ts#infoPlist", "hub/src/app.ts#renderIcon", "hub/apps/macos/icon.svg", "hub/src/cli.ts", "hub/apps/macos/Sources/Tower.swift#Tower", "hub/apps/macos/Sources/Tower.swift#defaultRenderer", "hub/apps/macos/Sources/App.swift#start", "hub/apps/macos/Sources/App.swift#TowerWebView", "hub/apps/macos/Sources/App.swift#AppDelegate", "hub/apps/macos/Sources/App.swift#webViewDidRequestPointerLock", "hub/apps/macos/Sources/Find.swift#FindBar", "hub/apps/macos/Sources/App.swift#TowerWindow", "hub/apps/macos/Sources/Attention.swift#Attention", "hub/src/shared/waits.ts#heededWaits", "hub/src/shared/waits.ts#transitions",
-    "hub/scripts/build-native.ts", "hub/apps/native/Sources/Workspace.swift#Workspace", "hub/apps/native/Sources/Transport.swift#Tower", "hub/apps/native/Sources/Terminal.swift#TerminalSurface", "hub/apps/native/core.ts#boardReader", "hub/apps/native/core.ts#crewsOn", "hub/apps/native/Sources/Sidebar.swift#Sidebar", "hub/apps/native/core.ts#terminalReader", "hub/src/shared/term-view.ts#termHandlers", "hub/src/shared/termkeys.ts#terminalBytes", "hub/apps/native/Sources/WebPane.swift#WebPane", "hub/apps/native/panel.html"]
+    "hub/apps/macos/Sources/Browser.swift#Browser", "hub/apps/macos/Sources/BrowserSocket.swift#BrowserSocket",
+    "hub/scripts/build-native.ts", "hub/apps/native/Sources/Workspace.swift#Workspace", "hub/apps/native/Sources/Transport.swift#Tower", "hub/apps/native/Sources/Terminal.swift#TerminalSurface", "hub/apps/native/core.ts#boardReader", "hub/apps/native/core.ts#crewsOn", "hub/apps/native/Sources/Sidebar.swift#Sidebar", "hub/apps/native/core.ts#terminalReader", "hub/src/shared/term-view.ts#termHandlers", "hub/src/shared/termkeys.ts#terminalBytes", "hub/apps/native/Sources/WebPane.swift#WebPane", "hub/apps/native/panel.html",
+    "hub/apps/native/Sources/Panes.swift#WorkerPanes", "hub/apps/native/Sources/Dock.swift#NativeDock", "hub/apps/native/Sources/BrowserPane.swift#BrowserBar"]
 }
 ---
 **Problem.** The tower lives in a browser tab, one among many: no Dock icon or window of its own, and it is gone with
@@ -96,8 +98,17 @@ page’s status word and gist. The inbox lists the board’s waits by age above 
 The [AppKit terminal](ref:hub/apps/native/Sources/Terminal.swift#TerminalSurface) presents the runtime’s
 actual PTY over `/mux`. It executes the [same rules](ref:hub/src/shared/term-view.ts#termHandlers) for
 watching, taking control and resizing as the [[web-tower]]. This matters when both clients show one worker.
-Each [workspace](ref:hub/apps/native/Sources/Workspace.swift#Workspace) has one worker selection. A split
-shows two distinct views of that worker and follows the selection. Both panes stay mounted while a
-global renderer from `/renderers` fills the window. WebKit loads that renderer or a
+Each [workspace](ref:hub/apps/native/Sources/Workspace.swift#Workspace) has one worker selection.
+A [split](ref:hub/apps/native/Sources/Panes.swift#WorkerPanes) keeps its proportions as its two views
+follow that selection. Both panes stay mounted while a global renderer from `/renderers` fills
+the workspace. WebKit loads that renderer or a
 [single worker panel](ref:hub/apps/native/panel.html) such as Brief on demand. An extension can supply
 either through its existing manifest.
+
+The [native dock](ref:hub/apps/native/Sources/Dock.swift#NativeDock) switches between Workers, global
+renderers and open browser tabs. When Dock is installed, its settings supply renderer order, hidden
+marks and pinned tabs. Pin and unpin use the checked [[config-writes]] routes. Without Dock, pins
+last for the window. A [native toolbar](ref:hub/apps/native/Sources/BrowserPane.swift#BrowserBar)
+controls each WebKit tab. Both apps use the same [browser](ref:hub/apps/macos/Sources/Browser.swift#Browser)
+code. Only Tower.app runs the [browser socket](ref:hub/apps/macos/Sources/BrowserSocket.swift#BrowserSocket)
+that instruments tabs and keeps them running at full speed off screen for workers.

@@ -154,6 +154,8 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDel
   private var order: [String] = []
   /** Where each download in flight is being written. */
   private var downloads: [ObjectIdentifier: URL] = [:]
+  /** The socket installs its hooks only in an app that runs it. */
+  var onConfigure: ((Browser, WKWebViewConfiguration) -> Void)?
 
   func configuration(profile: String) -> WKWebViewConfiguration {
     let config = WKWebViewConfiguration()
@@ -161,14 +163,7 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDel
     config.applicationNameForUserAgent = safariUserAgent
     config.preferences.isElementFullscreenEnabled = true
     config.preferences.javaScriptCanOpenWindowsAutomatically = true
-    // A tab off screen keeps running at full speed: a worker drives it there.
-    config.preferences.inactiveSchedulingPolicy = .none
-    // What each frame's page says to its console, and throws uncaught, kept on its tab (`console` on the socket); a
-    // script the socket runs (`eval`, in its own world) told as well.
-    for world in [WKContentWorld.page, BrowserSocket.world] {
-      config.userContentController.addUserScript(WKUserScript(source: Browser.consoleHook, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: world))
-      config.userContentController.add(self, contentWorld: world, name: "towerConsole")
-    }
+    onConfigure?(self, config)
     return config
   }
 

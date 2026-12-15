@@ -9,8 +9,8 @@ struct RendererMenu<Content: View>: View {
       ForEach(space.renderers) { renderer in
         Button { space.openRenderer(renderer.name) } label: {
           if space.renderer == renderer.name {
-            Label(renderer.name, systemImage: "checkmark")
-          } else { Text(renderer.name) }
+            Label(renderer.title(on: space.board), systemImage: "checkmark")
+          } else { Text(renderer.title(on: space.board)) }
         }
       }
       Divider()
@@ -38,12 +38,12 @@ struct RendererBar: View {
       SymbolButton(name: "arrow.clockwise", title: "Reload renderer  ⌘R") { space.reloadCurrent() }
       SymbolButton(name: "safari", title: "Open in browser") { NSWorkspace.shared.open(tower.renderer(name)) }
     }
-    .padding(.leading, 84).padding(.trailing, 12).frame(height: 40)
+    .padding(.leading, space.dockVisible ? 29 : 84).padding(.trailing, 12).frame(height: 40)
     .overlay {
       RendererMenu(space: space) {
         HStack(spacing: 6) {
           Image(systemName: "square.3.layers.3d").foregroundStyle(.secondary)
-          Text(name).font(.headline).lineLimit(1)
+          Text(space.renderers.first { $0.name == name }?.title(on: space.board) ?? name).font(.headline).lineLimit(1)
           Image(systemName: "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(.secondary)
         }.frame(height: 28).contentShape(Rectangle())
       }
@@ -91,7 +91,8 @@ struct WindowBar: View {
   var body: some View {
     HStack(spacing: 6) {
       if !space.sidebar {
-        SymbolButton(name: "sidebar.left", title: "Show sidebar") { space.sidebar = true }.padding(.leading, 69)
+        SymbolButton(name: "sidebar.left", title: "Show sidebar") { space.sidebar = true }
+          .padding(.leading, space.dockVisible ? 14 : 69)
       }
       title
         .padding(.leading, space.sidebar ? 6 : 4)
@@ -119,7 +120,7 @@ struct WindowBar: View {
         Divider()
         Menu("Renderers") {
           ForEach(space.renderers) { entry in
-            Button(entry.name) { space.openRenderer(entry.name) }
+            Button(entry.title(on: space.board)) { space.openRenderer(entry.name) }
           }
         }
         if let tower = space.tower {
@@ -170,14 +171,45 @@ struct WindowDragArea: NSViewRepresentable {
   func updateNSView(_ view: NSView, context: Context) {}
 }
 
-struct PaneView: View {
+/** Keep the primary view mounted across split changes. In particular, a hidden terminal shouldn't
+ * get a new PTY size when a global renderer closes. */
+struct WorkerPanes: View {
+  let space: Workspace
+  let tower: Tower
+  let left: Pane
+  let right: Pane?
+  @State private var fraction: CGFloat = 0.5
+  private let minimum: CGFloat = 290
+
+  var body: some View {
+    GeometryReader { size in
+      let available = max(minimum * 2, size.size.width - 1)
+      let width = max(minimum, min(available - minimum, (available * fraction).rounded()))
+      HStack(spacing: 0) {
+        PaneView(space: space, tower: tower, pane: left, side: .left)
+          .frame(width: right == nil ? size.size.width : width)
+        if let right {
+          ResizeHandle(width: width, reset: available / 2) { value in
+            fraction = max(minimum, min(available - minimum, value)) / available
+          }
+          .frame(width: 7).padding(.horizontal, -3).zIndex(1)
+          .help("Drag to resize the panes. Double-click to split evenly.")
+          PaneView(space: space, tower: tower, pane: right, side: .right)
+            .frame(width: available - width)
+        }
+      }
+    }
+  }
+}
+
+private struct PaneView: View {
   let space: Workspace
   let tower: Tower
   let pane: Pane
   let side: Side
   @State private var mode = TerminalStatus(text: "Connecting…")
   private var card: Worker? { space.board?.worker(pane.workerID) }
-  private var focused: Bool { space.renderer == nil && space.side == side && !space.search && !space.creating }
+  private var focused: Bool { space.showingWorkers && space.side == side && !space.search && !space.creating }
 
   var body: some View {
     VStack(spacing: 0) {
@@ -190,9 +222,9 @@ struct PaneView: View {
         .id(pane)
         .id(space.reload[side] ?? 0)
     }
-    .frame(minWidth: 290, maxWidth: .infinity, maxHeight: .infinity)
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
     .background(PanePress {
-      guard space.renderer == nil else { return }
+      guard space.showingWorkers else { return }
       if space.side != side { space.focus(side) } else { space.acted() }
     })
   }
@@ -204,7 +236,8 @@ struct PaneView: View {
           TerminalPane(tower: tower, id: card.id, fontSize: space.fontSize,
                        focused: focused, token: space.focusToken,
                        key: space.handle,
-                       status: { mode = $0 }, select: { space.focus(side) }, report: { space.issue = $0 })
+                       status: { mode = $0 }, select: { space.focus(side) },
+                       openLink: { space.browser.open($0) }, report: { space.issue = $0 })
             .padding(.horizontal, 15).padding(.vertical, 13)
           HStack(spacing: 8) {
             Image(systemName: "arrow.triangle.branch")
@@ -243,7 +276,7 @@ struct PaneView: View {
   }
 
   private var web: some View {
-    WebPane(tower: tower, page: .worker(pane), focused: focused, token: space.focusToken) { space.issue = $0 }
+    WebPane(space: space, tower: tower, page: .worker(pane), focused: focused, token: space.focusToken)
   }
 
   private var paneBar: some View {

@@ -11,6 +11,8 @@
   <key>CFBundleVersion</key><string>1</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>NSCameraUsageDescription</key><string>Allow camera access for sites you approve in the integrated browser.</string>
+  <key>NSMicrophoneUsageDescription</key><string>Allow microphone access for sites you approve in the integrated browser.</string>
   <key>NSAppTransportSecurity</key><dict>
     <key>NSAllowsLocalNetworking</key><true/>
   </dict>

@@ -40,6 +40,14 @@ final class Workspace: NSObject {
   var renderers: [Renderer] = []
   private(set) var renderer: String?
   private(set) var rendererReload = 0
+  var dockVisible = true
+  let browser = Browser()
+  private(set) var tabs: [TabInfo] = []
+  private(set) var browserID: String?
+  var addressToken = 0
+  var pinByTab: [String: String] = [:]
+  var savingPins = false
+  var windowPins: [TabPin] = []
   var disconnected: String?
   var issue: String?
   var reconnect = 0
@@ -61,6 +69,7 @@ final class Workspace: NSObject {
   var focusToken = 0
   var reload: [Side: Int] = [:]
   @ObservationIgnored var keys: JSValue?
+  @ObservationIgnored var rendererLocations: [URL: URL] = [:]
 
   private var opening: String?
   private var reporting = false
@@ -68,10 +77,27 @@ final class Workspace: NSObject {
   private var keyWindow = false
   private var catalog: Task<Void, Never>?
 
-  var pane: Pane? { renderer == nil ? (side == .right ? right : left) : nil }
+  var showingWorkers: Bool { renderer == nil && browserID == nil }
+  var pane: Pane? { showingWorkers ? (side == .right ? right : left) : nil }
   var worker: Worker? { board?.worker(pane?.workerID) }
   var canSplit: Bool { right != nil || worker?.panels.isEmpty == false }
   var online: Bool { tower != nil && board != nil && disconnected == nil }
+
+  override init() {
+    super.init()
+    browser.onChange = { [weak self] show in
+      guard let self else { return }
+      tabs = browser.list
+      if let show {
+        showBrowserTab(show)
+      } else if let id = browserID, browser.tabs[id] == nil {
+        returnFromBrowser()
+      }
+      if pinByTab.keys.contains(where: { self.browser.tabs[$0] == nil }) {
+        pinByTab = pinByTab.filter { self.browser.tabs[$0.key] != nil }
+      }
+    }
+  }
 
   func connect(initial: Pane?) async {
     if left == nil, let initial {
@@ -132,20 +158,37 @@ final class Workspace: NSObject {
 
   func openRenderer(_ name: String) {
     search = false
+    browserID = nil
     renderer = name
     reportSelection()
     focusToken += 1
   }
 
   func backToWorkers() {
+    browserID = nil
     renderer = nil
     focus(side)
     focusToken += 1
   }
 
   func reloadCurrent() {
-    if renderer != nil { rendererReload += 1 }
+    if let id = browserID { browser.tabs[id]?.go("reload") }
+    else if renderer != nil { rendererReload += 1 }
     else { reload[side, default: 0] += 1 }
+  }
+
+  func showBrowserTab(_ id: String) {
+    guard let tab = browser.tabs[id] else { return }
+    search = false
+    browserID = id
+    reportSelection()
+    focusToken += 1
+    if tab.web.url == nil { addressToken += 1 }
+  }
+
+  func returnFromBrowser() {
+    if let renderer { openRenderer(renderer) }
+    else { backToWorkers() }
   }
 
   func activate(_ active: Bool) {
@@ -154,7 +197,7 @@ final class Workspace: NSObject {
   }
 
   func acted() {
-    guard renderer == nil, keyWindow, let tower, online, board?.active != viewer, !activeRequest else { return }
+    guard showingWorkers, keyWindow, let tower, online, board?.active != viewer, !activeRequest else { return }
     activeRequest = true
     Task {
       defer { activeRequest = false }
@@ -178,14 +221,14 @@ final class Workspace: NSObject {
   }
 
   func focus(_ next: Side) {
-    guard renderer == nil, next == .left || right != nil else { return }
+    guard showingWorkers, next == .left || right != nil else { return }
     side = next
     acted()
     reportSelection()
   }
 
   func focusOtherPane() {
-    guard renderer == nil, right != nil else { return }
+    guard showingWorkers, right != nil else { return }
     search = false
     focus(side == .left ? .right : .left)
     focusToken += 1

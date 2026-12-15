@@ -16,7 +16,7 @@ private struct MuxLine: Decodable {
   }
 }
 
-private final class RuntimeView: TerminalView {
+final class RuntimeView: TerminalView {
   var press: (() -> Void)?
 
   override func mouseDown(with event: NSEvent) {
@@ -49,6 +49,7 @@ final class TerminalSurface: NSView, TerminalViewDelegate {
   private var monitor: Any?
   private var connected = false
   private let key: (NSEvent) -> KeyAction
+  private let openLink: (URL) -> Void
   private var pointSize: CGFloat = 14
   private var lastSize = CGSize.zero
   private var focused = false
@@ -60,12 +61,13 @@ final class TerminalSurface: NSView, TerminalViewDelegate {
   override var isFlipped: Bool { true }
 
   init(tower: Tower, id: String, key: @escaping (NSEvent) -> KeyAction, status: @escaping (TerminalStatus) -> Void, select: @escaping () -> Void,
-       report: @escaping (String) -> Void) {
+       openLink: @escaping (URL) -> Void, report: @escaping (String) -> Void) {
     self.tower = tower
     self.id = id
     self.key = key
     self.status = status
     self.select = select
+    self.openLink = openLink
     self.report = report
     super.init(frame: .zero)
     wantsLayer = true
@@ -289,6 +291,13 @@ final class TerminalSurface: NSView, TerminalViewDelegate {
     guard source === emulator, newCols > 0, newRows > 0 else { return }
     event(["type": "grid", "cols": newCols, "rows": newRows])
   }
+
+  func requestOpenLink(source: TerminalView, request: TerminalLinkRequest) {
+    guard source === emulator else { return }
+    guard let url = URL(string: request.link), let scheme = url.scheme?.lowercased(),
+          ["http", "https"].contains(scheme) else { return request.openDefault() }
+    if request.isAllowedByDefaultPolicy() { openLink(url) }
+  }
   func setTerminalTitle(source: TerminalView, title: String) {}
   func hostCurrentDirectoryUpdate(source: TerminalView, directory: String?) {}
   func scrolled(source: TerminalView, position: Double) {}
@@ -304,10 +313,11 @@ struct TerminalPane: NSViewRepresentable {
   let key: (NSEvent) -> KeyAction
   let status: (TerminalStatus) -> Void
   let select: () -> Void
+  let openLink: (URL) -> Void
   let report: (String) -> Void
 
   func makeNSView(context: Context) -> TerminalSurface {
-    TerminalSurface(tower: tower, id: id, key: key, status: status, select: select, report: report)
+    TerminalSurface(tower: tower, id: id, key: key, status: status, select: select, openLink: openLink, report: report)
   }
 
   func updateNSView(_ surface: TerminalSurface, context: Context) {

@@ -8,13 +8,13 @@ struct WebPane: NSViewRepresentable {
     case renderer(String)
   }
 
+  let space: Workspace
   let tower: Tower
   let page: Page
   let focused: Bool
   let token: Int
-  let report: (String) -> Void
 
-  func makeCoordinator() -> Coordinator { Coordinator(tower, report: report) }
+  func makeCoordinator() -> Coordinator { Coordinator(tower, space: space) }
 
   func makeNSView(context: Context) -> WKWebView {
     let web = WKWebView()
@@ -30,6 +30,12 @@ struct WebPane: NSViewRepresentable {
     let coordinator = context.coordinator
     let requested = focused && coordinator.token != token
     coordinator.token = token
+    // A renderer or Brief can stay mounted behind a browser tab. It must release
+    // the keyboard even though its WebKit view is still in the window.
+    if coordinator.focused, !focused, let window = web.window,
+       let responder = window.firstResponder as? NSView, responder.isDescendant(of: web) {
+      window.makeFirstResponder(nil)
+    }
     coordinator.focused = focused
     // An explicit pane switch should enter WebKit. A board update should leave a composer alone.
     if requested {
@@ -42,6 +48,7 @@ struct WebPane: NSViewRepresentable {
   }
 
   static func dismantleNSView(_ web: WKWebView, coordinator: Coordinator) {
+    coordinator.saveLocation(web.url)
     web.stopLoading()
     web.navigationDelegate = nil
     web.uiDelegate = nil
@@ -50,27 +57,39 @@ struct WebPane: NSViewRepresentable {
 
   @MainActor final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
     let tower: Tower
-    let report: (String) -> Void
+    weak var space: Workspace?
     var page: Page?
     var token: Int?
     var focused = false
 
-    init(_ tower: Tower, report: @escaping (String) -> Void) {
+    init(_ tower: Tower, space: Workspace) {
       self.tower = tower
-      self.report = report
+      self.space = space
+    }
+
+    private func local(_ url: URL) -> Bool {
+      url.scheme == tower.home.scheme && url.host == tower.home.host && url.port == tower.home.port
+    }
+
+    // Remember only locations inside the named renderer. Close its streams when
+    // switching to another renderer, as the web dock does.
+    func saveLocation(_ url: URL?) {
+      guard case .renderer(let name) = page, let url, local(url), url.path == tower.renderer(name).path else { return }
+      space?.rendererLocations[tower.renderer(name)] = url
     }
 
     func load(_ destination: Page, in web: WKWebView) {
       page = destination
       switch destination {
       case .renderer(let name):
-        web.load(URLRequest(url: tower.renderer(name)))
+        let base = tower.renderer(name)
+        web.load(URLRequest(url: space?.rendererLocations[base] ?? base))
       case .worker(let pane):
         do {
           let html = try String(contentsOf: Bundle.main.url(forResource: "panel", withExtension: "html")!, encoding: .utf8)
           let address = try JSONEncoder().encode([pane.workerID, pane.view]).base64EncodedString()
           web.loadHTMLString(html.replacingOccurrences(of: "PANEL_ADDRESS", with: address), baseURL: tower.home)
-        } catch { report(error.localizedDescription) }
+        } catch { space?.issue = error.localizedDescription }
       }
     }
 
@@ -79,27 +98,41 @@ struct WebPane: NSViewRepresentable {
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-      if (error as NSError).code != NSURLErrorCancelled { report(error.localizedDescription) }
+      if (error as NSError).code != NSURLErrorCancelled { space?.issue = error.localizedDescription }
     }
 
-    private func open(_ url: URL) {
-      if ["https", "http"].contains(url.scheme) { NSWorkspace.shared.open(url) }
+    private func open(_ url: URL, from action: WKNavigationAction) {
+      guard let space, ["https", "http"].contains(url.scheme) else { return }
+      if action.modifierFlags.contains(.command) { NSWorkspace.shared.open(url); return }
+      if local(url) {
+        if url == tower.home { space.backToWorkers(); return }
+        if let renderer = space.renderers.first(where: { tower.renderer($0.name).path == url.path }) {
+          let base = tower.renderer(renderer.name)
+          space.rendererLocations[base] = url
+          let reload = space.renderer == renderer.name
+          space.openRenderer(renderer.name)
+          if reload { space.reloadCurrent() }
+          return
+        }
+      }
+      space.browser.open(url)
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
       guard action.targetFrame?.isMainFrame == true, let url = action.request.url else { return decisionHandler(.allow) }
-      if url.absoluteString == "about:blank" ||
-          (url.scheme == tower.home.scheme && url.host == tower.home.host && url.port == tower.home.port) {
-        return decisionHandler(.allow)
+      if action.navigationType == .linkActivated {
+        if case .renderer(let name) = page, local(url), url.path == tower.renderer(name).path,
+           !action.modifierFlags.contains(.command) { return decisionHandler(.allow) }
+        decisionHandler(.cancel)
+        return open(url, from: action)
       }
-      if action.navigationType == .linkActivated { open(url) }
-      decisionHandler(.cancel)
+      decisionHandler(local(url) || url.absoluteString == "about:blank" ? .allow : .cancel)
     }
 
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                  for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
-      if let url = action.request.url, action.targetFrame == nil { open(url) }
+      if let url = action.request.url, action.targetFrame == nil { open(url, from: action) }
       return nil
     }
 

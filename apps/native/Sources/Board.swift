@@ -60,6 +60,8 @@ struct Board: Decodable, Equatable {
   let runtimes: [Runtime]
   let active, selected: String?
   let extensions: [String]
+  let titles: [String: String]
+  let dock: DockPreferences?
   let problem: String?
 
   struct Runtime: Decodable, Identifiable, Equatable {
@@ -72,9 +74,38 @@ struct Board: Decodable, Equatable {
 
 struct Renderer: Decodable, Identifiable, Equatable {
   let name: String
+  let from: String?
   let available: Bool
   let listed: Bool?
   var id: String { name }
+
+  func title(on board: Board?) -> String {
+    if let title = board?.dock?.settings?.marks?[name]?.label { return title }
+    if let from, let title = board?.titles[from] {
+      return name == from ? title : "\(title) · \(name.dropFirst(from.count + 1))"
+    }
+    return ["page": "Tower page", "week": "The Week", "tower3d": "Tower 3D"][name] ?? name
+  }
+}
+
+struct DockPreferences: Decodable, Equatable {
+  let id: String
+  let settings: Settings?
+
+  struct Settings: Decodable, Equatable {
+    let order, hidden: [String]?
+    let marks: [String: Mark]?
+    let tabs: [TabPin]?
+  }
+
+  struct Mark: Decodable, Equatable {
+    let label, initials, color: String?
+  }
+}
+
+struct TabPin: Codable, Hashable {
+  let url, label: String
+  var initials, color: String?
 }
 
 /** The app bundles just the pure Tower modules it uses. No page or network access in this context. */

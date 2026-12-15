@@ -30,6 +30,25 @@ struct Tower: Equatable {
     return try JSONDecoder().decode(Reply.self, from: data).renderers.filter { $0.available && $0.listed != false }
   }
 
+  /** An explicit pin or unpin edits just the Dock extension's array, using the
+   * value as written for compare-and-set. Board settings include schema defaults. */
+  func setPins(_ pins: [TabPin], replacing previous: [TabPin], dockID: String) async throws {
+    let request = URLRequest(url: home.appending(path: "config"), cachePolicy: .reloadIgnoringLocalCacheData)
+    let config = try JSONSerialization.jsonObject(with: await answer(request)) as? [String: Any]
+    guard let extensions = config?["extensions"] as? [String: Any],
+          let dock = extensions[dockID] as? [String: Any] else {
+      throw Problem("Dock was removed. Check your extension settings before pinning tabs.")
+    }
+    let settings = dock["settings"] as? [String: Any]
+    let had = settings?["tabs"]
+    let actual = try JSONDecoder().decode([TabPin].self, from: JSONSerialization.data(withJSONObject: had ?? []))
+    guard actual == previous else { throw Problem("The pinned tabs changed in another window. Try again.") }
+    let value = try JSONSerialization.jsonObject(with: JSONEncoder().encode(pins))
+    var body: [String: Any] = ["key": ["extensions", dockID, "settings", "tabs"], "value": value]
+    body["was"] = had
+    try await post(had == nil ? "config/add" : "config/set", body)
+  }
+
   @discardableResult
   func post(_ verb: String, _ body: [String: Any]) async throws -> Data {
     var request = URLRequest(url: home.appending(path: verb))

@@ -1,7 +1,7 @@
 # Tower Native for macOS
 
-The preview opens a live worker in its runtime’s terminal. The sidebar, window controls, splits and
-terminal are native. Brief, Changes, Shown and compatible extension views use Tower’s own web modules.
+The preview opens a live worker in its runtime’s terminal. The sidebar, dock, window controls, splits,
+browser controls and terminal are native. Brief, Changes, Shown and compatible extension views use Tower’s own web modules.
 The existing `tower app` stays available independently.
 
 ![Native terminal and Brief side by side in a sandbox session](preview.png)
@@ -21,10 +21,9 @@ if needed. Closing the app leaves workers running.
 - Use **⌘1** for Terminal, **⌘2** for Brief or **⌘3** for Changes. The view menu also lists available worker views.
 - **⌘ + backslash** opens two views of one worker, initially Terminal and Brief when available.
   Choosing another worker switches both panes together. Pick a view in either pane or use **⌃Tab**
-  to switch focus. Choosing an open view focuses it. Drag the divider to resize.
+  to switch focus. Choosing an open view focuses it. Drag the divider to resize or double-click to
+  split evenly. Your proportions survive trips to a renderer or a browser tab.
   Use **⌘⇧O** or **Open in New Window** to see a second worker.
-- **Renderers** opens a global renderer across the whole window. The title bar lets you switch renderers.
-  Pick **Workers** or press **⌘[** to return to your split. Worker extensions stay in each pane’s view menu.
 - **⌘⇧N** starts a worker in a floor’s hub using the chosen runtime. Use the Tower page for more launch options.
 - **⌘R** reconnects the selected pane. **⌘=**, **⌘−** and **⌘0** change or reset terminal type size.
 
@@ -33,7 +32,33 @@ the controlling window resizes the grid as you move. The other window scales to 
 **Take Control**, click or type to fit the grid to that window. A closed session’s terminal is read-only.
 The **…** menu includes **Open in Browser**.
 
-![The Week using the whole window with a button back to Workers](renderer.png)
+## Dock and browser
+
+The Tower icon at the top of the dock returns to **Workers**. Pick a renderer below it to use the
+full workspace. **⌃0** returns to the split, **⌃1** through **⌃9** go to the first nine dock items,
+and **⌘⇧D** hides or shows the dock. The **Renderers** menu also lists renderers hidden from the dock.
+Worker extensions stay in each pane’s view menu.
+
+![Lobby filling the workspace beside the native dock](renderer.png)
+
+- Use **+** or **⌘T** to open a browser tab. **⌘L** selects its address. Terminal web links and
+  links out of a renderer open here. A search in the address field goes to DuckDuckGo.
+- The outlined marks are browser tabs. Use **⌃Tab** and **⌃⇧Tab** to cycle through open tabs.
+  **⌘[** and **⌘]** navigate history. **⌘W** closes the active tab and returns to the renderer
+  or worker behind it. The return button leaves the tab open.
+- Pin or close a tab from the toolbar, its dock context menu or the new-tab page. A closed pin
+  stays available and loads only when you choose it. The Safari button opens the current address
+  in your default browser.
+
+![An empty browser tab with a saved pin and two open pages](browser.png)
+
+With the Dock extension running, the native dock follows its renderer order, hidden list, labels,
+initials and six-digit hex colors. Pinning or unpinning updates the extension’s **tabs** setting,
+shared with other windows and the web dock. A pin saves the URL and title in the local Tower config,
+which workers can read. Keep private tokens out of pinned URLs. Without Dock, pins last for this window.
+
+Open tabs belong to this window. The preview uses Tower.app’s WebKit tab implementation with its
+own app data. Tower.app keeps its own open tabs and its browser automation socket.
 
 ## Build locally
 
@@ -67,6 +92,8 @@ npm run -s sandbox -- down
 ```
 
 Start a sandbox worker with **⌘⇧N**, split its terminal, open a global renderer and return to the split.
+Try a second worker and verify both panes switch together. Open two local pages in different browser
+tabs, switch between them, then return to the same split with **⌃0**.
 The sandbox uses stand-in runtimes. Its worker terminals are real PTYs.
 
 ## Preview limits

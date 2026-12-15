@@ -1,6 +1,10 @@
 import SwiftUI
 
 extension Color {
+  static func sidebar(_ scheme: ColorScheme) -> Color {
+    Color(rgb: scheme == .dark ? 0x19191c : 0xf0f1f4)
+  }
+
   init(rgb: UInt32) {
     self.init(red: Double((rgb >> 16) & 255) / 255,
               green: Double((rgb >> 8) & 255) / 255, blue: Double(rgb & 255) / 255)
@@ -64,20 +68,22 @@ struct SymbolButton: View {
   }
 }
 
-// Keep the sidebar at its chosen width as the window grows. Resizing the window
-// should change the terminal grid, even when a split is open.
-struct SidebarDivider: NSViewRepresentable {
-  @Binding var width: CGFloat
+/** The sidebar stays a fixed width. The split keeps its proportion. Both drag in window coordinates. */
+struct ResizeHandle: NSViewRepresentable {
+  let width: CGFloat
+  let reset: CGFloat
+  let resize: (CGFloat) -> Void
 
   final class Handle: NSView {
     var resize: ((CGFloat) -> Void)?
     var width: CGFloat = 0
+    var reset: CGFloat = 0
     private var offset: CGFloat = 0
 
     override func resetCursorRects() { addCursorRect(bounds, cursor: .resizeLeftRight) }
     override func mouseDown(with event: NSEvent) {
       offset = event.locationInWindow.x - width
-      if event.clickCount == 2 { resize?(312) }
+      if event.clickCount == 2 { resize?(reset) }
     }
     override func mouseDragged(with event: NSEvent) {
       resize?((event.locationInWindow.x - offset).rounded())
@@ -91,7 +97,8 @@ struct SidebarDivider: NSViewRepresentable {
   func makeNSView(context: Context) -> Handle { Handle() }
   func updateNSView(_ handle: Handle, context: Context) {
     handle.width = width
-    handle.resize = { width = min(440, max(268, $0)) }
+    handle.reset = reset
+    handle.resize = resize
   }
 }
 
@@ -181,7 +188,7 @@ struct Sidebar: View {
         }
       }.font(.callout).foregroundStyle(.secondary).padding(.horizontal, 16).frame(height: 36)
     }
-    .background(Color(rgb: scheme == .dark ? 0x19191c : 0xf0f1f4))
+    .background(Color.sidebar(scheme))
   }
 
   private func tray(_ waiting: [Worker]) -> some View {
