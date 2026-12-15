@@ -6,6 +6,7 @@ struct ChangesPane: View {
   let card: Worker
   let fontSize: CGFloat
   let openFile: (String, Int?) -> Void
+  @Environment(\.colorScheme) private var scheme
   @State private var reader = ChangesReader()
   @State private var repositoryID = ""
   @State private var fileID: String?
@@ -38,7 +39,7 @@ struct ChangesPane: View {
                                  systemImage: "tray", description: Text(reader.error == nil ? "This worker has no repository changes to read." : "Retry after resolving the error above."))
         } else if geometry.size.width >= 650 && showFiles {
           HSplitView {
-            fileList.frame(minWidth: 170, idealWidth: 220, maxWidth: 360)
+            fileList.frame(minWidth: 200, idealWidth: 220, maxWidth: 245)
             detail.frame(minWidth: 250, maxWidth: .infinity, maxHeight: .infinity)
           }
         } else {
@@ -51,7 +52,7 @@ struct ChangesPane: View {
         Divider()
         footer
       }
-      .background(Color(nsColor: .textBackgroundColor))
+      .background(Color(nsColor: .textBackgroundColor), ignoresSafeAreaEdges: [])
     }
     .task(id: tower.origin + "/" + card.id) {
       repositoryID = ""; fileID = nil; filter = ""
@@ -143,22 +144,47 @@ struct ChangesPane: View {
   private var fileList: some View {
     VStack(spacing: 0) {
       TextField("Filter files", text: $filter).textFieldStyle(.roundedBorder).padding(8)
-      List(selection: Binding(get: { file?.path }, set: { fileID = $0 })) {
-        ForEach(files) { file in
-          HStack(alignment: .top, spacing: 7) {
-            Text(file.change.mark).font(.system(.caption, design: .monospaced).bold())
-              .foregroundStyle(statusColor(file)).frame(width: 14)
-            VStack(alignment: .leading, spacing: 3) {
-              Text((file.path as NSString).lastPathComponent).lineLimit(1).truncationMode(.middle)
-              let parent = (file.path as NSString).deletingLastPathComponent
-              if !parent.isEmpty { Text(parent).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle) }
-              stats(file)
+      ScrollViewReader { proxy in
+        ScrollView {
+          LazyVStack(spacing: 3) {
+            ForEach(files) { item in
+              Button { fileID = item.path } label: {
+                HStack(alignment: .top, spacing: 7) {
+                  Text(item.change.mark).font(.system(.caption, design: .monospaced).bold())
+                    .foregroundStyle(statusColor(item)).frame(width: 14)
+                  VStack(alignment: .leading, spacing: 3) {
+                    Text((item.path as NSString).lastPathComponent).lineLimit(1).truncationMode(.middle)
+                      .foregroundStyle(.primary)
+                    let parent = (item.path as NSString).deletingLastPathComponent
+                    if !parent.isEmpty {
+                      Text(parent).font(.caption).foregroundStyle(scheme.muted).lineLimit(1).truncationMode(.middle)
+                    }
+                    stats(item)
+                  }
+                  Spacer(minLength: 0)
+                }
+                .padding(8).frame(maxWidth: .infinity, alignment: .leading)
+                .background(file?.path == item.path ? scheme.accentWash : .clear, in: RoundedRectangle(cornerRadius: 6))
+                .overlay {
+                  RoundedRectangle(cornerRadius: 6)
+                    .strokeBorder(file?.path == item.path ? scheme.accent.opacity(0.62) : .clear, lineWidth: 1)
+                }
+                .contentShape(Rectangle())
+              }
+              .buttonStyle(.plain).id(item.path).help(item.path)
+              .accessibilityElement(children: .combine)
+              .accessibilityAddTraits(file?.path == item.path ? .isSelected : [])
             }
-          }.padding(.vertical, 3).tag(file.path).help(file.path)
-            .accessibilityElement(children: .combine)
+          }.padding(.horizontal, 8).padding(.bottom, 8)
         }
-      }.listStyle(.sidebar)
-    }
+        .focusable()
+        .onKeyPress(.upArrow) { move(-1); return .handled }
+        .onKeyPress(.downArrow) { move(1); return .handled }
+        .onChange(of: file?.path) { _, path in
+          if let path { proxy.scrollTo(path) }
+        }
+      }
+    }.background(scheme.sidebarBackdrop, ignoresSafeAreaEdges: [])
   }
 
   private var compactNavigation: some View {
