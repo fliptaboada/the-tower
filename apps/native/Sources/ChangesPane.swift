@@ -21,7 +21,7 @@ struct ChangesPane: View {
   var body: some View {
     GeometryReader { geometry in
       VStack(spacing: 0) {
-        controls
+        controls(width: geometry.size.width)
         Divider()
         if let error = reader.error {
           HStack(alignment: .top) {
@@ -66,36 +66,70 @@ struct ChangesPane: View {
     .onChange(of: card.status) { _, _ in refresh() }
   }
 
-  private var controls: some View {
-    ViewThatFits(in: .horizontal) {
-      HStack(spacing: 10) { repositoryPicker; scopePicker; refreshButton }
-      VStack(spacing: 8) {
-        HStack { repositoryPicker; refreshButton }
-        scopePicker
+  private func controls(width: CGFloat) -> some View {
+    VStack(spacing: 8) {
+      if reader.repositories.count > 1 && width < 500 {
+        repositoryPicker
+        HStack(spacing: 10) { scopePicker; refreshButton }
+      } else {
+        HStack(spacing: 10) {
+          if reader.repositories.count > 1 { repositoryPicker }
+          scopePicker
+          refreshButton
+        }
       }
     }.padding(10)
   }
 
   private var repositoryPicker: some View {
-    Picker("Repository", selection: Binding(get: { repository?.dir ?? "" }, set: { repositoryID = $0; fileID = nil; filter = "" })) {
-      if reader.repositories.isEmpty { Text("Repository").tag("") }
-      ForEach(reader.repositories) { repo in Text(repo.name).tag(repo.dir).help(repo.dir) }
-    }.labelsHidden().frame(maxWidth: .infinity).accessibilityLabel("Repository")
-      .help(repository?.dir ?? "Repository")
+    Menu {
+      ForEach(reader.repositories) { repo in
+        Button {
+          repositoryID = repo.dir; fileID = nil; filter = ""
+        } label: {
+          if repo.dir == repository?.dir { Label(repo.name, systemImage: "checkmark") }
+          else { Text(repo.name) }
+        }.help(repo.dir)
+      }
+    } label: {
+      Text(repository?.name ?? "Repository").lineLimit(1).truncationMode(.middle)
+        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+    }.accessibilityLabel("Repository").help(repository?.dir ?? "Repository")
   }
 
   private var scopePicker: some View {
-    Picker("Compare", selection: Binding(get: { reader.scope }, set: { reader.compare($0, tower: tower, id: card.id) })) {
-      Text("All changes").tag("all")
-      Text("Uncommitted").tag("uncommitted")
+    Menu {
+      Button("All changes") { selectScope("all") }
+      Button("Uncommitted") { selectScope("uncommitted") }
       ForEach(reader.repositories.filter { !$0.commits.isEmpty }) { repo in
         Section(repo.name) {
           ForEach(repo.commits) { commit in
-            Text("\(commit.sha.prefix(7)) · \(commit.subject)").tag(commit.sha)
+            Button("\(commit.sha.prefix(7)) · \(commit.subject)") {
+              // The same SHA can appear in more than one repository: the chosen
+              // menu section, not a first-match lookup, determines its owner.
+              repositoryID = repo.dir
+              fileID = nil
+              filter = ""
+              selectScope(commit.sha)
+            }
           }
         }
       }
-    }.labelsHidden().frame(maxWidth: .infinity).accessibilityLabel("Compare changes")
+    } label: {
+      Text(scopeLabel).lineLimit(1).truncationMode(.tail)
+        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+    }.accessibilityLabel("Compare changes: " + scopeLabel).help(scopeLabel)
+  }
+
+  private var scopeLabel: String {
+    if reader.scope == "all" { return "All changes" }
+    if reader.scope == "uncommitted" { return "Uncommitted" }
+    let commit = repository?.commits.first { $0.sha == reader.scope }
+    return String(reader.scope.prefix(7)) + (commit.map { " · " + $0.subject } ?? "")
+  }
+
+  private func selectScope(_ scope: String) {
+    reader.compare(scope, tower: tower, id: card.id)
   }
 
   private var refreshButton: some View {

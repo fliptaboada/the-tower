@@ -8,7 +8,13 @@ struct ChangesRepository: Decodable, Equatable, Identifiable, Sendable {
   let files: [ChangesFile]
   let more: Int
   var id: String { dir }
-  var name: String { URL(fileURLWithPath: dir).lastPathComponent }
+  var name: String {
+    let checkout = URL(fileURLWithPath: dir)
+    let parent = checkout.deletingLastPathComponent()
+    return parent.lastPathComponent == ".worktrees"
+      ? parent.deletingLastPathComponent().lastPathComponent
+      : checkout.lastPathComponent
+  }
 }
 
 struct ChangesCommit: Decodable, Equatable, Identifiable, Sendable {
