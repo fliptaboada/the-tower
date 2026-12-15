@@ -2,15 +2,16 @@
  * Runs in JavaScriptCore. Reuse the same reducers as Tower's other renderers without a DOM.
  * Only the fields painted by the native window cross into Swift, never whole board snapshots or patches.
  */
-import { can, cardSubject, cardsOf, changedBoard, crewFoldsOf, crewTreeIn, goneHome, goneHomeLine, hiresBy, sentHome, shownSubject, type Board, type Card } from '/lib/board.js'
+import { callOf, can, cardSubject, cardsOf, changedBoard, crewFoldsOf, crewTreeIn, floorSubject, goneHome, goneHomeLine, hiresBy, sentHome, shownSubject, type Board, type Card, type Subject } from '/lib/board.js'
 import { shownFrom } from '/lib/brief.js'
 import { branchLine, current, gistOf, letGoAsk, offDutyVerb, sendHomeAsk, shownTitle, statusName, statusWord, verbHint, verbLabel } from '/lib/cards.js'
 import type { BoardMsg, ChangeMsg } from '/lib/client.js'
 import { terminalTheme } from '/lib/design.js'
 import { addedCommandOf, commandOf, PANES, type KeyPress, type Keys } from '/lib/keys.js'
-import { offeredIn, shownTabHref, viewsOf } from '/lib/layout.js'
+import { actionId, actionWords, addedActions, badgeGlyphOf, drawnEntry, exemptionsOf, glyphOf, headRanked, isCommand, lineId, offeredIn, rankedActions, rankedBadges, rankedLines, shownTabHref, viewsOf, type Layout } from '/lib/layout.js'
 import { loop } from '/lib/machine.js'
-import { terminalBytes, termHandlers, termOpening, type TermEffect, type TermEvent } from '/lib/terminal.js'
+import { SHELL_SCROLLBACK, terminalBytes, termHandlers, termOpening, type TermEffect, type TermEvent } from '/lib/terminal.js'
+import { ICON } from '/lib/view.js'
 import { plain } from '/lib/words.js'
 
 // The terminal machine ships in the bundle. The server only needs the existing board and routes.
@@ -71,16 +72,62 @@ function workerActions(card: Card, everyone: Card[]) {
   return actions
 }
 
-function windowOf(board: Board, viewer: string) {
+/** The same actions as the Extensions group of subjectMenu. Project them directly for rows so
+ * scrolling a floor doesn't require building every conversation's menu for every board patch.
+ * A pin identifies a whole command or verb. A click identifies one particular offer, args included. */
+function contributions(board: Board, subject: Subject, layout: Layout) {
+  const offered = addedActions(board, subject)
+  const badges = rankedBadges(board, subject)
+  const exemptions = exemptionsOf(board, subject)
+  const row = drawnEntry(layout['card.row'])
+  const head = drawnEntry(layout['card.head'])
+  const lines = subject.kind === 'card' ? rankedLines(board, (subject.value as Card).id, row) : []
+  if (!offered.length && !badges.length && !lines.length && !exemptions.length) return
+  const actions = offered.map((action, i) => {
+    const words = actionWords(board, action)
+    const pin = actionId(action)
+    return {
+      id: pin + '#' + i, pin, ...words, glyph: glyphOf(board, action),
+      pinned: head?.pinned?.includes(pin) ?? false,
+      ...(isCommand(action) ? { signature: JSON.stringify([action, words]) } : { verb: action.verb, body: JSON.stringify(action.call) }),
+    }
+  })
+  const ranked = rankedActions(offered, head)
+  const slots = head?.actions === undefined ? ranked.length : head.actions + ranked.filter(r => r.pinned).length
+  const header = subject.kind === 'card' ? headRanked(badges.slice(0, head?.badges), ranked.slice(0, slots))
+    .map(item => item.t === 'badge' ? 'badge-' + badges.indexOf(item.badge) : actions[offered.indexOf(item.ranked.action)].id) : []
+  const wrap = row?.overflow === 'wrap'
+  const pins = lines.filter(l => row?.pinned?.includes(lineId(l))).length
+  const count = wrap && row?.onScreen !== false ? lines.length : (row?.lines ?? 1) + pins
+  return {
+    key: subject.key, actions, header,
+    badges: [...exemptions, ...badges].map((badge, i) => ({
+      id: 'badge-' + (i - exemptions.length), ...badge, glyph: badgeGlyphOf(badge),
+      exempt: i < exemptions.length,
+    })),
+    lines: lines.map((line, i) => ({ id: i, pin: lineId(line), text: line.text, pinned: i < pins })),
+    rowLines: Math.min(count, lines.length),
+    rowBadges: exemptions.length + Math.min(wrap ? badges.length : row?.badges ?? 2, badges.length),
+  }
+}
+
+function windowOf(board: Board, viewer: string, layout: Layout) {
   const dock = board.extensions.find(e => e.provides === 'dock' && e.state === 'started')
   const views = viewsOf(board).filter(v => v.cap !== 'tower' || ['tower/brief', 'tower/changes', 'tower/shown'].includes(v.id))
   const everyone = cardsOf(board)
   const everywhere = hiresBy(everyone)
+  const adds: Record<string, ReturnType<typeof contributions>> = {}
+  const collect = (subject: Subject) => {
+    const items = contributions(board, subject, layout)
+    if (items) adds[subject.key] = items
+    return subject
+  }
   const floors = [...board.floors].reverse().map((f, index) => {
+    collect(floorSubject(f))
     const { rows, ordered } = crewsOn(f.cards, everyone, everywhere)
     const cards = ordered.map(c => {
       const offered = offeredIn(views, { id: 'card.panes', subject: 'card', holds: ['views'], scale: 'pane' }, {},
-        ['region', 'run', 'display', 'go', 'bus', 'toast', 'notice', 'confirm', 'href', 'now'], cardSubject(c))
+        ['region', 'run', 'display', 'go', 'bus', 'toast', 'notice', 'confirm', 'href', 'now'], collect(cardSubject(c)))
       const panels = offered
         .filter(v => (v.id !== 'tower/brief' || can(c, 'brief')) && (v.id !== 'tower/shown' || c.shown.length > 0))
         .map(v => ({ id: v.id, label: v.words.label }))
@@ -97,16 +144,19 @@ function windowOf(board: Board, viewer: string) {
         enteredAt: c.enteredAt, panels,
         // The board already keeps the most recent showing per target, in chronological order.
         shown: c.shown.map(s => ({
-          id: shownSubject(c, s).key, label: shownTitle(s), target: s.target, kind: s.kind,
+          id: collect(shownSubject(c, s)).key, label: shownTitle(s), target: s.target, kind: s.kind,
           href: shownTabHref(c, s), session: shownFrom(c.lineage, s)?.mark,
         })).reverse(),
         agents: c.subagentRuns.filter(run => run.running).map(run => run.description),
       }
     })
-    return { id: f.id, number: board.floors.length - index, name: f.name, color: f.color, spawn: can(f, 'spawn'), cards, rows }
+    const shell = callOf(f, 'shell')
+    return { id: f.id, number: board.floors.length - index, name: f.name, color: f.color, spawn: can(f, 'spawn'),
+      shell: shell && { route: shell[0], body: shell[1] }, cards, rows }
   })
   return {
-    floors, keys: board.keys, waiting: board.waiting.map(({ id, key, since }) => ({ id, key, since })),
+    floors, adds, keys: board.keys, waiting: board.waiting.map(({ id, key, since }) => ({ id, key, since })),
+    shells: board.shells.map(({ id, cwd }) => ({ id, cwd })), shellHistory: SHELL_SCROLLBACK,
     askKeys: board.asks.map(a => a.key),
     active: board.viewers.active, selected: board.viewers.selected?.[viewer],
     extensions: board.extensions.map(e => e.id + '/' + e.state),
@@ -126,6 +176,9 @@ export const terminalPalette = () => {
   ]
 }
 
+/** Load the library's symbols once, separately from board traffic. */
+export const glyphs = () => ICON
+
 export function keyReader(keys: Keys) {
   return (event: KeyPress) => {
     const id = commandOf(keys, event, 'terminal') ?? addedCommandOf(keys, event, 'terminal')
@@ -137,15 +190,20 @@ export function keyReader(keys: Keys) {
 /** One instance per connection. The server always starts a new stream with a whole board. */
 export function boardReader(viewer: string) {
   let held: Board | undefined
+  let layout: Layout = {}
   const [major, minor] = REQUIRED_API.split('.').map(Number)
-  return (line: string) => {
+  return (line: string | null, settings: string) => {
+    if (line === null) {
+      layout = JSON.parse(settings)
+      return held ? JSON.stringify(windowOf(held, viewer, layout)) : null
+    }
     const msg: BoardMsg | ChangeMsg = JSON.parse(line)
     const [speaks, version] = msg.v.split('.').map(Number)
     if (speaks !== major || !(version >= minor)) throw new Error('This build needs Tower API ' + REQUIRED_API + '. The server speaks ' + msg.v + '.')
     if ('error' in msg) throw new Error(msg.error.message)
     if ('change' in msg && !held) throw new Error('A board change arrived before its snapshot.')
     held = 'board' in msg ? msg.board : changedBoard(held!, msg.change)
-    return JSON.stringify(windowOf(held, viewer))
+    return JSON.stringify(windowOf(held, viewer, layout))
   }
 }
 

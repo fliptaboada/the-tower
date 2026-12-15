@@ -4,25 +4,28 @@ import WebKit
 /** One store reader for the windows at this origin. No second board subscription.
  * An embedded renderer and the native inbox can change the same viewer preference. */
 @MainActor @Observable
-final class WaitStore: NSObject, WKNavigationDelegate {
-  private static weak var shared: WaitStore?
+final class ViewerStore: NSObject, WKNavigationDelegate {
+  private static weak var shared: ViewerStore?
   private let home: URL
   private let page: WKWebView
   private(set) var dismissed: Set<String>?
+  private(set) var layout: String?
   private(set) var problem: String?
 
-  static func at(_ home: URL) -> WaitStore {
+  static func at(_ home: URL) -> ViewerStore {
     if let shared, shared.home == home { return shared }
-    let store = WaitStore(home)
+    let store = ViewerStore(home)
     shared = store
     return store
   }
 
   // WebKit retains its message handler. Keep the page's reference back to the store weak.
   private final class Listener: NSObject, WKScriptMessageHandler {
-    weak var store: WaitStore?
+    weak var store: ViewerStore?
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-      if let keys = message.body as? [String] {
+      if let json = message.body as? String {
+        store?.layout = json
+      } else if let keys = message.body as? [String] {
         store?.dismissed = Set(keys)
         store?.problem = nil
       } else {
@@ -36,7 +39,7 @@ final class WaitStore: NSObject, WKNavigationDelegate {
     let config = WKWebViewConfiguration()
     config.preferences.inactiveSchedulingPolicy = .none
     let listener = Listener()
-    config.userContentController.add(listener, name: "waits")
+    config.userContentController.add(listener, name: "preferences")
     page = WKWebView(frame: .zero, configuration: config)
     super.init()
     listener.store = self
@@ -50,13 +53,12 @@ final class WaitStore: NSObject, WKNavigationDelegate {
       <!doctype html><meta charset="utf-8">
       <script src="/tower.js"></script>
       <script type="module">
-        const post = value => webkit.messageHandlers.waits.postMessage(value)
+        const post = value => webkit.messageHandlers.preferences.postMessage(value)
         try {
           const { DISMISSED_KEY: key } = await import('/lib/viewer.js')
           const { dismissing } = await import('/lib/cards.js')
           const read = async () => (await tower.store.get(key)) ?? []
           const refresh = async () => post(await read())
-          tower.store.on(changed => { if (changed === key) refresh() })
           window.changeWait = async (item, hide, waiting, asks) => {
             const current = new Set(await read())
             const keyed = key => ({ key })
@@ -66,13 +68,42 @@ final class WaitStore: NSObject, WKNavigationDelegate {
             return (await read()).includes(item) === hide
           }
           await refresh()
+          const { layoutKey, layoutOf, usableConfigLayout } = await import('/lib/layout.js')
+          const native = layoutKey('native')
+          const page = (await tower.get('renderers')).renderers.find(r => r.name === 'page')
+          const config = usableConfigLayout(page)
+          const base = layoutOf(page.layout, config)
+          const saved = async () => (await tower.store.get(native)) ?? {}
+          const draw = async () => {
+            const layout = layoutOf(page.layout, config, await saved())
+            post(JSON.stringify({ 'card.row': layout['card.row'], 'card.head': layout['card.head'] }))
+          }
+          // Same union of pins as the page. Reading immediately before a write keeps changes made
+          // by a second window. Unpinning a config pin belongs only to this viewer.
+          window.pin = async (region, id, on) => {
+            const stored = await saved()
+            const { pinned = [], unpinned = [], ...rest } = stored[region] ?? {}
+            const below = base[region]?.pinned ?? []
+            const keep = pinned.filter(p => p !== id)
+            const drop = unpinned.filter(p => p !== id && below.includes(p))
+            if (on && !below.includes(id)) keep.push(id)
+            if (!on && below.includes(id)) drop.push(id)
+            tower.store.set(native, { ...stored, [region]: { ...rest, pinned: keep, unpinned: drop } })
+            const after = layoutOf(page.layout, config, await saved())
+            return (after[region]?.pinned ?? []).includes(id) === on
+          }
+          tower.store.on(changed => {
+            if (changed === key) refresh().catch(() => post(null))
+            if (changed === native) draw().catch(() => post(null))
+          })
+          await draw()
         } catch { post(null) }
       </script>
       """, baseURL: home)
   }
 
   private func failed() {
-    problem = "Couldn’t read dismissed waits. Check the connection to Tower and retry."
+    problem = "Couldn’t read your waits or extension pins. Check the connection to Tower and retry."
   }
 
   func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { load() }
@@ -85,11 +116,17 @@ final class WaitStore: NSObject, WKNavigationDelegate {
       in: nil, contentWorld: .page)
     guard saved as? Bool == true else { throw Problem("Couldn’t save the change to Waiting on you. Try again.") }
   }
+
+  func pin(_ id: String, to region: String, on: Bool) async throws {
+    let saved = try await page.callAsyncJavaScript("return await pin(region, id, on)",
+      arguments: ["region": region, "id": id, "on": on], in: nil, contentWorld: .page)
+    guard saved as? Bool == true else { throw Problem("Couldn’t save this pin. Try again.") }
+  }
 }
 
 extension Workspace {
   var waiting: [Board.Wait] {
-    let hidden = waitStore?.dismissed ?? []
+    let hidden = store?.dismissed ?? []
     return board?.waiting.filter { !hidden.contains($0.key) } ?? []
   }
 
@@ -107,9 +144,9 @@ extension Workspace {
   }
 
   func setWait(_ wait: Board.Wait, dismissed: Bool) {
-    guard let waitStore, let board, board.waiting.contains(wait) else { return }
+    guard let store, let board, board.waiting.contains(wait) else { return }
     Task {
-      do { try await waitStore.set(wait, dismissed: dismissed, on: board) }
+      do { try await store.set(wait, dismissed: dismissed, on: board) }
       catch { issue = error.localizedDescription }
     }
   }

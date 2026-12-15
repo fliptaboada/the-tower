@@ -59,6 +59,7 @@ struct WebPane: NSViewRepresentable {
   @MainActor final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
     let tower: Tower
     weak var space: Workspace?
+    weak var dialogWindow: NSWindow?
     var page: Page?
     private var ready = false
     var token: Int?
@@ -172,7 +173,7 @@ struct WebPane: NSViewRepresentable {
 
     func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
-      guard let window = webView.window else { return completionHandler() }
+      guard let window = webView.window ?? dialogWindow else { return completionHandler() }
       let alert = NSAlert()
       alert.messageText = message
       alert.beginSheetModal(for: window) { _ in completionHandler() }
@@ -180,7 +181,7 @@ struct WebPane: NSViewRepresentable {
 
     func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
-      guard let window = webView.window else { return completionHandler(false) }
+      guard let window = webView.window ?? dialogWindow else { return completionHandler(false) }
       let alert = NSAlert()
       alert.messageText = message
       alert.addButton(withTitle: "OK")
@@ -190,7 +191,7 @@ struct WebPane: NSViewRepresentable {
 
     func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String,
                  defaultText: String?, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (String?) -> Void) {
-      guard let window = webView.window else { return completionHandler(nil) }
+      guard let window = webView.window ?? dialogWindow else { return completionHandler(nil) }
       let alert = NSAlert()
       alert.messageText = prompt
       let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
@@ -204,7 +205,7 @@ struct WebPane: NSViewRepresentable {
 
     func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
-      guard let window = webView.window else { return completionHandler(nil) }
+      guard let window = webView.window ?? dialogWindow else { return completionHandler(nil) }
       let panel = NSOpenPanel()
       panel.allowsMultipleSelection = parameters.allowsMultipleSelection
       panel.canChooseDirectories = parameters.allowsDirectories

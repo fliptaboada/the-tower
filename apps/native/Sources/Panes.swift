@@ -231,7 +231,10 @@ private struct WorkerControls: View {
         Button("Larger Text") { space.fontSize = min(space.fontSize + 1, 26) }
         Button("Smaller Text") { space.fontSize = max(space.fontSize - 1, 9) }
         Button("Reset Text Size") { space.fontSize = 14 }
-        if let card = space.worker { WorkerActions(space: space, card: card) }
+        if let card = space.worker {
+          ExtensionMenu(space: space, key: card.subject, title: card.callsign)
+          WorkerActions(space: space, card: card)
+        }
       } label: {
         Image(systemName: "ellipsis").frame(width: 27, height: 27).contentShape(Rectangle())
       }
@@ -280,21 +283,36 @@ private struct WorkerHeading: View {
 
   var body: some View {
     if let card = space.worker {
-      VStack(alignment: .leading, spacing: 3) {
-        Text(card.title).font(.system(size: 13, weight: .semibold)).lineLimit(1).help(card.title)
-        HStack(spacing: 5) {
-          Lamp(card: card)
-          Text(card.callsign).fontWeight(.semibold).layoutPriority(1)
-          ViewThatFits(in: .horizontal) {
-            Text("·  \(card.floor)  ·  \(card.status)  ·  \(card.runtime)").fixedSize()
-            Text("·  \(card.floor)  ·  \(card.status)").fixedSize()
-            Text("·  \(card.status)").fixedSize()
-            Color.clear.frame(width: 0, height: 1)
+      let extras = space.board?.adds[card.subject]
+      GeometryReader { box in
+        HStack(spacing: 10) {
+          summary(card, extras: extras).frame(maxWidth: .infinity, alignment: .leading)
+          if let extras, !extras.header.isEmpty {
+            HeaderContributions(space: space, card: card, extras: extras, width: min(box.size.width - 205, box.size.width * 0.50))
           }
-        }.font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
-      }
+        }.frame(height: box.size.height)
+      }.frame(height: 38)
     } else {
       Text("Tower").font(.headline)
+    }
+  }
+
+  private func summary(_ card: Worker, extras: Contributions?) -> some View {
+    VStack(alignment: .leading, spacing: 3) {
+      Text(card.title).font(.system(size: 13, weight: .semibold)).lineLimit(1).help(card.title)
+      HStack(spacing: 5) {
+        Lamp(card: card)
+        Text(card.callsign).fontWeight(.semibold).layoutPriority(1)
+        if let extras {
+          ForEach(extras.badges.filter(\.exempt)) { badge in ExtensionBadge(space: space, badge: badge) }
+        }
+        ViewThatFits(in: .horizontal) {
+          Text("·  \(card.floor)  ·  \(card.status)  ·  \(card.runtime)").fixedSize()
+          Text("·  \(card.floor)  ·  \(card.status)").fixedSize()
+          Text("·  \(card.status)").fixedSize()
+          Color.clear.frame(width: 0, height: 1)
+        }
+      }.font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
     }
   }
 }
@@ -339,7 +357,7 @@ private struct PaneView: View {
   @State private var openedPanel = false
   @State private var mode = TerminalStatus(text: "Connecting…")
   private var card: Worker? { space.board?.worker(pane.workerID) }
-  private var focused: Bool { space.showingWorkers && space.side == side && !space.search && !space.creating }
+  private var focused: Bool { space.showingWorkers && !space.shellFocused && space.side == side && !space.search && !space.creating }
 
   var body: some View {
     VStack(spacing: 0) {
@@ -398,7 +416,7 @@ private struct PaneView: View {
 
   private func terminalView(_ card: Worker) -> some View {
     VStack(spacing: 0) {
-      TerminalPane(tower: tower, id: card.id, fontSize: space.fontSize,
+      TerminalPane(tower: tower, topic: .worker(card.id), fontSize: space.fontSize,
                    focused: focused, token: space.focusToken,
                    key: space.handle,
                    status: { mode = $0 }, select: { space.focus(side) },

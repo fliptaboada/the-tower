@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en" data-tower-themes-of="page">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tower extension</title>
+<link rel="stylesheet" href="/design.css">
+<link rel="stylesheet" href="/renderers/page/themes.css" data-tower-themes="">
+<script src="/tower.js"></script>
+<style>
+  html, body { height: 100%; margin: 0; color-scheme: light dark }
+  body { background: Canvas; color: CanvasText; font: 13px/1.45 -apple-system, system-ui; -webkit-font-smoothing: antialiased }
+  dialog { color: inherit; background: Canvas; border: 0; border-radius: 12px; padding: 18px }
+  dialog:focus { outline: none }
+  dialog::backdrop { background: transparent }
+  form { font: inherit }
+  input, textarea { outline-color: AccentColor; border: 1px solid color-mix(in srgb, currentColor 16%, transparent); border-radius: 6px; background: Field; color: FieldText }
+  button { font: inherit; font-weight: 500; background: color-mix(in srgb, currentColor 8%, transparent); border: 1px solid color-mix(in srgb, currentColor 12%, transparent); border-radius: 6px; padding: 4px 12px; color: inherit }
+  button[value=ok] { background: AccentColor; color: white; border-color: transparent }
+  button:hover { filter: brightness(1.12) }
+</style>
+<body>
+<div id="toasts"></div>
+<script>
+// A command can run without showing anything. Present a sheet only when it creates UI.
+// The window passes the offer as data and only accepts presentation requests from this frame.
+window.runExtension = async (key, signature) => {
+  const tell = message => webkit.messageHandlers.presentation.postMessage(message)
+  // A dialog can open and request focus before WebKit joins its sheet. Respect an explicit
+  // choice, otherwise move off the dialog itself when the window takes the keyboard.
+  window.focusField = () => {
+    const root = document.activeElement
+    if (!root?.matches('dialog, body')) return
+    const field = root.querySelector('[autofocus], input:not([type=hidden], [disabled]), textarea, [contenteditable=true]')
+    field?.focus()
+    if (field instanceof HTMLInputElement && field.type === 'text') field.select()
+  }
+  const [{ subjectAt, runVerb }, { actionId, actionWords, addedActions, busOf, declaredLayout, displayed, hashOf,
+    isCommand, layoutOf, runCommandWith, usableConfigLayout, viewsOf }, { subjectMenu }, { PANES },
+    { ask, closableNoticer, toaster, toastsCss }] = await Promise.all([
+    import('/lib/board.js'), import('/lib/layout.js'), import('/lib/palette.js'), import('/lib/keys.js'),
+    import('/lib/chrome.js'), import('/lib-ui/dialog.js'),
+  ])
+  document.head.append(Object.assign(document.createElement('style'), { textContent: toastsCss }))
+  const stack = document.getElementById('toasts')
+  const notice = closableNoticer(stack)
+  const toast = toaster(stack)
+  const bus = busOf()
+  let board
+  const ready = new Promise((resolve, reject) => {
+    tower.onBoardError(reject)
+    tower.subscribe(next => { board = next; resolve() })
+  })
+  const [catalog] = await Promise.all([tower.get('renderers'), ready])
+  const page = catalog.renderers.find(r => r.name === 'page')
+
+  const subject = subjectAt(board, key)
+  const menu = subjectMenu(board, key, { open: [], origins: {} })
+  const selected = menu?.groups.flatMap(g => g.lines).find(line => {
+    const a = line.does?.action
+    return line.does?.t === 'added' && isCommand(a) && JSON.stringify([a, actionWords(board, a)]) === signature
+  })
+  if (!subject || !selected) throw Error('This extension action changed. Open the menu again.')
+  let focused = subject
+  const resolve = target => typeof target === 'string' ? subjectAt(board, target) ?? bus.at(target) : target
+  const kit = {
+    bus,
+    toast(text, action) {
+      if (action) toast(text, action)
+      else tell({ kind: 'message', text })
+    },
+    notice: (text, action) => notice(text, action, () => {}),
+    confirm: ask,
+    display(target, options = {}) {
+      const item = resolve(target)
+      if (!item) return kit.toast('This item has left the board.')
+      focused = item
+      if (!options.view && (item.kind === 'card' || item.kind === 'shown')) {
+        tell({ kind: 'display', key: item.key })
+        return
+      }
+      // Locations without a native surface still have their ordinary Tower page.
+      const views = viewsOf(board)
+      const layout = layoutOf(declaredLayout(board, page.layout), usableConfigLayout(page))
+      const location = displayed({ board, views, layout, regions: page.regions, kit: page.kit,
+        main: page.regions.find(r => r.id === 'board.main') }, item, options.view)
+      if (item.kind === 'card') tell({ kind: 'display', key: item.key, view: options.view, hash: location ? hashOf(location) : '' })
+      else if (location) tell({ kind: 'page', hash: hashOf(location) })
+      else kit.toast('No view is available for this item.')
+    },
+    async run(command, target) {
+      const item = resolve(target ?? focused)
+      if (!item) return false
+      if (item.kind === 'card') {
+        if (command === 'shell-here') {
+          tell({ kind: 'shell', key: item.key })
+          return true
+        }
+        const pane = PANES.find(p => p.command === command)
+        if (pane) { kit.display(item, { view: pane.view }); return true }
+      }
+      const action = addedActions(board, item).find(a => actionId(a) === command)
+      if (!action) return false
+      const words = actionWords(board, action)
+      if (words.destructive && !(await ask(words.label + '?', words.label))) return true
+      const reply = await (isCommand(action) ? runCommandWith(board, action, item, kit) : runVerb(action))
+      if (reply?.t === 'error') throw Error(reply.message)
+      return true
+    },
+  }
+  const hasContent = () => [...document.body.children].some(node =>
+    node !== stack && !node.matches('script, style, link, dialog:not([open])') && node.getClientRects().length) || stack.childElementCount
+  let done = false
+  let presented = false
+  const observer = new MutationObserver(() => {
+    if (hasContent()) {
+      if (!presented) {
+        presented = true
+        window.focusField()
+        tell({ kind: 'show' })
+      }
+    } else if (done) tell({ kind: 'done' })
+  })
+  observer.observe(document.body, { attributes: true, subtree: true, childList: true })
+  const reply = await runCommandWith(board, selected.does.action, subject, kit)
+  if (reply?.t === 'error') throw Error(reply.message)
+  done = true
+  if (!hasContent()) tell({ kind: 'done' })
+}
+</script>
+</html>

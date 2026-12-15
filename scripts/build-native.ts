@@ -26,6 +26,7 @@ copyFileSync(path.join(out, 'build/release/TowerNative'), path.join(contents, 'M
 copyFileSync(path.join(out, 'build/checkouts/SwiftTerm/LICENSE'), path.join(resources, 'SwiftTerm-LICENSE'))
 copyFileSync(path.join(here, 'Info.plist'), path.join(contents, 'Info.plist'))
 copyFileSync(path.join(here, 'panel.html'), path.join(resources, 'panel.html'))
+copyFileSync(path.join(here, 'command.html'), path.join(resources, 'command.html'))
 await build({
   entryPoints: [path.join(here, 'core.ts')],
   outfile: path.join(resources, 'core.js'),

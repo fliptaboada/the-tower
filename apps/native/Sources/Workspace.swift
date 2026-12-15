@@ -14,17 +14,31 @@ struct Pane: Codable, Hashable {
 
 enum Side { case left, right }
 
-/** Read and fold patches in order, off the UI thread. Surface only changes that affect this window. */
-private func readBoard(_ tower: Tower, viewer: String, receive: @MainActor (Board) -> Void) async throws {
-  let read = try Core.make("boardReader", arguments: [viewer])
-  let stream = tower.moves(viewer: viewer)
-  defer { stream.close() }
-  var previous: String?
-  for try await line in stream.lines {
-    try Task.checkCancellation()
-    guard let value = read.call(withArguments: [String(decoding: line, as: UTF8.self)]),
-          read.context.exception == nil, let json = value.toString() else { throw Core.failure(read.context) }
-    if json == previous { continue }
+/** Fold the stream and changes to the viewer's layout in order, off the UI thread. Reuse the
+ * held snapshot when the viewer pins an action, even when the Tower is completely idle. */
+private actor BoardReader {
+  private let read: JSValue
+  private var previous: String?
+  private let receive: @MainActor (Board) -> Void
+
+  init(viewer: String, receive: @escaping @MainActor (Board) -> Void) throws {
+    self.receive = receive
+    read = try Core.make("boardReader", arguments: [viewer])
+  }
+
+  func layout(_ json: String) async throws { try await project([NSNull(), json]) }
+
+  func follow(_ stream: Events) async throws {
+    defer { stream.close() }
+    for try await line in stream.lines {
+      try Task.checkCancellation()
+      try await project([String(decoding: line, as: UTF8.self)])
+    }
+  }
+
+  private func project(_ inputs: [Any]) async throws {
+    guard let value = read.call(withArguments: inputs), read.context.exception == nil else { throw Core.failure(read.context) }
+    guard !value.isNull, let json = value.toString(), json != previous else { return }
     previous = json
     let board = try JSONDecoder().decode(Board.self, from: Data(json.utf8))
     await receive(board)
@@ -37,8 +51,16 @@ final class Workspace: NSObject {
   let viewer = UUID().uuidString
   var tower: Tower?
   var board: Board?
-  private(set) var waitStore: WaitStore?
+  private(set) var store: ViewerStore?
+  @ObservationIgnored private var reader: BoardReader?
   var confirmation: WorkerRequest?
+  var extensionConfirmation: ExtensionRequest?
+  var runningExtension = false
+  var command: CommandHost?
+  var notice: String?
+  var shellID: String?
+  var shellFocused = false
+  var openingShell = false
   private(set) var runningAction = false
   var newWorkerFloor: String?
   var renderers: [Renderer] = []
@@ -117,11 +139,13 @@ final class Workspace: NSObject {
         let address = try Tower()
         if tower != address {
           board = nil
-          waitStore = nil
+          store = nil
           confirmation = nil
+          extensionConfirmation = nil
+          command?.cancel()
           tower = address
         }
-        try await readBoard(address, viewer: viewer) { [weak self] next in
+        let feed = try BoardReader(viewer: viewer) { [weak self] next in
           guard let self, !Task.isCancelled else { return }
           let first = board == nil || disconnected != nil
           let refresh = first || board?.extensions != next.extensions
@@ -130,9 +154,11 @@ final class Workspace: NSObject {
             catch { issue = error.localizedDescription }
           }
           let previous = board?.worker(left?.workerID)
+          if let id = shellID, board?.shells.contains(where: { $0.id == id }) == true,
+             !next.shells.contains(where: { $0.id == id }) { hideShell() }
           disconnected = nil
           board = next
-          if waitStore == nil, !next.waiting.isEmpty { waitStore = WaitStore.at(address.home) }
+          if store == nil, !next.waiting.isEmpty || !next.adds.isEmpty { store = ViewerStore.at(address.home) }
           if refresh { refreshRenderers() }
           if let created = next.worker(opening) {
             opening = nil
@@ -148,12 +174,21 @@ final class Workspace: NSObject {
           if next.active == nil && keyWindow { acted() }
           reportSelection()
         }
+        reader = feed
+        defer { reader = nil }
+        if let layout = store?.layout { try await feed.layout(layout) }
+        try await feed.follow(address.moves(viewer: viewer))
       } catch {
         guard !Task.isCancelled else { break }
         disconnected = error.localizedDescription
         try? await Task.sleep(for: .seconds(2))
       }
     }
+  }
+
+  func applyLayout(_ value: String) async {
+    do { try await reader?.layout(value) }
+    catch { issue = error.localizedDescription }
   }
 
   func refreshRenderers() {
@@ -235,6 +270,7 @@ final class Workspace: NSObject {
 
   func focus(_ next: Side) {
     guard showingWorkers, next == .left || right != nil else { return }
+    shellFocused = false
     side = next
     acted()
     reportSelection()
@@ -250,6 +286,7 @@ final class Workspace: NSObject {
   // Carry the split to a new worker if possible. A view supplied by an extension can
   // be available on just one floor or only while a worker has something to show.
   private func follow(_ card: Worker) {
+    if card.id != left?.workerID { shellID = nil }
     underneath.removeAll()
     var primary = card.initialView
     if let old = left, let other = companion {

@@ -129,8 +129,11 @@ struct Sidebar: View {
 
   private func matches(_ card: Worker) -> Bool {
     let phrase = query
-    return phrase.isEmpty || [card.callsign, card.title, card.floor, card.branch, card.runtime, card.status, card.gist?.text ?? ""]
-      .contains(where: { $0.localizedCaseInsensitiveContains(phrase) })
+    if phrase.isEmpty { return true }
+    let extras = board?.adds[card.subject]
+    let labels = [card.callsign, card.title, card.floor, card.branch, card.runtime, card.status, card.gist?.text ?? ""]
+    return (labels + (extras?.badges.map(\.label) ?? []) + (extras?.lines.map(\.text) ?? []))
+      .contains { $0.localizedCaseInsensitiveContains(phrase) }
   }
 
   var body: some View {
@@ -256,6 +259,7 @@ struct Sidebar: View {
   private func section(_ floor: Floor, _ cards: [Worker], _ index: [String: Worker]) -> some View {
     let folded = collapsed.contains(floor.id) && query.isEmpty
     let color = Color(hex: floor.color) ?? Color.accentColor
+    let badge = board?.adds["floor:" + floor.id]?.badges.first
     return VStack(spacing: 0) {
       Button {
         if folded { collapsed.remove(floor.id) } else { collapsed.insert(floor.id) }
@@ -268,13 +272,16 @@ struct Sidebar: View {
           Text(floor.name).font(.system(size: 13, weight: .semibold)).lineLimit(1)
           Image(systemName: folded ? "chevron.right" : "chevron.down").font(.system(size: 9, weight: .bold))
             .foregroundStyle(.secondary)
-          Spacer()
+          Spacer(minLength: badge == nil ? 6 : 102)
           Text(String(query.isEmpty ? cards.filter(\.onDuty).count : cards.count)).font(.callout).foregroundStyle(.secondary)
             .opacity(hoverFloor == floor.id && floor.spawn ? 0 : 1)
         }.padding(.leading, 4).padding(.trailing, 9).frame(height: 27).contentShape(Rectangle())
       }.buttonStyle(.plain)
       .background(.primary.opacity(hoverFloor == floor.id ? 0.055 : 0), in: RoundedRectangle(cornerRadius: 7))
       .overlay(alignment: .trailing) {
+        if let badge {
+          ExtensionBadge(space: space, badge: badge).frame(maxWidth: 95, alignment: .trailing).padding(.trailing, 34)
+        }
         if floor.spawn {
           SymbolButton(name: "plus", title: "New worker on \(floor.name)", enabled: space.online) {
             space.newWorkerFloor = floor.id
@@ -296,6 +303,7 @@ struct Sidebar: View {
         Button(folded ? "Expand Floor" : "Collapse Floor") {
           if folded { collapsed.remove(floor.id) } else { collapsed.insert(floor.id) }
         }.disabled(!query.isEmpty)
+        ExtensionMenu(space: space, key: "floor:" + floor.id, title: floor.name)
       }
       if !folded {
         if query.isEmpty {
@@ -393,13 +401,30 @@ private struct WorkerRow: View {
 
   @State private var dismissHover = false
   private var wait: Board.Wait? { space.board?.waiting.first { $0.id == card.id } }
-  private var muted: Bool { wait.map { space.waitStore?.dismissed?.contains($0.key) == true } ?? false }
+  private var muted: Bool { wait.map { space.store?.dismissed?.contains($0.key) == true } ?? false }
   private var tinted: Bool { wait != nil && !muted }
   private var raised: Bool { !compact && card.onDuty }
   private var inset: CGFloat { compact ? 25 : 22 }
   static let inboxHeight: CGFloat = 38
 
   var body: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      identity
+      if !compact, let extras = space.board?.adds[card.subject], !extras.lines.isEmpty || !extras.badges.isEmpty {
+        RowContributions(space: space, extras: extras)
+          .padding(.leading, 22).padding(.trailing, 9).padding(.bottom, 6)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .background { Color.clear.contentShape(Rectangle()).onTapGesture { space.select(card) } }
+      }
+    }
+    .background { face }
+    .contentShape(Rectangle())
+    .contextMenu { WorkerMenu(space: space, card: card) }
+    .onHover { hover = $0 }
+    .padding(.vertical, compact ? 0 : 2)
+  }
+
+  private var identity: some View {
     Button { space.select(card) } label: {
       VStack(alignment: .leading, spacing: 1) {
         HStack(spacing: 6) {
@@ -418,7 +443,6 @@ private struct WorkerRow: View {
       .padding(.horizontal, 8).padding(.trailing, inset)
       .frame(maxWidth: .infinity, alignment: .leading)
       .frame(height: compact ? Self.inboxHeight : 40)
-      .background { face }
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
@@ -441,9 +465,6 @@ private struct WorkerRow: View {
         .help("Actions for \(card.callsign)").accessibilityLabel("Actions for \(card.callsign)")
       }
     }
-    .contextMenu { WorkerMenu(space: space, card: card) }
-    .onHover { hover = $0 }
-    .padding(.vertical, compact ? 0 : 2)
   }
 
   private var face: some View {
@@ -468,7 +489,7 @@ private struct WorkerRow: View {
         .frame(width: 28, height: Self.inboxHeight).contentShape(Rectangle())
     }
     .buttonStyle(.plain)
-    .disabled(space.waitStore?.dismissed == nil)
+    .disabled(space.store?.dismissed == nil)
     .onHover { dismissHover = $0 }
     .accessibilityLabel("Dismiss this wait for \(card.callsign)")
     .help("Dismiss this wait. \(card.callsign) stays on duty and its next wait will appear.")

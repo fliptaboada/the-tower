@@ -29,6 +29,7 @@ struct WorkerMenu: View {
     Button("Copy Callsign") { copy(card.callsign) }
     Button("Copy Path") { copy(card.cwd) }
     if !card.branch.isEmpty { Button("Copy Branch") { copy(card.branch) } }
+    ExtensionMenu(space: space, key: card.subject, title: card.callsign)
     WorkerActions(space: space, card: card)
   }
 
@@ -44,11 +45,11 @@ struct WaitAction: View {
 
   var body: some View {
     if let wait = space.board?.waiting.first(where: { $0.id == card.id }) {
-      let hidden = space.waitStore?.dismissed?.contains(wait.key) == true
+      let hidden = space.store?.dismissed?.contains(wait.key) == true
       Button(hidden ? "Restore to Waiting on You" : "Dismiss This Wait") {
         space.setWait(wait, dismissed: !hidden)
       }
-      .disabled(space.waitStore?.dismissed == nil)
+      .disabled(space.store?.dismissed == nil)
       .help("This only changes the inbox. \(card.callsign) stays on duty.")
       Divider()
     }

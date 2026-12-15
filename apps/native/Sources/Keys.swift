@@ -118,6 +118,11 @@ extension Workspace {
     case "leave-terminal": event.window?.makeFirstResponder(nil)
     case "spawn", "spawn-pick": creating = true
     case "next-waiting": nextWait()
+    case "shell-here":
+      guard let worker else { return .pass }
+      if !event.isARepeat {
+        if shellFocused { hideShell() } else { showShell(for: worker) }
+      }
     case "send-home":
       guard let worker, let action = worker.actions.first(where: { $0.id == worker.offDuty }) else { return .pass }
       if canManageWorkers, !event.isARepeat { request(action, on: worker) }
@@ -128,6 +133,11 @@ extension Workspace {
       let delta = command == "next-worker" ? 1 : -1
       select(cards[(current + delta + cards.count) % cards.count])
     default:
+      if let worker, let items = board?.adds[worker.subject],
+         let action = items.actions.first(where: { $0.pin == command }) {
+        if !event.isARepeat && canRunExtension { request(action, on: items, title: worker.callsign) }
+        return .handled
+      }
       guard command == terminal || worker?.panels.contains(where: { $0.id == command }) == true else { return .pass }
       tab(command)
     }

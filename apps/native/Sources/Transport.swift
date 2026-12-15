@@ -51,11 +51,17 @@ struct Tower: Equatable {
 
   @discardableResult
   func post(_ verb: String, _ body: [String: Any]) async throws -> Data {
+    try await postJSON(verb, JSONSerialization.data(withJSONObject: body))
+  }
+
+  /** Extension verbs own their request shapes. Preserve even scalars and arrays verbatim. */
+  @discardableResult
+  func postJSON(_ verb: String, _ data: Data) async throws -> Data {
     var request = URLRequest(url: home.appending(path: verb))
     request.httpMethod = "POST"
     request.setValue(origin, forHTTPHeaderField: "Origin")
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-    request.httpBody = try JSONSerialization.data(withJSONObject: body)
+    request.httpBody = data
     return try await answer(request)
   }
 

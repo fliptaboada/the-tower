@@ -64,6 +64,7 @@ struct Floor: Decodable, Identifiable, Equatable {
   let number: Int
   let color: String?
   let spawn: Bool
+  let shell: Worker.Action.Call?
   let cards: [Worker]
   let rows: [CrewRow]
 }
@@ -78,6 +79,13 @@ struct CrewRow: Decodable, Identifiable, Equatable {
 }
 
 struct Board: Decodable, Equatable {
+  let adds: [String: Contributions]
+  let shells: [Shell]
+  let shellHistory: Int
+
+  struct Shell: Decodable, Equatable {
+    let id, cwd: String
+  }
   let floors: [Floor]
   let waiting: [Wait]
   let askKeys: [String]
@@ -100,6 +108,45 @@ struct Board: Decodable, Equatable {
 
   var workers: [Worker] { floors.flatMap(\.cards) }
   func worker(_ id: String?) -> Worker? { workers.first { $0.id == id } }
+}
+
+/** A worker, floor or showing can receive the same command more than once with different arguments. */
+struct Contributions: Decodable, Equatable {
+  let key: String
+  let badges: [Badge]
+  let lines: [Line]
+  let actions: [Action]
+  let header: [String]
+  let rowLines, rowBadges: Int
+
+  struct Glyph: Decodable, Equatable {
+    let name, href: String?
+  }
+
+  struct Badge: Decodable, Identifiable, Equatable {
+    let id, cap, label: String
+    let hint, href, tone: String?
+    let glyph: Glyph?
+    let exempt: Bool
+  }
+
+  struct Line: Decodable, Identifiable, Equatable {
+    let id: Int
+    let pin, text: String
+    let pinned: Bool
+  }
+
+  struct Action: Decodable, Identifiable, Equatable {
+    let id, pin, label: String
+    let pinned: Bool
+    let glyph: Glyph?
+    let hint, verb, body, signature: String?
+    let destructive: Bool?
+  }
+}
+
+extension Worker {
+  var subject: String { "card:" + id }
 }
 
 struct Renderer: Decodable, Identifiable, Equatable {

@@ -50,6 +50,33 @@ the controlling window resizes the grid as you move. The other window scales to 
 **Take Control**, click or type to fit the grid to that window. A closed session’s terminal is read-only.
 The **…** menu includes **Open in Browser**.
 
+## Extension actions and badges
+
+Installed extensions can contribute to a worker, floor or shown file. Right-click the item to
+see what it offers. A worker’s **…** opens the same actions without changing the selection.
+For example, **Name tab** runs Tab Line on the worker you clicked. Destructive actions ask
+for confirmation. If the action changes while the menu is open, reopen it to get the new offer.
+
+![Worker cards with sample pull requests, check results and a pinned Name tab command](extensions.png)
+
+- Click a linked badge to open it in a browser tab. **⌘-click** opens the default browser.
+  Hover for the extension’s explanation. The screenshot uses local sample PR data.
+- Search for a PR number or a line of text an extension added. Short lines fit next to badges.
+  **+N** lists what the row couldn’t show.
+- Use **Pin to Header** in the worker menu for quick access across workers. Right-click a
+  shortcut to unpin it. **Pin to Worker Rows** keeps an extension’s lines first on the cards.
+  These choices follow your native windows on this Tower. As space runs out, the most urgent
+  badges stay first and the **…** menu keeps every action available.
+- A command that calls Tower’s `shell-here` opens a shell below the worker’s views. The down
+  chevron hides it. Run the command again in that checkout to reconnect. Type `exit` to end the shell.
+
+![The Tab Line extension’s form in a Mac sheet](extension-sheet.png)
+
+Extension authors can use the existing `badges`, `lines`, `actions` and client commands.
+SwiftUI draws the controls from Tower’s board. A client command loads in WebKit on demand
+and can present its own form in a sheet. A command can open a worker’s native pane or a
+shown file. Other locations open in the full-window Tower page. **⌘[** returns to the workspace.
+
 ## Files and links
 
 ![A worker’s HTML file open beside its terminal](shown.png)
@@ -106,7 +133,7 @@ open 'apps/native/out/Tower Native.app'
 ```
 
 Swift Package Manager fetches the locked dependencies on the first build. The build packages
-[SwiftTerm](https://github.com/migueldeicaza/SwiftTerm), the shared Tower logic, panel host, license
+[SwiftTerm](https://github.com/migueldeicaza/SwiftTerm), the shared Tower logic, panel and command hosts, license
 and app icon into a locally signed app under the ignored `out/` directory. Launch that bundle so the
 resources are present. Rebuild after updating Tower’s shared modules.
 
@@ -131,6 +158,9 @@ Show a file from that worker, open it with **⌘4** and close it with **⌘W**. 
 verify both panes switch together. Open two local pages in different browser tabs, switch between
 them, then return to the same split with **⌃0**. Drag the window narrower and wider in one motion.
 Try each pane’s switcher. Dismiss and restore a wait and confirm the worker stays on duty.
+With Pins enabled, pin and unpin another worker and a shown document from their menus.
+With Tab Line enabled, pin **Name tab** to the header, save a name with Return, then try
+canceling another change with Escape. Search for the saved name and narrow the sidebar.
 The sandbox uses stand-in runtimes. Its worker terminals are real PTYs.
 
 ## Preview limits

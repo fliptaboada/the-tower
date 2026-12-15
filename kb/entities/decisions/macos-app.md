@@ -9,7 +9,8 @@
   "reviewed": "2026-12-15",
   "refs": ["hub/src/app.ts#openApp", "hub/src/app.ts#infoPlist", "hub/src/app.ts#renderIcon", "hub/apps/macos/icon.svg", "hub/src/cli.ts", "hub/apps/macos/Sources/Tower.swift#Tower", "hub/apps/macos/Sources/Tower.swift#defaultRenderer", "hub/apps/macos/Sources/App.swift#start", "hub/apps/macos/Sources/App.swift#TowerWebView", "hub/apps/macos/Sources/App.swift#AppDelegate", "hub/apps/macos/Sources/App.swift#webViewDidRequestPointerLock", "hub/apps/macos/Sources/Find.swift#FindBar", "hub/apps/macos/Sources/App.swift#TowerWindow", "hub/apps/macos/Sources/Attention.swift#Attention", "hub/src/shared/waits.ts#heededWaits", "hub/src/shared/waits.ts#transitions",
     "hub/apps/macos/Sources/Browser.swift#Browser", "hub/apps/macos/Sources/BrowserSocket.swift#BrowserSocket",
-    "hub/scripts/build-native.ts", "hub/apps/native/Sources/Workspace.swift#Workspace", "hub/apps/native/Sources/Transport.swift#Tower", "hub/apps/native/Sources/Terminal.swift#TerminalSurface", "hub/apps/native/core.ts#boardReader", "hub/apps/native/core.ts#crewsOn", "hub/apps/native/Sources/Sidebar.swift#Sidebar", "hub/apps/native/Sources/WorkerMenu.swift#WorkerMenu", "hub/apps/native/core.ts#workerActions", "hub/apps/native/Sources/WaitStore.swift#WaitStore", "hub/apps/native/core.ts#terminalReader", "hub/src/shared/term-view.ts#termHandlers", "hub/src/shared/termkeys.ts#terminalBytes", "hub/apps/native/Sources/WebPane.swift#WebPane", "hub/apps/native/panel.html",
+    "hub/scripts/build-native.ts", "hub/apps/native/Sources/Workspace.swift#Workspace", "hub/apps/native/Sources/Transport.swift#Tower", "hub/apps/native/Sources/Terminal.swift#TerminalSurface", "hub/apps/native/core.ts#boardReader", "hub/apps/native/core.ts#crewsOn", "hub/apps/native/Sources/Sidebar.swift#Sidebar", "hub/apps/native/Sources/WorkerMenu.swift#WorkerMenu", "hub/apps/native/core.ts#workerActions", "hub/apps/native/Sources/ViewerStore.swift#ViewerStore", "hub/apps/native/core.ts#terminalReader", "hub/src/shared/term-view.ts#termHandlers", "hub/src/shared/termkeys.ts#terminalBytes", "hub/apps/native/Sources/WebPane.swift#WebPane", "hub/apps/native/panel.html",
+    "hub/apps/native/core.ts#contributions", "hub/apps/native/Sources/Contributions.swift#ExtensionMenu", "hub/apps/native/Sources/Contributions.swift#HeaderContributions", "hub/apps/native/Sources/CommandHost.swift#CommandHost", "hub/apps/native/command.html", "hub/apps/native/Sources/ShellPane.swift#ShellPane",
     "hub/apps/native/Sources/Panes.swift#WorkerPanes", "hub/apps/native/Sources/Panes.swift#WindowBar", "hub/apps/native/Sources/Panes.swift#WorkerHeader", "hub/apps/native/Sources/Shown.swift#ShownTabs", "hub/apps/native/Sources/Dock.swift#NativeDock", "hub/apps/native/Sources/BrowserPane.swift#BrowserBar"]
 }
 ---
@@ -99,10 +100,27 @@ acts on the chosen card. [Worker actions](ref:hub/apps/native/core.ts#workerActi
 offered by the board ([[board-verbs]]), including the running crew in the order it must go home.
 Send home and Let go ask for confirmation and check the offer again before acting.
 
-The inbox lists the board’s waits by age above the floors. The [viewer’s dismissals](ref:hub/apps/native/Sources/WaitStore.swift#WaitStore)
+The inbox lists the board’s waits by age above the floors. The [viewer’s dismissals](ref:hub/apps/native/Sources/ViewerStore.swift#ViewerStore)
 apply to individual wait keys, including when stepping to the next wait. One WebKit reader for
 the app’s windows at that origin listens to `tower.store` without another board connection. The same
 dismissals reach the renderers inside the app ([[viewer-prefs]]). A worker’s next wait has a new key.
+
+The native [contributions](ref:hub/apps/native/core.ts#contributions) for workers, floors and shown
+files use the board’s additions and subject commands ([[extensions]]). The [menu](ref:hub/apps/native/Sources/Contributions.swift#ExtensionMenu)
+acts on the clicked subject. Worker cards show ranked badges and lines, and the
+[header](ref:hub/apps/native/Sources/Contributions.swift#HeaderContributions) fits a prefix of the
+ranked badges and actions ([[region-overflow]]). The same store reader merges the page’s defaults
+and configured card layout with the viewer’s `layout.native` pins. Pins apply to every occurrence
+of the action, while choosing it checks the particular offer and arguments again.
+
+The window sends extension verbs with the board’s call. A [command host](ref:hub/apps/native/Sources/CommandHost.swift#CommandHost)
+loads [the client runner](ref:hub/apps/native/command.html) on demand at the local Tower origin.
+It resolves the current subject menu before importing the command. A form opens in a sheet.
+The host releases the page and its board stream when the command finishes and closes its UI.
+A command can open a worker view, a showing or a location in the full-window tower page.
+`shell-here` opens the [checkout’s shell](ref:hub/apps/native/Sources/ShellPane.swift#ShellPane)
+below the worker, attached to the [[terms-daemon]] through the same terminal surface.
+Hiding it closes the watch and leaves the [[shell-session]] running.
 
 The [window toolbar](ref:hub/apps/native/Sources/Panes.swift#WindowBar) holds the fixed controls
 beside the Mac’s window buttons. The [worker header](ref:hub/apps/native/Sources/Panes.swift#WorkerHeader)

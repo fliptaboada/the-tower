@@ -8,9 +8,9 @@ private struct MuxLine: Decodable {
   let data: Message?
 
   struct Message: Decodable {
-    enum Kind: String, Decodable { case snapshot, o, r, x }
+    enum Kind: String, Decodable { case snapshot, o, r, x, error }
     let t: Kind
-    let data, size: String?
+    let data, size, message: String?
     let cols, rows, terminals: Int?
     let exited: Bool?
   }
@@ -37,10 +37,28 @@ struct TerminalStatus {
   var takeControl: (() -> Void)?
 }
 
-/** The host already owns the PTY. This view is only a terminal emulator and a client of terminal/<id>. */
+enum TerminalTopic {
+  case worker(String)
+  case shell(String, history: Int)
+
+  var id: String {
+    switch self { case .worker(let id), .shell(let id, _): id }
+  }
+  var path: String {
+    switch self { case .worker: "terminal/" + id; case .shell: "shell/" + id }
+  }
+  var prefix: String {
+    switch self { case .worker: ""; case .shell: "shell/" }
+  }
+  var history: Int {
+    switch self { case .worker: 0; case .shell(_, let lines): lines }
+  }
+}
+
+/** The host and terms daemons own the PTYs. The surface watches one mux topic at a time. */
 final class TerminalSurface: NSView, TerminalViewDelegate {
   private let tower: Tower
-  private let id: String
+  private let topic: TerminalTopic
   private let canvas = NSView()
   private var emulator: RuntimeView?
   private var dispatch: JSValue?
@@ -60,10 +78,10 @@ final class TerminalSurface: NSView, TerminalViewDelegate {
 
   override var isFlipped: Bool { true }
 
-  init(tower: Tower, id: String, key: @escaping (NSEvent) -> KeyAction, status: @escaping (TerminalStatus) -> Void, select: @escaping () -> Void,
+  init(tower: Tower, topic: TerminalTopic, key: @escaping (NSEvent) -> KeyAction, status: @escaping (TerminalStatus) -> Void, select: @escaping () -> Void,
        openLink: @escaping (URL) -> Void, report: @escaping (String) -> Void) {
     self.tower = tower
-    self.id = id
+    self.topic = topic
     self.key = key
     self.status = status
     self.select = select
@@ -134,7 +152,7 @@ final class TerminalSurface: NSView, TerminalViewDelegate {
     }
     do { dispatch = try Core.make("terminalReader") }
     catch { return report(error.localizedDescription) }
-    reader = Task { [weak self, tower, id] in
+    reader = Task { [weak self, tower, topic] in
       while !Task.isCancelled {
         do {
           let mux = Events(tower.home.appending(path: "mux"))
@@ -143,8 +161,8 @@ final class TerminalSurface: NSView, TerminalViewDelegate {
             try Task.checkCancellation()
             let packet = try JSONDecoder().decode(MuxLine.self, from: bytes)
             if let name = packet.id {
-              try await tower.post("mux/watch", ["mux": name, "key": id, "path": "terminal/\(id)"])
-            } else if packet.key == id, let message = packet.data {
+              try await tower.post("mux/watch", ["mux": name, "key": topic.id, "path": topic.path])
+            } else if packet.key == topic.id, let message = packet.data {
               try self?.receive(message)
             } else {
               throw Problem("Unexpected message on the terminal stream.")
@@ -170,19 +188,35 @@ final class TerminalSurface: NSView, TerminalViewDelegate {
   private func receive(_ message: MuxLine.Message) throws {
     switch message.t {
     case .snapshot:
-      guard let cols = message.cols, let rows = message.rows, let data = message.data,
-            let exited = message.exited, let terminals = message.terminals else { throw Problem("Incomplete terminal snapshot.") }
+      guard let cols = message.cols, let rows = message.rows, let data = message.data else { throw Problem("Incomplete terminal snapshot.") }
+      let exited: Bool, others: Bool
+      switch topic {
+      case .worker:
+        guard let ended = message.exited, let terminals = message.terminals else { throw Problem("Missing terminal ownership.") }
+        exited = ended
+        others = terminals > 0
+      case .shell:
+        exited = false
+        others = false
+      }
       connected = true
-      event(["type": "snapshot", "cols": cols, "rows": rows, "data": data, "exited": exited, "others": terminals > 0])
+      event(["type": "snapshot", "cols": cols, "rows": rows, "data": data, "exited": exited, "others": others])
     case .o:
       guard let data = message.data, let emulator else { throw Problem("Missing terminal output or snapshot.") }
       emulator.feed(text: data)
     case .r:
+      if case .shell = topic, let cols = message.cols, let rows = message.rows {
+        event(["type": "resized", "cols": cols, "rows": rows])
+        return
+      }
       let size = message.size?.split(separator: "x").compactMap { Int($0) }
       guard let size, size.count == 2 else { throw Problem("Invalid terminal dimensions.") }
       event(["type": "resized", "cols": size[0], "rows": size[1]])
     case .x:
       event(["type": "ended"])
+    case .error:
+      report(message.message ?? "Couldn’t attach this terminal.")
+      reader?.cancel()
     }
   }
 
@@ -204,8 +238,8 @@ final class TerminalSurface: NSView, TerminalViewDelegate {
         let grid = emulator.terminalDimensions
         event(["type": "fitted", "cols": grid.cols, "rows": grid.rows, "then": text("then")])
       case "follow": follow(cols: number("cols"), rows: number("rows"))
-      case "resize": write("resize", ["id": id, "cols": number("cols"), "rows": number("rows")])
-      case "send": write("keys", ["id": id, "data": text("data")])
+      case "resize": write(topic.prefix + "resize", ["id": topic.id, "cols": number("cols"), "rows": number("rows")])
+      case "send": write(topic.prefix + "keys", ["id": topic.id, "data": text("data")])
       case "mode":
         let mode = effect.forProperty("mode")!
         switch mode.forProperty("t").toString() {
@@ -243,7 +277,7 @@ final class TerminalSurface: NSView, TerminalViewDelegate {
   private func open(cols: Int, rows: Int, data: String) {
     emulator?.terminalDelegate = nil
     emulator?.removeFromSuperview()
-    let view = RuntimeView(frame: bounds, font: font, options: TerminalOptions(cols: cols, rows: rows, scrollback: 0))
+    let view = RuntimeView(frame: bounds, font: font, options: TerminalOptions(cols: cols, rows: rows, scrollback: topic.history))
     view.installColors(Self.palette)
     view.nativeBackgroundColor = enamel
     view.nativeForegroundColor = NSColor(srgbRed: 0.87, green: 0.89, blue: 0.94, alpha: 1)
@@ -309,7 +343,7 @@ final class TerminalSurface: NSView, TerminalViewDelegate {
 
 struct TerminalPane: NSViewRepresentable {
   let tower: Tower
-  let id: String
+  let topic: TerminalTopic
   let fontSize: CGFloat
   let focused: Bool
   let token: Int
@@ -320,7 +354,7 @@ struct TerminalPane: NSViewRepresentable {
   let report: (String) -> Void
 
   func makeNSView(context: Context) -> TerminalSurface {
-    TerminalSurface(tower: tower, id: id, key: key, status: status, select: select, openLink: openLink, report: report)
+    TerminalSurface(tower: tower, topic: topic, key: key, status: status, select: select, openLink: openLink, report: report)
   }
 
   func updateNSView(_ surface: TerminalSurface, context: Context) {

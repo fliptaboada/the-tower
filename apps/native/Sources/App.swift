@@ -146,12 +146,16 @@ private struct WorkspaceView: View {
     .background(WindowShortcuts(space: space))
     .navigationTitle(space.foregroundTab?.label ?? space.renderer ?? space.worker?.callsign ?? "Tower Native")
     .task(id: space.reconnect) { await space.connect(initial: initial) }
+    .task(id: space.store?.layout) {
+      if let layout = space.store?.layout { await space.applyLayout(layout) }
+    }
     .onChange(of: active, initial: true) { _, value in
       if value == .key { current = space }
       space.activate(value == .key)
     }
     .onDisappear {
       if current === space { current = nil }
+      space.command?.cancel()
       space.closeBrowser()
     }
     .alert(space.confirmation?.title ?? "", isPresented: Binding(
@@ -163,6 +167,7 @@ private struct WorkspaceView: View {
     } message: { request in
       Text(request.detail)
     }
+    .modifier(ExtensionDialogs(space: space))
     .sheet(isPresented: $space.creating, onDismiss: { space.newWorkerFloor = nil }) {
       if let board = space.board { NewWorker(space: space, board: board) }
     }
@@ -189,6 +194,11 @@ private struct WorkspaceView: View {
           }
           feedback
           content
+          if let id = space.shellID, let tower = space.tower, let board = space.board,
+             let shell = board.shells.first(where: { $0.id == id }) {
+            ShellPane(space: space, tower: tower, shell: shell, history: board.shellHistory)
+              .id(id)
+          }
         }.frame(minWidth: 590, maxWidth: .infinity, maxHeight: .infinity)
       }
       .opacity(workers ? 1 : 0).allowsHitTesting(workers).accessibilityHidden(!workers)
@@ -221,7 +231,7 @@ private struct WorkspaceView: View {
   }
 
   @ViewBuilder private var feedback: some View {
-    if let message = space.issue ?? space.disconnected ?? space.board?.problem ?? space.waitStore?.problem {
+    if let message = space.issue ?? space.disconnected ?? space.board?.problem ?? space.store?.problem {
       HStack {
         Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange)
         Text(message).lineLimit(3).textSelection(.enabled)
@@ -231,10 +241,17 @@ private struct WorkspaceView: View {
         } else if space.disconnected != nil {
           Button("Retry") { space.reconnect += 1 }
         } else if space.board?.problem == nil {
-          Button("Retry") { space.waitStore?.load() }
+          Button("Retry") { space.store?.load() }
         }
       }
       .font(.callout).padding(.vertical, 7).padding(.horizontal, 14).background(.orange.opacity(0.08))
+      Divider()
+    } else if let text = space.notice {
+      HStack {
+        Text(text).lineLimit(3).textSelection(.enabled)
+        Spacer()
+        Button("Dismiss") { space.notice = nil }
+      }.font(.callout).padding(.vertical, 7).padding(.horizontal, 14)
       Divider()
     }
   }
@@ -304,5 +321,26 @@ private struct NewWorker: View {
       project = (floors.first { $0.id == (space.newWorkerFloor ?? space.worker?.project) } ?? floors.first)?.id ?? ""
       runtime = board.runtimes.first?.id ?? ""
     }
+  }
+}
+
+private struct ExtensionDialogs: ViewModifier {
+  let space: Workspace
+
+  func body(content: Content) -> some View {
+    content
+      .alert((space.extensionConfirmation?.action.label ?? "") + "?", isPresented: Binding(
+        get: { space.extensionConfirmation != nil },
+        set: { if !$0 { space.extensionConfirmation = nil } }
+      ), presenting: space.extensionConfirmation) { request in
+        Button("Cancel", role: .cancel) {}.keyboardShortcut(.defaultAction)
+        Button(request.action.label, role: .destructive) { space.run(request) }
+      } message: { request in
+        Text([request.title, request.action.hint].compactMap { $0 }.joined(separator: "\n\n"))
+      }
+      .sheet(item: Binding(
+        get: { space.command?.presented == true ? space.command : nil },
+        set: { if $0 == nil { space.command?.cancel() } }
+      )) { host in CommandSheet(host: host) }
   }
 }

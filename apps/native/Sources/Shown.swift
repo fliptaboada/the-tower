@@ -171,6 +171,7 @@ private struct ShownTab: View {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(item.target, forType: .string)
       }
+      ExtensionMenu(space: space, key: item.id, title: item.label)
       Divider()
       Button("Close Tab") { space.closeShowing(item) }
     }
