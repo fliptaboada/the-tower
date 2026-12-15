@@ -212,15 +212,17 @@ function windowOf(board: Board, viewer: string, layout: Layout) {
         .map(v => ({ id: v.id, label: v.words.label }))
       const prompt = current(c)?.prompt
       const gist = gistOf(c)
+      // Older sessions can outlive their runtime's entry in the current config.
+      const runtime = board.runtimes[c.runtime]
       return {
         id: c.id, callsign: c.callsign, project: c.project, floor: f.name,
-        runtime: board.runtimes[c.runtime].label, cwd: c.cwd, branch: c.worktree?.branch ?? c.checkout,
+        runtime: runtime?.label ?? c.runtime, cwd: c.cwd, branch: c.worktree?.branch ?? c.checkout,
         title: (prompt ? plain(prompt) : gist?.text ?? statusName(c)).replace(/\s+/g, ' ').trim().slice(0, 240),
         gist: gist && { kind: gist.kind, text: gist.text.replace(/\s+/g, ' ').trim().slice(0, 400) },
         worktree: branchLine(c), word: statusWord(c),
         actions: workerActions(c, everyone), offDuty: offDutyVerb(c),
         status: statusName(c), attention: c.attention, live: c.live, onDuty: c.onDuty, context: c.context,
-        enteredAt: c.enteredAt, panels, askAnswers: !board.runtimes[c.runtime].absent.includes('askAnswers'),
+        enteredAt: c.enteredAt, panels, askAnswers: !!runtime && !runtime.absent.includes('askAnswers'),
         // The board already keeps the most recent showing per target, in chronological order.
         shown: c.shown.map(s => ({
           id: collect(shownSubject(c, s)).key, label: shownTitle(s), target: s.target, kind: s.kind,

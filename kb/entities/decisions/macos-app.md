@@ -127,8 +127,9 @@ dismissals reach the renderers inside the app ([[viewer-prefs]]). A worker’s n
 One [menu bar inbox](ref:hub/apps/native/Sources/StatusItem.swift#StatusItem) follows the front
 window’s board and reads its own stream only while no workspace is open. It can restore a worker
 in a minimized or new window. Its [inline replies](ref:hub/apps/native/core.ts#menuWait) cover a
-single-choice question or a command shown in full, sent by call ID through `ask/answer`. Other
-dialogs open in the terminal.
+single-choice question or a command shown in full, sent by call ID through `ask/answer`. A refused
+dialog loses its reply controls for that wait. Other dialogs and sessions whose runtime is no
+longer configured can still open in the terminal.
 
 The native [contributions](ref:hub/apps/native/core.ts#contributions) for workers, floors and shown
 files use the board’s additions and subject commands ([[extensions]]). The [menu](ref:hub/apps/native/Sources/Contributions.swift#ExtensionMenu)

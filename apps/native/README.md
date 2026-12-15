@@ -75,8 +75,11 @@ Running subagents appear inside their worker’s card. A separate hired worker h
 
 The building in the Mac menu bar counts undismissed waits across floors. Open it to jump to a
 worker or dismiss a request. Supported runtimes let you answer a single-choice question or review
-a command in full and choose **Deny** or **Allow Once**. For other requests, click **Open** to use
-the worker’s terminal. Closing the last window leaves the menu available until you quit.
+a command in full and choose **Deny** or **Allow Once**. Tower checks the request against the
+terminal before sending an answer. If the prompt has changed or the dialog can’t be identified,
+[the card explains what happened](inbox-fallback.png). Click the worker’s name or **Open** to jump to its terminal.
+Only requests reported to Tower appear here. Closing the last window leaves the menu available
+until you quit.
 
 ![Two sandbox requests in the Mac menu bar](inbox.png)
 

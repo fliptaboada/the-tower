@@ -305,13 +305,17 @@ private struct StatusCard: View {
     let card = entry.card
     let wait = entry.wait
     VStack(alignment: .leading, spacing: 9) {
-      HStack(spacing: 7) {
-        Lamp(card: card)
-        Text(card.callsign).fontWeight(.semibold).fixedSize()
-        Text(card.floor).foregroundStyle(.secondary).lineLimit(1)
-        Spacer(minLength: 2)
-        Age(since: wait.since).foregroundStyle(.secondary)
-      }.font(.callout)
+      // Keep the jump reachable above a long command, separate from the decision buttons.
+      Button { status.show(.worker(card.id)) } label: {
+        HStack(spacing: 7) {
+          Lamp(card: card)
+          Text(card.callsign).fontWeight(.semibold).fixedSize()
+          Text(card.floor).foregroundStyle(.secondary).lineLimit(1)
+          Spacer(minLength: 2)
+          Age(since: wait.since).foregroundStyle(.secondary)
+        }.font(.callout).contentShape(Rectangle())
+      }.buttonStyle(.plain).help("Open \(card.callsign) in Tower")
+        .accessibilityLabel("Open \(card.callsign) on \(card.floor)")
       if let prompt = wait.asked {
         Text(prompt.text).fixedSize(horizontal: false, vertical: true)
         if let detail = prompt.detail { Text(detail).foregroundStyle(.secondary) }
@@ -334,12 +338,11 @@ private struct StatusCard: View {
       } else {
         Text(card.gist?.text ?? card.title).lineLimit(4).help(card.gist?.text ?? card.title)
       }
-      if wait.call != nil && !status.canAnswer(entry) {
-        Text("Respond in the worker’s terminal.").font(.callout).foregroundStyle(.secondary)
-      }
       if let message = status.failure(on: entry) {
         Text(message).font(.callout).foregroundStyle(.secondary)
           .fixedSize(horizontal: false, vertical: true)
+      } else if wait.call != nil && !status.canAnswer(entry) {
+        Text("Respond in the worker’s terminal.").font(.callout).foregroundStyle(.secondary)
       }
       HStack(spacing: 7) {
         Button { status.show(.worker(card.id)) } label: {
