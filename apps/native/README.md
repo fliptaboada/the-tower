@@ -167,25 +167,34 @@ own app data. Tower.app keeps its own open tabs and its browser automation socke
 
 ### Browser extensions
 
-On macOS 15.4 or later, click the puzzle piece on a browser tab or choose **Config → Browser
-Extensions**. These are local [WebKit WebExtensions](https://developer.apple.com/documentation/webkit/wkwebextensioncontroller).
-The separate **Tower Extensions** list manages Tower’s own extensions.
+On macOS 15.4 or later, use the puzzle piece on a browser tab or **Config → Browser Extensions**.
+**Tower Extensions** manages Tower’s own extensions separately.
 
-1. Open the site where you want the extension. Choose **Add Extension…** and select a trusted
-   folder containing `manifest.json` or a ZIP with the manifest at its root.
-2. Review its permissions and requested sites. **Load in This Window** grants the listed API
-   permissions. Site access starts off. Each site you allow covers the displayed protocol and host
-   on every port, including other local services on that host. An extension with `activeTab` can
-   also get temporary access when you run its action.
-3. Use **⌘R** on existing pages to apply the change. The puzzle piece lists available toolbar
-   actions and opens the manager, where you can change access or remove an extension.
+- **Chrome Web Store** opens the store in a tab. On an extension’s detail page, choose **Add to
+  Tower** beside the address. Google may still suggest switching to Chrome. Use Tower’s toolbar
+  above the page. Tower requests the package from Google only when you click that button.
+- **Publisher downloads** open the same review when you click a CRX link on an HTTPS site and
+  keep that tab in front. The file stays in Downloads. Ordinary ZIP downloads work as usual.
+- **From File…** accepts a CRX, a ZIP or a folder with `manifest.json` at its root. Tower verifies
+  the developer signature and extension ID of CRX3 packages up to 64 MB. A store install also
+  requires the store signature and a match with the listing ID. Choose only sources you trust.
 
-![Reviewing a local WebExtension before granting access](browser-extension.png)
+![Add to Tower beside the address on a Chrome Web Store listing](chrome-store.png)
+
+Check the name, version, permissions and requested sites before choosing **Add to This Window**.
+Site access starts off. Visit a matching site and open the puzzle piece to grant access or remove
+the extension. Each grant covers the displayed protocol and host on every port, including other
+local services on that host. An extension with `activeTab` can also get temporary access when
+you run its action. Reload open pages with **⌘R** after changing access.
+
+![Checking a signed extension and the APIs it needs](browser-extension.png)
 
 Extensions load only for this window. Closing it clears the selection and grants. Worker panels,
-command sheets and renderers use separate web views. Compatibility depends on the APIs an
-extension needs. The preview supports content scripts and toolbar actions including popups.
-It has no extension store, Safari profile import or native messaging host.
+command sheets and renderers use separate web views. The preview uses
+[WebKit WebExtensions](https://developer.apple.com/documentation/webkit/wkwebextensioncontroller).
+Compatible Chrome extensions can use content scripts, storage and toolbar popups. The review
+flags unrecognized permissions. Extensions that rely on Chrome-only features such as offscreen
+documents or a native messaging host may fail. There’s no automatic update or profile import.
 
 ![A local example extension adds the “5 min read” label to an article](browser-page.png)
 

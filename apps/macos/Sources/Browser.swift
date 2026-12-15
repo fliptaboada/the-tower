@@ -153,11 +153,13 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDel
   /** The order tabs were opened in, for listing. */
   private var order: [String] = []
   /** Where each download in flight is being written. */
-  private var downloads: [ObjectIdentifier: URL] = [:]
+  private var downloads: [ObjectIdentifier: (file: URL, response: URLResponse)] = [:]
   /** The socket installs its hooks only in an app that runs it. */
   var onConfigure: ((Browser, WKWebViewConfiguration) -> Void)?
   /** A host can direct a ⌘-clicked web link to the system browser instead of a background tab. */
   var onCommandClick: ((URL) -> Void)?
+  /** A host may offer an action on a completed download initiated by the user. */
+  var onUserDownload: ((WKWebView, URLResponse, URL) -> Void)?
 
   func configuration(profile: String) -> WKWebViewConfiguration {
     let config = WKWebViewConfiguration()
@@ -426,15 +428,18 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDel
       url = folder.appendingPathComponent("\(name.deletingPathExtension) \(n)").appendingPathExtension(name.pathExtension)
       n += 1
     }
-    downloads[ObjectIdentifier(download)] = url
+    downloads[ObjectIdentifier(download)] = (url, response)
     completionHandler(url)
   }
 
   /** A finished download is quarantined, as Safari's are, so Gatekeeper checks it before it first runs. */
   func downloadDidFinish(_ download: WKDownload) {
-    guard let url = downloads.removeValue(forKey: ObjectIdentifier(download)) else { return }
+    guard let (url, response) = downloads.removeValue(forKey: ObjectIdentifier(download)) else { return }
     let mark = String(format: "0081;%08x;Tower;", Int(Date().timeIntervalSince1970))
     _ = setxattr(url.path, "com.apple.quarantine", mark, mark.utf8.count, 0, 0)
+    if #available(macOS 15.2, *), download.isUserInitiated, let web = download.webView {
+      onUserDownload?(web, response, url)
+    }
   }
 
   func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {

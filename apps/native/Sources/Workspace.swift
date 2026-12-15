@@ -125,6 +125,15 @@ final class Workspace: NSObject {
     tabIcons = TabIcons(browser)
     super.init()
     browser.onCommandClick = { [weak self] url in self?.openExternal(url) }
+    browser.onUserDownload = { [weak self] web, response, file in
+      guard #available(macOS 15.4, *), let self, let host = webExtensions as? WebExtensions,
+            let id = browserID, browser.tabs[id]?.web === web, settings == nil, window?.attachedSheet == nil,
+            file.pathExtension.lowercased() == "crx" || response.mimeType == "application/x-chrome-extension",
+            let source = response.url, let domain = source.host, source.scheme == "https" ||
+              (source.scheme == "http" && ["localhost", "127.0.0.1", "[::1]"].contains(domain)) else { return }
+      host.pending = .download(file, from: domain)
+      settings = .browser
+    }
     browser.onConfigure = { [weak self] _, configuration in
       self?.tabIcons.configure(configuration)
       self?.webExtensions?.configure(configuration)

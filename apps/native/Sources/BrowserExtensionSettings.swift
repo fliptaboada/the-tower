@@ -7,7 +7,6 @@ struct BrowserExtensionSettings: View {
   let host: WebExtensions
   let space: Workspace
   private var address: String? { space.foregroundTab?.url }
-  @State private var reading = false
   @State private var review: WebExtensions.Package?
   @State private var approved: WKWebExtension.MatchPattern?
   @State private var error: String?
@@ -16,21 +15,34 @@ struct BrowserExtensionSettings: View {
     VStack(alignment: .leading, spacing: 15) {
       if let review {
         permissions(review)
+      } else if let request = host.pending {
+        VStack(spacing: 15) {
+          ProgressView().controlSize(.small)
+          Text(progress(request)).font(.headline)
+          Button("Cancel") { host.pending = nil }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .task(id: request) { await inspect(request) }
       } else {
         HStack {
           Text("Browser extensions").font(.title2.bold())
           Spacer()
-          if reading { ProgressView().controlSize(.small) }
+          Button {
+            space.settings = nil
+            space.browser.open(ChromeListing.store)
+          } label: {
+            Label("Chrome Web Store", systemImage: "arrow.up.right")
+          }
           Button { Task { await choose() } } label: {
-            Label("Add Extension…", systemImage: "plus")
-          }.disabled(reading)
+            Label("From File…", systemImage: "folder")
+          }
         }
         if host.packages.isEmpty {
           ContentUnavailableView {
             Label("No browser extensions", systemImage: "puzzlepiece.extension")
           } description: {
-            Text("Choose a trusted WebExtension folder or ZIP. Review its permissions and choose which sites it can use.")
-              .frame(maxWidth: 330)
+            Text("Visit the Chrome Web Store and choose **Add to Tower** in the browser toolbar. Or open a CRX, ZIP or extension folder.")
+              .multilineTextAlignment(.center).frame(maxWidth: 365)
           }
         } else {
           ScrollView {
@@ -50,6 +62,7 @@ struct BrowserExtensionSettings: View {
       }
     }
     .padding(20).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    .onDisappear { host.pending = nil }
   }
 
   private func choose() async {
@@ -57,17 +70,33 @@ struct BrowserExtensionSettings: View {
     let panel = NSOpenPanel()
     panel.canChooseDirectories = true
     panel.canChooseFiles = true
-    panel.allowedContentTypes = [.zip, .folder]
-    panel.message = "Choose a WebExtension folder containing manifest.json or a ZIP."
+    panel.allowedContentTypes = [.zip, .folder] + [UTType(filenameExtension: "crx")].compactMap { $0 }
+    panel.message = "Choose a CRX, ZIP or WebExtension folder containing manifest.json."
     panel.prompt = "Review"
     guard await panel.beginSheetModal(for: sheet) == .OK, let source = panel.url else { return }
-    reading = true
-    defer { reading = false }
+    host.pending = .file(source)
+  }
+
+  private func progress(_ source: WebExtensions.Source) -> String {
+    switch source {
+    case .listing: "Checking the Chrome Web Store package…"
+    case .download: "Verifying the downloaded extension…"
+    case .file: "Reading the extension…"
+    }
+  }
+
+  private func inspect(_ source: WebExtensions.Source) async {
     error = nil
     do {
-      review = try await host.inspect(source)
+      let package = try await host.inspect(source)
+      guard !Task.isCancelled, host.pending == source else { return }
+      review = package
       approved = nil
-    } catch { self.error = error.localizedDescription }
+    } catch {
+      guard !Task.isCancelled, host.pending == source else { return }
+      self.error = error.localizedDescription
+    }
+    host.pending = nil
   }
 
   private func details(_ package: WebExtensions.Package) -> some View {
@@ -84,8 +113,15 @@ struct BrowserExtensionSettings: View {
             Text(version).font(.callout).foregroundStyle(.secondary).lineLimit(1)
           }
         }
-        Text(package.id.lastPathComponent).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-          .help(package.id.path)
+        HStack(spacing: 5) {
+          Text(package.source).lineLimit(1).truncationMode(.middle)
+            .help(package.id.isFileURL ? package.id.path : package.id.absoluteString)
+          if let id = package.chromeID {
+            Text("·").accessibilityHidden(true)
+            Text(id).font(.system(.caption, design: .monospaced)).lineLimit(1).truncationMode(.middle)
+              .textSelection(.enabled).help("Verified extension ID · " + id)
+          }
+        }.foregroundStyle(.secondary)
       }
     }
   }
@@ -99,7 +135,12 @@ struct BrowserExtensionSettings: View {
       Divider()
       ScrollView {
         VStack(alignment: .leading, spacing: 10) {
-          Text("Only load code you trust. Loading grants this extension the following permissions for this window.")
+          Text("Only add extensions you trust. API permissions last until you close this window. Site access starts off.")
+          let missing = package.unavailable
+          if !missing.isEmpty {
+            Label("Some features may not work. Tower doesn’t support " + missing.joined(separator: ", ") + ".", systemImage: "exclamationmark.triangle")
+              .foregroundStyle(.orange)
+          }
           Text("Permissions").font(.headline)
           Text(package.permissions.isEmpty ? "None" : package.permissions.joined(separator: ", "))
             .foregroundStyle(.secondary)
@@ -124,7 +165,7 @@ struct BrowserExtensionSettings: View {
       HStack {
         Spacer()
         Button("Cancel") { review = nil; error = nil }
-        Button("Load in This Window") {
+        Button("Add to This Window") {
           do {
             try host.load(package, allowing: approved == site ? site : nil)
             review = nil

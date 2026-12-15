@@ -25,17 +25,33 @@ extension BrowserTab: WKWebExtensionTab {
 @available(macOS 15.4, *)
 @MainActor @Observable
 final class WebExtensions: NSObject, BrowserExtensionHost, WKWebExtensionControllerDelegate, WKWebExtensionWindow {
+  enum Source: Equatable {
+    case file(URL)
+    case download(URL, from: String)
+    case listing(ChromeListing)
+  }
+
   @MainActor struct Package: Identifiable {
     let id: URL
     let context: WKWebExtensionContext
+    let source: String
+    let chromeID: String?
     var sites: Set<WKWebExtension.MatchPattern> = []
     var manifest: WKWebExtension { context.webExtension }
     var name: String { manifest.displayName ?? id.lastPathComponent }
-    var permissions: [String] { manifest.requestedPermissions.map(\.rawValue).sorted() }
+    var grants: Set<WKWebExtension.Permission> { manifest.requestedPermissions.subtracting([.nativeMessaging]) }
+    var permissions: [String] { grants.map(\.rawValue).sorted() }
+
+    /** WebKit can ignore unfamiliar permissions. Keep these visible in the review. */
+    var unavailable: [String] {
+      let requested = manifest.manifest["permissions"] as? [String] ?? []
+      let available = Set(permissions)
+      return requested.filter { $0 != "<all_urls>" && !$0.contains("://") && !available.contains($0) }.sorted()
+    }
 
     /** Match patterns cover every port. Offer only the exact scheme and host the user is visiting. */
     func site(_ address: String?) -> WKWebExtension.MatchPattern? {
-      guard let address, let url = URL(string: address), let scheme = url.scheme,
+      guard let address, ChromeListing(address) == nil, let url = URL(string: address), let scheme = url.scheme,
             ["http", "https"].contains(scheme), let host = url.host, !host.isEmpty,
             manifest.allRequestedMatchPatterns.contains(where: { $0.matches(url) }) else { return nil }
       return try? WKWebExtension.MatchPattern(scheme: scheme, host: host, path: "/*")
@@ -44,6 +60,7 @@ final class WebExtensions: NSObject, BrowserExtensionHost, WKWebExtensionControl
 
   private let controller: WKWebExtensionController
   private(set) var packages: [Package] = []
+  var pending: Source?
   @ObservationIgnored private var pages: [BrowserTab] = []
   @ObservationIgnored private var active: BrowserTab?
   @ObservationIgnored private var previous: [TabInfo] = []
@@ -60,19 +77,58 @@ final class WebExtensions: NSObject, BrowserExtensionHost, WKWebExtensionControl
     configuration.webExtensionController = controller
   }
 
-  func inspect(_ source: URL) async throws -> Package {
-    let url = source.resolvingSymlinksInPath().standardizedFileURL
-    guard url.isFileURL else { throw Problem("Choose a local WebExtension folder or ZIP.") }
-    guard !packages.contains(where: { $0.id == url }) else { throw Problem("Already loaded in this window.") }
-    let manifest = try await WKWebExtension(resourceBaseURL: url)
-    return Package(id: url, context: WKWebExtensionContext(for: manifest))
+  func installed(_ chromeID: String) -> Bool { packages.contains { $0.chromeID == chromeID } }
+
+  func inspect(_ source: Source) async throws -> Package {
+    switch source {
+    case .listing(let listing):
+      let package = try await listing.fetch()
+      return try await inspectChrome(package, at: listing.url, from: "Chrome Web Store")
+    case .download(let file, let domain):
+      return try await inspectChrome(ChromePackage.read(file), at: file, from: domain)
+    case .file(let file):
+      let url = file.resolvingSymlinksInPath().standardizedFileURL
+      guard url.isFileURL else { throw Problem("Choose a local WebExtension folder, ZIP or CRX file.") }
+      guard !packages.contains(where: { $0.id == url }) else { throw Problem("Already loaded in this window.") }
+      let type = try url.resourceValues(forKeys: [.isDirectoryKey, .isRegularFileKey])
+      if type.isDirectory != true {
+        guard type.isRegularFile == true else { throw Problem("Choose an extension folder, ZIP or CRX file.") }
+        // WebKit also accepts CRX bytes renamed to .zip. Check the actual file type first.
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        let magic = try handle.read(upToCount: 4)
+        if url.pathExtension.lowercased() == "crx" || magic == Data("Cr24".utf8) {
+          return try await inspectChrome(ChromePackage.read(url), at: url, from: url.lastPathComponent)
+        }
+      }
+      let manifest = try await WKWebExtension(resourceBaseURL: url)
+      return Package(id: url, context: WKWebExtensionContext(for: manifest), source: url.lastPathComponent, chromeID: nil)
+    }
+  }
+
+  private func inspectChrome(_ package: ChromePackage, at url: URL, from source: String) async throws -> Package {
+    guard !installed(package.id) else { throw Problem("Already loaded in this window.") }
+    try Task.checkCancellation()
+    // Pass exactly the signed bytes to WebKit, which extracts the ZIP into its own directory.
+    let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let archive = folder.appending(path: "extension.zip")
+    try package.archive.write(to: archive)
+    let manifest = try await WKWebExtension(resourceBaseURL: archive)
+    guard manifest.manifest["theme"] == nil, manifest.manifest["app"] == nil else {
+      throw Problem("Choose a browser extension. Chrome themes and apps can’t run in Tower.")
+    }
+    let context = WKWebExtensionContext(for: manifest)
+    context.uniqueIdentifier = package.id
+    return Package(id: url, context: context, source: source, chromeID: package.id)
   }
 
   func load(_ candidate: Package, allowing site: WKWebExtension.MatchPattern?) throws {
     var package = candidate
     let context = package.context
     context.grantedPermissions = Dictionary(uniqueKeysWithValues:
-      package.manifest.requestedPermissions.map { ($0, Date.distantFuture) })
+      package.grants.map { ($0, Date.distantFuture) })
     package.sites = Set([site].compactMap { $0 })
     context.grantedPermissionMatchPatterns = grants(package)
     try controller.load(context)

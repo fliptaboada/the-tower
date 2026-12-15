@@ -127,6 +127,20 @@ struct BrowserHeader: View {
       AddressField(page: page, address: tab.url, token: space.addressToken)
         .id(tab.id).frame(height: 26).frame(maxWidth: 920)
         .frame(maxWidth: .infinity)
+      if #available(macOS 15.4, *), let host = space.webExtensions as? WebExtensions,
+         let listing = ChromeListing(tab.url) {
+        if host.installed(listing.id) {
+          Button("Manage Extension") { space.settings = .browser }.fixedSize()
+        } else {
+          Button("Add to Tower") {
+            guard page.web.url?.absoluteString == tab.url else { return }
+            host.pending = .listing(listing)
+            space.settings = .browser
+          }
+          .buttonStyle(.borderedProminent).fixedSize()
+          .help("Download and review this Chrome extension before adding it")
+        }
+      }
       BrowserControls(space: space, tab: tab)
     }
   }

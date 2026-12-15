@@ -9,6 +9,7 @@
   "reviewed": "2026-12-15",
   "refs": ["hub/src/app.ts#openApp", "hub/src/app.ts#infoPlist", "hub/src/app.ts#renderIcon", "hub/apps/macos/icon.svg", "hub/src/cli.ts", "hub/apps/macos/Sources/Tower.swift#Tower", "hub/apps/macos/Sources/Tower.swift#defaultRenderer", "hub/apps/macos/Sources/App.swift#start", "hub/apps/macos/Sources/App.swift#TowerWebView", "hub/apps/macos/Sources/App.swift#AppDelegate", "hub/apps/macos/Sources/App.swift#webViewDidRequestPointerLock", "hub/apps/macos/Sources/Find.swift#FindBar", "hub/apps/macos/Sources/App.swift#TowerWindow", "hub/apps/macos/Sources/Attention.swift#Attention", "hub/src/shared/waits.ts#heededWaits", "hub/src/shared/waits.ts#transitions",
     "hub/apps/macos/Sources/Browser.swift#Browser", "hub/apps/macos/Sources/BrowserSocket.swift#BrowserSocket",
+    "hub/apps/native/Sources/ChromeListing.swift#ChromeListing", "hub/apps/native/Sources/ChromePackage.swift#ChromePackage",
     "hub/scripts/build-native.ts", "hub/apps/native/Sources/Workspace.swift#Workspace", "hub/apps/native/Sources/Transport.swift#Tower", "hub/apps/native/Sources/Terminal.swift#TerminalSurface", "hub/apps/native/core.ts#boardReader", "hub/apps/native/core.ts#crewsOn", "hub/apps/native/Sources/Sidebar.swift#Sidebar", "hub/apps/native/Sources/WorkerMenu.swift#WorkerMenu", "hub/apps/native/core.ts#workerActions", "hub/apps/native/Sources/ViewerStore.swift#ViewerStore", "hub/apps/native/core.ts#terminalReader", "hub/src/shared/term-view.ts#termHandlers", "hub/src/shared/termkeys.ts#terminalBytes", "hub/apps/native/Sources/WebPane.swift#WebPane", "hub/apps/native/panel.html",
     "hub/apps/native/core.ts#contributions", "hub/apps/native/Sources/Contributions.swift#ExtensionMenu", "hub/apps/native/Sources/Contributions.swift#HeaderContributions", "hub/apps/native/Sources/CommandHost.swift#CommandHost", "hub/apps/native/command.html", "hub/apps/native/Sources/ShellPane.swift#ShellPane",
     "hub/apps/native/core.ts#floorMenu", "hub/apps/native/Sources/FloorMenu.swift#FloorMenu", "hub/apps/native/core.ts#sidebarPins", "hub/apps/native/Sources/PinnedSection.swift#PinnedSection", "hub/apps/native/Sources/Settings.swift#SettingsDialogs", "hub/apps/native/core.ts#menuWait", "hub/apps/native/Sources/StatusItem.swift#StatusItem",
@@ -187,6 +188,11 @@ previously visited pin. Unopened pins cause no requests.
 
 On macOS 15.4 and later each native window has its own [WebExtension controller](ref:hub/apps/native/Sources/WebExtensions.swift#WebExtensions).
 Only browser tabs receive it. The [browser settings](ref:hub/apps/native/Sources/BrowserExtensionSettings.swift#BrowserExtensionSettings)
-review local packages before loading them. API permissions and explicit site grants last for the
-window. A toolbar action can present a WebKit popup. Tower extensions continue to use their own
-manifests and the board.
+review a folder, ZIP or signed CRX3 before loading it. On a [Chrome Web Store listing](ref:hub/apps/native/Sources/ChromeListing.swift#ChromeListing)
+the toolbar offers to fetch the package for that ID. A user-initiated CRX download in the active tab
+can open the same review. The [CRX reader](ref:hub/apps/native/Sources/ChromePackage.swift#ChromePackage)
+verifies the payload and the developer key against the signed extension ID. A store request also
+requires the store’s signature and the listing’s ID. WebKit receives the verified ZIP and uses the
+extension ID for messaging. API permissions and explicit site grants last for the window.
+A toolbar action can present a WebKit popup. Tower extensions continue to use their own manifests
+and the board.
