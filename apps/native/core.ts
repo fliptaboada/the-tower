@@ -3,7 +3,7 @@
  * Only the fields painted by the native window cross into Swift, never whole board snapshots or patches.
  */
 import { can, cardSubject, cardsOf, changedBoard, crewFoldsOf, crewTreeIn, goneHome, goneHomeLine, hiresBy, type Board, type Card } from '/lib/board.js'
-import { current, gistOf, statusName } from '/lib/cards.js'
+import { branchLine, current, gistOf, statusName, statusWord } from '/lib/cards.js'
 import type { BoardMsg, ChangeMsg } from '/lib/client.js'
 import { terminalTheme } from '/lib/design.js'
 import { addedCommandOf, commandOf, PANES, type KeyPress, type Keys } from '/lib/keys.js'
@@ -58,7 +58,7 @@ function windowOf(board: Board, viewer: string) {
   const views = viewsOf(board).filter(v => v.cap !== 'tower' || ['tower/brief', 'tower/changes', 'tower/shown'].includes(v.id))
   const everyone = cardsOf(board)
   const everywhere = hiresBy(everyone)
-  const floors = [...board.floors].reverse().map(f => {
+  const floors = [...board.floors].reverse().map((f, index) => {
     const { rows, ordered } = crewsOn(f.cards, everyone, everywhere)
     const cards = ordered.map(c => {
       const offered = offeredIn(views, { id: 'card.panes', subject: 'card', holds: ['views'], scale: 'pane' }, {},
@@ -67,19 +67,23 @@ function windowOf(board: Board, viewer: string) {
         .filter(v => (v.id !== 'tower/brief' || can(c, 'brief')) && (v.id !== 'tower/shown' || c.shown.length > 0))
         .map(v => ({ id: v.id, label: v.words.label }))
       const prompt = current(c)?.prompt
+      const gist = gistOf(c)
       return {
         id: c.id, callsign: c.callsign, project: c.project, floor: f.name,
         runtime: board.runtimes[c.runtime].label, cwd: c.cwd, branch: c.worktree?.branch ?? c.checkout,
-        title: (prompt ? plain(prompt) : gistOf(c)?.text ?? statusName(c)).replace(/\s+/g, ' ').trim().slice(0, 240),
+        title: (prompt ? plain(prompt) : gist?.text ?? statusName(c)).replace(/\s+/g, ' ').trim().slice(0, 240),
+        gist: gist && { kind: gist.kind, text: gist.text.replace(/\s+/g, ' ').trim().slice(0, 400) },
+        worktree: branchLine(c), word: statusWord(c), waiting: c.waiting,
         status: statusName(c), attention: c.attention, live: c.live, onDuty: c.onDuty, context: c.context,
         enteredAt: c.enteredAt, panels,
         agents: c.subagentRuns.filter(run => run.running).map(run => run.description),
       }
     })
-    return { id: f.id, name: f.name, color: f.color, spawn: can(f, 'spawn'), cards, rows }
+    return { id: f.id, number: board.floors.length - index, name: f.name, color: f.color, spawn: can(f, 'spawn'), cards, rows }
   })
   return {
     floors, keys: board.keys, waiting: board.waiting.map(w => w.id),
+    inbox: [...board.waiting].sort((a, b) => a.since - b.since).map(w => w.id),
     active: board.viewers.active, selected: board.viewers.selected?.[viewer],
     extensions: board.extensions.map(e => e.id + '/' + e.state),
     runtimes: Object.entries(board.runtimes).map(([id, r]) => ({ id, label: r.label })),

@@ -52,8 +52,9 @@ final class Workspace: NSObject {
   }
   private(set) var side = Side.left
   var sidebar = true
+  var sidebarWidth: CGFloat = 312
   var query = ""
-  var inbox = false
+  var inbox = true
   var search = false
   var creating = false
   var fontSize: CGFloat = 14
@@ -253,7 +254,6 @@ final class Workspace: NSObject {
     let data = try await tower.post("spawn", fields)
     let id = try JSONDecoder().decode(Spawned.self, from: data).id
     creating = false
-    inbox = false
     query = ""
     if let card = board?.worker(id) { select(card) }
     else { opening = id }

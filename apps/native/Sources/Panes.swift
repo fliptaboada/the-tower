@@ -162,7 +162,7 @@ struct WindowBar: View {
   }
 }
 
-private struct WindowDragArea: NSViewRepresentable {
+struct WindowDragArea: NSViewRepresentable {
   final class Handle: NSView {
     override func mouseDown(with event: NSEvent) { window?.performDrag(with: event) }
   }

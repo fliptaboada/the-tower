@@ -11,7 +11,9 @@ The existing `tower app` stays available independently.
 With Tower running, open `apps/native/out/Tower Native.app`. Start Tower with `tower up` in a terminal
 if needed. Closing the app leaves workers running.
 
-- Use **⌘K** to find a worker by name, task, floor, branch, runtime or status. **Waiting on you** filters the list.
+- Use **⌘K** to find a worker by name, task, activity, floor, branch, runtime or status. Cards show
+  the current tool, request or reply. **Waiting on you** folds above the floors, oldest wait first.
+  Drag the sidebar edge to resize it, or double-click the edge to reset its width.
 - Floors follow the web page’s order. Hires and reviewers sit under their lead. Follow the arrow to
   a hire on a different floor, or expand **gone home** to read completed work. **⌥↑** and **⌥↓** step
   through workers on duty. The preview uses the default crew order by first start. A custom order

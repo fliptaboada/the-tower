@@ -3,12 +3,17 @@ import JavaScriptCore
 
 struct Worker: Decodable, Identifiable, Equatable {
   let id, callsign, project, floor, runtime, cwd, branch: String
-  let title, status, attention: String
-  let live, onDuty: Bool
+  let title, status, word, attention, worktree: String
+  let live, onDuty, waiting: Bool
+  let gist: Gist?
   let context: Int?
   let enteredAt: Double
   let panels: [Panel]
   let agents: [String]
+
+  struct Gist: Decodable, Equatable {
+    let kind, text: String
+  }
 
   struct Panel: Decodable, Identifiable, Hashable {
     let id, label: String
@@ -32,6 +37,7 @@ let changes = "tower/changes"
 
 struct Floor: Decodable, Identifiable, Equatable {
   let id, name: String
+  let number: Int
   let color: String?
   let spawn: Bool
   let cards: [Worker]
@@ -49,7 +55,7 @@ struct CrewRow: Decodable, Identifiable, Equatable {
 
 struct Board: Decodable, Equatable {
   let floors: [Floor]
-  let waiting: [String]
+  let waiting, inbox: [String]
   let keys: [String: [String]]
   let runtimes: [Runtime]
   let active, selected: String?

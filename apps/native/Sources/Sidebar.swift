@@ -1,31 +1,44 @@
 import SwiftUI
 
 extension Color {
-  init(floor: Floor) {
-    guard let hex = floor.color?.dropFirst(), let number = UInt64(hex, radix: 16) else {
-      self = .accentColor
-      return
+  init(rgb: UInt32) {
+    self.init(red: Double((rgb >> 16) & 255) / 255,
+              green: Double((rgb >> 8) & 255) / 255, blue: Double(rgb & 255) / 255)
+  }
+
+  init?(hex: String?) {
+    guard let hex, hex.hasPrefix("#"), hex.count == 7, let value = UInt32(hex.dropFirst(), radix: 16) else { return nil }
+    self.init(rgb: value)
+  }
+}
+
+private extension Worker {
+  func tint(_ scheme: ColorScheme) -> Color {
+    let dark = scheme == .dark
+    switch attention {
+    case "working": return Color(rgb: dark ? 0xffbc4a : 0x8a4a00)
+    case "needs": return Color(rgb: dark ? 0xff8e84 : 0xb11c1c)
+    case "ready": return Color(rgb: dark ? 0x71dd91 : 0x116632)
+    case "broken": return Color(rgb: dark ? 0xe9a1fc : 0x853995)
+    default: return .secondary
     }
-    self.init(red: Double((number >> 16) & 255) / 255, green: Double((number >> 8) & 255) / 255, blue: Double(number & 255) / 255)
+  }
+
+  var lamp: Color {
+    switch attention {
+    case "working": Color(rgb: 0xf9aa2e)
+    case "needs": Color(rgb: 0xfb584e)
+    case "ready": Color(rgb: 0x2ec665)
+    case "broken": Color(rgb: 0xc77ee5)
+    default: .secondary
+    }
   }
 }
 
 struct Lamp: View {
   let card: Worker
-  private var color: Color {
-    switch card.attention {
-    case "working": .blue
-    case "needs": .red
-    case "ready": .green
-    case "broken": .orange
-    default: .secondary
-    }
-  }
-
   var body: some View {
-    Circle().fill(color)
-      .overlay { if card.attention == "working" { Circle().stroke(color.opacity(0.35), lineWidth: 3) } }
-      .frame(width: 7, height: 7)
+    Circle().fill(card.lamp).frame(width: 8, height: 8)
       .help(card.status).accessibilityLabel(card.status)
   }
 }
@@ -51,6 +64,37 @@ struct SymbolButton: View {
   }
 }
 
+// Keep the sidebar at its chosen width as the window grows. Resizing the window
+// should change the terminal grid, even when a split is open.
+struct SidebarDivider: NSViewRepresentable {
+  @Binding var width: CGFloat
+
+  final class Handle: NSView {
+    var resize: ((CGFloat) -> Void)?
+    var width: CGFloat = 0
+    private var offset: CGFloat = 0
+
+    override func resetCursorRects() { addCursorRect(bounds, cursor: .resizeLeftRight) }
+    override func mouseDown(with event: NSEvent) {
+      offset = event.locationInWindow.x - width
+      if event.clickCount == 2 { resize?(312) }
+    }
+    override func mouseDragged(with event: NSEvent) {
+      resize?((event.locationInWindow.x - offset).rounded())
+    }
+    override func draw(_ dirtyRect: NSRect) {
+      NSColor.separatorColor.setFill()
+      NSRect(x: bounds.midX - 0.5, y: 0, width: 1, height: bounds.height).fill()
+    }
+  }
+
+  func makeNSView(context: Context) -> Handle { Handle() }
+  func updateNSView(_ handle: Handle, context: Context) {
+    handle.width = width
+    handle.resize = { width = min(440, max(268, $0)) }
+  }
+}
+
 struct Sidebar: View {
   @Bindable var space: Workspace
   @State private var collapsed = Set<String>()
@@ -58,101 +102,66 @@ struct Sidebar: View {
   @FocusState private var typing: Bool
   @Environment(\.openWindow) private var openWindow
 
+  @Environment(\.colorScheme) private var scheme
   private var board: Board? { space.board }
+  private var query: String { space.query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
   private func matches(_ card: Worker) -> Bool {
-    let phrase = space.query.trimmingCharacters(in: .whitespacesAndNewlines)
-    return phrase.isEmpty || [card.callsign, card.title, card.floor, card.branch, card.runtime, card.status]
+    let phrase = query
+    return phrase.isEmpty || [card.callsign, card.title, card.floor, card.branch, card.runtime, card.status, card.gist?.text ?? ""]
       .contains(where: { $0.localizedCaseInsensitiveContains(phrase) })
   }
 
-  private var results: [Worker] {
-    guard let board else { return [] }
-    return (space.inbox ? board.waiting.compactMap(board.worker) : board.workers).filter(matches)
-  }
-
   var body: some View {
-    let index = Dictionary(uniqueKeysWithValues: (board?.workers ?? []).map { ($0.id, $0) })
+    let workers = board?.workers ?? []
+    let index = Dictionary(uniqueKeysWithValues: workers.map { ($0.id, $0) })
+    let waiting = board?.inbox.compactMap { index[$0] } ?? []
     VStack(spacing: 0) {
-      HStack(spacing: 6) {
+      HStack(spacing: 5) {
         Spacer()
         SymbolButton(name: "sidebar.left", title: "Hide sidebar") { space.sidebar = false }
         SymbolButton(name: "square.and.pencil", title: "New worker", enabled: space.online) { space.creating = true }
-      }.padding(.horizontal, 12).frame(height: 54)
-      VStack(spacing: 6) {
-        HStack(spacing: 8) {
-          Image(systemName: "magnifyingglass")
-          TextField("Search workers", text: $space.query)
-            .textFieldStyle(.plain)
-            .focused($typing)
-            .onSubmit {
-              if let first = results.first { space.select(first) }
-            }
-            .onExitCommand { space.query = ""; space.search = false }
-          if space.query.isEmpty {
-            Text("⌘K").font(.caption)
-          } else {
-            Button { space.query = "" } label: { Image(systemName: "xmark.circle.fill") }.buttonStyle(.plain)
-          }
+      }.padding(.horizontal, 12).frame(height: 48).background(WindowDragArea())
+      HStack(spacing: 8) {
+        Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+        TextField("Search workers", text: $space.query)
+          .textFieldStyle(.plain)
+          .focused($typing)
+          .onSubmit { if let first = workers.first(where: matches) { space.select(first) } }
+          .onExitCommand { space.query = ""; space.search = false }
+        if space.query.isEmpty {
+          Text("⌘K").font(.caption).foregroundStyle(.secondary)
+        } else {
+          Button { space.query = "" } label: { Image(systemName: "xmark.circle.fill") }.buttonStyle(.plain)
         }
-        .foregroundStyle(.secondary)
-        .padding(.horizontal, 9)
-        .frame(height: 30)
-        .background(.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 8))
-        .overlay { if typing { RoundedRectangle(cornerRadius: 8).stroke(.tint, lineWidth: 2) } }
-        .onChange(of: typing) { _, focused in space.search = focused }
-        .onChange(of: space.search, initial: true) { _, asked in typing = asked }
-
-        Button {
-          space.inbox.toggle()
-        } label: {
-          HStack(spacing: 9) {
-            Image(systemName: "tray").foregroundStyle(.tint).frame(width: 17)
-            Text("Waiting on you").fontWeight(.medium)
-            Spacer()
-            Text("\(board?.waiting.count ?? 0)").font(.caption.weight(.semibold))
-              .foregroundStyle(.white).padding(.horizontal, 6).frame(minWidth: 18, minHeight: 18)
-              .background(.blue, in: Capsule())
-          }
-          .padding(.horizontal, 8).frame(height: 30)
-          .background(.blue.opacity(space.inbox ? 0.16 : 0), in: RoundedRectangle(cornerRadius: 7))
-          .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain).help("Show only workers waiting on you")
-        RendererMenu(space: space) {
-          HStack(spacing: 9) {
-            Image(systemName: "square.3.layers.3d").foregroundStyle(.tint).frame(width: 17)
-            Text("Renderers").fontWeight(.medium)
-            Spacer()
-            Image(systemName: "chevron.down").font(.caption2.bold()).foregroundStyle(.secondary)
-          }.padding(.horizontal, 8).frame(height: 28).contentShape(Rectangle())
-        }
-      }.padding(.horizontal, 12)
-      HStack {
-        Text(space.inbox ? "Waiting" : space.query.isEmpty ? "Floors" : "Results")
-        Spacer()
-        if space.inbox { Button("Show all") { space.inbox = false }.buttonStyle(.link) }
       }
-      .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-      .padding(.horizontal, 19).padding(.top, 17).padding(.bottom, 5)
+      .padding(.horizontal, 9).frame(height: 30)
+      .background(.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 8))
+      .overlay { if typing { RoundedRectangle(cornerRadius: 8).stroke(.tint, lineWidth: 2) } }
+      .padding(.horizontal, 12)
+      .onChange(of: typing) { _, focused in space.search = focused }
+      .onChange(of: space.search, initial: true) { _, asked in typing = asked }
+
+      if query.isEmpty {
+        if !waiting.isEmpty { tray(waiting) }
+      } else {
+        Text("Results").font(.callout.weight(.semibold)).foregroundStyle(.secondary)
+          .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 17).padding(.top, 12)
+      }
       ScrollViewReader { proxy in
         ScrollView {
-          LazyVStack(spacing: 2) {
-            if space.inbox {
-              ForEach(results) { card in row(card) }
-            } else {
-              ForEach(board?.floors ?? []) { floor in
-                let cards = floor.cards.filter(matches)
-                if !cards.isEmpty || space.query.isEmpty { section(floor, cards, index) }
-              }
+          LazyVStack(spacing: 7) {
+            ForEach(board?.floors ?? []) { floor in
+              let cards = floor.cards.filter(matches)
+              if !cards.isEmpty || query.isEmpty { section(floor, cards, index) }
             }
-            if board != nil, results.isEmpty || (!space.inbox && space.query.isEmpty && !results.contains(where: \.onDuty)) {
-              Text(space.inbox ? "Nothing waiting" : space.query.isEmpty ? "No workers on duty" : "No matching workers")
+            if board != nil, !workers.contains(where: { query.isEmpty ? $0.onDuty : matches($0) }) {
+              Text(query.isEmpty ? "No workers on duty" : "No matching workers")
                 .font(.callout).foregroundStyle(.secondary).padding(.top, 20)
             }
-          }.padding(.horizontal, 9).padding(.bottom, 12)
+          }.padding(.horizontal, 12).padding(.vertical, 9)
         }
-        .onChange(of: space.pane?.workerID) { _, id in
+        .onChange(of: space.left?.workerID) { _, id in
           if let id, let selected = index[id] {
             collapsed.remove(selected.project)
             if let floor = board?.floors.first(where: { $0.id == selected.project }),
@@ -164,40 +173,66 @@ struct Sidebar: View {
         }
       }
       Divider()
-      HStack(spacing: 8) {
-        Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 32, height: 32)
-        VStack(alignment: .leading, spacing: 2) {
-          Text("Tower").fontWeight(.semibold)
-          Text(space.online ? "\(board?.workers.filter(\.onDuty).count ?? 0) on duty" : "Connecting…")
-            .foregroundStyle(.secondary).font(.caption)
-        }
+      HStack(spacing: 6) {
+        Text(space.online ? "\(workers.filter(\.onDuty).count) on duty" : "Connecting…")
         Spacer()
-        if let tower = space.tower {
-          SymbolButton(name: "safari", title: "Open Tower in the default browser") { NSWorkspace.shared.open(tower.home) }
+        RendererMenu(space: space) {
+          Label("Renderers", systemImage: "square.3.layers.3d")
         }
-      }.padding(.horizontal, 14).frame(height: 53)
+      }.font(.callout).foregroundStyle(.secondary).padding(.horizontal, 16).frame(height: 36)
     }
-    .frame(width: 238)
-    .background(.regularMaterial)
+    .background(Color(rgb: scheme == .dark ? 0x19191c : 0xf0f1f4))
+  }
+
+  private func tray(_ waiting: [Worker]) -> some View {
+    VStack(spacing: 0) {
+      Button { space.inbox.toggle() } label: {
+        HStack(spacing: 7) {
+          Text("Waiting on you").fontWeight(.semibold)
+          Text("\(waiting.count)").font(.system(size: 11, weight: .bold))
+            .padding(.horizontal, 5).frame(minWidth: 18, minHeight: 17)
+            .background((waiting.first { $0.attention == "needs" } ?? waiting.first)?.lamp.opacity(0.26) ?? .clear, in: Capsule())
+          Spacer()
+          Image(systemName: space.inbox ? "chevron.down" : "chevron.right")
+            .font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
+        }.padding(.horizontal, 10).frame(height: 32).contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      if space.inbox {
+        ScrollView {
+          LazyVStack(spacing: 0) {
+            ForEach(waiting) { card in
+              WorkerRow(card: card, selected: space.left?.workerID == card.id, compact: true) { space.select(card) }
+            }
+          }
+        }
+        .frame(height: 43 * CGFloat(min(4, waiting.count))).padding(.bottom, 4)
+      }
+    }
+    .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 9))
+    .padding(.horizontal, 12).padding(.top, 10)
   }
 
   private func section(_ floor: Floor, _ cards: [Worker], _ index: [String: Worker]) -> some View {
-    let folded = collapsed.contains(floor.id) && space.query.isEmpty
-    return VStack(spacing: 1) {
+    let folded = collapsed.contains(floor.id) && query.isEmpty
+    let color = Color(hex: floor.color) ?? Color.accentColor
+    return VStack(spacing: 0) {
       Button {
         if folded { collapsed.remove(floor.id) } else { collapsed.insert(floor.id) }
       } label: {
         HStack(spacing: 7) {
+          Text(String(format: "%02d", floor.number)).font(.system(size: 11, weight: .bold, design: .rounded))
+            .frame(minWidth: 23, minHeight: 19)
+            .background(color.opacity(0.42), in: RoundedRectangle(cornerRadius: 5))
+          Text(floor.name).font(.system(size: 13, weight: .semibold)).lineLimit(1)
           Image(systemName: folded ? "chevron.right" : "chevron.down").font(.system(size: 9, weight: .bold))
-            .foregroundStyle(.secondary).frame(width: 10)
-          Image(systemName: "folder").foregroundStyle(Color(floor: floor))
-          Text(floor.name).fontWeight(.medium).lineLimit(1)
+            .foregroundStyle(.secondary)
           Spacer()
-          Text(String(space.query.isEmpty ? cards.filter(\.onDuty).count : cards.count)).font(.caption).foregroundStyle(.secondary)
-        }.padding(.leading, 6).padding(.trailing, 11).frame(height: 28).contentShape(Rectangle())
+          Text(String(query.isEmpty ? cards.filter(\.onDuty).count : cards.count)).font(.callout).foregroundStyle(.secondary)
+        }.padding(.leading, 4).padding(.trailing, 10).frame(height: 31).contentShape(Rectangle())
       }.buttonStyle(.plain)
       if !folded {
-        if space.query.isEmpty {
+        if query.isEmpty {
           ForEach(floor.rows) { entry in
             if let card = index[entry.worker], entry.foldedBy.map(unfolded.contains) ?? true {
               branch(entry, card).modifier(CrewGuides(lines: entry.guides))
@@ -244,7 +279,7 @@ struct Sidebar: View {
   }
 
   private func row(_ card: Worker) -> some View {
-    WorkerRow(card: card, selected: space.pane?.workerID == card.id) {
+    WorkerRow(card: card, selected: space.left?.workerID == card.id, compact: false) {
       space.select(card)
     }
     .id(card.id)
@@ -268,7 +303,7 @@ private struct CrewGuides: ViewModifier {
   let lines: [Bool]
 
   func body(content: Content) -> some View {
-    let step: CGFloat = 15
+    let step: CGFloat = 20
     content
       .padding(.leading, step * CGFloat(lines.count))
       .overlay {
@@ -276,8 +311,8 @@ private struct CrewGuides: ViewModifier {
           Canvas { context, size in
             var path = Path()
             for (i, continues) in lines.enumerated() {
-              let x = 22.5 + step * CGFloat(i)
-              let y = min(16.5, size.height / 2)
+              let x = 12.5 + step * CGFloat(i)
+              let y = min(17.5, size.height / 2)
               if continues {
                 path.move(to: CGPoint(x: x, y: 0))
                 path.addLine(to: CGPoint(x: x, y: size.height))
@@ -299,33 +334,87 @@ private struct CrewGuides: ViewModifier {
 
 private struct WorkerRow: View {
   let card: Worker
-  let selected: Bool
+  let selected, compact: Bool
   let action: () -> Void
   @State private var hover = false
   @Environment(\.colorScheme) private var scheme
 
+  private var tint: Color {
+    if selected { return .accentColor }
+    if !compact && card.waiting { return card.lamp }
+    return .primary
+  }
+
+  private var foreground: Color { Color(rgb: scheme == .dark ? 0xc2c3cb : 0x494b54) }
+
   var body: some View {
     Button(action: action) {
-      HStack(alignment: .firstTextBaseline, spacing: 9) {
-        Lamp(card: card).offset(y: -1)
-        VStack(alignment: .leading, spacing: 3) {
-          HStack(spacing: 3) {
-            Text(card.callsign).font(.system(size: 12, weight: .semibold)).lineLimit(1)
-            Spacer(minLength: 0)
-            TimelineView(.periodic(from: .now, by: 30)) { context in
-              let mins = max(0, Int((context.date.timeIntervalSince1970 - card.enteredAt / 1000) / 60))
-              Text(mins == 0 ? "now" : mins < 60 ? "\(mins)m" : mins < 1440 ? "\(mins / 60)h" : "\(mins / 1440)d")
-                .font(.system(size: 10)).foregroundStyle(.secondary)
-            }
-          }
-          Text(card.title).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
+      VStack(alignment: .leading, spacing: 2) {
+        HStack(spacing: 6) {
+          Lamp(card: card)
+          Text(card.callsign).font(.system(size: 13, weight: .semibold)).layoutPriority(2)
+          if compact { Text(card.floor).foregroundStyle(foreground) }
+          Spacer(minLength: 0)
+          Text(card.word).fontWeight(.medium).foregroundStyle(card.tint(scheme)).layoutPriority(1)
+          Age(since: card.enteredAt).foregroundStyle(foreground)
         }
+        .lineLimit(1).font(.system(size: 11.5))
+        if !compact && !card.worktree.isEmpty {
+          Text(card.worktree).lineLimit(1).truncationMode(.middle)
+            .font(.system(size: 11.5)).foregroundStyle(foreground).padding(.leading, 14)
+        }
+        detail.font(.system(size: 12)).foregroundStyle(foreground)
+          .lineLimit(compact ? 1 : 2).fixedSize(horizontal: false, vertical: true).padding(.leading, 14)
       }
-      .padding(.leading, 19).padding(.trailing, 10).frame(height: 45)
-      .background(selected ? Color.accentColor.opacity(scheme == .dark ? 0.36 : 0.17) : .primary.opacity(hover ? 0.06 : 0), in: RoundedRectangle(cornerRadius: 9))
+      .padding(.horizontal, 9)
+      .padding(.vertical, compact ? 0 : 7)
+      .frame(height: compact ? 43 : nil)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .background {
+        let shape = RoundedRectangle(cornerRadius: 8)
+        if !compact && card.onDuty {
+          shape.fill(Color(rgb: scheme == .dark ? 0x27272b : 0xffffff))
+            .shadow(color: .black.opacity(scheme == .dark ? 0.23 : 0.08), radius: hover ? 4 : 1, y: 1)
+        }
+        shape.fill(tint.opacity(selected ? 0.18 : !compact && card.waiting ? 0.10 : hover ? 0.06 : 0))
+        if selected { shape.strokeBorder(Color.accentColor.opacity(0.78), lineWidth: 1) }
+      }
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain).onHover { hover = $0 }
-    .help("\(card.callsign) · \(card.status)\n\(card.title)\n\(card.cwd)")
+    .padding(.vertical, compact ? 0 : 1.5)
+    .help([card.callsign + " · " + card.status, card.title, card.gist?.text, card.cwd]
+      .compactMap { $0 }.joined(separator: "\n"))
+  }
+
+  @ViewBuilder private var detail: some View {
+    if let gist = card.gist {
+      switch gist.kind {
+      case "asks", "runs":
+        let tool = gist.text.prefix { !$0.isWhitespace }
+        (Text(String(tool)).fontWeight(.semibold) + Text(String(gist.text.dropFirst(tool.count))))
+          .foregroundStyle(.primary)
+      case "answer": Text("↳ " + gist.text)
+      case "prompt": Text("› " + gist.text)
+      default: Text(gist.text)
+      }
+    } else {
+      Text("No prompt yet").italic()
+    }
+  }
+}
+
+private struct Age: View {
+  let since: Double
+
+  var body: some View {
+    let start = Date(timeIntervalSince1970: since / 1000)
+    TimelineView(.periodic(from: .now, by: 15)) { tick in
+      let seconds = max(0, Int(tick.date.timeIntervalSince(start)))
+      Text(seconds < 60 ? "\(seconds)s" : seconds < 3600 ? "\(seconds / 60)m" :
+        seconds < 86400 ? "\(seconds / 3600)h" : "\(seconds / 86400)d")
+        .monospacedDigit()
+    }
+    .help(start.formatted())
   }
 }

@@ -77,15 +77,17 @@ private struct WorkspaceView: View {
       // Keep the worker tree mounted so a renderer round trip preserves the PTY, split and composer.
       HStack(spacing: 0) {
         if space.sidebar {
-          Sidebar(space: space)
-          Divider()
+          Sidebar(space: space).frame(width: space.sidebarWidth)
+          SidebarDivider(width: $space.sidebarWidth)
+            .frame(width: 7).padding(.horizontal, -3).zIndex(1)
+            .help("Drag to resize the sidebar. Double-click to reset.")
         }
         VStack(spacing: 0) {
           WindowBar(space: space)
           Divider()
           feedback
           content
-        }.frame(maxWidth: .infinity, maxHeight: .infinity)
+        }.frame(minWidth: 590, maxWidth: .infinity, maxHeight: .infinity)
       }
       .opacity(global ? 0 : 1).allowsHitTesting(!global).accessibilityHidden(global)
       if let name = space.renderer, let tower = space.tower {
@@ -99,7 +101,7 @@ private struct WorkspaceView: View {
         .background(.background)
       }
     }
-    .frame(minWidth: space.sidebar ? 896 : 660, minHeight: 480)
+    .frame(minWidth: space.sidebar ? space.sidebarWidth + 592 : 660, minHeight: 480)
     .ignoresSafeArea(.container, edges: .top)
     .focusedSceneValue(\.workspace, space)
     .navigationTitle(space.renderer ?? space.worker?.callsign ?? "Tower Native")

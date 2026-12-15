@@ -91,7 +91,8 @@ to notify when it launches.
 [[renderer-api]]. It shares the icon with `tower app` and builds into its own bundle. Each window folds
 `/board/changes` with [the shared board logic](ref:hub/apps/native/core.ts#boardReader) in JavaScriptCore.
 The [sidebar](ref:hub/apps/native/Sources/Sidebar.swift#Sidebar) follows the page’s floor order and
-uses the [[crews]] tree in first-start order, including links to hires on other floors.
+uses the [[crews]] tree in first-start order, including links to hires on other floors. Cards show the
+page’s status word and gist. The inbox lists the board’s waits by age above the floors.
 The [AppKit terminal](ref:hub/apps/native/Sources/Terminal.swift#TerminalSurface) presents the runtime’s
 actual PTY over `/mux`. It executes the [same rules](ref:hub/src/shared/term-view.ts#termHandlers) for
 watching, taking control and resizing as the [[web-tower]]. This matters when both clients show one worker.
