@@ -194,5 +194,6 @@ can open the same review. The [CRX reader](ref:hub/apps/native/Sources/ChromePac
 verifies the payload and the developer key against the signed extension ID. A store request also
 requires the store’s signature and the listing’s ID. WebKit receives the verified ZIP and uses the
 extension ID for messaging. API permissions and explicit site grants last for the window.
-A toolbar action can present a WebKit popup. Tower extensions continue to use their own manifests
-and the board.
+A toolbar action can present a WebKit popup. The extension’s own options page opens in a sheet
+from its manager or through `runtime.openOptionsPage`. Only the extension’s WebKit configuration
+loads that page. Tower extensions continue to use their own manifests and the board.

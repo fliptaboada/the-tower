@@ -195,6 +195,14 @@ final class WebExtensions: NSObject, BrowserExtensionHost, WKWebExtensionControl
   func webExtensionController(_ controller: WKWebExtensionController,
                               focusedWindowFor context: WKWebExtensionContext) -> (any WKWebExtensionWindow)? { self }
 
+  func webExtensionController(_ controller: WKWebExtensionController, openOptionsPageFor context: WKWebExtensionContext,
+                              completionHandler: @escaping (Error?) -> Void) {
+    do {
+      try BrowserOptions.show(context, on: active?.web.window)
+      completionHandler(nil)
+    } catch { completionHandler(error) }
+  }
+
   func webExtensionController(_ controller: WKWebExtensionController, presentActionPopup action: WKWebExtension.Action,
                               for context: WKWebExtensionContext, completionHandler: @escaping (Error?) -> Void) {
     guard let web = active?.web, web.window != nil, let popup = action.popupPopover else {

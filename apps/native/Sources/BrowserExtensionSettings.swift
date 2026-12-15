@@ -187,6 +187,12 @@ struct BrowserExtensionSettings: View {
       HStack {
         details(package)
         Spacer()
+        if package.context.optionsPageURL != nil {
+          Button("Options…") {
+            do { try BrowserOptions.show(package.context, on: space.window?.attachedSheet) }
+            catch { self.error = error.localizedDescription }
+          }
+        }
         Button("Remove") {
           do { try host.remove(package); error = nil }
           catch { self.error = error.localizedDescription }
@@ -209,6 +215,45 @@ struct BrowserExtensionSettings: View {
     }
     .padding(13)
     .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 10))
+  }
+}
+
+/** An options page belongs to the extension's origin. Its configuration has access to
+ * the extension's APIs and storage, so it must never be reused for a browsing tab. */
+@available(macOS 15.4, *)
+struct BrowserOptions: NSViewRepresentable {
+  let url: URL
+  let configuration: WKWebViewConfiguration
+
+  func makeNSView(context: Context) -> WKWebView {
+    let web = WKWebView(frame: .zero, configuration: configuration)
+    web.load(URLRequest(url: url))
+    return web
+  }
+
+  func updateNSView(_ view: WKWebView, context: Context) {}
+
+  static func show(_ context: WKWebExtensionContext, on parent: NSWindow?) throws {
+    guard let parent, parent.attachedSheet == nil else { throw Problem("Close the current dialog before opening extension options.") }
+    guard let url = context.optionsPageURL, let configuration = context.webViewConfiguration else {
+      throw Problem("This extension has no options page.")
+    }
+    let area = (parent.sheetParent ?? parent).contentLayoutRect
+    let sheet = NSPanel()
+    sheet.contentViewController = NSHostingController(rootView:
+      VStack(spacing: 0) {
+        HStack {
+          Text(context.webExtension.displayName ?? "Extension options").font(.headline).lineLimit(1)
+          Spacer()
+          Button("Done") { [weak parent, weak sheet] in
+            if let sheet { parent?.endSheet(sheet) }
+          }.keyboardShortcut(.cancelAction)
+        }.padding(14)
+        Divider()
+        BrowserOptions(url: url, configuration: configuration)
+      }
+      .frame(width: min(820, area.width - 60), height: min(610, area.height - 60)))
+    parent.beginSheet(sheet)
   }
 }
 

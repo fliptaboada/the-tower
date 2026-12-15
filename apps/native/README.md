@@ -187,6 +187,9 @@ the extension. Each grant covers the displayed protocol and host on every port, 
 local services on that host. An extension with `activeTab` can also get temporary access when
 you run its action. Reload open pages with **⌘R** after changing access.
 
+If an extension supplies a settings page, select **Options…** beside it in **Browser Extensions**.
+The extension can open [the same page](browser-options.png) from its toolbar popup.
+
 ![Checking a signed extension and the APIs it needs](browser-extension.png)
 
 Extensions load only for this window. Closing it clears the selection and grants. Worker panels,
