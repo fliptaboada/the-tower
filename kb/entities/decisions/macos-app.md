@@ -177,6 +177,8 @@ that instruments tabs and keeps them running at full speed off screen for worker
 In the native preview, ⌘-click sends a web link to the Mac’s default browser and leaves the
 current tab in place. The terminal uses SwiftTerm’s link policy. Web views use the click modifiers
 WebKit supplies with the navigation, including for links inside frames and new windows.
+When the runtime requests mouse reports, the terminal holds a primary press until a drag or
+release. It drops the report if SwiftTerm opens a link, and a ⌘-click leaves the PTY size alone.
 The dock shows a tab’s current title, site and shortcut on hover. Its [icons](ref:hub/apps/native/Sources/TabIcons.swift#TabIcons)
 come from the open page in an isolated WebKit content world. A bounded window cache can supply a
 previously visited pin. Unopened pins cause no requests.

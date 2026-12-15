@@ -418,11 +418,15 @@ final class Workspace: NSObject {
     openLink(url)
   }
 
-  /** SwiftUI controls and SwiftTerm activate synchronously, during the mouse event. */
+  /** SwiftUI controls activate during the mouse event. SwiftTerm supplies its own event. */
   var commandClick: Bool { NSApp.currentEvent?.modifierFlags.contains(.command) == true }
 
   func openLink(_ url: URL) {
-    if commandClick { openExternal(url) }
+    openLink(url, modifiers: NSApp.currentEvent?.modifierFlags ?? [])
+  }
+
+  func openLink(_ url: URL, modifiers: NSEvent.ModifierFlags) {
+    if modifiers.contains(.command) { openExternal(url) }
     else { browser.open(url) }
   }
 

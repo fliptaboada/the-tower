@@ -18,10 +18,52 @@ private struct MuxLine: Decodable {
 
 final class RuntimeView: TerminalView {
   var press: (() -> Void)?
+  private(set) var linkModifiers: NSEvent.ModifierFlags = []
+  private var capturingPress = false
+  private var pressBytes: [UInt8] = []
 
   override func mouseDown(with event: NSEvent) {
-    press?()
+    pressBytes.removeAll()
+    // A Command-click in a watching window must leave the other window's grid alone.
+    if !event.modifierFlags.contains(.command) { press?() }
+    capturingPress = currentMouseMode != .off
+    defer { capturingPress = false }
     super.mouseDown(with: event)
+  }
+
+  // SwiftTerm recognizes a link on mouse-up, after producing the mouse-down report.
+  // Catch the report before SwiftTerm dispatches it to the delegate asynchronously.
+  // Other threads can be answering the PTY at the same time and always pass through.
+  nonisolated override func send(source: SwiftTerm.Terminal, data: ArraySlice<UInt8>) {
+    if Thread.isMainThread, MainActor.assumeIsolated({
+      guard capturingPress else { return false }
+      pressBytes.append(contentsOf: data)
+      return true
+    }) { return }
+    super.send(source: source, data: data)
+  }
+
+  func discardPress() { pressBytes.removeAll() }
+
+  func flushPress() {
+    guard !pressBytes.isEmpty else { return }
+    let bytes = pressBytes
+    pressBytes = []
+    terminalDelegate?.send(source: self, data: bytes[...])
+  }
+
+  override func mouseDragged(with event: NSEvent) {
+    flushPress()
+    super.mouseDragged(with: event)
+  }
+
+  override func mouseUp(with event: NSEvent) {
+    linkModifiers = event.modifierFlags
+    capturingPress = !pressBytes.isEmpty
+    super.mouseUp(with: event)
+    capturingPress = false
+    linkModifiers = []
+    flushPress()
   }
 
   override func paste(_ sender: Any) {
@@ -78,7 +120,7 @@ final class TerminalSurface: NSView, TerminalViewDelegate {
   private var monitor: Any?
   private var connected = false
   private let key: (NSEvent) -> KeyAction
-  private let openLink: (URL) -> Void
+  private let openLink: (URL, NSEvent.ModifierFlags) -> Void
   private var pointSize: CGFloat = 14
   private var lastSize = CGSize.zero
   private var focused = false
@@ -90,7 +132,7 @@ final class TerminalSurface: NSView, TerminalViewDelegate {
   override var isFlipped: Bool { true }
 
   init(tower: Tower, topic: TerminalTopic, key: @escaping (NSEvent) -> KeyAction, status: @escaping (TerminalStatus) -> Void, select: @escaping () -> Void,
-       openLink: @escaping (URL) -> Void, report: @escaping (String) -> Void) {
+       openLink: @escaping (URL, NSEvent.ModifierFlags) -> Void, report: @escaping (String) -> Void) {
     self.tower = tower
     self.topic = topic
     self.key = key
@@ -204,6 +246,7 @@ final class TerminalSurface: NSView, TerminalViewDelegate {
     // Keyboard input claims the PTY. A focus change or modifier-only shortcut never does.
     monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] key in
       if let self, let emulator, key.window?.firstResponder === emulator {
+        emulator.flushPress()
         select()
         switch self.key(key) {
         case .handled: return nil
@@ -416,14 +459,15 @@ final class TerminalSurface: NSView, TerminalViewDelegate {
   }
 
   func requestOpenLink(source: TerminalView, request: TerminalLinkRequest) {
-    guard source === emulator else { return }
+    guard let emulator, source === emulator else { return }
+    emulator.discardPress()
     guard let url = URL(string: request.link), let scheme = url.scheme?.lowercased(),
           ["http", "https"].contains(scheme) else {
       // Keep SwiftTerm’s modifier requirement and checks for local paths and app URLs.
-      if NSApp.currentEvent?.modifierFlags.contains(.command) == true { request.openDefault() }
+      if emulator.linkModifiers.contains(.command) { request.openDefault() }
       return
     }
-    if request.isAllowedByDefaultPolicy() { openLink(url) }
+    if request.isAllowedByDefaultPolicy() { openLink(url, emulator.linkModifiers) }
   }
   func setTerminalTitle(source: TerminalView, title: String) {}
   func hostCurrentDirectoryUpdate(source: TerminalView, directory: String?) {}
@@ -440,7 +484,7 @@ struct TerminalPane: NSViewRepresentable {
   let key: (NSEvent) -> KeyAction
   let status: (TerminalStatus) -> Void
   let select: () -> Void
-  let openLink: (URL) -> Void
+  let openLink: (URL, NSEvent.ModifierFlags) -> Void
   let report: (String) -> Void
 
   func makeNSView(context: Context) -> TerminalSurface {
