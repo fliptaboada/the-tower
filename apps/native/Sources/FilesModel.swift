@@ -192,7 +192,7 @@ import Observation
     self.format = format
     savedText = format.text
     editor = FilesTextView(frame: .zero)
-    scroll = NSScrollView(frame: .zero)
+    scroll = FilesScrollView(frame: .zero)
     super.init()
     editor.isRichText = false
     editor.importsGraphics = false
@@ -254,7 +254,8 @@ import Observation
   func go(to line: Int) {
     let location = lineStarts[max(0, min(max(1, line) - 1, lineStarts.count - 1))]
     editor.setSelectedRange(NSRange(location: location, length: 0))
-    editor.scrollRangeToVisible(editor.selectedRange())
+    editor.pendingLineReveal = editor.selectedRange()
+    scroll.needsLayout = true
   }
 
   func replace(snapshot: FilesSnapshot, format: FilesText) {
@@ -271,7 +272,30 @@ import Observation
   }
 }
 
+/// A requested line can arrive before SwiftUI mounts the retained editor. Wait for
+/// a real viewport before revealing it, and keep the first column and inset visible.
+@MainActor final class FilesScrollView: NSScrollView {
+  override func viewDidMoveToWindow() {
+    super.viewDidMoveToWindow()
+    needsLayout = true
+  }
+
+  override func layout() {
+    super.layout()
+    guard let editor = documentView as? FilesTextView,
+          contentSize.width > 0, contentSize.height > 0 else { return }
+    editor.minSize = contentSize
+    guard window != nil, let range = editor.pendingLineReveal else { return }
+    editor.pendingLineReveal = nil
+    if let container = editor.textContainer { editor.layoutManager?.ensureLayout(for: container) }
+    editor.scrollRangeToVisible(range)
+    contentView.scroll(to: NSPoint(x: 0, y: contentView.bounds.origin.y))
+    reflectScrolledClipView(contentView)
+  }
+}
+
 @MainActor final class FilesTextView: NSTextView {
+  var pendingLineReveal: NSRange?
   var saveAction: (() -> Void)?
   override func performKeyEquivalent(with event: NSEvent) -> Bool {
     let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting([.capsLock, .numericPad])

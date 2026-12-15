@@ -27,7 +27,7 @@ struct FilesPane: View {
           else { editor }
         } else {
           HSplitView {
-            browser.frame(minWidth: 160, idealWidth: 215, maxWidth: 340)
+            browser.frame(minWidth: 160, idealWidth: 235, maxWidth: 250)
             editor.frame(minWidth: 200, maxWidth: .infinity)
           }
         }
@@ -213,6 +213,6 @@ private struct FilesEditor: NSViewRepresentable {
     editor.textColor = .textColor
     editor.backgroundColor = .textBackgroundColor
     editor.insertionPointColor = .textColor
-    editor.minSize = NSSize(width: view.contentSize.width, height: view.contentSize.height)
+    view.needsLayout = true
   }
 }
