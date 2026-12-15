@@ -16,7 +16,7 @@ import { esc } from '/lib/words.js'
 const ID = 'chat/input'
 
 const STYLE = `:where([data-view="${ID}"]) {
-  & .chat { display: flex; flex-direction: column; gap: var(--sp-xs); font: var(--fs-m)/1.45 var(--ui); }
+  & .chat { display: flex; flex-direction: column; gap: var(--sp-xs); font: var(--fs-m)/1.45 var(--ui); container-type: inline-size; }
   & textarea { display: block; width: 100%; box-sizing: border-box; resize: none; overflow: hidden;
     padding: var(--sp-s) var(--sp-m); border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--panel-2); color: var(--ink); font: inherit; }
   & textarea:focus-visible { outline: none; border-color: var(--accent); }
@@ -28,6 +28,12 @@ const STYLE = `:where([data-view="${ID}"]) {
   & .say.refused { color: var(--ink); }
   & .say button { min-height: 0; margin-left: var(--sp-s); padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; }
   & .hint { color: var(--faint); font-size: var(--fs-xs); white-space: nowrap; }
+  @container (max-width: 440px) {
+    & .foot { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; }
+    & .say { grid-column: 1 / -1; grid-row: 1; overflow-wrap: anywhere; }
+    & .say:empty { display: none; }
+    & [data-chat-send] { grid-column: 3; }
+  }
   @media (pointer: coarse) {
     & textarea { font-size: max(16px, 1em); }
     & .hint { display: none; }

@@ -27,6 +27,8 @@ if needed. Closing the app leaves workers running.
   to switch focus. Choosing an open view focuses it. Drag the divider to resize or double-click to
   split evenly. Your proportions survive trips to a renderer or a browser tab.
   Use **⌘⇧O** or **Open in New Window** to see a second worker.
+- If the terminal has an unsent draft, [Brief shows a warning above Attach and Send](narrow.png)
+  in a narrow pane. Return to the terminal to finish or clear the draft.
 - **⌘⇧N** starts a worker in a floor’s hub using the chosen runtime. Use the Tower page for more launch options.
 - **⌘R** reconnects the selected pane. **⌘=**, **⌘−** and **⌘0** change or reset terminal type size.
 
