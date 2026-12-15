@@ -1,6 +1,6 @@
 import SwiftUI
 
-enum SettingsPage: Hashable { case config, extensions }
+enum SettingsPage: Hashable { case config, extensions, browser }
 
 struct InstalledExtension: Decodable, Identifiable, Equatable {
   let id, title, version, provides, hint, hash: String
@@ -133,7 +133,8 @@ private struct SettingsPanel: View {
       HStack {
         Picker("Settings", selection: Binding(get: { space.settings ?? .config }, set: { space.settings = $0 })) {
           Text("Config").tag(SettingsPage.config)
-          Text("Extensions").tag(SettingsPage.extensions)
+          Text("Tower Extensions").tag(SettingsPage.extensions)
+          if space.webExtensions != nil { Text("Browser Extensions").tag(SettingsPage.browser) }
         }.labelsHidden().pickerStyle(.segmented).fixedSize()
         Spacer()
         Button("Done") { space.settings = nil }.keyboardShortcut(.cancelAction)
@@ -141,6 +142,9 @@ private struct SettingsPanel: View {
       Divider()
       if space.settings == .extensions {
         ExtensionList(space: space)
+      } else if #available(macOS 15.4, *), space.settings == .browser,
+                let host = space.webExtensions as? WebExtensions {
+        BrowserExtensionSettings(host: host, space: space)
       } else {
         config
       }

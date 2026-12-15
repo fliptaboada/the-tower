@@ -141,6 +141,10 @@ private struct BrowserControls: View {
       SymbolButton(name: "safari", title: "Open in default browser", enabled: tab.pinnable) {
         if let url = URL(string: tab.url) { space.openExternal(url) }
       }
+      if #available(macOS 15.4, *), let host = space.webExtensions as? WebExtensions,
+         let page = space.browser.tabs[tab.id] {
+        BrowserExtensionButton(host: host, page: page) { space.settings = .browser }
+      }
       Divider().frame(height: 16)
       Menu {
         ForEach(space.tabs, id: \.id) { other in

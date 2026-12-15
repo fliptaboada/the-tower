@@ -23,6 +23,9 @@ private struct TowerCommands: Commands {
     CommandGroup(replacing: .appSettings) {
       Button("Config…") { space?.settings = .config }.keyboardShortcut(",").disabled(space == nil)
       Button("Extensions…") { space?.settings = .extensions }.disabled(space == nil)
+      if #available(macOS 15.4, *) {
+        Button("Browser Extensions…") { space?.settings = .browser }.disabled(space == nil)
+      }
     }
     CommandGroup(after: .newItem) { FileActions(space: $space) }
     CommandGroup(after: .sidebar) { ViewActions(space: $space) }
@@ -170,6 +173,7 @@ private struct WorkspaceView: View {
       StatusItem.shared.remove(space)
       if current === space { current = nil }
       space.command?.cancel()
+      space.webExtensions?.close()
       space.closeBrowser()
     }
     .alert(space.confirmation?.title ?? "", isPresented: Binding(

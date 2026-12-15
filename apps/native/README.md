@@ -165,6 +165,30 @@ which workers can read. Keep private tokens out of pinned URLs. Without Dock, pi
 Open tabs belong to this window. The preview uses Tower.app’s WebKit tab implementation with its
 own app data. Tower.app keeps its own open tabs and its browser automation socket.
 
+### Browser extensions
+
+On macOS 15.4 or later, click the puzzle piece on a browser tab or choose **Config → Browser
+Extensions**. These are local [WebKit WebExtensions](https://developer.apple.com/documentation/webkit/wkwebextensioncontroller).
+The separate **Tower Extensions** list manages Tower’s own extensions.
+
+1. Open the site where you want the extension. Choose **Add Extension…** and select a trusted
+   folder containing `manifest.json` or a ZIP with the manifest at its root.
+2. Review its permissions and requested sites. **Load in This Window** grants the listed API
+   permissions. Site access starts off. Each site you allow covers the displayed protocol and host
+   on every port, including other local services on that host. An extension with `activeTab` can
+   also get temporary access when you run its action.
+3. Use **⌘R** on existing pages to apply the change. The puzzle piece lists available toolbar
+   actions and opens the manager, where you can change access or remove an extension.
+
+![Reviewing a local WebExtension before granting access](browser-extension.png)
+
+Extensions load only for this window. Closing it clears the selection and grants. Worker panels,
+command sheets and renderers use separate web views. Compatibility depends on the APIs an
+extension needs. The preview supports content scripts and toolbar actions including popups.
+It has no extension store, Safari profile import or native messaging host.
+
+![A local example extension adds the “5 min read” label to an article](browser-page.png)
+
 ## Build locally
 
 Use a Mac with macOS 14 or later, a Swift 6.2 or newer toolchain and the checkout’s Node dependencies

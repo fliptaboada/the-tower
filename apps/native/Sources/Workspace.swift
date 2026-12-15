@@ -74,8 +74,11 @@ final class Workspace: NSObject {
   var dockVisible = true
   let browser = Browser()
   let tabIcons: TabIcons
+  let webExtensions = browserExtensionHost()
   private(set) var tabs: [TabInfo] = []
-  private(set) var browserID: String?
+  private(set) var browserID: String? {
+    didSet { webExtensions?.update(browser, tabs: tabs, selected: browserID) }
+  }
   var addressToken = 0
   var pinByTab: [String: String] = [:]
   var savingPins = false
@@ -124,6 +127,7 @@ final class Workspace: NSObject {
     browser.onCommandClick = { [weak self] url in self?.openExternal(url) }
     browser.onConfigure = { [weak self] _, configuration in
       self?.tabIcons.configure(configuration)
+      self?.webExtensions?.configure(configuration)
     }
     browser.onChange = { [weak self] show in
       guard let self else { return }
@@ -134,6 +138,8 @@ final class Workspace: NSObject {
         showBrowserTab(show)
       } else if let id = browserID, browser.tabs[id] == nil {
         returnFromBrowser()
+      } else {
+        webExtensions?.update(browser, tabs: tabs, selected: browserID)
       }
       if pinByTab.keys.contains(where: { self.browser.tabs[$0] == nil }) {
         pinByTab = pinByTab.filter { self.browser.tabs[$0.key] != nil }

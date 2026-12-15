@@ -12,7 +12,7 @@
     "hub/scripts/build-native.ts", "hub/apps/native/Sources/Workspace.swift#Workspace", "hub/apps/native/Sources/Transport.swift#Tower", "hub/apps/native/Sources/Terminal.swift#TerminalSurface", "hub/apps/native/core.ts#boardReader", "hub/apps/native/core.ts#crewsOn", "hub/apps/native/Sources/Sidebar.swift#Sidebar", "hub/apps/native/Sources/WorkerMenu.swift#WorkerMenu", "hub/apps/native/core.ts#workerActions", "hub/apps/native/Sources/ViewerStore.swift#ViewerStore", "hub/apps/native/core.ts#terminalReader", "hub/src/shared/term-view.ts#termHandlers", "hub/src/shared/termkeys.ts#terminalBytes", "hub/apps/native/Sources/WebPane.swift#WebPane", "hub/apps/native/panel.html",
     "hub/apps/native/core.ts#contributions", "hub/apps/native/Sources/Contributions.swift#ExtensionMenu", "hub/apps/native/Sources/Contributions.swift#HeaderContributions", "hub/apps/native/Sources/CommandHost.swift#CommandHost", "hub/apps/native/command.html", "hub/apps/native/Sources/ShellPane.swift#ShellPane",
     "hub/apps/native/core.ts#floorMenu", "hub/apps/native/Sources/FloorMenu.swift#FloorMenu", "hub/apps/native/core.ts#sidebarPins", "hub/apps/native/Sources/PinnedSection.swift#PinnedSection", "hub/apps/native/Sources/Settings.swift#SettingsDialogs", "hub/apps/native/core.ts#menuWait", "hub/apps/native/Sources/StatusItem.swift#StatusItem",
-    "hub/apps/native/Sources/Panes.swift#WorkerPanes", "hub/apps/native/Sources/Panes.swift#WindowBar", "hub/apps/native/Sources/Panes.swift#WorkerHeader", "hub/apps/native/Sources/Shown.swift#ShownTabs", "hub/apps/native/Sources/Dock.swift#NativeDock", "hub/apps/native/Sources/BrowserPane.swift#BrowserBar", "hub/apps/native/Sources/TabIcons.swift#TabIcons"]
+    "hub/apps/native/Sources/Panes.swift#WorkerPanes", "hub/apps/native/Sources/Panes.swift#WindowBar", "hub/apps/native/Sources/Panes.swift#WorkerHeader", "hub/apps/native/Sources/Shown.swift#ShownTabs", "hub/apps/native/Sources/Dock.swift#NativeDock", "hub/apps/native/Sources/BrowserPane.swift#BrowserBar", "hub/apps/native/Sources/TabIcons.swift#TabIcons", "hub/apps/native/Sources/WebExtensions.swift#WebExtensions", "hub/apps/native/Sources/BrowserExtensionSettings.swift#BrowserExtensionSettings"]
 }
 ---
 **Problem.** The tower lives in a browser tab, one among many: no Dock icon or window of its own, and it is gone with
@@ -180,3 +180,9 @@ WebKit supplies with the navigation, including for links inside frames and new w
 The dock shows a tab’s current title, site and shortcut on hover. Its [icons](ref:hub/apps/native/Sources/TabIcons.swift#TabIcons)
 come from the open page in an isolated WebKit content world. A bounded window cache can supply a
 previously visited pin. Unopened pins cause no requests.
+
+On macOS 15.4 and later each native window has its own [WebExtension controller](ref:hub/apps/native/Sources/WebExtensions.swift#WebExtensions).
+Only browser tabs receive it. The [browser settings](ref:hub/apps/native/Sources/BrowserExtensionSettings.swift#BrowserExtensionSettings)
+review local packages before loading them. API permissions and explicit site grants last for the
+window. A toolbar action can present a WebKit popup. Tower extensions continue to use their own
+manifests and the board.
