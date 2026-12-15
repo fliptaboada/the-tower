@@ -127,32 +127,53 @@ Other locations open in the full-window Tower page. **⌘[** returns to the work
 
 ## Changes and Files
 
-**Changes** (⌘3) shows the worker’s Git diff. Choose all changes since the base, uncommitted
-changes or a single commit. Filter the list by path and select a file. In a narrow split,
-use the file menu or the previous and next buttons. The refresh button reads Git again.
+**⌘3** opens Changes. Choose all changes since the base, uncommitted changes or an individual
+commit. The repository menu appears on floors with more than one repository. Filter by path,
+collapse a folder or use the eye to hide files you’ve already read. In a narrow split, click the
+path above the diff to choose another file.
 
 ![Native Changes showing a file and its diff](changes.png)
 
-Click a new line number to jump to that line in **Files**. **Open File** opens the copy on disk,
-even when reviewing an older commit. For marks, line comments and the page’s other review tools,
-choose **… → Use Web Changes for Reviews** in the window header. Turn it off to return to native Changes.
+- Switch between unified and [side by side](changes-split.png). The two columns scroll together
+  and keep matching lines aligned when text wraps. Click a blue gap to show or hide unchanged code.
+- **⌘⌥↑** and **⌘⌥↓** step through files. **⌥↑** and **⌥↓** jump between hunks. **⌘F** finds
+  text in the focused column. **⌘R** refreshes the comparison.
+- **Viewed** marks this version of a file. **⌘Return** marks it and advances to the next unread file.
+  A new edit reopens the file for review. Each comparison has its own marks. The native windows
+  and their embedded web views share marks and the diff layout. A separate browser keeps its own.
+- Click a current line number to jump into **Files**. **Open in Files** opens the copy on disk
+  even when reviewing a past commit. For line comments and extension tools, choose
+  **… → Use Web Changes for Reviews**. Turn it off in the window header to return to native Changes.
 
-**Files** (⌘5) starts in the worker’s checkout. On a floor with several repositories, use the
-folder menu to switch between them. Opening a diff goes straight to the file’s repository.
-In a split, open Files beside the terminal or [alongside Changes](source-split.png). Use the
-sidebar button inside Files to alternate between the folder and the editor when space is tight.
+**⌘5** opens Files in the worker’s checkout. Drag the explorer edge to resize it, or double-click
+to reset its width. Use the folder menu to switch repositories. Colored letters mark changed files
+and a dot marks a folder containing them. **Show changes** goes back to that file’s diff.
+You can also [keep Changes and Files side by side](source-split.png).
 
-![Native file browser and editor in a worker’s checkout](files.png)
+![Files with a folder open, multiple tabs and an unsaved edit](files.png)
 
-- Browse folders, filter by name or open an absolute path in this checkout. The eye toggles hidden files.
-  Right-click a shown file in the checkout and choose **Open in Files** to edit it.
-- **⌘F** finds text, **⌘S** saves, **⌘R** reloads from disk and **⌘W** closes the current file.
-  Switching views, workers or repositories keeps edits in this window. Closing a file or window
-  and quitting the app prompt for unsaved changes.
-- If another process changed the file, a save stops. Copy your edits before reloading the new version.
-  The editor opens up to 12 files per worker directory, each up to 2 MiB, with UTF-8 text and
-  consistent line endings. It skips symbolic links and special files. Use **Open in Editor** on the
-  worker for other formats.
+- **⌘P** opens [Quick Open](quick-open.png) over any worker view. Type part of a name, an
+  abbreviation or a path inside the current repository. Add a line number such as
+  `src/shared/repos.ts:10`. Select with ↑ or ↓ and press Return. Escape leaves the view as it was.
+  A shown file in the checkout also offers **Open in Files** in its context menu.
+- **⌘⌥←** and **⌘⌥→** switch tabs. **⌘F** finds text, **⌃G** goes to a line, **⌘S** saves,
+  **⌘R** reloads from disk and **⌘W** closes the file. **⇧⌘V** previews the current Markdown
+  buffer, including unsaved edits. Images in Markdown appear as links. Double-click a raster
+  image in its own tab to switch between fitting the pane and the preview’s actual size.
+- Switching workers or repositories keeps edits, selections and undo histories in this window.
+  Closing a file or window and quitting the app prompt for unsaved edits. If another process
+  changes the file, the editor warns you and blocks a conflicting save. Copy your edits before
+  reloading the disk version.
+
+The editor opens up to 12 files per worker directory, each up to 2 MiB. Text must be UTF-8 with
+consistent line endings. Raster previews show the first frame at up to 2,400 pixels on the long
+edge. The explorer skips symbolic links and special files and lists up to 10,000 entries per folder.
+Quick Open searches names on demand, up to 40,000 files or 6,000 folders. It skips Git internals,
+common dependency folders and build caches. Paste an exact path to open an unlisted file.
+
+Code coloring stops at 300,000 UTF-16 units or a line longer than 12,000 units. Text stays editable.
+A native diff preview stops at 12,000 rows or one million units. To use another editor, choose
+**Open in Editor** on the worker.
 
 ## Shown files and links
 
@@ -276,8 +297,11 @@ Show a file from that worker, open it with **⌘4** and close it with **⌘W**. 
 verify both panes switch together. Open two local pages in different browser tabs, switch between
 them, then return to the same split with **⌃0**. Drag the window narrower and wider in one motion.
 Try each pane’s switcher. Dismiss and restore a wait and confirm the worker stays on duty.
-Open a changed line in Files, edit it, switch workers and return. Cancel a window close and save
-the edit. Change the file on disk and check that the editor refuses to overwrite it.
+Use ⌘P in Terminal and press Escape, then try a path with a line number. Verify the editor’s
+first column and gutter in both themes. Switch between diff layouts and resize a wrapped diff.
+Mark a file viewed and check the same comparison in Web Changes. Open a changed line in Files,
+edit it, switch workers and return. Cancel a window close and save the edit. Change the file on
+disk and check that the editor refuses to overwrite it.
 Drop two files, one with a space in its name, into the worker terminal and a shell. Check that
 both paths appear in order and stay on the input line. Repeat in a second window in Watching mode.
 With Pins enabled, pin and unpin another worker and a shown document from their menus.

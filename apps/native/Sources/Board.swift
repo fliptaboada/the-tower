@@ -3,7 +3,7 @@ import JavaScriptCore
 
 struct Worker: Decodable, Identifiable, Equatable {
   let id, callsign, project, floor, runtime, cwd, branch: String
-  let title, status, word, attention, worktree: String
+  let title, status, rawStatus, word, attention, worktree: String
   let live, onDuty, askAnswers: Bool
   let actions: [Action]
   let offDuty: String?

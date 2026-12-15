@@ -12,6 +12,7 @@ import { checkoutDirs, mediaTypeOf, repoName } from '/lib/files.js'
 import { addedCommandOf, commandOf, PANES, type KeyPress, type Keys } from '/lib/keys.js'
 import { actionId, actionWords, addedActions, badgeGlyphOf, drawnEntry, exemptionsOf, glyphOf, hashOf, headRanked, isCommand, lineId, offeredIn, pickView, rankedActions, rankedBadges, rankedLines, shownTabHref, viewsOf, type Layout } from '/lib/layout.js'
 import { loop } from '/lib/machine.js'
+import { changesHandlers, changesPath, noChanges, type ChangesEvent } from '/lib/changes.js'
 import { branchPlaceholder, callsignRefusal, cutLine, cutNameOf, cutWhy, defaultWhere, effortsOn, formFields, joinable, modelNote, promptPlaceholder, spawnCall, spawnDefaults, spawnSummaryHtml, type SpawnForm, type Where } from '/lib/spawn.js'
 import { SHELL_SCROLLBACK, terminalBytes, termHandlers, termOpening, type TermEffect, type TermEvent } from '/lib/terminal.js'
 import { ICON } from '/lib/view.js'
@@ -223,7 +224,7 @@ function windowOf(board: Board, viewer: string, layout: Layout) {
         gist: gist && { kind: gist.kind, text: gist.text.replace(/\s+/g, ' ').trim().slice(0, 400) },
         worktree: branchLine(c), word: statusWord(c),
         actions: workerActions(c, everyone), offDuty: offDutyVerb(c),
-        status: statusName(c), attention: c.attention, live: c.live, onDuty: c.onDuty, context: c.context,
+        status: statusName(c), rawStatus: c.status, attention: c.attention, live: c.live, onDuty: c.onDuty, context: c.context,
         enteredAt: c.enteredAt, panels, askAnswers: !!runtime && !runtime.absent.includes('askAnswers'),
         // The board already keeps the most recent showing per target, in chronological order.
         shown: c.shown.map(s => ({
@@ -508,5 +509,30 @@ export function terminalReader() {
         && state.pty.cols === event.cols && state.pty.rows === event.rows) return []
     machine.dispatch(event)
     return effects.splice(0)
+  }
+}
+
+/** Use the web reader's decisions on polling, turn ends and rebased commits.
+ * Swift holds the diff text. Only the comparison and commit metadata cross
+ * back here, so the machine never keeps a second copy of a large diff. */
+export function changesReader(id: string, scope: string) {
+  const state = { ...noChanges(), scopes: { [id]: scope } }
+  type Step = { poll?: number; read?: { n: number; path: string; scope: string }; draw?: true }
+  let step: Step
+  const machine = loop({
+    state, handlers: changesHandlers,
+    execute: {
+      read: ({ slot, key, n }) => { step.read = { n, path: changesPath(slot, key), scope: key } },
+      draw: () => { step.draw = true },
+      'timer/start': ({ ms }) => { step.poll = ms },
+      'timer/cancel': () => { step.poll = 0 },
+      toast: () => { step.draw = true },
+      keep: () => { throw new Error('The native viewer store handles viewed marks.') },
+    },
+  })
+  return (event: ChangesEvent) => {
+    step = {}
+    machine.dispatch(event)
+    return JSON.stringify(step)
   }
 }

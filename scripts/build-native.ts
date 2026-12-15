@@ -27,6 +27,20 @@ copyFileSync(path.join(out, 'build/checkouts/SwiftTerm/LICENSE'), path.join(reso
 copyFileSync(path.join(here, 'Info.plist'), path.join(contents, 'Info.plist'))
 copyFileSync(path.join(here, 'panel.html'), path.join(resources, 'panel.html'))
 copyFileSync(path.join(here, 'command.html'), path.join(resources, 'command.html'))
+// Keep language grammars out of the board and terminal contexts. Only the
+// background highlighter needs them, once per app, when a source view opens.
+await build({
+  entryPoints: [path.join(here, 'source.ts')],
+  outfile: path.join(resources, 'source.js'),
+  bundle: true,
+  platform: 'browser',
+  target: 'safari17',
+  format: 'iife',
+  globalName: 'Source',
+})
+for (const name of ['highlight.js', 'diff']) {
+  copyFileSync(path.resolve(here, '../../node_modules', name, 'LICENSE'), path.join(resources, name + '-LICENSE'))
+}
 await build({
   entryPoints: [path.join(here, 'core.ts')],
   outfile: path.join(resources, 'core.js'),

@@ -38,11 +38,12 @@ request, never kept:
   the whole side's colours only where what it carries in from above is a comment, or a string or fence that closes
   within it ([`readsWhole`](ref:hub/src/shared/changes-panel.ts#readsWhole)): highlight.js misreads some code and never closes
   what it opened, which would colour every hunk below.
-- **When.** Only while a worker's Changes are open: on open, on a poll (`CHANGES_POLL_MS`), and when the
+- **When.** While the diff is in use, on open, on a poll (`CHANGES_POLL_MS`), and when the
   worker's status leaves `working`. Claude edits through scripts as often as through its edit tools, so no tool event
   is a reliable trigger. Every renderer reads them through [`changesHandlers`](ref:hub/src/shared/changes-reads.ts#changesHandlers),
   a machine on `loop.ts` that a renderer tells, on each draw, whose Changes are open (held reads,
-  [[renderer-shared-modules]]).
+  [[renderer-shared-modules]]). The native preview ([[macos-app]]) also holds the all-changes read for
+  its Files tree and shares it with Changes when both are open.
 - **Tally.** The tab says how many files changed before the view is opened: each checkout's read on the board
   carries `changed` ([[worktrees]]), counted by [`changedSince`](ref:hub/src/changed-files.ts#changedSince) from the same
   `since` with the same diff flags and the same cap on untracked files as the read under scope `all`, so the two never
@@ -75,7 +76,7 @@ request, never kept:
   since its base ([`againstForBranch`](ref:hub/src/worktrees.ts#againstForBranch)), nothing uncommitted, while git
   keeps the branch. Under 560 px its gutters narrow, and each diff box scrolls sideways inside itself, never the pane.
 
-Every renderer draws it through the shared Changes panel ([[shared-panels]]): the tower page as `tower/changes`
+Web renderers draw it through the shared Changes panel ([[shared-panels]]): the tower page as `tower/changes`
 ([`mount`](ref:hub/src/views/changes.ts#mount)), a tab beside Terminal and Brief, Tower 3D at a desk. Lines are marked
 by what extensions add to the card (`marks`, the reviews extension's notes), and its line numbers pick lines, a
 `lines` subject, under which the renderer draws what acts on them (`lines.acts`: a review's note box, [[ui-model]]).

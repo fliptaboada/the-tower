@@ -11,6 +11,7 @@
     "hub/apps/macos/Sources/Browser.swift#Browser", "hub/apps/macos/Sources/BrowserSocket.swift#BrowserSocket",
     "hub/apps/native/Sources/ChromeListing.swift#ChromeListing", "hub/apps/native/Sources/ChromePackage.swift#ChromePackage",
     "hub/apps/native/Sources/ChangesPane.swift#ChangesPane", "hub/apps/native/Sources/ChangesData.swift#ChangesReader", "hub/apps/native/Sources/ChangesDiffText.swift#ChangesDiffText",
+    "hub/apps/native/core.ts#changesReader", "hub/apps/native/source.ts#diff", "hub/apps/native/Sources/SourcePaint.swift#SourcePainter", "hub/apps/native/Sources/FilesTree.swift#FilesTree", "hub/apps/native/Sources/FilesQuickOpen.swift#FileIndex", "hub/apps/native/Sources/FilesArticle.swift#FilesArticle", "hub/apps/native/Sources/FilesPicture.swift#FilesPicture",
     "hub/apps/native/Sources/SourceEditors.swift#SourceEditors", "hub/apps/native/Sources/FilesPane.swift#FilesPane", "hub/apps/native/Sources/FilesModel.swift#WorkerFiles", "hub/apps/native/Sources/FilesDisk.swift#FilesDisk", "hub/apps/native/Sources/FilesGutter.swift#FilesGutter",
     "hub/scripts/build-native.ts", "hub/apps/native/Sources/Workspace.swift#Workspace", "hub/apps/native/Sources/Transport.swift#Tower", "hub/apps/native/Sources/Terminal.swift#TerminalSurface", "hub/apps/native/core.ts#boardReader", "hub/apps/native/core.ts#crewsOn", "hub/apps/native/Sources/Sidebar.swift#Sidebar", "hub/apps/native/Sources/WorkerMenu.swift#WorkerMenu", "hub/apps/native/core.ts#workerActions", "hub/apps/native/Sources/ViewerStore.swift#ViewerStore", "hub/apps/native/core.ts#terminalReader", "hub/src/shared/term-view.ts#termHandlers", "hub/src/shared/termkeys.ts#terminalBytes", "hub/apps/native/Sources/WebPane.swift#WebPane", "hub/apps/native/panel.html",
     "hub/apps/native/core.ts#contributions", "hub/apps/native/Sources/Contributions.swift#ExtensionMenu", "hub/apps/native/Sources/Contributions.swift#HeaderContributions", "hub/apps/native/Sources/CommandHost.swift#CommandHost", "hub/apps/native/command.html", "hub/apps/native/Sources/ShellPane.swift#ShellPane",
@@ -173,17 +174,33 @@ newest first. A new showing of the same target replaces its open tab. Closing on
 in this window and leaves it in the worker’s overview.
 
 The native [Changes pane](ref:hub/apps/native/Sources/ChangesPane.swift#ChangesPane) uses the
-[same Git read](ref:hub/apps/native/Sources/ChangesData.swift#ChangesReader) as the page,
-`changes/<id>` with a scope. The [diff](ref:hub/apps/native/Sources/ChangesDiffText.swift#ChangesDiffText)
-opens a line from the current side in [Files](ref:hub/apps/native/Sources/FilesPane.swift#FilesPane).
-The [ruler](ref:hub/apps/native/Sources/FilesGutter.swift#FilesGutter) draws visible line numbers
-and marks the caret’s line separately from the editor text.
-A window can use the web Changes view for the page’s review and extension tools.
+[shared Changes machine](ref:hub/apps/native/core.ts#changesReader) for polls, turn ends and a
+comparison that disappeared after a rebase. The [reader](ref:hub/apps/native/Sources/ChangesData.swift#ChangesReader)
+shares one all-changes read with Files for a worker while either pane is mounted. Swift holds the
+diff. Only comparison metadata goes back into the machine. A separate
+[JavaScriptCore context](ref:hub/apps/native/Sources/SourcePaint.swift#SourcePainter) runs the
+[shared row pairing and word comparison](ref:hub/apps/native/source.ts#diff) and local language
+grammars off the UI thread. TextKit draws these ranges without editing the buffer or its undo history.
+The [diff](ref:hub/apps/native/Sources/ChangesDiffText.swift#ChangesDiffText) aligns wrapped rows
+in two columns or shows a unified diff. A current line number opens that line in
+[Files](ref:hub/apps/native/Sources/FilesPane.swift#FilesPane). The viewer store shares the layout
+and viewed file hashes per comparison with the embedded web Changes view, which supplies line
+comments and extension tools. Other browsers keep their own marks.
+
+The [explorer](ref:hub/apps/native/Sources/FilesTree.swift#FilesTree) reads folders as they open.
+[Quick Open](ref:hub/apps/native/Sources/FilesQuickOpen.swift#FileIndex) indexes names on demand
+and waits for a selection before leaving the current worker view. The
+[ruler](ref:hub/apps/native/Sources/FilesGutter.swift#FilesGutter) draws visible line numbers
+and marks the caret’s line separately from the editor text. The
+[Markdown preview](ref:hub/apps/native/Sources/FilesArticle.swift#FilesArticle) renders the
+current buffer. [Raster previews](ref:hub/apps/native/Sources/FilesPicture.swift#FilesPicture)
+decode the checked bytes directly.
 The [window](ref:hub/apps/native/Sources/SourceEditors.swift#SourceEditors) keeps a
 [file browser and its open documents](ref:hub/apps/native/Sources/FilesModel.swift#WorkerFiles)
 per visited worker directory. The board’s checkout identifies the worker’s directories across
 repos. Local [file access](ref:hub/apps/native/Sources/FilesDisk.swift#FilesDisk) stays within
 the selected root, refuses symlinks below it and checks for another writer’s edits before saving.
+The visible document checks for changes on disk and offers an explicit reload.
 Unsaved text stays in memory as the user moves between workers. Closing a window or quitting
 asks about its unsaved documents, including those in hidden views.
 

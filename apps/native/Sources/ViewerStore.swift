@@ -11,6 +11,8 @@ final class ViewerStore: NSObject, WKNavigationDelegate {
   private(set) var dismissed: Set<String>?
   private(set) var layout: String?
   private(set) var problem: String?
+  private(set) var reviewRevision = 0
+  private(set) var splitDiff = false
 
   static func at(_ home: URL) -> ViewerStore {
     if let shared, shared.home == home { return shared }
@@ -25,6 +27,9 @@ final class ViewerStore: NSObject, WKNavigationDelegate {
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
       if let json = message.body as? String {
         store?.layout = json
+      } else if let change = message.body as? [String: String] {
+        if let layout = change["diff"] { store?.splitDiff = layout == "split" }
+        if change["marks"] != nil { store?.reviewRevision += 1 }
       } else if let keys = message.body as? [String] {
         store?.dismissed = Set(keys)
         store?.problem = nil
@@ -92,7 +97,22 @@ final class ViewerStore: NSObject, WKNavigationDelegate {
             const after = layoutOf(page.layout, config, await saved())
             return (after[region]?.pinned ?? []).includes(id) === on
           }
+          const layoutKeyForDiff = 'changes.layout'
+          const readLayout = async () => post({ diff: await tower.store.get(layoutKeyForDiff) ?? 'unified' })
+          window.diffLayout = value => tower.store.set(layoutKeyForDiff, value)
+          window.readMarks = async key => await tower.store.get(key) ?? {}
+          window.toggleMark = async (key, dir, paths, file) => {
+            const { marksToggled } = await import('/lib/changes.js')
+            const marks = await readMarks(key)
+            const updated = marksToggled({ [dir]: marks }, { dir, files: paths.map(path => ({ path })) }, file)
+            tower.store.set(key, updated)
+            return (await readMarks(key))[file.path] === updated[file.path]
+          }
+          post({ marks: 'ready' })
+          await readLayout()
           tower.store.on(changed => {
+            if (changed.startsWith('viewed:')) post({ marks: changed })
+            if (changed === layoutKeyForDiff) readLayout()
             if (changed === key) refresh().catch(() => post(null))
             if (changed === native) draw().catch(() => post(null))
           })
@@ -115,6 +135,25 @@ final class ViewerStore: NSObject, WKNavigationDelegate {
       arguments: ["key": wait.key, "hide": dismissed, "waiting": board.waiting.map(\.key), "asks": board.askKeys],
       in: nil, contentWorld: .page)
     guard saved as? Bool == true else { throw Problem("Couldn’t save the change to Waiting on you. Try again.") }
+  }
+
+  func marks(_ key: String) async throws -> [String: String] {
+    let result = try await page.callAsyncJavaScript("return await readMarks(key)", arguments: ["key": key],
+      in: nil, contentWorld: .page)
+    guard let marks = result as? [String: String] else { throw Problem("Couldn’t read viewed files. Refresh Changes.") }
+    return marks
+  }
+
+  func toggleMark(_ file: ChangesFile, in repo: ChangesRepository) async throws {
+    let saved = try await page.callAsyncJavaScript("return await toggleMark(key, dir, paths, file)",
+      arguments: ["key": repo.viewedKey, "dir": repo.dir, "paths": repo.files.map(\.path),
+                  "file": ["path": file.path, "hash": file.hash]], in: nil, contentWorld: .page)
+    guard saved as? Bool == true else { throw Problem("Couldn’t save this viewed mark. Try again.") }
+  }
+
+  func setDiffLayout(split: Bool) async throws {
+    _ = try await page.callAsyncJavaScript("diffLayout(layout)", arguments: ["layout": split ? "split" : "unified"],
+                                          in: nil, contentWorld: .page)
   }
 
   func pin(_ id: String, to region: String, on: Bool) async throws {

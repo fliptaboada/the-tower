@@ -25,6 +25,12 @@ struct FilesSnapshot: Sendable {
   let modified: timespec
   let changed: timespec
 
+  func matches(_ info: stat) -> Bool {
+    device == info.st_dev && inode == info.st_ino && mode == info.st_mode && owner == info.st_uid && group == info.st_gid &&
+      modified.tv_sec == info.st_mtimespec.tv_sec && modified.tv_nsec == info.st_mtimespec.tv_nsec &&
+      changed.tv_sec == info.st_ctimespec.tv_sec && changed.tv_nsec == info.st_ctimespec.tv_nsec
+  }
+
   func matches(_ other: FilesSnapshot) -> Bool {
     device == other.device && inode == other.inode && mode == other.mode && owner == other.owner && group == other.group &&
       modified.tv_sec == other.modified.tv_sec && modified.tv_nsec == other.modified.tv_nsec &&
@@ -125,6 +131,15 @@ struct FilesDisk: Sendable {
   private func parent(_ path: String) throws -> (Int32, String) {
     guard let name = try relative(path).last else { throw FilesFailure("Choose a file, not the checkout folder.") }
     return (try directory((path as NSString).deletingLastPathComponent), name)
+  }
+
+  // A lightweight hint for the visible tab. Saving always rechecks the bytes too.
+  func changed(_ path: String, since snapshot: FilesSnapshot) throws -> Bool {
+    let (parent, name) = try parent(path)
+    defer { Darwin.close(parent) }
+    var info = stat()
+    guard fstatat(parent, name, &info, AT_SYMLINK_NOFOLLOW) == 0 else { throw failure("Couldn’t inspect the open file") }
+    return !snapshot.matches(info)
   }
 
   func read(_ path: String) throws -> FilesSnapshot {

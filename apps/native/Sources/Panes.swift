@@ -358,6 +358,17 @@ struct WorkerPanes: View {
         }
       }
     }
+    .overlay {
+      if let files = space.filePicker {
+        FilesQuickOpen(files: files, space: space)
+          .onChange(of: space.pane) { _, _ in files.quickOpen = false }
+          .onChange(of: space.search) { _, active in if active { files.quickOpen = false } }
+          .onDisappear {
+            files.quickOpen = false
+            if space.left?.view != explorer && space.right?.view != explorer { files.index = nil }
+          }
+      }
+    }
     .id(left.workerID)
   }
 }
@@ -370,7 +381,9 @@ private struct PaneView: View {
   @State private var openedPanel = false
   @State private var mode = TerminalStatus(text: "Connecting…")
   private var card: Worker? { space.board?.worker(pane.workerID) }
-  private var focused: Bool { space.showingWorkers && !space.shellFocused && space.side == side && !space.search && !space.creating }
+  private var focused: Bool {
+    space.showingWorkers && !space.shellFocused && space.side == side && !space.search && !space.creating && space.filePicker == nil
+  }
 
   var body: some View {
     VStack(spacing: 0) {
@@ -411,9 +424,9 @@ private struct PaneView: View {
         ZStack {
           if pane.view == terminal { terminalView(card) }
           if inChanges {
-            ChangesPane(tower: tower, card: card, fontSize: space.fontSize, openFile: { path, line in
-              space.openInFiles(path, line: line)
-            })
+            ChangesPane(tower: tower, card: card, space: space, position: space.editors.review(card.id),
+                        reload: space.reload[side] ?? 0)
+            .id(card.id)
             .clipped()
           }
           if pane.view == explorer { WorkerEditor(space: space, card: card, focused: focused) }

@@ -51,6 +51,53 @@ extension Workspace {
       if browserID != nil { cycleTab(flags == .control ? 1 : -1); return true }
       if showingWorkers, right != nil { focusOtherPane(); return true }
     }
+    if let files = filePicker {
+      if (code == "Escape" && flags.isEmpty) || (code == "KeyW" && flags == .command) {
+        closeFilePicker()
+        return true
+      }
+      if flags.isEmpty, code == "ArrowUp" || code == "ArrowDown" {
+        files.quickStep += code == "ArrowUp" ? -1 : 1
+        return true
+      }
+      // Leave Return and text editing to the picker, never to a diff behind it.
+      if flags.isEmpty || code == "Enter" { return false }
+      if flags == .command, ["KeyR", "KeyF", "KeyS", "KeyP"].contains(code) { return true }
+    } else if let files = currentFiles {
+      if (code == "Escape" && flags.isEmpty) || (code == "KeyW" && flags == .command),
+         files.goToLine || files.sidebarOverlay {
+        files.goToLine = false
+        files.sidebarOverlay = false
+        files.refocus += 1
+        return true
+      }
+      if code == "KeyV", flags == [.command, .shift], files.selected?.isMarkdown == true {
+        if !event.isARepeat { files.togglePreview() }
+        return true
+      }
+      if code == "KeyF", flags == .command, let editor = files.selected?.visibleEditor {
+        editor.showCodeFindBar()
+        return true
+      }
+      if code == "KeyG", flags == .control, files.selected?.isText == true {
+        files.goToLine = true
+        return true
+      }
+      if flags == [.command, .option] {
+        if code == "ArrowLeft" { files.cycle(-1); return true }
+        if code == "ArrowRight" { files.cycle(1); return true }
+      }
+    }
+    if showingWorkers, !shellFocused, !webChanges, filePicker == nil, pane?.view == changes, let worker {
+      let review = editors.review(worker.id)
+      if flags == .command, code == "KeyF" { review.navigation.find(); return true }
+      if flags == .command, code == "Enter" { if !event.isARepeat { review.advance += 1 }; return true }
+      if code == "ArrowDown" || code == "ArrowUp" {
+        let step = code == "ArrowDown" ? 1 : -1
+        if flags == [.command, .option] { review.steps += step; return true }
+        if flags == .option { review.navigation.move(step); return true }
+      }
+    }
     if showingWorkers, flags == [.command, .shift] {
       switch code {
       case "BracketRight": nextWait()
@@ -86,6 +133,7 @@ extension Workspace {
     case "Digit3": tab(changes)
     case "Digit4": if let worker { openLatest(worker) }
     case "Digit5": tab(explorer)
+    case "KeyP" where worker?.offers(explorer) == true: if !event.isARepeat { quickOpenFile() }
     case "KeyS":
       guard let files = currentFiles, files.selected != nil else { return false }
       if !event.isARepeat { files.save() }

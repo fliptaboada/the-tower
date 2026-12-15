@@ -45,6 +45,8 @@ private struct FileActions: View {
       .keyboardShortcut("n", modifiers: [.command, .shift]).disabled(space?.online != true || space?.showingWorkers != true)
     Button("Open Pane in New Window") { if let pane = space?.pane { openWindow(value: pane) } }
       .keyboardShortcut("o", modifiers: [.command, .shift]).disabled(space?.pane == nil)
+    Button("Quick Open File…") { space?.quickOpenFile() }
+      .keyboardShortcut("p").disabled(space?.worker?.offers(explorer) != true)
     if let files = space?.currentFiles, let document = files.selected {
       Divider()
       Button("Save File") { files.save() }.keyboardShortcut("s").disabled(!document.isDirty)

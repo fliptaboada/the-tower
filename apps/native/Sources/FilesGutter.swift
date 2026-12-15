@@ -50,6 +50,7 @@ import AppKit
     var rows: [(number: Int, rect: NSRect)] = []
     layout.enumerateLineFragments(forGlyphRange: glyphs) { rect, _, _, range, _ in
       let character = layout.characterIndexForGlyph(at: range.location)
+      guard document.beginsLine(character) else { return }
       let y = self.convert(NSPoint(x: 0, y: rect.minY + origin.y), from: editor).y
       let row = NSRect(x: 0, y: y, width: self.bounds.width, height: rect.height)
       if row.intersects(self.bounds) {
@@ -69,7 +70,8 @@ import AppKit
   }
 
   override func drawHashMarksAndLabels(in rect: NSRect) {
-    NSColor.textBackgroundColor.setFill()
+    let theme = document?.editor.theme
+    (theme?.gutter ?? .textBackgroundColor).setFill()
     bounds.fill()
     guard let document else { return }
     let selected = document.lineNumber(at: document.editor.selectedRange().location)
@@ -77,20 +79,20 @@ import AppKit
     for row in visibleLines() where row.rect.intersects(rect) {
       let current = row.number == selected
       if current {
-        NSColor.controlAccentColor.withAlphaComponent(0.12).setFill()
-        NSBezierPath(roundedRect: row.rect.insetBy(dx: 4, dy: 1), xRadius: 3, yRadius: 3).fill()
-        NSColor.controlAccentColor.withAlphaComponent(0.7).setFill()
+        (theme?.current ?? NSColor.controlAccentColor.withAlphaComponent(0.12)).setFill()
+        row.rect.fill()
+        (theme?.accent ?? NSColor.controlAccentColor).setFill()
         NSRect(x: 0, y: row.rect.minY + 2, width: 2, height: max(1, row.rect.height - 4)).fill()
       }
       let attributes: [NSAttributedString.Key: Any] = [
-        .font: font, .foregroundColor: current ? NSColor.labelColor : NSColor.secondaryLabelColor
+        .font: font, .foregroundColor: current ? (theme?.accent ?? NSColor.labelColor) : (theme?.dim ?? NSColor.secondaryLabelColor)
       ]
       let label = String(row.number) as NSString
       let size = label.size(withAttributes: attributes)
       label.draw(at: NSPoint(x: bounds.width - size.width - 9,
                              y: row.rect.minY + (row.rect.height - size.height) / 2), withAttributes: attributes)
     }
-    NSColor.separatorColor.setFill()
+    NSColor.labelColor.withAlphaComponent(0.065).setFill()
     NSRect(x: bounds.maxX - 1, y: bounds.minY, width: 1, height: bounds.height).fill()
   }
 }

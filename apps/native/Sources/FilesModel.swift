@@ -9,15 +9,19 @@ import Observation
   private let originalRoot: String
   private(set) var documents: [FilesDocument] = []
   private(set) var selected: FilesDocument?
-  private(set) var folder: String
-  private(set) var entries: [FilesEntry] = []
-  private(set) var listing = false
+  let tree: FilesTree
   private(set) var opening = false
+  private(set) var recent: [String] = []
+  var marks = FilesMarks()
   var issue: String?
-  var showHidden = false
-  var filter = ""
-  var browserVisible = true
-  @ObservationIgnored private var listTask: Task<Void, Never>?
+  var wrap = true
+  var quickOpen = false
+  var quickStep = 0
+  var index: FileIndex?
+  var goToLine = false
+  var sidebarOverlay = false
+  var refocus = 0
+  @ObservationIgnored var onSave: (() -> Void)?
   @ObservationIgnored private var openTask: Task<Void, Never>?
 
   init(root: String) {
@@ -25,35 +29,25 @@ import Observation
     self.disk = disk
     originalRoot = root.hasSuffix("/") && root != "/" ? String(root.dropLast()) : root
     self.root = disk.root
-    folder = disk.root
+    tree = FilesTree(disk: disk)
     super.init()
     if !root.hasPrefix("/") || root.utf8.contains(0) {
       issue = "The worker needs an absolute local checkout path."
-    } else { browse(self.root) }
-  }
-
-  var isDirty: Bool { documents.contains(where: \.isDirty) }
-  var visibleEntries: [FilesEntry] {
-    entries.filter { (showHidden || !$0.name.hasPrefix(".")) && (filter.isEmpty || $0.name.localizedCaseInsensitiveContains(filter)) }
-  }
-
-  func browse(_ path: String) {
-    listTask?.cancel()
-    listing = true
-    filter = ""
-    let disk = disk
-    listTask = Task { [weak self] in
-      let result = await Task.detached(priority: .userInitiated) { Result { try disk.list(path) } }.value
-      guard !Task.isCancelled, let self else { return }
-      listing = false
-      switch result {
-      case .success(let next): folder = path; entries = next
-      case .failure(let error): issue = error.localizedDescription
-      }
     }
   }
 
-  func up() { if folder != root { browse((folder as NSString).deletingLastPathComponent) } }
+  var isDirty: Bool { documents.contains(where: \.isDirty) }
+  func relative(_ path: String) -> String {
+    String(path.dropFirst(root.count + (root == "/" ? 0 : 1)))
+  }
+
+  func absolute(_ path: String) -> String {
+    path.hasPrefix("/") ? path : (root as NSString).appendingPathComponent(path)
+  }
+
+  func revealInFinder(_ path: String) {
+    NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+  }
 
   /// Absolute paths in the lexical or canonical checkout are accepted. A line is
   /// one-based, clamped to the document. Already-open documents never reload here.
@@ -73,17 +67,17 @@ import Observation
     let disk = disk
     openTask = Task { [weak self] in
       let result = await Task.detached(priority: .userInitiated) {
-        Result { () -> (FilesSnapshot, FilesText) in
+        Result { () -> (FilesSnapshot, FilesContent) in
           let snapshot = try disk.read(path)
-          return (snapshot, try FilesText(snapshot.bytes))
+          return (snapshot, try FilesContent(path: path, bytes: snapshot.bytes))
         }
       }.value
       guard !Task.isCancelled, let self else { return }
       opening = false
       openTask = nil
       switch result {
-      case .success(let (snapshot, text)):
-        let document = FilesDocument(path: path, snapshot: snapshot, format: text)
+      case .success(let (snapshot, content)):
+        let document = FilesDocument(path: path, snapshot: snapshot, content: content)
         document.editor.saveAction = { [weak self, weak document] in
           guard let self, let document else { return }
           _ = save(document)
@@ -100,22 +94,46 @@ import Observation
     opening = false
     issue = nil
     selected = document
-    browserVisible = false
-    let parent = (document.path as NSString).deletingLastPathComponent
-    if parent != folder || listing { browse(parent) }
-    if let line { document.go(to: line) }
+    sidebarOverlay = false
+    quickOpen = false
+    goToLine = false
+    tree.reveal(document.path)
+    let path = relative(document.path)
+    recent = [path] + recent.filter { $0 != path }.prefix(19)
+    refocus += 1
+    if let line, document.isText { document.go(to: line) }
+  }
+
+  func watch(_ document: FilesDocument) async {
+    let disk = disk, path = document.path
+    while !Task.isCancelled && selected === document {
+      let snapshot = document.snapshot
+      let result = await Task.detached(priority: .utility) {
+        Result { try disk.changed(path, since: snapshot) }
+      }.value
+      guard !Task.isCancelled && selected === document else { return }
+      if snapshot.matches(document.snapshot) {
+        switch result {
+        case .success(let changed): document.diskNotice = changed ? "This file changed on disk." : nil
+        case .failure(let error): document.diskNotice = error.localizedDescription
+        }
+      }
+      do { try await Task.sleep(for: .seconds(3)) } catch { break }
+    }
   }
 
   func save() { if let selected { _ = save(selected) } }
 
   @discardableResult private func save(_ document: FilesDocument) -> Bool {
-    guard document.isDirty else { return true }
+    guard document.isDirty, case .text(let format) = document.content else { return true }
     do {
-      let bytes = try document.format.encode(document.editor.string)
+      let bytes = try format.encode(document.editor.string)
       let snapshot = try disk.save(document.path, bytes: bytes, expected: document.snapshot)
       document.snapshot = snapshot
+      document.diskNotice = nil
       document.savedText = document.editor.string
       document.changed()
+      onSave?()
       issue = nil
       return true
     } catch { issue = error.localizedDescription; return false }
@@ -123,7 +141,7 @@ import Observation
 
   /// Reload is explicit, including for clean buffers. Dirty reloads require consent.
   func reload() {
-    guard let document = selected else { browse(folder); return }
+    guard let document = selected else { tree.refresh(); return }
     if document.isDirty {
       let alert = NSAlert()
       alert.messageText = "Discard edits and reload \((document.path as NSString).lastPathComponent)?"
@@ -134,18 +152,50 @@ import Observation
     }
     do {
       let snapshot = try disk.read(document.path)
-      let format = try FilesText(snapshot.bytes)
-      document.replace(snapshot: snapshot, format: format)
+      let content = try FilesContent(path: document.path, bytes: snapshot.bytes)
+      document.replace(snapshot: snapshot, content: content)
       issue = nil
     } catch { issue = error.localizedDescription }
   }
 
+  func togglePreview() {
+    guard let document = selected, document.isMarkdown else { return }
+    document.preview.toggle()
+    refocus += 1
+  }
+
+  func follow(_ url: URL, from document: FilesDocument) {
+    if url.scheme == "http" || url.scheme == "https" {
+      NSWorkspace.shared.open(url)
+      return
+    }
+    guard url.scheme == nil, url.host == nil, !url.path.isEmpty else {
+      issue = "Only web links and files in this checkout can be opened."
+      return
+    }
+    let base = URL(fileURLWithPath: document.path).deletingLastPathComponent()
+    let path = url.path.hasPrefix("/") ? url.path : base.appendingPathComponent(url.path).standardized.path
+    open(path)
+  }
+
   func close(_ document: FilesDocument) {
     guard approve([document]) else { return }
-    documents.removeAll { $0 === document }
+    guard let index = documents.firstIndex(where: { $0 === document }) else { return }
+    documents.remove(at: index)
     guard selected === document else { return }
-    if let last = documents.last { select(last) }
-    else { selected = nil; issue = nil; browserVisible = true }
+    if !documents.isEmpty { select(documents[min(index, documents.count - 1)]) }
+    else { selected = nil; issue = nil; tree.cursor = nil }
+  }
+
+  func closeOthers(keeping document: FilesDocument) {
+    guard approve(documents.filter { $0 !== document }) else { return }
+    documents = [document]
+    select(document)
+  }
+
+  func cycle(_ step: Int) {
+    guard let selected, let index = documents.firstIndex(where: { $0 === selected }) else { return }
+    select(documents[(index + step + documents.count) % documents.count])
   }
 
   /// Call for every retained WorkerFiles before closing the window (and quitting).
@@ -182,20 +232,27 @@ import Observation
   nonisolated let path: String
   nonisolated var id: String { path }
   var snapshot: FilesSnapshot
-  var format: FilesText
+  var content: FilesContent
+  var preview = false
+  var diskNotice: String?
+  @ObservationIgnored weak var article: NSTextView?
+  var isMarkdown: Bool { ["md", "markdown", "mdown"].contains((path as NSString).pathExtension.lowercased()) }
+  var isText: Bool { if case .text = content { return true }; return false }
+  var visibleEditor: NSTextView? { preview ? article : isText ? editor : nil }
   var savedText: String
   private(set) var isDirty = false
   private(set) var position = "Ln 1, Col 1"
+  @ObservationIgnored private var paintJob: Task<Void, Never>?
   @ObservationIgnored private var lineStarts = [0]
   @ObservationIgnored private let history = UndoManager()
   @ObservationIgnored let editor: FilesTextView
   @ObservationIgnored let scroll: NSScrollView
 
-  init(path: String, snapshot: FilesSnapshot, format: FilesText) {
+  init(path: String, snapshot: FilesSnapshot, content: FilesContent) {
     self.path = path
     self.snapshot = snapshot
-    self.format = format
-    savedText = format.text
+    self.content = content
+    savedText = content.source
     editor = FilesTextView(frame: .zero)
     scroll = FilesScrollView(frame: .zero)
     super.init()
@@ -211,16 +268,20 @@ import Observation
     editor.isAutomaticLinkDetectionEnabled = false
     editor.usesFindBar = true
     editor.isIncrementalSearchingEnabled = true
-    editor.textContainerInset = NSSize(width: 14, height: 12)
+    editor.textContainerInset = NSSize(width: 10, height: 11)
+    editor.textContainer?.lineFragmentPadding = 4
+    editor.isAutomaticTextCompletionEnabled = false
+    editor.smartInsertDeleteEnabled = false
     editor.isVerticallyResizable = true
     editor.isHorizontallyResizable = true
     editor.autoresizingMask = [.width]
     editor.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
     editor.textContainer?.containerSize = editor.maxSize
     editor.textContainer?.widthTracksTextView = false
-    editor.string = format.text
+    editor.string = content.source
     editor.delegate = self
     editor.setAccessibilityLabel("Code editor: \((path as NSString).lastPathComponent)")
+    scroll.clipsToBounds = true
     scroll.hasVerticalScroller = true
     scroll.hasHorizontalScroller = true
     scroll.autohidesScrollers = true
@@ -235,11 +296,55 @@ import Observation
     scroll.rulersVisible = true
   }
 
+  func configure(size: CGFloat, dark: Bool, wrap: Bool) {
+    let font = SourceTheme.font(size)
+    if editor.theme?.dark != dark || editor.font != font {
+      let theme = SourceTheme(dark: dark)
+      let paragraph = SourceTheme.paragraph(font)
+      editor.theme = theme
+      editor.font = font
+      editor.textColor = theme.foreground
+      editor.backgroundColor = theme.canvas
+      scroll.backgroundColor = theme.canvas
+      editor.insertionPointColor = theme.accent
+      editor.defaultParagraphStyle = paragraph
+      editor.textStorage?.addAttribute(.paragraphStyle, value: paragraph,
+                                       range: NSRange(location: 0, length: editor.string.utf16.count))
+      editor.typingAttributes = [.font: font, .foregroundColor: theme.foreground, .paragraphStyle: paragraph]
+      highlight()
+      scroll.needsLayout = true
+    }
+    if editor.textContainer?.widthTracksTextView != wrap { editor.wrapSource(wrap) }
+  }
+
+  // Syntax is a drawing attribute only. It never becomes part of an edit,
+  // changes what gets copied, or creates entries in a document’s undo manager.
+  private func highlight(afterEdit: Bool = false) {
+    paintJob?.cancel()
+    guard let theme = editor.theme else { return }
+    let path = path
+    paintJob = Task { [weak self] in
+      do {
+        if afterEdit { try await Task.sleep(for: .milliseconds(125)) }
+        guard let text = self?.editor.string else { return }
+        let tokens = try await SourcePainter.shared.paint(path, text: text)
+        guard !Task.isCancelled, let editor = self?.editor, let layout = editor.layoutManager,
+              text == editor.string else { return }
+        layout.removeTemporaryAttribute(.foregroundColor, forCharacterRange: NSRange(location: 0, length: text.utf16.count))
+        for span in tokens {
+          layout.addTemporaryAttribute(.foregroundColor, value: theme.palette[span[2]],
+            forCharacterRange: NSRange(location: span[0], length: span[1] - span[0]))
+        }
+      } catch is CancellationError { }
+      catch { NSLog("Source highlighting failed: %@", error.localizedDescription) }
+    }
+  }
+
   func undoManager(for view: NSTextView) -> UndoManager? { history }
 
-  @objc private func historyChanged() { changed(); indexLines(); updatePosition() }
-  func changed() { isDirty = editor.string != savedText }
-  func textDidChange(_ notification: Notification) { changed(); indexLines(); updatePosition() }
+  @objc private func historyChanged() { changed(); indexLines(); updatePosition(); highlight(afterEdit: true) }
+  func changed() { isDirty = isText && editor.string != savedText }
+  func textDidChange(_ notification: Notification) { changed(); indexLines(); updatePosition(); highlight(afterEdit: true) }
   func textViewDidChangeSelection(_ notification: Notification) { updatePosition() }
 
   private func indexLines() {
@@ -251,6 +356,7 @@ import Observation
   }
 
   var lineCount: Int { lineStarts.count }
+  func beginsLine(_ location: Int) -> Bool { lineStarts[lineNumber(at: location) - 1] == location }
 
   func lineNumber(at location: Int) -> Int {
     var lower = 0
@@ -267,26 +373,30 @@ import Observation
     let line = lineNumber(at: location)
     position = "Ln \(line), Col \(location - lineStarts[line - 1] + 1)"
     scroll.verticalRulerView?.needsDisplay = true
+    editor.needsDisplay = true
   }
 
   func go(to line: Int) {
+    preview = false
     let location = lineStarts[max(0, min(max(1, line) - 1, lineStarts.count - 1))]
     editor.setSelectedRange(NSRange(location: location, length: 0))
     editor.pendingLineReveal = editor.selectedRange()
     scroll.needsLayout = true
   }
 
-  func replace(snapshot: FilesSnapshot, format: FilesText) {
+  func replace(snapshot: FilesSnapshot, content: FilesContent) {
     self.snapshot = snapshot
-    self.format = format
-    savedText = format.text
+    self.content = content
+    savedText = content.source
+    diskNotice = nil
     let selection = editor.selectedRange()
-    editor.string = format.text
+    editor.string = content.source
     editor.undoManager?.removeAllActions()
-    editor.setSelectedRange(NSRange(location: min(selection.location, (format.text as NSString).length), length: 0))
+    editor.setSelectedRange(NSRange(location: min(selection.location, (content.source as NSString).length), length: 0))
     changed()
     indexLines()
     updatePosition()
+    highlight()
   }
 }
 
@@ -296,6 +406,7 @@ import Observation
   // Detaching a scroll view for a new tab or split can reset the clip view's
   // origin to zero. With an overlaid ruler that would hide the first columns.
   private var restoreOrigin: NSPoint? = .zero
+  var attached: (() -> Void)?
 
   override func viewWillMove(toWindow next: NSWindow?) {
     if window != nil, next == nil {
@@ -308,6 +419,7 @@ import Observation
   override func viewDidMoveToWindow() {
     super.viewDidMoveToWindow()
     needsLayout = true
+    if window != nil { attached?() }
   }
 
   override func layout() {
@@ -316,6 +428,7 @@ import Observation
     guard let editor = documentView as? FilesTextView,
           contentSize.width > 0, contentSize.height > 0 else { return }
     editor.minSize = contentSize
+    if editor.frame.origin.x != 0 { editor.setFrameOrigin(NSPoint(x: 0, y: editor.frame.minY)) }
     guard window != nil else { return }
     if let range = editor.pendingLineReveal {
       editor.pendingLineReveal = nil
@@ -331,7 +444,34 @@ import Observation
 }
 
 @MainActor final class FilesTextView: NSTextView {
+  var theme: SourceTheme?
   var pendingLineReveal: NSRange?
+
+  override func drawBackground(in rect: NSRect) {
+    super.drawBackground(in: rect)
+    guard let theme, selectedRange().length == 0, let layout = layoutManager, let storage = textStorage else { return }
+    let offset = selectedRange().location
+    let line: NSRect
+    if offset >= storage.length && layout.extraLineFragmentTextContainer != nil {
+      line = layout.extraLineFragmentRect
+    } else if storage.length > 0 {
+      let glyph = layout.glyphIndexForCharacter(at: min(offset, storage.length - 1))
+      line = layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+    } else { return }
+    theme.current.setFill()
+    NSRect(x: rect.minX, y: textContainerOrigin.y + line.minY, width: rect.width, height: line.height).intersection(rect).fill()
+  }
+
+  // Continue the current line's whitespace without guessing at language rules.
+  override func insertNewline(_ sender: Any?) {
+    let selection = selectedRange()
+    let source = string as NSString
+    let start = source.lineRange(for: NSRange(location: selection.location, length: 0)).location
+    let prefix = source.substring(with: NSRange(location: start, length: selection.location - start))
+    let spaces = prefix.prefix { $0 == " " || $0 == "\t" }
+    insertText("\n" + spaces, replacementRange: selection)
+  }
+
   var saveAction: (() -> Void)?
   override func performKeyEquivalent(with event: NSEvent) -> Bool {
     let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting([.capsLock, .numericPad])
@@ -340,9 +480,7 @@ import Observation
       return true
     }
     if flags == .command, event.charactersIgnoringModifiers?.lowercased() == "f" {
-      let item = NSMenuItem()
-      item.tag = NSTextFinder.Action.showFindInterface.rawValue
-      performTextFinderAction(item)
+      showCodeFindBar()
       return true
     }
     return super.performKeyEquivalent(with: event)
