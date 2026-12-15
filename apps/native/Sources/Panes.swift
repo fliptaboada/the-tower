@@ -62,10 +62,6 @@ private func symbol(_ id: String) -> String {
   }
 }
 
-private func tabs(_ card: Worker) -> [Worker.Panel] {
-  [.init(id: terminal, label: "Terminal")] + card.panels
-}
-
 private struct PanelMenu: View {
   let space: Workspace
   let card: Worker
@@ -73,10 +69,10 @@ private struct PanelMenu: View {
   let side: Side
 
   var body: some View {
-    let choices = tabs(card)
+    let choices = card.views
     Menu {
       ForEach(choices) { panel in
-        Button { space.show(Pane(card.id, panel.id), in: side) } label: {
+        Button { space.show(panel.id, in: side) } label: {
           Label(panel.label, systemImage: symbol(panel.id))
         }
       }
@@ -103,7 +99,7 @@ struct WindowBar: View {
       if let card = space.worker, let current = space.pane?.view, space.right == nil {
         ViewThatFits(in: .horizontal) {
           Picker("View", selection: Binding(get: { current }, set: space.tab)) {
-            ForEach(tabs(card)) { tab in
+            ForEach(card.views) { tab in
               Label(tab.label, systemImage: symbol(tab.id)).tag(tab.id)
             }
           }
@@ -112,7 +108,7 @@ struct WindowBar: View {
         }
       }
       SymbolButton(name: space.right == nil ? "rectangle.split.2x1" : "rectangle.split.2x1.fill",
-                   title: space.right == nil ? "Split view" : "Close right pane", enabled: space.left != nil) { space.split() }
+                   title: space.right == nil ? "Split this worker’s views" : "Close right pane", enabled: space.canSplit) { space.split() }
         .foregroundStyle(space.right == nil ? Color.primary : .accentColor)
       SymbolButton(name: "arrow.up.right.square", title: "Open in new window", enabled: space.pane != nil) {
         if let pane = space.pane { openWindow(value: pane) }
@@ -252,24 +248,10 @@ struct PaneView: View {
 
   private var paneBar: some View {
     HStack(spacing: 7) {
-      Menu {
-        ForEach(space.board?.floors ?? []) { floor in
-          Section(floor.name) {
-            ForEach(floor.cards) { worker in
-              Button(worker.callsign) { space.show(Pane(worker.id, worker.initialView), in: side) }
-            }
-          }
-        }
-      } label: {
-        HStack(spacing: 6) {
-          if let card { Lamp(card: card); Text(card.callsign) }
-          else { Text("Choose worker") }
-        }.font(.system(size: 12, weight: .semibold)).lineLimit(1)
-      }.menuStyle(.borderlessButton).fixedSize()
-      Spacer(minLength: 1)
       if let card {
         PanelMenu(space: space, card: card, current: pane.view, side: side)
       }
+      Spacer(minLength: 1)
       SymbolButton(name: "xmark", title: "Close pane") { space.close(side) }.scaleEffect(0.8)
     }
     .padding(.leading, 14).padding(.trailing, 7).frame(height: 37)

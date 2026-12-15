@@ -43,9 +43,14 @@ final class Workspace: NSObject {
   var disconnected: String?
   var issue: String?
   var reconnect = 0
-  var left: Pane?
-  var right: Pane?
-  var side = Side.left
+  // A split has one worker. Only its view can differ on the other side.
+  private(set) var left: Pane?
+  private var companion: String?
+  var right: Pane? {
+    guard let left, let companion else { return nil }
+    return Pane(left.workerID, companion)
+  }
+  private(set) var side = Side.left
   var sidebar = true
   var query = ""
   var inbox = false
@@ -64,6 +69,7 @@ final class Workspace: NSObject {
 
   var pane: Pane? { renderer == nil ? (side == .right ? right : left) : nil }
   var worker: Worker? { board?.worker(pane?.workerID) }
+  var canSplit: Bool { right != nil || worker?.panels.isEmpty == false }
   var online: Bool { tower != nil && board != nil && disconnected == nil }
 
   func connect(initial: Pane?) async {
@@ -95,6 +101,9 @@ final class Workspace: NSObject {
             select(created)
           } else if left == nil, let first = next.workers.first(where: \.live) ?? next.workers.first {
             select(first)
+          } else if let left, let card = next.worker(left.workerID),
+                    !card.offers(left.view) || companion.map({ !card.offers($0) }) == true {
+            follow(card)
           }
           if next.active == nil && keyWindow { acted() }
           reportSelection()
@@ -181,33 +190,51 @@ final class Workspace: NSObject {
     focusToken += 1
   }
 
-  func show(_ destination: Pane, in target: Side) {
-    if target == .right { right = destination } else { left = destination }
+  // Carry the split to a new worker if possible. A view supplied by an extension can
+  // be available on just one floor or only while a worker has something to show.
+  private func follow(_ card: Worker) {
+    var primary = card.initialView
+    if let old = left, let other = companion {
+      primary = card.offers(old.view) ? old.view : card.companion(to: other) ?? terminal
+      companion = other != primary && card.offers(other) ? other : card.companion(to: primary)
+      if companion == nil { side = .left }
+    }
+    left = Pane(card.id, primary)
+  }
+
+  func select(_ card: Worker) {
+    if left?.workerID != card.id { follow(card) }
     search = false
-    focus(target)
+    focus(side)
     focusToken += 1
   }
 
-  func select(_ card: Worker) { show(Pane(card.id, card.initialView), in: side) }
+  func tab(_ name: String) { show(name, in: side) }
 
-  func tab(_ name: String) {
-    guard let id = pane?.workerID else { return }
-    show(Pane(id, name), in: side)
+  func show(_ view: String, in target: Side) {
+    guard let worker, worker.offers(view) else { return }
+    search = false
+    // A shortcut for a view that's already open moves focus, preserving its state.
+    if left?.view == view { focus(.left) }
+    else if companion == view { focus(.right) }
+    else {
+      if target == .right { companion = view }
+      else { left = Pane(worker.id, view) }
+      focus(target)
+    }
+    focusToken += 1
   }
 
   func split() {
-    guard renderer == nil, let left else { return }
     if right != nil { return close(.right) }
-    if let card = board?.worker(left.workerID) {
-      let second = left.view == terminal && card.panels.contains(where: { $0.id == brief }) ? brief : terminal
-      right = Pane(card.id, second)
-    }
+    guard let worker, let left else { return }
+    companion = worker.companion(to: left.view)
   }
 
   func close(_ closing: Side) {
     guard let right else { return }
     if closing == .left { left = right }
-    self.right = nil
+    companion = nil
     focus(.left)
     focusToken += 1
   }

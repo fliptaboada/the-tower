@@ -17,8 +17,10 @@ if needed. Closing the app leaves workers running.
   through workers on duty. The preview uses the default crew order by first start. A custom order
   saved in a separate browser stays in that browser.
 - Use **⌘1** for Terminal, **⌘2** for Brief or **⌘3** for Changes. The view menu also lists available worker views.
-- **⌘ + backslash** opens Brief beside a live terminal when available. Drag the divider to resize. **⌃Tab** switches focus.
-  Option-click a worker to open its terminal on the right. **⌘⇧O** opens the selected pane in a separate window.
+- **⌘ + backslash** opens two views of one worker, initially Terminal and Brief when available.
+  Choosing another worker switches both panes together. Pick a view in either pane or use **⌃Tab**
+  to switch focus. Choosing an open view focuses it. Drag the divider to resize.
+  Use **⌘⇧O** or **Open in New Window** to see a second worker.
 - **Renderers** opens a global renderer across the whole window. The title bar lets you switch renderers.
   Pick **Workers** or press **⌘[** to return to your split. Worker extensions stay in each pane’s view menu.
 - **⌘⇧N** starts a worker in a floor’s hub using the chosen runtime. Use the Tower page for more launch options.

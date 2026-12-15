@@ -15,6 +15,15 @@ struct Worker: Decodable, Identifiable, Equatable {
   }
 
   var initialView: String { live || !panels.contains(where: { $0.id == brief }) ? terminal : brief }
+  var views: [Panel] { [.init(id: terminal, label: "Terminal")] + panels }
+
+  func offers(_ view: String) -> Bool { view == terminal || panels.contains { $0.id == view } }
+
+  func companion(to view: String) -> String? {
+    if view != terminal { return terminal }
+    if offers(brief) { return brief }
+    return panels.first?.id
+  }
 }
 
 let terminal = "tower/terminal"

@@ -245,20 +245,14 @@ struct Sidebar: View {
 
   private func row(_ card: Worker) -> some View {
     WorkerRow(card: card, selected: space.pane?.workerID == card.id) {
-      if NSEvent.modifierFlags.contains(.option), space.left != nil {
-        space.show(Pane(card.id, card.initialView), in: .right)
-      } else {
-        space.select(card)
-      }
+      space.select(card)
     }
     .id(card.id)
     .contextMenu {
-      Button("Open Terminal") { space.show(Pane(card.id, terminal), in: space.side) }
-      ForEach(card.panels) { panel in
-        Button("Open \(panel.label)") { space.show(Pane(card.id, panel.id), in: space.side) }
+      ForEach(card.views) { panel in
+        Button("Open \(panel.label)") { space.select(card); space.tab(panel.id) }
       }
       Divider()
-      Button("Open Beside") { space.show(Pane(card.id, card.initialView), in: .right) }
       Button("Open in New Window") { openWindow(value: Pane(card.id, card.initialView)) }
       Divider()
       Button("Copy Callsign") {

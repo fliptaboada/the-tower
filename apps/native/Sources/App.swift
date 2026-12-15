@@ -47,7 +47,7 @@ private struct TowerCommands: Commands {
         Button("Changes") { space?.tab(changes) }.keyboardShortcut("3")
           .disabled(space?.worker?.panels.contains { $0.id == changes } != true)
         Button(space?.right == nil ? "Split View" : "Close Split View") { space?.split() }
-          .keyboardShortcut("\\").disabled(space?.left == nil)
+          .keyboardShortcut("\\").disabled(space?.canSplit != true)
         Button("Focus Other Pane") { space?.focusOtherPane() }
           .keyboardShortcut(.tab, modifiers: [.control]).disabled(space?.right == nil)
         Divider()

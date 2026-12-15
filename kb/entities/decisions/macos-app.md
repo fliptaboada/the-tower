@@ -95,7 +95,8 @@ uses the [[crews]] tree in first-start order, including links to hires on other 
 The [AppKit terminal](ref:hub/apps/native/Sources/Terminal.swift#TerminalSurface) presents the runtime’s
 actual PTY over `/mux`. It executes the [same rules](ref:hub/src/shared/term-view.ts#termHandlers) for
 watching, taking control and resizing as the [[web-tower]]. This matters when both clients show one worker.
-The [workspace](ref:hub/apps/native/Sources/Workspace.swift#Workspace) keeps worker panes mounted while a
+Each [workspace](ref:hub/apps/native/Sources/Workspace.swift#Workspace) has one worker selection. A split
+shows two distinct views of that worker and follows the selection. Both panes stay mounted while a
 global renderer from `/renderers` fills the window. WebKit loads that renderer or a
 [single worker panel](ref:hub/apps/native/panel.html) such as Brief on demand. An extension can supply
 either through its existing manifest.
