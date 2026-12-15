@@ -27,6 +27,8 @@ final class StatusItem: NSObject, NSPopoverDelegate {
   private var disconnected: String?
   private(set) var failed: String?
   private(set) var sending: String?
+  // A screen the core could not safely answer belongs in the worker for this wait.
+  private var terminalOnly: [String: Board.Wait] = [:]
 
   private var board: Board? { windows.first?.board ?? standby?.board }
   private var store: ViewerStore? { windows.first?.store ?? standby?.store }
@@ -182,11 +184,20 @@ final class StatusItem: NSObject, NSPopoverDelegate {
 
   enum Reply { case dismiss, deny, allow, pick(String) }
 
+  func canAnswer(_ entry: Entry) -> Bool {
+    entry.wait.call != nil && entry.wait.asked != nil && entry.card.askAnswers
+      && terminalOnly[entry.wait.key] != entry.wait
+  }
+
   /** Recheck the particular wait, including call and labels, before dispatch. Tower checks
    * the live dialog again as it answers. Never synthesize terminal input here. */
   func send(_ reply: Reply, on entry: Entry) {
     let wait = entry.wait
-    guard sending == nil, problem == nil, let tower, let store, let board, waits.contains(wait) else { return }
+    guard sending == nil, problem == nil, let tower, let store, let board else { return }
+    guard waits.contains(wait) else {
+      failed = "This request changed. Open the worker to see what it needs now."
+      return
+    }
     failed = nil
     sending = wait.key
     Task {
@@ -196,17 +207,30 @@ final class StatusItem: NSObject, NSPopoverDelegate {
           try await store.set(wait, dismissed: true, on: board)
           return
         }
-        guard let call = wait.call, let prompt = wait.asked, entry.card.askAnswers else { return }
+        guard let current = entries.first(where: { $0.wait == wait }), canAnswer(current),
+              let call = wait.call, let prompt = wait.asked else {
+          failed = "Answer this request in the worker’s terminal."
+          return
+        }
         let answer: [String: Any]
         switch reply {
         case .allow where prompt.command != nil: answer = ["t": "allow"]
         case .deny where prompt.command != nil: answer = ["t": "deny"]
         case .pick(let label) where prompt.options?.contains(where: { $0.label == label }) == true:
           answer = ["t": "pick", "answers": [["labels": [label]]]]
-        default: return
+        default:
+          failed = "This answer is no longer offered. Open the worker to respond."
+          return
         }
         try await tower.post("ask/answer", ["id": wait.id, "call": call, "answer": answer])
-      } catch { failed = error.localizedDescription }
+      } catch {
+        if let refusal = error as? Refusal,
+           ["moved", "not_shown", "no_option", "not_offered", "mismatch", "refused"].contains(refusal.code) {
+          terminalOnly = terminalOnly.filter { key, _ in waits.contains { $0.key == key } }
+          terminalOnly[wait.key] = wait
+        }
+        failed = error.localizedDescription
+      }
     }
   }
 }
@@ -287,7 +311,7 @@ private struct StatusCard: View {
             .frame(maxWidth: .infinity, alignment: .leading).padding(8)
             .background(.primary.opacity(0.065), in: RoundedRectangle(cornerRadius: 7))
         }
-        if card.askAnswers, let choices = prompt.options {
+        if status.canAnswer(entry), let choices = prompt.options {
           ForEach(Array(choices.enumerated()), id: \.offset) { _, choice in
             Button { status.send(.pick(choice.label), on: entry) } label: {
               VStack(alignment: .leading, spacing: 2) {
@@ -300,16 +324,19 @@ private struct StatusCard: View {
       } else {
         Text(card.gist?.text ?? card.title).lineLimit(4).help(card.gist?.text ?? card.title)
       }
+      if wait.call != nil && !status.canAnswer(entry) {
+        Text("Respond in the worker’s terminal.").font(.callout).foregroundStyle(.secondary)
+      }
       HStack(spacing: 7) {
         Button { status.show(.worker(card.id)) } label: {
-          HStack(spacing: 4) { Text("Open"); Image(systemName: "arrow.up.right") }
+          HStack(spacing: 4) { Text("Open worker"); Image(systemName: "arrow.up.right") }
         }.buttonStyle(.link).help("Open \(card.callsign) in Tower")
         Spacer()
         if status.sending == wait.key { ProgressView().controlSize(.small) }
         Group {
           Button("Dismiss") { status.send(.dismiss, on: entry) }
             .help("Dismiss this wait and keep the worker running")
-          if wait.asked?.command != nil, card.askAnswers {
+          if wait.asked?.command != nil, status.canAnswer(entry) {
             Button("Deny") { status.send(.deny, on: entry) }
             Button("Allow Once") { status.send(.allow, on: entry) }.buttonStyle(.borderedProminent)
           }
