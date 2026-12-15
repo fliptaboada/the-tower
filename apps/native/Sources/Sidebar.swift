@@ -194,20 +194,20 @@ struct Sidebar: View {
   private func row(_ card: Worker) -> some View {
     WorkerRow(card: card, selected: space.pane?.workerID == card.id) {
       if NSEvent.modifierFlags.contains(.option), space.left != nil {
-        space.show(.worker(card.id, card.initialView), in: .right)
+        space.show(Pane(card.id, card.initialView), in: .right)
       } else {
         space.select(card)
       }
     }
     .id(card.id)
     .contextMenu {
-      Button("Open Terminal") { space.show(.worker(card.id, terminal), in: space.side) }
+      Button("Open Terminal") { space.show(Pane(card.id, terminal), in: space.side) }
       ForEach(card.panels) { panel in
-        Button("Open \(panel.label)") { space.show(.worker(card.id, panel.id), in: space.side) }
+        Button("Open \(panel.label)") { space.show(Pane(card.id, panel.id), in: space.side) }
       }
       Divider()
-      Button("Open Beside") { space.show(.worker(card.id, card.initialView), in: .right) }
-      Button("Open in New Window") { openWindow(value: Pane.worker(card.id, card.initialView)) }
+      Button("Open Beside") { space.show(Pane(card.id, card.initialView), in: .right) }
+      Button("Open in New Window") { openWindow(value: Pane(card.id, card.initialView)) }
       Divider()
       Button("Copy Callsign") {
         NSPasteboard.general.clearContents()

@@ -13,14 +13,17 @@ if needed. Closing the app leaves workers running.
 
 - Use **⌘K** to find a worker by name, task, floor, branch, runtime or status. **Waiting on you** filters the list.
 - Use **⌘1** for Terminal, **⌘2** for Brief or **⌘3** for Changes. The view menu also lists available worker views.
-- **⌘\** opens Brief beside a live terminal when available. Drag the divider to resize. **⌃Tab** switches focus.
+- **⌘ + backslash** opens Brief beside a live terminal when available. Drag the divider to resize. **⌃Tab** switches focus.
   Option-click a worker to open its terminal on the right. **⌘⇧O** opens the selected pane in a separate window.
-- Under **Renderers**, choose **Open Beside** or **Open Here**. Use **Refresh Renderers** after adding a renderer.
+- **Renderers** opens a global renderer across the whole window. The title bar lets you switch renderers.
+  Pick **Workers** or press **⌘[** to return to your split. Worker extensions stay in each pane’s view menu.
 - **⌘⇧N** starts a worker in a floor’s hub using the chosen runtime. Use the Tower page for more launch options.
 - **⌘R** reconnects the selected pane. **⌘=**, **⌘−** and **⌘0** change or reset terminal type size.
 
 A second terminal on the same worker starts in **Watching**. Click or type in it to take control of
 the PTY size. A closed session’s terminal is read-only. The **…** menu includes **Open in Browser**.
+
+![The Week using the whole window with a button back to Workers](renderer.png)
 
 ## Build locally
 
@@ -53,7 +56,7 @@ npm run -s sandbox -- run 'apps/native/out/Tower Native.app/Contents/MacOS/Tower
 npm run -s sandbox -- down
 ```
 
-Start a sandbox worker with **⌘⇧N**, split its terminal, select Brief and open a renderer beside it.
+Start a sandbox worker with **⌘⇧N**, split its terminal, open a global renderer and return to the split.
 The sandbox uses stand-in runtimes. Its worker terminals are real PTYs.
 
 ## Preview limits

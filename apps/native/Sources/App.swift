@@ -26,37 +26,42 @@ private struct TowerCommands: Commands {
   var body: some Commands {
     CommandGroup(after: .newItem) {
       Button("New Worker…") { space?.creating = true }
-        .keyboardShortcut("n", modifiers: [.command, .shift]).disabled(space?.online != true)
+        .keyboardShortcut("n", modifiers: [.command, .shift]).disabled(space?.online != true || space?.renderer != nil)
       Button("Open Pane in New Window") { if let pane = space?.pane { openWindow(value: pane) } }
         .keyboardShortcut("o", modifiers: [.command, .shift]).disabled(space?.pane == nil)
     }
     CommandGroup(after: .sidebar) {
-      Button(space?.sidebar == true ? "Hide Sidebar" : "Show Sidebar") { space?.sidebar.toggle() }
-        .keyboardShortcut("s", modifiers: [.command, .control])
-      Button("Search Workers") { space?.sidebar = true; space?.search = true }
-        .keyboardShortcut("k")
-      Button("Next Waiting Worker") { space?.nextWait() }
-        .keyboardShortcut("]", modifiers: [.command, .shift]).disabled(space?.board?.waiting.isEmpty != false)
-      Divider()
-      Button("Terminal") { space?.tab(terminal) }.keyboardShortcut("1").disabled(space?.worker == nil)
-      Button("Brief") { space?.tab(brief) }.keyboardShortcut("2")
-        .disabled(space?.worker?.panels.contains { $0.id == brief } != true)
-      Button("Changes") { space?.tab(changes) }.keyboardShortcut("3")
-        .disabled(space?.worker?.panels.contains { $0.id == changes } != true)
-      Button(space?.right == nil ? "Split View" : "Close Split View") { space?.split() }
-        .keyboardShortcut("\\").disabled(space?.left == nil)
-      Button("Focus Other Pane") { space?.focusOtherPane() }
-        .keyboardShortcut(.tab, modifiers: [.control]).disabled(space?.right == nil)
-      Button("Reload Pane") { if let space { space.reload[space.side, default: 0] += 1 } }.keyboardShortcut("r")
-      Menu("Renderer") {
-        ForEach(space?.renderers ?? []) { renderer in
-          Button(renderer.name) { if let space { space.show(.renderer(renderer.name), in: space.side) } }
-        }
+      if space?.renderer != nil {
+        Button("Back to Workers") { space?.backToWorkers() }.keyboardShortcut("[")
+      } else {
+        Button(space?.sidebar == true ? "Hide Sidebar" : "Show Sidebar") { space?.sidebar.toggle() }
+          .keyboardShortcut("s", modifiers: [.command, .control])
+        Button("Search Workers") { space?.sidebar = true; space?.search = true }
+          .keyboardShortcut("k")
+        Button("Next Waiting Worker") { space?.nextWait() }
+          .keyboardShortcut("]", modifiers: [.command, .shift]).disabled(space?.board?.waiting.isEmpty != false)
+        Divider()
+        Button("Terminal") { space?.tab(terminal) }.keyboardShortcut("1").disabled(space?.worker == nil)
+        Button("Brief") { space?.tab(brief) }.keyboardShortcut("2")
+          .disabled(space?.worker?.panels.contains { $0.id == brief } != true)
+        Button("Changes") { space?.tab(changes) }.keyboardShortcut("3")
+          .disabled(space?.worker?.panels.contains { $0.id == changes } != true)
+        Button(space?.right == nil ? "Split View" : "Close Split View") { space?.split() }
+          .keyboardShortcut("\\").disabled(space?.left == nil)
+        Button("Focus Other Pane") { space?.focusOtherPane() }
+          .keyboardShortcut(.tab, modifiers: [.control]).disabled(space?.right == nil)
+        Divider()
+        Button("Larger Text") { if let space { space.fontSize = min(26, space.fontSize + 1) } }.keyboardShortcut("=")
+        Button("Smaller Text") { if let space { space.fontSize = max(9, space.fontSize - 1) } }.keyboardShortcut("-")
+        Button("Actual Size") { space?.fontSize = 14 }.keyboardShortcut("0")
       }
       Divider()
-      Button("Larger Text") { if let space { space.fontSize = min(26, space.fontSize + 1) } }.keyboardShortcut("=")
-      Button("Smaller Text") { if let space { space.fontSize = max(9, space.fontSize - 1) } }.keyboardShortcut("-")
-      Button("Actual Size") { space?.fontSize = 14 }.keyboardShortcut("0")
+      Button(space?.renderer == nil ? "Reload Pane" : "Reload Renderer") { space?.reloadCurrent() }.keyboardShortcut("r")
+      Menu("Renderer") {
+        ForEach(space?.renderers ?? []) { renderer in
+          Button(renderer.name) { space?.openRenderer(renderer.name) }
+        }
+      }
     }
   }
 }
@@ -67,39 +72,58 @@ private struct WorkspaceView: View {
   @Environment(\.controlActiveState) private var active
 
   var body: some View {
-    HStack(spacing: 0) {
-      if space.sidebar {
-        Sidebar(space: space)
-        Divider()
-      }
-      VStack(spacing: 0) {
-        WindowBar(space: space)
-        Divider()
-        if let message = space.issue ?? space.disconnected ?? space.board?.problem {
-          HStack {
-            Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange)
-            Text(message).lineLimit(3).textSelection(.enabled)
-            Spacer()
-            if space.issue != nil {
-              Button("Dismiss") { space.issue = nil }
-            } else if space.disconnected != nil {
-              Button("Retry") { space.reconnect += 1 }
-            }
-          }
-          .font(.callout).padding(.vertical, 7).padding(.horizontal, 14).background(.orange.opacity(0.08))
+    let global = space.renderer != nil
+    ZStack {
+      // Keep the worker tree mounted so a renderer round trip preserves the PTY, split and composer.
+      HStack(spacing: 0) {
+        if space.sidebar {
+          Sidebar(space: space)
           Divider()
         }
-        content
-      }.frame(maxWidth: .infinity, maxHeight: .infinity)
+        VStack(spacing: 0) {
+          WindowBar(space: space)
+          Divider()
+          feedback
+          content
+        }.frame(maxWidth: .infinity, maxHeight: .infinity)
+      }
+      .opacity(global ? 0 : 1).allowsHitTesting(!global).accessibilityHidden(global)
+      if let name = space.renderer, let tower = space.tower {
+        VStack(spacing: 0) {
+          RendererBar(space: space, tower: tower, name: name)
+          Divider()
+          feedback
+          WebPane(tower: tower, page: .renderer(name), focused: true, token: space.focusToken) { space.issue = $0 }
+            .id(tower.renderer(name)).id(space.rendererReload)
+        }
+        .background(.background)
+      }
     }
     .frame(minWidth: space.sidebar ? 896 : 660, minHeight: 480)
     .ignoresSafeArea(.container, edges: .top)
     .focusedSceneValue(\.workspace, space)
-    .navigationTitle(space.worker?.callsign ?? "Tower Native")
+    .navigationTitle(space.renderer ?? space.worker?.callsign ?? "Tower Native")
     .task(id: space.reconnect) { await space.connect(initial: initial) }
     .onChange(of: active, initial: true) { _, value in space.activate(value == .key) }
     .sheet(isPresented: $space.creating) {
       if let board = space.board { NewWorker(space: space, board: board) }
+    }
+  }
+
+  @ViewBuilder private var feedback: some View {
+    if let message = space.issue ?? space.disconnected ?? space.board?.problem {
+      HStack {
+        Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange)
+        Text(message).lineLimit(3).textSelection(.enabled)
+        Spacer()
+        if space.issue != nil {
+          Button("Dismiss") { space.issue = nil }
+        } else if space.disconnected != nil {
+          Button("Retry") { space.reconnect += 1 }
+        }
+      }
+      .font(.callout).padding(.vertical, 7).padding(.horizontal, 14).background(.orange.opacity(0.08))
+      Divider()
     }
   }
 

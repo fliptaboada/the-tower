@@ -2,18 +2,13 @@ import AppKit
 import JavaScriptCore
 import Observation
 
-enum Pane: Codable, Hashable {
-  case worker(String, String)
-  case renderer(String)
+/** Only views of a worker can participate in a split. A renderer takes the entire window. */
+struct Pane: Codable, Hashable {
+  let workerID, view: String
 
-  var workerID: String? {
-    if case .worker(let id, _) = self { return id }
-    return nil
-  }
-
-  var view: String? {
-    if case .worker(_, let view) = self { return view }
-    return nil
+  init(_ workerID: String, _ view: String) {
+    self.workerID = workerID
+    self.view = view
   }
 }
 
@@ -43,6 +38,8 @@ final class Workspace: NSObject {
   var tower: Tower?
   var board: Board?
   var renderers: [Renderer] = []
+  private(set) var renderer: String?
+  private(set) var rendererReload = 0
   var disconnected: String?
   var issue: String?
   var reconnect = 0
@@ -65,7 +62,7 @@ final class Workspace: NSObject {
   private var keyWindow = false
   private var catalog: Task<Void, Never>?
 
-  var pane: Pane? { side == .right ? right : left }
+  var pane: Pane? { renderer == nil ? (side == .right ? right : left) : nil }
   var worker: Worker? { board?.worker(pane?.workerID) }
   var online: Bool { tower != nil && board != nil && disconnected == nil }
 
@@ -123,13 +120,31 @@ final class Workspace: NSObject {
     }
   }
 
+  func openRenderer(_ name: String) {
+    search = false
+    renderer = name
+    reportSelection()
+    focusToken += 1
+  }
+
+  func backToWorkers() {
+    renderer = nil
+    focus(side)
+    focusToken += 1
+  }
+
+  func reloadCurrent() {
+    if renderer != nil { rendererReload += 1 }
+    else { reload[side, default: 0] += 1 }
+  }
+
   func activate(_ active: Bool) {
     keyWindow = active
     if active { acted() }
   }
 
   func acted() {
-    guard keyWindow, let tower, online, board?.active != viewer, !activeRequest else { return }
+    guard renderer == nil, keyWindow, let tower, online, board?.active != viewer, !activeRequest else { return }
     activeRequest = true
     Task {
       defer { activeRequest = false }
@@ -153,14 +168,14 @@ final class Workspace: NSObject {
   }
 
   func focus(_ next: Side) {
-    guard next == .left || right != nil else { return }
+    guard renderer == nil, next == .left || right != nil else { return }
     side = next
     acted()
     reportSelection()
   }
 
   func focusOtherPane() {
-    guard right != nil else { return }
+    guard renderer == nil, right != nil else { return }
     search = false
     focus(side == .left ? .right : .left)
     focusToken += 1
@@ -173,21 +188,19 @@ final class Workspace: NSObject {
     focusToken += 1
   }
 
-  func select(_ card: Worker) { show(.worker(card.id, card.initialView), in: side) }
+  func select(_ card: Worker) { show(Pane(card.id, card.initialView), in: side) }
 
   func tab(_ name: String) {
     guard let id = pane?.workerID else { return }
-    show(.worker(id, name), in: side)
+    show(Pane(id, name), in: side)
   }
 
   func split() {
-    guard let left else { return }
+    guard renderer == nil, let left else { return }
     if right != nil { return close(.right) }
     if let card = board?.worker(left.workerID) {
       let second = left.view == terminal && card.panels.contains(where: { $0.id == brief }) ? brief : terminal
-      right = .worker(card.id, second)
-    } else if let first = board?.workers.first {
-      right = .worker(first.id, first.initialView)
+      right = Pane(card.id, second)
     }
   }
 

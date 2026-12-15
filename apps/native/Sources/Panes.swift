@@ -1,25 +1,54 @@
 import SwiftUI
 
-struct RendererMenu<Label: View>: View {
+struct RendererMenu<Content: View>: View {
   let space: Workspace
-  @ViewBuilder let label: () -> Label
+  @ViewBuilder let label: () -> Content
 
   var body: some View {
     Menu {
-      if space.left != nil {
-        Section("Open Beside") { items(.right) }
+      ForEach(space.renderers) { renderer in
+        Button { space.openRenderer(renderer.name) } label: {
+          if space.renderer == renderer.name {
+            Label(renderer.name, systemImage: "checkmark")
+          } else { Text(renderer.name) }
+        }
       }
-      Section("Open Here") { items(space.side) }
       Divider()
       Button("Refresh Renderers") { space.refreshRenderers() }
     } label: { label() }
     .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).disabled(!space.online)
   }
+}
 
-  @ViewBuilder private func items(_ side: Side) -> some View {
-    ForEach(space.renderers) { renderer in
-      Button(renderer.name) { space.show(.renderer(renderer.name), in: side) }
+struct RendererBar: View {
+  let space: Workspace
+  let tower: Tower
+  let name: String
+
+  var body: some View {
+    HStack(spacing: 8) {
+      Button { space.backToWorkers() } label: {
+        HStack(spacing: 5) {
+          Image(systemName: "chevron.left").font(.caption.weight(.bold))
+          Text("Workers").fontWeight(.medium)
+        }.frame(height: 28).contentShape(Rectangle())
+      }
+      .buttonStyle(.plain).help("Back to workers  ⌘[")
+      Spacer()
+      SymbolButton(name: "arrow.clockwise", title: "Reload renderer  ⌘R") { space.reloadCurrent() }
+      SymbolButton(name: "safari", title: "Open in browser") { NSWorkspace.shared.open(tower.renderer(name)) }
     }
+    .padding(.leading, 84).padding(.trailing, 12).frame(height: 40)
+    .overlay {
+      RendererMenu(space: space) {
+        HStack(spacing: 6) {
+          Image(systemName: "square.3.layers.3d").foregroundStyle(.secondary)
+          Text(name).font(.headline).lineLimit(1)
+          Image(systemName: "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(.secondary)
+        }.frame(height: 28).contentShape(Rectangle())
+      }
+    }
+    .background(WindowDragArea())
   }
 }
 
@@ -47,7 +76,7 @@ private struct PanelMenu: View {
     let choices = tabs(card)
     Menu {
       ForEach(choices) { panel in
-        Button { space.show(.worker(card.id, panel.id), in: side) } label: {
+        Button { space.show(Pane(card.id, panel.id), in: side) } label: {
           Label(panel.label, systemImage: symbol(panel.id))
         }
       }
@@ -94,14 +123,13 @@ struct WindowBar: View {
         Divider()
         Menu("Renderers") {
           ForEach(space.renderers) { entry in
-            Button(entry.name) { space.show(.renderer(entry.name), in: space.side) }
+            Button(entry.name) { space.openRenderer(entry.name) }
           }
         }
         if let tower = space.tower {
           Button("Open in Browser") {
             var url = tower.home
             if let card = space.worker { url = URL(string: "#" + card.id, relativeTo: tower.renderer("page"))!.absoluteURL }
-            if case .renderer(let name) = space.pane { url = tower.renderer(name) }
             NSWorkspace.shared.open(url)
           }
         }
@@ -132,11 +160,6 @@ struct WindowBar: View {
           Text(card.status)
         }.font(.caption).foregroundStyle(.secondary).lineLimit(1)
       }
-    } else if case .renderer(let name) = space.pane {
-      VStack(alignment: .leading, spacing: 3) {
-        Text(name).font(.headline)
-        Text("Renderer").font(.caption).foregroundStyle(.secondary)
-      }
     } else {
       Text("Tower").font(.headline)
     }
@@ -158,7 +181,7 @@ struct PaneView: View {
   let side: Side
   @State private var mode = "Connecting…"
   private var card: Worker? { space.board?.worker(pane.workerID) }
-  private var focused: Bool { space.side == side && !space.search && !space.creating }
+  private var focused: Bool { space.renderer == nil && space.side == side && !space.search && !space.creating }
 
   var body: some View {
     VStack(spacing: 0) {
@@ -172,14 +195,15 @@ struct PaneView: View {
         .id(space.reload[side] ?? 0)
     }
     .frame(minWidth: 290, maxWidth: .infinity, maxHeight: .infinity)
-    .background(PanePress { if space.side != side { space.focus(side) } else { space.acted() } })
+    .background(PanePress {
+      guard space.renderer == nil else { return }
+      if space.side != side { space.focus(side) } else { space.acted() }
+    })
   }
 
   @ViewBuilder private var surface: some View {
-    if case .renderer = pane {
-      web
-    } else if let card, let current = pane.view {
-      if current == terminal {
+    if let card {
+      if pane.view == terminal {
         VStack(spacing: 0) {
           TerminalPane(tower: tower, id: card.id, fontSize: space.fontSize,
                        focused: focused, token: space.focusToken,
@@ -204,7 +228,7 @@ struct PaneView: View {
           .padding(.horizontal, 16).frame(height: 32).background(.white.opacity(0.04)).help(mode)
         }
         .background(Color(nsColor: enamel))
-      } else if card.panels.contains(where: { $0.id == current }) {
+      } else if card.panels.contains(where: { $0.id == pane.view }) {
         web
       } else {
         ContentUnavailableView("View unavailable", systemImage: "puzzlepiece.extension",
@@ -217,7 +241,7 @@ struct PaneView: View {
   }
 
   private var web: some View {
-    WebPane(tower: tower, pane: pane, focused: focused, token: space.focusToken) { space.issue = $0 }
+    WebPane(tower: tower, page: .worker(pane), focused: focused, token: space.focusToken) { space.issue = $0 }
   }
 
   private var paneBar: some View {
@@ -226,25 +250,19 @@ struct PaneView: View {
         ForEach(space.board?.floors ?? []) { floor in
           Section(floor.name) {
             ForEach(floor.cards) { worker in
-              Button(worker.callsign) { space.show(.worker(worker.id, worker.initialView), in: side) }
+              Button(worker.callsign) { space.show(Pane(worker.id, worker.initialView), in: side) }
             }
-          }
-        }
-        Section("Renderers") {
-          ForEach(space.renderers) { renderer in
-            Button(renderer.name) { space.show(.renderer(renderer.name), in: side) }
           }
         }
       } label: {
         HStack(spacing: 6) {
           if let card { Lamp(card: card); Text(card.callsign) }
-          else if case .renderer(let name) = pane { Label(name, systemImage: "square.3.layers.3d") }
           else { Text("Choose worker") }
         }.font(.system(size: 12, weight: .semibold)).lineLimit(1)
       }.menuStyle(.borderlessButton).fixedSize()
       Spacer(minLength: 1)
-      if let card, let current = pane.view {
-        PanelMenu(space: space, card: card, current: current, side: side)
+      if let card {
+        PanelMenu(space: space, card: card, current: pane.view, side: side)
       }
       SymbolButton(name: "xmark", title: "Close pane") { space.close(side) }.scaleEffect(0.8)
     }

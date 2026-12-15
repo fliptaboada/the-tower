@@ -3,8 +3,13 @@ import WebKit
 
 /** WebKit exists only for a selected view module or a renderer. It gets the normal Tower origin and no native bridge. */
 struct WebPane: NSViewRepresentable {
+  enum Page {
+    case worker(Pane)
+    case renderer(String)
+  }
+
   let tower: Tower
-  let pane: Pane
+  let page: Page
   let focused: Bool
   let token: Int
   let report: (String) -> Void
@@ -17,7 +22,7 @@ struct WebPane: NSViewRepresentable {
     web.uiDelegate = context.coordinator
     web.allowsBackForwardNavigationGestures = true
     web.underPageBackgroundColor = .windowBackgroundColor
-    context.coordinator.load(pane, in: web)
+    context.coordinator.load(page, in: web)
     return web
   }
 
@@ -46,7 +51,7 @@ struct WebPane: NSViewRepresentable {
   @MainActor final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
     let tower: Tower
     let report: (String) -> Void
-    var page: Pane?
+    var page: Page?
     var token: Int?
     var focused = false
 
@@ -55,15 +60,15 @@ struct WebPane: NSViewRepresentable {
       self.report = report
     }
 
-    func load(_ pane: Pane, in web: WKWebView) {
-      page = pane
-      switch pane {
+    func load(_ destination: Page, in web: WKWebView) {
+      page = destination
+      switch destination {
       case .renderer(let name):
         web.load(URLRequest(url: tower.renderer(name)))
-      case .worker(let id, let view):
+      case .worker(let pane):
         do {
           let html = try String(contentsOf: Bundle.main.url(forResource: "panel", withExtension: "html")!, encoding: .utf8)
-          let address = try JSONEncoder().encode([id, view]).base64EncodedString()
+          let address = try JSONEncoder().encode([pane.workerID, pane.view]).base64EncodedString()
           web.loadHTMLString(html.replacingOccurrences(of: "PANEL_ADDRESS", with: address), baseURL: tower.home)
         } catch { report(error.localizedDescription) }
       }
