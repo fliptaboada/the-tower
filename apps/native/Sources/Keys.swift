@@ -62,6 +62,7 @@ extension Workspace {
     guard flags == .command else { return false }
     if event.isARepeat, ["KeyT", "KeyW", "KeyR"].contains(code) { return true }
     switch code {
+    case "Comma": settings = .config; return true
     case "KeyT": browser.open(nil); return true
     case "KeyL": focusAddress(); return true
     case "KeyR": reloadCurrent(); return true
@@ -156,6 +157,7 @@ struct WindowShortcuts: NSViewRepresentable {
 
     override func viewDidMoveToWindow() {
       super.viewDidMoveToWindow()
+      space?.window = window
       if let monitor { NSEvent.removeMonitor(monitor); self.monitor = nil }
       guard window != nil else { return }
       monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
@@ -178,6 +180,7 @@ struct WindowShortcuts: NSViewRepresentable {
   func makeNSView(context: Context) -> Monitor { Monitor() }
   func updateNSView(_ monitor: Monitor, context: Context) {
     monitor.space = space
+    space.window = monitor.window
     monitor.openWindow = openWindow
   }
 }

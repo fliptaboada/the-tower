@@ -4,30 +4,39 @@ extension Workspace {
   /** The shell-here command is shared by the keymap and client commands. Reattach by
    * checkout just like the page, even when the shell was started in another renderer. */
   func showShell(for card: Worker) {
-    guard let tower, let board, online, !openingShell else { return }
+    guard let board, online, !openingShell else { return }
     select(card)
     if let found = board.shells.first(where: { $0.cwd == card.cwd }) {
-      shellID = found.id
-      shellFocused = true
-      return
+      return showShell(found.id)
     }
     guard let offer = board.floors.first(where: { $0.id == card.project })?.shell else {
       issue = "Shells are unavailable on \(card.floor). Check that Tower’s terms daemon is running."
       return
     }
+    startShell(offer, cwd: card.cwd)
+  }
+
+  func showShell(_ id: String) {
+    shellID = id
+    search = false
+    shellFocused = true
+    focusToken += 1
+  }
+
+  func startShell(_ offer: Worker.Action.Call, cwd: String) {
+    guard let tower, online, !openingShell else { return }
+    let original = left?.workerID
     openingShell = true
     Task {
       defer { openingShell = false }
       do {
         struct Started: Decodable { let id: String }
         var fields = offer.body
-        fields["cwd"] = card.cwd
+        fields["cwd"] = cwd
         let reply = try await tower.post(offer.route, fields)
         let started = try JSONDecoder().decode(Started.self, from: reply)
-        guard worker?.id == card.id else { return }
-        shellID = started.id
-        shellFocused = true
-        focusToken += 1
+        guard left?.workerID == original else { return }
+        showShell(started.id)
       } catch { issue = error.localizedDescription }
     }
   }

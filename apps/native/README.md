@@ -4,7 +4,7 @@ The preview opens a live worker in its runtime’s terminal. The sidebar, dock, 
 browser controls and terminal are native. Brief, Changes, Shown and compatible extension views use Tower’s own web modules.
 The existing `tower app` stays available independently.
 
-![Native terminal and Brief side by side in a sandbox session](preview.png)
+![A pinned document next to its worker’s terminal, with running subtasks inside the worker card](sidebar.png)
 
 ## Try it
 
@@ -31,7 +31,7 @@ if needed. Closing the app leaves workers running.
 - Choose **Terminal** (⌘1), **Brief** (⌘2) or **Changes** (⌘3) directly in the toolbar.
   Extensions appear beside them as space permits. The arrow lists the remaining worker views.
   Narrow windows use icons for the core views.
-- **⌘ + backslash** opens two views of one worker, initially Terminal and Brief when available.
+- **⌘ + backslash** opens two views of one worker, initially [Terminal and Brief](preview.png) when available.
   Each pane has its own switcher. A dimmed choice is open on the other side. The accent line
   marks the focused pane. **⌃Tab** moves focus. View shortcuts and shared file tabs open beside
   Terminal, or in the focused pane when neither side shows Terminal. A shortcut to a visible
@@ -54,6 +54,37 @@ Drag one or more local files from Finder onto a live terminal. The pane outlines
 Dropping takes control and pastes the paths in order. You decide when to press Return. The runtime
 can recognize a pasted image path when it supports bracketed paste. The [shell quotes paths](drop.png)
 with spaces and punctuation. Names containing line breaks or control characters are refused.
+
+## Floors, pins and the menu bar
+
+Right-click a floor name or click its [**…** menu](floor-menu.png) to start a worker, open its archive, browse kept
+items and shelf pages, or work in a repo or worktree. Pick a directory to start or reattach a shell,
+open your editor, reveal it in Finder or copy its path. **Tidy** and **Resume Stranded Workers** show
+a review first. If a plan changes, reopen the menu to see the new list.
+
+With Pins enabled, use **Pin to sidebar** on a worker or a shown file. **Pinned** sits above the floors.
+Click the pin count beside search to return to the list from any scroll position. Click a document
+to open its latest showing. **×** removes the pin and keeps the worker or file available.
+Running subagents appear inside their worker’s card. A separate hired worker has its own card.
+
+The building in the Mac menu bar counts undismissed waits across floors. Open it to jump to a
+worker or dismiss a request. Supported runtimes let you answer a single-choice question or review
+a command in full and choose **Deny** or **Allow Once**. For other requests, click **Open** to use
+the worker’s terminal. Closing the last window leaves the menu available until you quit.
+
+![Two sandbox requests in the Mac menu bar](inbox.png)
+
+## Config and installed extensions
+
+The buttons at the bottom of the sidebar stay in place as you scroll. Both are also in the app menu.
+[**Config**](config.png) (**⌘,**) adjusts this window’s appearance, terminal text size, sidebar and dock.
+**Reveal** locates this Tower’s config in Finder. **Edit** opens the file in your configured editor.
+
+**Extensions** shows installed versions, source and running status. Search by name, identifier,
+version or status, or type `local` or `bundled`. Click an entry for its details in the Tower page.
+**⌘[** returns to the workers.
+
+![Installed extensions filtered to local entries](installed.png)
 
 ## Extension actions and badges
 
@@ -168,14 +199,17 @@ Try each pane’s switcher. Dismiss and restore a wait and confirm the worker st
 Drop two files, one with a space in its name, into the worker terminal and a shell. Check that
 both paths appear in order and stay on the input line. Repeat in a second window in Watching mode.
 With Pins enabled, pin and unpin another worker and a shown document from their menus.
+Right-click a floor while a worker on another floor is selected. Compare the menu with its **…**.
+Open a worker from the menu bar, minimize the window and open it again. Check the settings
+buttons at the narrowest sidebar width with the dock hidden.
 With Tab Line enabled, pin **Name tab** to the header, save a name with Return, then try
 canceling another change with Escape. Search for the saved name and narrow the sidebar.
 The sandbox uses stand-in runtimes. Its worker terminals are real PTYs.
 
 ## Preview limits
 
-The app connects to an existing local Tower. It leaves notifications, the menu bar, management of
-worktrees and the full settings UI to the existing app or page. Web panels load on demand.
+The app connects to an existing local Tower. Use the existing app or page for notifications,
+advanced worktree management and the full settings UI. Web panels load on demand.
 Each pane keeps the worker’s visited views and four recent files mounted until you switch workers,
 reload or close the pane. A file closed or opened on the other side leaves that pane’s cache.
 A worker view appears when the preview supplies the kit members it requires. Views that rely on

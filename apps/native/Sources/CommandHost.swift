@@ -89,14 +89,7 @@ final class CommandHost: NSObject, WKNavigationDelegate, Identifiable {
   }
 
   private func showPage(_ hash: String?) {
-    guard let space else { return }
-    let base = tower.renderer("page")
-    guard let hash, hash.hasPrefix("#"), let address = URL(string: hash, relativeTo: base) else {
-      space.notice = "No view is available for this item."
-      return
-    }
-    space.rendererLocations[base] = address.absoluteURL
-    space.openRenderer("page")
+    space?.openPage(hash ?? "")
   }
 
   func cancel() {

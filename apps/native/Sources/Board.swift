@@ -4,7 +4,7 @@ import JavaScriptCore
 struct Worker: Decodable, Identifiable, Equatable {
   let id, callsign, project, floor, runtime, cwd, branch: String
   let title, status, word, attention, worktree: String
-  let live, onDuty: Bool
+  let live, onDuty, askAnswers: Bool
   let actions: [Action]
   let offDuty: String?
   let gist: Gist?
@@ -65,6 +65,7 @@ struct Floor: Decodable, Identifiable, Equatable {
   let color: String?
   let spawn: Bool
   let shell: Worker.Action.Call?
+  let menu: FloorMenuData
   let cards: [Worker]
   let rows: [CrewRow]
 }
@@ -80,10 +81,11 @@ struct CrewRow: Decodable, Identifiable, Equatable {
 
 struct Board: Decodable, Equatable {
   let adds: [String: Contributions]
+  let pins: [SidebarPin]
   let shells: [Shell]
   let shellHistory: Int
 
-  struct Shell: Decodable, Equatable {
+  struct Shell: Decodable, Identifiable, Equatable {
     let id, cwd: String
   }
   let floors: [Floor]
@@ -92,7 +94,8 @@ struct Board: Decodable, Equatable {
   let keys: [String: [String]]
   let runtimes: [Runtime]
   let active, selected: String?
-  let extensions: [String]
+  let config: String
+  let extensions: [InstalledExtension]
   let titles: [String: String]
   let dock: DockPreferences?
   let problem: String?
@@ -100,6 +103,8 @@ struct Board: Decodable, Equatable {
   struct Wait: Decodable, Equatable {
     let id, key: String
     let since: Double
+    let call: String?
+    let asked: WaitPrompt?
   }
 
   struct Runtime: Decodable, Identifiable, Equatable {
@@ -107,7 +112,19 @@ struct Board: Decodable, Equatable {
   }
 
   var workers: [Worker] { floors.flatMap(\.cards) }
-  func worker(_ id: String?) -> Worker? { workers.first { $0.id == id } }
+  func worker(_ id: String?) -> Worker? {
+    guard let id else { return nil }
+    return floors.lazy.flatMap(\.cards).first { $0.id == id }
+  }
+}
+
+/** A document keeps its pin when the worker shows the same target again. */
+struct SidebarPin: Decodable, Equatable, Identifiable {
+  let session, worker, callsign, floor, title: String
+  let target, subject, note, page: String?
+  let at: Double
+
+  var id: String { "pin:" + session + (target.map { "|" + $0 } ?? "") }
 }
 
 /** A worker, floor or showing can receive the same command more than once with different arguments. */

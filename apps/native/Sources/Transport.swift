@@ -24,6 +24,11 @@ struct Tower: Equatable {
 
   func renderer(_ name: String) -> URL { home.appending(path: "r/\(name)/") }
 
+  func origins() async throws -> [String: String] {
+    let request = URLRequest(url: home.appending(path: "origins"), cachePolicy: .reloadIgnoringLocalCacheData)
+    return try JSONDecoder().decode([String: String].self, from: await answer(request))
+  }
+
   func renderers() async throws -> [Renderer] {
     struct Reply: Decodable { let renderers: [Renderer] }
     let data = try await answer(URLRequest(url: home.appending(path: "renderers"), cachePolicy: .reloadIgnoringLocalCacheData))

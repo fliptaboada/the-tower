@@ -16,7 +16,7 @@ enum Side { case left, right }
 
 /** Fold the stream and changes to the viewer's layout in order, off the UI thread. Reuse the
  * held snapshot when the viewer pins an action, even when the Tower is completely idle. */
-private actor BoardReader {
+actor BoardReader {
   private let read: JSValue
   private var previous: String?
   private let receive: @MainActor (Board) -> Void
@@ -49,11 +49,16 @@ private actor BoardReader {
 @MainActor @Observable
 final class Workspace: NSObject {
   let viewer = UUID().uuidString
+  @ObservationIgnored weak var window: NSWindow?
   var tower: Tower?
   var board: Board?
   private(set) var store: ViewerStore?
   @ObservationIgnored private var reader: BoardReader?
   var confirmation: WorkerRequest?
+  var settings: SettingsPage?
+  var appearance = WindowAppearance.system
+  var floorReview: FloorReview?
+  var origins: [String: String] = [:]
   var extensionConfirmation: ExtensionRequest?
   var runningExtension = false
   var command: CommandHost?
@@ -210,6 +215,19 @@ final class Workspace: NSObject {
     renderer = name
     reportSelection()
     focusToken += 1
+  }
+
+  /** Native controls hand a page-specific destination to the existing full-window renderer. */
+  func openPage(_ hash: String) {
+    guard let tower else { return }
+    let base = tower.renderer("page")
+    guard hash.hasPrefix("#"), let url = URL(string: hash, relativeTo: base) else {
+      notice = "No view is available for this item."
+      return
+    }
+    rendererLocations[base] = url.absoluteURL
+    if renderer == "page" { rendererReload += 1 }
+    openRenderer("page")
   }
 
   func backToWorkers() {
@@ -433,7 +451,7 @@ final class Workspace: NSObject {
     creating = false
   }
 
-  private func selectArriving(_ data: Data) throws {
+  func selectArriving(_ data: Data) throws {
     struct Spawned: Decodable { let id: String }
     let id = try JSONDecoder().decode(Spawned.self, from: data).id
     query = ""

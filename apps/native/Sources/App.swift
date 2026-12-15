@@ -8,7 +8,7 @@ import SwiftUI
   init() { NSWindow.allowsAutomaticWindowTabbing = false }
 
   var body: some Scene {
-    WindowGroup("Tower Native", for: Pane.self) { $initial in
+    WindowGroup("Tower Native", id: "workspace", for: Pane.self) { $initial in
       WorkspaceView(initial: initial, current: $current)
     }
     .windowToolbarStyle(.unified(showsTitle: false))
@@ -20,6 +20,10 @@ import SwiftUI
 private struct TowerCommands: Commands {
   @Binding var space: Workspace?
   var body: some Commands {
+    CommandGroup(replacing: .appSettings) {
+      Button("Config…") { space?.settings = .config }.keyboardShortcut(",").disabled(space == nil)
+      Button("Extensions…") { space?.settings = .extensions }.disabled(space == nil)
+    }
     CommandGroup(after: .newItem) { FileActions(space: $space) }
     CommandGroup(after: .sidebar) { ViewActions(space: $space) }
     CommandMenu("Dock") { DockActions(space: $space) }
@@ -111,6 +115,7 @@ private struct WorkspaceView: View {
   let initial: Pane?
   @Binding var current: Workspace?
   @State private var space = Workspace()
+  @Environment(\.openWindow) private var openWindow
   @Environment(\.controlActiveState) private var active
   @Environment(\.colorScheme) private var scheme
 
@@ -149,11 +154,19 @@ private struct WorkspaceView: View {
     .task(id: space.store?.layout) {
       if let layout = space.store?.layout { await space.applyLayout(layout) }
     }
+    .onAppear { StatusItem.shared.track(space, openWindow: openWindow) }
+    .onChange(of: space.online) { _, online in
+      if online { StatusItem.shared.ready(space) }
+    }
     .onChange(of: active, initial: true) { _, value in
-      if value == .key { current = space }
+      if value == .key {
+        current = space
+        StatusItem.shared.track(space, openWindow: openWindow)
+      }
       space.activate(value == .key)
     }
     .onDisappear {
+      StatusItem.shared.remove(space)
       if current === space { current = nil }
       space.command?.cancel()
       space.closeBrowser()
@@ -168,6 +181,7 @@ private struct WorkspaceView: View {
       Text(request.detail)
     }
     .modifier(ExtensionDialogs(space: space))
+    .modifier(SettingsDialogs(space: space))
     .sheet(isPresented: $space.creating, onDismiss: { space.newWorkerFloor = nil }) {
       if let board = space.board { NewWorker(space: space, board: board) }
     }

@@ -11,6 +11,7 @@
     "hub/apps/macos/Sources/Browser.swift#Browser", "hub/apps/macos/Sources/BrowserSocket.swift#BrowserSocket",
     "hub/scripts/build-native.ts", "hub/apps/native/Sources/Workspace.swift#Workspace", "hub/apps/native/Sources/Transport.swift#Tower", "hub/apps/native/Sources/Terminal.swift#TerminalSurface", "hub/apps/native/core.ts#boardReader", "hub/apps/native/core.ts#crewsOn", "hub/apps/native/Sources/Sidebar.swift#Sidebar", "hub/apps/native/Sources/WorkerMenu.swift#WorkerMenu", "hub/apps/native/core.ts#workerActions", "hub/apps/native/Sources/ViewerStore.swift#ViewerStore", "hub/apps/native/core.ts#terminalReader", "hub/src/shared/term-view.ts#termHandlers", "hub/src/shared/termkeys.ts#terminalBytes", "hub/apps/native/Sources/WebPane.swift#WebPane", "hub/apps/native/panel.html",
     "hub/apps/native/core.ts#contributions", "hub/apps/native/Sources/Contributions.swift#ExtensionMenu", "hub/apps/native/Sources/Contributions.swift#HeaderContributions", "hub/apps/native/Sources/CommandHost.swift#CommandHost", "hub/apps/native/command.html", "hub/apps/native/Sources/ShellPane.swift#ShellPane",
+    "hub/apps/native/core.ts#floorMenu", "hub/apps/native/Sources/FloorMenu.swift#FloorMenu", "hub/apps/native/core.ts#sidebarPins", "hub/apps/native/Sources/PinnedSection.swift#PinnedSection", "hub/apps/native/Sources/Settings.swift#SettingsDialogs", "hub/apps/native/core.ts#menuWait", "hub/apps/native/Sources/StatusItem.swift#StatusItem",
     "hub/apps/native/Sources/Panes.swift#WorkerPanes", "hub/apps/native/Sources/Panes.swift#WindowBar", "hub/apps/native/Sources/Panes.swift#WorkerHeader", "hub/apps/native/Sources/Shown.swift#ShownTabs", "hub/apps/native/Sources/Dock.swift#NativeDock", "hub/apps/native/Sources/BrowserPane.swift#BrowserBar"]
 }
 ---
@@ -100,10 +101,26 @@ acts on the chosen card. [Worker actions](ref:hub/apps/native/core.ts#workerActi
 offered by the board ([[board-verbs]]), including the running crew in the order it must go home.
 Send home and Let go ask for confirmation and check the offer again before acting.
 
+Each worker has its own lazy row. Running subagent descriptions share the card with its
+badges and lines. The [floor menu](ref:hub/apps/native/Sources/FloorMenu.swift#FloorMenu) acts
+on the clicked floor. Its [offers](ref:hub/apps/native/core.ts#floorMenu) include archive and
+collection addresses, shelf entries, repo and worktree directories and the calls to review before
+Tidy or resuming stranded workers. The [pinned list](ref:hub/apps/native/Sources/PinnedSection.swift#PinnedSection)
+reads the [Pins projection](ref:hub/apps/native/core.ts#sidebarPins) from the board. Documents
+follow their latest showing. The app opens archived items through the page.
+[Settings](ref:hub/apps/native/Sources/Settings.swift#SettingsDialogs) gives each window its own
+appearance, text size and visibility controls. The config path and installed extension versions
+and states come from the board. An extension’s details open in the page.
+
 The inbox lists the board’s waits by age above the floors. The [viewer’s dismissals](ref:hub/apps/native/Sources/ViewerStore.swift#ViewerStore)
 apply to individual wait keys, including when stepping to the next wait. One WebKit reader for
 the app’s windows at that origin listens to `tower.store` without another board connection. The same
 dismissals reach the renderers inside the app ([[viewer-prefs]]). A worker’s next wait has a new key.
+One [menu bar inbox](ref:hub/apps/native/Sources/StatusItem.swift#StatusItem) follows the front
+window’s board and reads its own stream only while no workspace is open. It can restore a worker
+in a minimized or new window. Its [inline replies](ref:hub/apps/native/core.ts#menuWait) cover a
+single-choice question or a command shown in full, sent by call ID through `ask/answer`. Other
+dialogs open in the terminal.
 
 The native [contributions](ref:hub/apps/native/core.ts#contributions) for workers, floors and shown
 files use the board’s additions and subject commands ([[extensions]]). The [menu](ref:hub/apps/native/Sources/Contributions.swift#ExtensionMenu)
