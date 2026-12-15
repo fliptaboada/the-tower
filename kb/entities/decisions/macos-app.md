@@ -129,6 +129,10 @@ The header matches the dock, which handles global renderer selection.
 The [AppKit terminal](ref:hub/apps/native/Sources/Terminal.swift#TerminalSurface) presents the runtime’s
 actual PTY over `/mux`. It executes the [same rules](ref:hub/src/shared/term-view.ts#termHandlers) for
 watching, taking control and resizing as the [[web-tower]]. This matters when both clients show one worker.
+The terminal accepts local file URLs only while connected to a live PTY. A drop takes control
+and pastes the paths without Return. Bracketed worker pastes preserve literal paths, while
+shells get quoted words. Contiguous input effects share an ordered write, flushed before a resize
+or close, so a wheel gesture can send several mouse reports together.
 Each [workspace](ref:hub/apps/native/Sources/Workspace.swift#Workspace) has one worker selection.
 A [split](ref:hub/apps/native/Sources/Panes.swift#WorkerPanes) keeps its proportions as its two views
 follow that selection. Terminal, Brief, Changes and extension views share a switcher in the header

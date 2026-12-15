@@ -53,6 +53,16 @@ enum TerminalTopic {
   var history: Int {
     switch self { case .worker: 0; case .shell(_, let lines): lines }
   }
+
+  private static let shellWord = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "_@%+=:,./-"))
+
+  /** A runtime can recognize an image when the entire paste is its literal path.
+   * In a shell or plain terminal, keep each path a single shell word. */
+  fileprivate func droppedPath(_ path: String, bracketed: Bool) -> String {
+    if case .worker = self, bracketed { return path }
+    if path.unicodeScalars.allSatisfy(Self.shellWord.contains) { return path }
+    return "'" + path.replacingOccurrences(of: "'", with: "'\\''", options: .literal) + "'"
+  }
 }
 
 /** The host and terms daemons own the PTYs. The surface watches one mux topic at a time. */
@@ -64,6 +74,7 @@ final class TerminalSurface: NSView, TerminalViewDelegate {
   private var dispatch: JSValue?
   private var reader: Task<Void, Never>?
   private var writer: Task<Void, Never>?
+  private var pendingKeys = ""
   private var monitor: Any?
   private var connected = false
   private let key: (NSEvent) -> KeyAction
@@ -119,6 +130,62 @@ final class TerminalSurface: NSView, TerminalViewDelegate {
     }
   }
 
+  /** Register the full pane, including the unused space beside a scaled watching
+   * terminal. A drag hovering over it must never resize the shared PTY. */
+  private var dropTarget: RuntimeView? {
+    guard connected, registeredDraggedTypes.contains(.fileURL), let window, window.attachedSheet == nil else { return nil }
+    return emulator
+  }
+
+  private func stopAcceptingFiles() {
+    unregisterDraggedTypes()
+    layer?.borderWidth = 0
+  }
+
+  override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+    let accept = dropTarget != nil && sender.draggingSourceOperationMask.contains(.copy)
+      && sender.draggingPasteboard.availableType(from: [.fileURL]) != nil
+    layer?.borderColor = NSColor.controlAccentColor.cgColor
+    layer?.borderWidth = accept ? 2 : 0
+    return accept ? .copy : []
+  }
+
+  override func draggingExited(_ sender: NSDraggingInfo?) {
+    layer?.borderWidth = 0
+  }
+
+  override func draggingEnded(_ sender: NSDraggingInfo) {
+    layer?.borderWidth = 0
+  }
+
+  override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+    layer?.borderWidth = 0
+    return sender.draggingSourceOperationMask.contains(.copy) && pasteDroppedFiles(sender.draggingPasteboard)
+  }
+
+  /** Finder already supplies local paths. Paste each one separately, just like the
+   * web terminal, leaving the clipboard and the user's Return key alone. */
+  func pasteDroppedFiles(_ board: NSPasteboard) -> Bool {
+    guard let view = dropTarget, let input = view.terminalInputStateSnapshot(),
+          let files = board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL],
+          !files.isEmpty else { return false }
+    let paths = files.map(\.path)
+    // A newline in a filename would submit input on an unbracketed terminal.
+    guard paths.allSatisfy({ path in
+      !path.contains(where: \.isNewline) && !path.unicodeScalars.contains { $0.properties.generalCategory == .control }
+    }) else {
+      report("A file path contains a line break or control character. Rename it before dropping it here.")
+      return false
+    }
+    view.press?()
+    window?.makeFirstResponder(view)
+    for (i, path) in paths.enumerated() {
+      if i > 0 { view.pasteText(" ") }
+      view.pasteText(topic.droppedPath(path, bracketed: input.bracketedPasteMode))
+    }
+    return true
+  }
+
   override func layout() {
     super.layout()
     guard bounds.width > 24, bounds.height > 24, bounds.size != lastSize else { return }
@@ -171,6 +238,7 @@ final class TerminalSurface: NSView, TerminalViewDelegate {
         } catch {
           guard !Task.isCancelled else { return }
           self?.connected = false
+          self?.stopAcceptingFiles()
           self?.status(TerminalStatus(text: "Reconnecting · \(error.localizedDescription)"))
           try? await Task.sleep(for: .seconds(2))
         }
@@ -179,6 +247,8 @@ final class TerminalSurface: NSView, TerminalViewDelegate {
   }
 
   func close() {
+    stopAcceptingFiles()
+    flushKeys()
     reader?.cancel()
     emulator?.terminalDelegate = nil
     if let monitor { NSEvent.removeMonitor(monitor) }
@@ -200,6 +270,7 @@ final class TerminalSurface: NSView, TerminalViewDelegate {
         others = false
       }
       connected = true
+      if exited { stopAcceptingFiles() } else { registerForDraggedTypes([.fileURL]) }
       event(["type": "snapshot", "cols": cols, "rows": rows, "data": data, "exited": exited, "others": others])
     case .o:
       guard let data = message.data, let emulator else { throw Problem("Missing terminal output or snapshot.") }
@@ -213,8 +284,10 @@ final class TerminalSurface: NSView, TerminalViewDelegate {
       guard let size, size.count == 2 else { throw Problem("Invalid terminal dimensions.") }
       event(["type": "resized", "cols": size[0], "rows": size[1]])
     case .x:
+      stopAcceptingFiles()
       event(["type": "ended"])
     case .error:
+      stopAcceptingFiles()
       report(message.message ?? "Couldn’t attach this terminal.")
       reader?.cancel()
     }
@@ -238,8 +311,14 @@ final class TerminalSurface: NSView, TerminalViewDelegate {
         let grid = emulator.terminalDimensions
         event(["type": "fitted", "cols": grid.cols, "rows": grid.rows, "then": text("then")])
       case "follow": follow(cols: number("cols"), rows: number("rows"))
-      case "resize": write(topic.prefix + "resize", ["id": topic.id, "cols": number("cols"), "rows": number("rows")])
-      case "send": write(topic.prefix + "keys", ["id": topic.id, "data": text("data")])
+      case "resize":
+        flushKeys()
+        write(topic.prefix + "resize", ["id": topic.id, "cols": number("cols"), "rows": number("rows")])
+      case "send":
+        // A flick can emit many mouse reports on one turn of the main queue.
+        // The term-view machine has already decided which bytes may reach the PTY.
+        if pendingKeys.isEmpty { DispatchQueue.main.async { [weak self] in self?.flushKeys() } }
+        pendingKeys += text("data")
       case "mode":
         let mode = effect.forProperty("mode")!
         switch mode.forProperty("t").toString() {
@@ -258,7 +337,13 @@ final class TerminalSurface: NSView, TerminalViewDelegate {
     }
   }
 
-  /** Resize before keys. Each input chunk is sent once, in order, even if the user closes this pane immediately. */
+  private func flushKeys() {
+    guard !pendingKeys.isEmpty else { return }
+    write(topic.prefix + "keys", ["id": topic.id, "data": pendingKeys])
+    pendingKeys = ""
+  }
+
+  /** Preserve the order of keys and resizes, even when the user closes this pane immediately. */
   private func write(_ verb: String, _ body: [String: Any]) {
     writer = Task { [weak self, previous = writer, tower] in
       await previous?.value

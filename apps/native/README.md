@@ -50,6 +50,11 @@ the controlling window resizes the grid as you move. The other window scales to 
 **Take Control**, click or type to fit the grid to that window. A closed session’s terminal is read-only.
 The **…** menu includes **Open in Browser**.
 
+Drag one or more local files from Finder onto a live terminal. The pane outlines the drop target.
+Dropping takes control and pastes the paths in order. You decide when to press Return. The runtime
+can recognize a pasted image path when it supports bracketed paste. The [shell quotes paths](drop.png)
+with spaces and punctuation. Names containing line breaks or control characters are refused.
+
 ## Extension actions and badges
 
 Installed extensions can contribute to a worker, floor or shown file. Right-click the item to
@@ -160,6 +165,8 @@ Show a file from that worker, open it with **⌘4** and close it with **⌘W**. 
 verify both panes switch together. Open two local pages in different browser tabs, switch between
 them, then return to the same split with **⌃0**. Drag the window narrower and wider in one motion.
 Try each pane’s switcher. Dismiss and restore a wait and confirm the worker stays on duty.
+Drop two files, one with a space in its name, into the worker terminal and a shell. Check that
+both paths appear in order and stay on the input line. Repeat in a second window in Watching mode.
 With Pins enabled, pin and unpin another worker and a shown document from their menus.
 With Tab Line enabled, pin **Name tab** to the header, save a name with Return, then try
 canceling another change with Escape. Search for the saved name and narrow the sidebar.
