@@ -18,7 +18,8 @@ struct SpawnSheet: Decodable, Equatable {
   let runtime: Runtime
   let fields: [Field]
   let summary: [[Run]]
-  let drafts: Bool
+  /** The floor's drafts, while the drafts extension is on there. */
+  let drafts: Drafts?
   let callsignWhy, nameWhy: String
   let problems: [String]
   let request: Request?
@@ -59,6 +60,16 @@ struct SpawnSheet: Decodable, Equatable {
   struct Option: Decodable, Equatable { let value, label: String; let hint: String? }
   struct Run: Decodable, Equatable { let text: String; let bold: Bool }
   struct Request: Decodable, Equatable { let route, body: String }
+
+  /** Newest first; `on`: the draft the sheet is open on, deleted once a worker starts on it. */
+  struct Drafts: Decodable, Equatable {
+    let items: [Draft]
+    let on: Draft?
+  }
+  /** A title is "…" until the draft's text is read. */
+  struct Draft: Decodable, Equatable, Identifiable { let id, title: String }
+  /** A draft opened: its text, or why it can't be; `kept`, where what was typed before went. */
+  struct Opened: Decodable { let text, error, kept: String? }
 
   /** A floor the sheet can't start on says why instead. */
   struct Gone: Decodable { let gone: String }
@@ -107,8 +118,10 @@ struct NewWorker: View {
     .onAppear {
       floor = (floors.first { $0.id == (space.newWorkerFloor ?? space.worker?.project) } ?? floors.first)?.id ?? ""
       if floor.isEmpty { unavailable = "No floor can start a worker now. Start the host with “tower up”, or add a project to the config." }
+      Task { await space.forgetDraft() }
     }
     .onChange(of: space.board) { revision += 1 }
+    .onChange(of: space.draftTitles) { revision += 1 }
     .task(id: SheetQuery(floor: floor, form: form, revision: revision)) { await read() }
   }
 
@@ -158,10 +171,37 @@ struct NewWorker: View {
         .accessibilityHidden(true)
       VStack(alignment: .leading, spacing: 2) {
         Text("New Worker").font(.title2.weight(.semibold))
-        Text(sheet.map { "Starts a \($0.runtime.label) session on \($0.floor.name)" } ?? "Starts a session on a floor")
-          .font(.callout).foregroundStyle(.secondary).lineLimit(1)
+        if let on = sheet?.drafts?.on {
+          HStack(spacing: 4) {
+            Image(systemName: "doc.text")
+            Text("On the draft “\(on.title)”").lineLimit(1).truncationMode(.tail)
+            Text("· deleted once it starts").lineLimit(1).fixedSize()
+          }
+          .font(.callout).foregroundStyle(.secondary)
+          .accessibilityElement(children: .combine)
+        } else {
+          Text(sheet.map { "Starts a \($0.runtime.label) session on \($0.floor.name)" } ?? "Starts a session on a floor")
+            .font(.callout).foregroundStyle(.secondary).lineLimit(1)
+        }
       }
       Spacer(minLength: 12)
+      if let drafts = sheet?.drafts {
+        Menu {
+          if drafts.items.isEmpty { Text("No drafts on this floor") }
+          ForEach(drafts.items) { item in
+            Button {
+              openDraft(item.id)
+            } label: {
+              if item.id == drafts.on?.id { Label(item.title, systemImage: "checkmark") } else { Text(item.title) }
+            }
+          }
+        } label: {
+          Label(drafts.items.isEmpty ? "Drafts" : "Drafts (\(drafts.items.count))", systemImage: "doc.text")
+        }
+        .fixedSize()
+        .disabled(busy || drafts.items.isEmpty)
+        .help("Start on a kept draft: its text becomes the prompt, and the draft is deleted once the worker starts. What you typed is kept as a draft first.")
+      }
       Picker("Floor", selection: Binding(get: { floor }, set: { next in
         guard next != floor else { return }
         floor = next
@@ -400,8 +440,24 @@ struct NewWorker: View {
   }
 
   private func cancel() {
-    if sheet?.drafts == true, let text = form?.prompt { space.keepUnsent(floor: floor, text: text) }
+    if sheet?.drafts != nil, let text = form?.prompt { space.keepUnsent(floor: floor, text: text) }
     dismiss()
+  }
+
+  private func openDraft(_ id: String) {
+    guard let typed = form?.prompt else { return }
+    busy = true
+    failure = nil
+    Task {
+      defer { busy = false }
+      do {
+        let opened = try await space.openDraft(floor: floor, id: id, typed: typed)
+        if let text = opened.text { form?.prompt = text; promptFocused = true }
+        else { failure = opened.error ?? "That draft can’t be opened." }
+        // The kept prompt and the draft now open show in the menu and the header.
+        revision += 1
+      } catch { failure = error.localizedDescription }
+    }
   }
 
   private func attach() {

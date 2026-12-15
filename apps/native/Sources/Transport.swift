@@ -70,11 +70,17 @@ struct Tower: Equatable {
     return try await answer(request)
   }
 
+  /** Any read of the API as text, as tower.js's `text`: a kept item's file, for one. */
+  func text(_ path: String) async throws -> String {
+    let url = URL(string: path, relativeTo: home)!
+    return String(decoding: try await answer(URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)), as: UTF8.self)
+  }
+
   private func answer(_ request: URLRequest) async throws -> Data {
-    struct Failure: Decodable { let t, message: String }
+    struct Failure: Decodable { let t, message: String; let code: String? }
     let (data, response) = try await Self.http.data(for: request)
     if let failure = try? JSONDecoder().decode(Failure.self, from: data), failure.t == "error" {
-      throw Problem(failure.message)
+      throw Refusal(code: failure.code ?? "", message: failure.message)
     }
     let status = (response as! HTTPURLResponse).statusCode
     guard (200..<300).contains(status) else { throw Problem("Tower returned HTTP \(status) for \(request.url!.path).") }
@@ -144,4 +150,10 @@ final class Events: NSObject, URLSessionDataDelegate, @unchecked Sendable {
   func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
     pipe.continuation.finish(throwing: error ?? Problem("Tower disconnected."))
   }
+}
+
+/** The API's error: its `code` is what a client branches on (`not_found`, `refused`), its message what to show. */
+struct Refusal: LocalizedError {
+  let code, message: String
+  var errorDescription: String? { message }
 }

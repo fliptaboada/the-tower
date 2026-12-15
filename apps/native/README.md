@@ -47,6 +47,8 @@ if needed. Closing the app leaves workers running.
   callsign, runtime, command, model, effort and any extension’s fields. The line above **Start Worker**
   says what starting will do, and a taken callsign or bad worktree name is named before you press it.
   **⌘↩** starts; **Esc** cancels and keeps a typed prompt as a draft when the floor has drafts.
+  **Drafts** beside the floor opens a kept draft in the sheet: what you typed is kept as a draft first,
+  Esc keeps your edits in that draft, and starting a worker deletes it, as on the Tower page.
 - **⌘R** reconnects the selected pane. **⌘=**, **⌘−** and **⌘0** change or reset terminal type size.
 
 A second terminal on the same worker starts in **Watching**. Both windows share one grid. Dragging

@@ -17,6 +17,7 @@ import { SHELL_SCROLLBACK, terminalBytes, termHandlers, termOpening, type TermEf
 import { ICON } from '/lib/view.js'
 import { modelName, plain } from '/lib/words.js'
 import type { Pin, ShownPin } from '../../extensions/pins/pins.ts'
+import { discard, draftPath, draftsOf, draftTitles, draftToStart, keepUnsent, titleOf, type Draft, type DraftIo } from '../../extensions/drafts/client/drafts.ts'
 
 // The terminal machine ships in the bundle. The server only needs the existing board and routes.
 const REQUIRED_API = '2.83'
@@ -316,7 +317,7 @@ function fitted(board: Board, f: Board['floors'][number], given: SpawnForm | und
  * with the values `given` fitted to it, what Start would do, and why it can't yet. `request` is the exact call the
  * page would send. A floor that is gone or no longer starts workers answers `gone`.
  */
-function spawnSheet(board: Board, project: string, given: SpawnForm | undefined) {
+function spawnSheet(board: Board, project: string, given: SpawnForm | undefined, drafts: (f: Board['floors'][number]) => SheetDrafts | undefined) {
   const f = board.floors.find(f => f.id === project)
   if (!f || !can(f, 'spawn')) return { gone: f ? `${f.name} can't start a worker now: the host is down.` : 'That floor is no longer on the board.' }
   const v = fitted(board, f, given)
@@ -371,7 +372,7 @@ function spawnSheet(board: Board, project: string, given: SpawnForm | undefined)
     },
     fields: fields.map(field => ({ id: `${field.cap}.${field.name}`, cap: field.cap, name: field.name, label: field.words.label, hint: field.words.hint, options: field.options })),
     summary: spawnSummaryHtml(f, v, declared, fields).match(/<span>.*?<\/span>/g)?.map(factRuns) ?? [],
-    drafts: f.collections.some(c => c.id === 'drafts' && c.by === 'drafts'),
+    drafts: drafts(f),
     callsignWhy: callsign,
     nameWhy,
     problems,
@@ -385,14 +386,89 @@ const spawned = (reply: string) => {
   return cut ? 'Started in ' + cutLine(cut) : ''
 }
 
+/** A floor's drafts as the sheet lists them, newest first, and the draft the sheet is open on, if any. */
+type SheetDrafts = { items: { id: string; title: string }[]; on?: { id: string; title: string } }
+
+/**
+ * The window's reads and writes, carried out in Swift: `call` posts a verb's JSON body, `text` reads a path as text,
+ * each answering through `ok` or `fail` (the error's message and the API's `code`); `failed` says a draft write failed;
+ * `titled` says a draft's title arrived.
+ */
+type NativeIo = {
+  call(verb: string, body: string, ok: (json: string) => void, fail: (message: string, code: string) => void): void
+  text(path: string, ok: (text: string) => void, fail: (message: string, code: string) => void): void
+  failed(message: string): void
+  titled(): void
+}
+
+/**
+ * The drafts client the page runs (`/x/drafts/drafts.js`), over the window's I/O: the sheet opens on a draft as the
+ * page's form does, keeps its prompt in that draft or a new one when it closes unsent, and deletes it once a worker
+ * starts on it. Each step answers a promise of JSON for Swift to await.
+ */
+function sheetDrafts(board: () => Board | undefined) {
+  let io: NativeIo | undefined
+  /** The draft the sheet is open on, as the page's form holds `on`. */
+  let on: Draft | undefined
+  const coded = (message: string, code: string) => Object.assign(new Error(message), { code })
+  const draftIo: DraftIo = {
+    call: ((verb: string, body: unknown) =>
+      new Promise((ok, fail) => io!.call(verb, JSON.stringify(body), json => ok(JSON.parse(json)), (m, c) => fail(coded(m, c))))) as DraftIo['call'],
+    read: (project, id) => new Promise((ok, fail) => io!.text(draftPath(project, id), ok, (m, c) => fail(coded(m, c)))),
+    failed: err => io!.failed(err.message),
+  }
+  const titles = draftTitles(draftIo.read, () => io?.titled())
+  /** What the sheet lists on `f`: none while drafts are off there. */
+  const of = (f: Board['floors'][number]): SheetDrafts | undefined => {
+    const kept = draftsOf(f)
+    if (!kept) return undefined
+    const items = [...kept.items].sort((a, b) => b.modifiedAt - a.modifiedAt).map(i => ({ id: i.id, title: titles.title(f.id, i) }))
+    return { items, ...(on?.id && { on: { id: on.id, title: titleOf(on.text) } }) }
+  }
+  /** Keeps `text` as `keepUnsent` does: in the draft open, else a new one on `project`; says where, or nothing. */
+  const keep = async (project: string, text: string) => {
+    const from = on
+    on = undefined
+    const kept = await keepUnsent(draftIo, from?.project ?? project, from, text)
+    return kept && `${from ? 'Your edits were kept in the draft' : 'Your prompt was kept as a draft'}: ${titleOf(kept.text)}`
+  }
+  const answer = (work: Promise<unknown>) => work.then(value => JSON.stringify(value ?? null))
+  return {
+    of,
+    serve: (given: NativeIo) => void (io = given),
+    /** As the sheet opens: on no draft. */
+    forget: () => void (on = undefined),
+    /** The sheet on the draft `id`: what was typed kept first, then the draft's text as it is on disk now, or why not. */
+    open: (project: string, id: string, typed: string) => answer((async () => {
+      // An unedited draft has nothing to keep; anything else typed is kept as closing the sheet would keep it.
+      let kept: string | undefined
+      if (typed.trim() && typed !== on?.text) kept = await keep(project, typed)
+      else on = undefined
+      const d = await draftToStart(draftIo, board()?.floors ?? [], project, id)
+      if (typeof d === 'string') return { error: d, kept }
+      on = d
+      return { text: d.text, kept }
+    })()),
+    /** The sheet closed unsent: the prompt kept, and where. */
+    keep: (project: string, text: string) => answer(keep(project, text)),
+    /** A worker started on the sheet: the draft it was open on is deleted, as the page deletes it. */
+    started: () => answer((async () => {
+      const d = on
+      on = undefined
+      if (d) await discard(draftIo, d)
+    })()),
+  }
+}
+
 /** One instance per connection. The server always starts a new stream with a whole board. */
 export function boardReader(viewer: string) {
   let held: Board | undefined
   let layout: Layout = {}
   const [major, minor] = REQUIRED_API.split('.').map(Number)
+  const drafts = sheetDrafts(() => held)
   /** The new-worker sheet reads the snapshot this connection holds: `form` is JSON, or null as it opens. */
   const spawn = (project: string, form: string | null) =>
-    JSON.stringify(held ? spawnSheet(held, project, form === null ? undefined : JSON.parse(form)) : { gone: 'Waiting for the board.' })
+    JSON.stringify(held ? spawnSheet(held, project, form === null ? undefined : JSON.parse(form), drafts.of) : { gone: 'Waiting for the board.' })
   return Object.assign((line: string | null, settings: string) => {
     if (line === null) {
       layout = JSON.parse(settings)
@@ -405,7 +481,7 @@ export function boardReader(viewer: string) {
     if ('change' in msg && !held) throw new Error('A board change arrived before its snapshot.')
     held = 'board' in msg ? msg.board : changedBoard(held!, msg.change)
     return JSON.stringify(windowOf(held, viewer, layout))
-  }, { spawn, spawned })
+  }, { spawn, spawned, serve: drafts.serve, forgetDraft: drafts.forget, openDraft: drafts.open, keepUnsent: drafts.keep, spawnStarted: drafts.started })
 }
 
 /** SwiftTerm executes the same ownership, resize, handoff and input effects as the web terminal. */

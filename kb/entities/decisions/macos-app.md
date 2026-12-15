@@ -112,7 +112,10 @@ follow their latest showing. The app opens archived items through the page.
 The [New Worker sheet](ref:hub/apps/native/Sources/NewWorker.swift#NewWorker) offers what the page’s
 form does, read from [the shared form](ref:hub/apps/native/core.ts#spawnSheet) over the held board:
 where it starts, the callsign, runtime, command, model, effort and extensions’ fields, the summary,
-the refusals and the exact call it sends. Swift lays the sheet out and sends that call.
+the refusals and the exact call it sends. Swift lays the sheet out and sends that call. Drafts go
+through [the drafts extension's own client](ref:hub/apps/native/core.ts#sheetDrafts), bundled in the
+core, its collection calls and reads carried out by [the reader](ref:hub/apps/native/Sources/Workspace.swift#BoardReader):
+the sheet opens on a kept draft, keeps an unsent prompt in it or a new one, and deletes it once a worker starts.
 [Settings](ref:hub/apps/native/Sources/Settings.swift#SettingsDialogs) gives each window its own
 appearance, text size and visibility controls. The config path and installed extension versions
 and states come from the board. An extension’s details open in the page.

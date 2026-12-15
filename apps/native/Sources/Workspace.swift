@@ -38,6 +38,72 @@ actor BoardReader {
     return try JSONDecoder().decode(SpawnSheet.self, from: data)
   }
 
+  /**
+   * The drafts client in the core reads and writes through this window's Tower: each call runs here and answers the
+   * JS promise waiting on it, on this actor, which owns the context.
+   */
+  func serve(_ tower: Tower, titled: @escaping @MainActor () -> Void, failed: @escaping @MainActor (String) -> Void) {
+    let context = read.context!
+    let call: @convention(block) (String, String, JSValue, JSValue) -> Void = { [weak self] verb, body, ok, fail in
+      Task {
+        do { await self?.settle(ok, [String(decoding: try await tower.postJSON(verb, Data(body.utf8)), as: UTF8.self)]) }
+        catch { await self?.settle(fail, Self.failure(error)) }
+      }
+    }
+    let text: @convention(block) (String, JSValue, JSValue) -> Void = { [weak self] path, ok, fail in
+      Task {
+        do { await self?.settle(ok, [try await tower.text(path)]) }
+        catch { await self?.settle(fail, Self.failure(error)) }
+      }
+    }
+    let failure: @convention(block) (String) -> Void = { message in Task { @MainActor in failed(message) } }
+    let changed: @convention(block) () -> Void = { Task { @MainActor in titled() } }
+    let io = JSValue(newObjectIn: context)!
+    io.setObject(call, forKeyedSubscript: "call" as NSString)
+    io.setObject(text, forKeyedSubscript: "text" as NSString)
+    io.setObject(failure, forKeyedSubscript: "failed" as NSString)
+    io.setObject(changed, forKeyedSubscript: "titled" as NSString)
+    read.invokeMethod("serve", withArguments: [io])
+  }
+
+  private static func failure(_ error: Error) -> [Any] {
+    [error.localizedDescription, (error as? Refusal)?.code ?? ""]
+  }
+
+  private func settle(_ callback: JSValue, _ arguments: [Any]) {
+    callback.call(withArguments: arguments)
+  }
+
+  /** Runs a draft step of the core and waits for the JSON it answers. */
+  private func awaiting(_ method: String, _ arguments: [Any]) async throws -> Data {
+    guard let promise = read.invokeMethod(method, withArguments: arguments), read.context.exception == nil else { throw Core.failure(read.context) }
+    let context = read.context!
+    let json: String = try await withCheckedThrowingContinuation { continuation in
+      let ok: @convention(block) (JSValue) -> Void = { continuation.resume(returning: $0.toString() ?? "null") }
+      let fail: @convention(block) (JSValue) -> Void = { error in
+        continuation.resume(throwing: Problem(error.forProperty("message")?.toString() ?? error.toString() ?? "A draft step failed."))
+      }
+      promise.invokeMethod("then", withArguments: [JSValue(object: ok, in: context)!, JSValue(object: fail, in: context)!])
+    }
+    return Data(json.utf8)
+  }
+
+  /** The sheet opens on no draft. */
+  func forgetDraft() { read.invokeMethod("forgetDraft", withArguments: []) }
+
+  /** The sheet on the draft `id`: its text, or why not, and where what was typed went. */
+  func openDraft(_ floor: String, _ id: String, typed: String) async throws -> SpawnSheet.Opened {
+    try JSONDecoder().decode(SpawnSheet.Opened.self, from: await awaiting("openDraft", [floor, id, typed]))
+  }
+
+  /** The sheet closed unsent: where its prompt was kept, if it was. */
+  func keepUnsent(_ floor: String, _ text: String) async throws -> String? {
+    try JSONDecoder().decode(String?.self, from: await awaiting("keepUnsent", [floor, text]))
+  }
+
+  /** A worker started on the sheet: the draft it was open on is deleted. */
+  func spawnStarted() async throws { _ = try await awaiting("spawnStarted", []) }
+
   /** What the page toasts after a start: the worktree it cut, or nothing. */
   func spawned(_ reply: Data) -> String {
     read.invokeMethod("spawned", withArguments: [String(decoding: reply, as: UTF8.self)])?.toString() ?? ""
@@ -117,6 +183,8 @@ final class Workspace: NSObject {
   var inbox = true
   var search = false
   var creating = false
+  /** Bumped as a draft's title arrives, so an open sheet lists it. */
+  var draftTitles = 0
   var fontSize: CGFloat = 14
   var focusToken = 0
   var reload: [Side: Int] = [:]
@@ -217,6 +285,7 @@ final class Workspace: NSObject {
           if next.active == nil && keyWindow { acted() }
           reportSelection()
         }
+        await feed.serve(address, titled: { [weak self] in self?.draftTitles += 1 }, failed: { [weak self] in self?.issue = $0 })
         reader = feed
         defer { reader = nil }
         if let layout = store?.layout { try await feed.layout(layout) }
@@ -512,18 +581,28 @@ final class Workspace: NSObject {
     let line = await reader.spawned(reply)
     if !line.isEmpty { notice = line }
     creating = false
+    // The worker is on its way: the draft the sheet was open on goes, as the page deletes it.
+    do { try await reader.spawnStarted() }
+    catch { issue = "The worker started, but its draft couldn’t be deleted: \(error.localizedDescription)" }
   }
 
-  /** A prompt the sheet closed on without starting a worker is kept as a draft on its floor, as the page keeps it. */
+  /** The sheet opens on no draft. */
+  func forgetDraft() async { await reader?.forgetDraft() }
+
+  /** The sheet on a kept draft, `typed` kept first as closing the sheet would keep it. */
+  func openDraft(floor: String, id: String, typed: String) async throws -> SpawnSheet.Opened {
+    guard let reader, online else { throw Problem("Reconnect to Tower before opening a draft.") }
+    let opened = try await reader.openDraft(floor, id, typed: typed)
+    if let kept = opened.kept { notice = kept }
+    return opened
+  }
+
+  /** A prompt the sheet closed on without starting a worker is kept as the page keeps it: in the draft it was open on, else a new one. */
   func keepUnsent(floor: String, text: String) {
-    guard let tower, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+    guard let reader else { return }
     Task {
-      do {
-        _ = try await tower.post("collection/create", ["project": floor, "collection": "drafts", "ext": "md", "content": text])
-        let title = text.split(separator: "\n").lazy
-          .map { $0.replacingOccurrences(of: "^#+\\s*", with: "", options: .regularExpression).trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty } ?? "empty draft"
-        notice = "Your prompt was kept as a draft: \(title)"
-      } catch { issue = "Your prompt couldn’t be kept as a draft: \(error.localizedDescription)" }
+      do { if let kept = try await reader.keepUnsent(floor, text) { notice = kept } }
+      catch { issue = "Your prompt couldn’t be kept as a draft: \(error.localizedDescription)" }
     }
   }
 
