@@ -13,8 +13,7 @@ extension Workspace {
       issue = "This badge needs a web address to open."
       return
     }
-    if NSApp.currentEvent?.modifierFlags.contains(.command) == true { NSWorkspace.shared.open(url) }
-    else { browser.open(url) }
+    openLink(url)
   }
 
   func pin(_ id: String, to region: String, on: Bool) {

@@ -122,7 +122,8 @@ private struct ShownTab: View {
     let labelWidth = min(168, max(56, width - (item.session == nil ? 107 : 141)))
     HStack(spacing: 0) {
       Button {
-        if NSApp.currentEvent?.modifierFlags.contains(.option) == true { space.show(item.id, in: space.opposite) }
+        if space.commandClick { space.openInBrowser(item) }
+        else if NSApp.currentEvent?.modifierFlags.contains(.option) == true { space.show(item.id, in: space.opposite) }
         else { space.tab(item.id) }
       } label: {
         HStack(spacing: 6) {
@@ -133,7 +134,7 @@ private struct ShownTab: View {
         }
         .padding(.leading, 9).padding(.trailing, 3).frame(height: 27).contentShape(Rectangle())
       }
-      .help(item.label + "\n" + item.target + hint)
+      .help(item.label + "\n" + item.target + hint + "\n⌘-click to open in the default browser")
       .accessibilityAddTraits(active ? .isSelected : [])
       if active {
         if item.kind == .file {

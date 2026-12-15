@@ -135,12 +135,12 @@ private struct BrowserControls: View {
                      enabled: tab.pinnable && !space.savingPins) { space.pinTab(tab) }
       }
       SymbolButton(name: "safari", title: "Open in default browser", enabled: tab.pinnable) {
-        if let url = URL(string: tab.url) { NSWorkspace.shared.open(url) }
+        if let url = URL(string: tab.url) { space.openExternal(url) }
       }
       Divider().frame(height: 16)
       Menu {
         ForEach(space.tabs, id: \.id) { other in
-          Button { space.showBrowserTab(other.id) } label: {
+          Button { space.visit(.tab(other)) } label: {
             if tab.id == other.id { Label(other.label, systemImage: "checkmark") }
             else { Text(other.label) }
           }

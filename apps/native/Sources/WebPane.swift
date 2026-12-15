@@ -124,9 +124,8 @@ struct WebPane: NSViewRepresentable {
       if (error as NSError).code != NSURLErrorCancelled { space?.issue = error.localizedDescription }
     }
 
-    private func open(_ url: URL, from action: WKNavigationAction) {
+    private func open(_ url: URL) {
       guard let space, ["https", "http"].contains(url.scheme) else { return }
-      if action.modifierFlags.contains(.command) { NSWorkspace.shared.open(url); return }
       if local(url) {
         if url == tower.home { space.backToWorkers(); return }
         if let renderer = space.renderers.first(where: { tower.renderer($0.name).path == url.path }) {
@@ -143,6 +142,7 @@ struct WebPane: NSViewRepresentable {
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+      if space?.browser.handleCommandLink(action) == true { return decisionHandler(.cancel) }
       guard action.targetFrame?.isMainFrame == true, let url = action.request.url else { return decisionHandler(.allow) }
       if case .worker(let pane, _) = page, action.sourceFrame.isMainFrame, local(url),
          url.path == tower.renderer("page").path, let location = url.fragment(percentEncoded: false),
@@ -157,17 +157,17 @@ struct WebPane: NSViewRepresentable {
         }
       }
       if action.navigationType == .linkActivated {
-        if case .renderer(let name) = page, local(url), url.path == tower.renderer(name).path,
-           !action.modifierFlags.contains(.command) { return decisionHandler(.allow) }
+        if case .renderer(let name) = page, local(url), url.path == tower.renderer(name).path { return decisionHandler(.allow) }
         decisionHandler(.cancel)
-        return open(url, from: action)
+        return open(url)
       }
       decisionHandler(local(url) || url.absoluteString == "about:blank" ? .allow : .cancel)
     }
 
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                  for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
-      if let url = action.request.url, action.targetFrame == nil { open(url, from: action) }
+      if space?.browser.handleCommandLink(action) == true { return nil }
+      if let url = action.request.url, action.targetFrame == nil { open(url) }
       return nil
     }
 

@@ -119,6 +119,7 @@ final class Workspace: NSObject {
 
   override init() {
     super.init()
+    browser.onCommandClick = { [weak self] url in self?.openExternal(url) }
     browser.onChange = { [weak self] show in
       guard let self else { return }
       tabs = browser.list
@@ -401,7 +402,20 @@ final class Workspace: NSObject {
 
   func openInBrowser(_ item: Showing) {
     guard let tower, let url = URL(string: item.href, relativeTo: tower.home)?.absoluteURL else { return }
-    browser.open(url)
+    openLink(url)
+  }
+
+  /** SwiftUI controls and SwiftTerm activate synchronously, during the mouse event. */
+  var commandClick: Bool { NSApp.currentEvent?.modifierFlags.contains(.command) == true }
+
+  func openLink(_ url: URL) {
+    if commandClick { openExternal(url) }
+    else { browser.open(url) }
+  }
+
+  func openExternal(_ url: URL) {
+    guard ["http", "https"].contains(url.scheme?.lowercased()), url.host != nil else { return }
+    if !NSWorkspace.shared.open(url) { issue = "Couldn’t open this link in the default browser." }
   }
 
   func fileAction(_ action: String, on item: Showing) {

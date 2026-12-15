@@ -420,7 +420,7 @@ private struct PaneView: View {
                    focused: focused, token: space.focusToken,
                    key: space.handle,
                    status: { mode = $0 }, select: { space.focus(side) },
-                   openLink: { space.browser.open($0) }, report: { space.issue = $0 })
+                   openLink: space.openLink, report: { space.issue = $0 })
         .padding(.horizontal, 15).padding(.vertical, 13)
       HStack(spacing: 8) {
         Image(systemName: "arrow.triangle.branch")

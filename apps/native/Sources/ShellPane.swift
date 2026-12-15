@@ -70,7 +70,7 @@ struct ShellPane: View {
                    focused: space.showingWorkers && space.shellFocused && !space.search && !space.creating,
                    token: space.focusToken, key: space.handle, status: { status = $0 },
                    select: { space.shellFocused = true; space.acted() },
-                   openLink: { space.browser.open($0) }, report: { space.issue = $0 })
+                   openLink: space.openLink, report: { space.issue = $0 })
         .padding(10).background(Color(nsColor: enamel), ignoresSafeAreaEdges: [])
         .frame(minHeight: 112, idealHeight: 200, maxHeight: 225)
     }

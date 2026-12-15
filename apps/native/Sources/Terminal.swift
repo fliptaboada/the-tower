@@ -369,6 +369,7 @@ final class TerminalSurface: NSView, TerminalViewDelegate {
     view.caretColor = .systemTeal
     view.selectedTextBackgroundColor = NSColor.systemBlue.withAlphaComponent(0.45)
     view.caretViewTracksFocus = true
+    view.linkHighlightMode = .hover
     view.terminalDelegate = self
     view.press = { [weak self] in
       self?.select()
@@ -417,7 +418,11 @@ final class TerminalSurface: NSView, TerminalViewDelegate {
   func requestOpenLink(source: TerminalView, request: TerminalLinkRequest) {
     guard source === emulator else { return }
     guard let url = URL(string: request.link), let scheme = url.scheme?.lowercased(),
-          ["http", "https"].contains(scheme) else { return request.openDefault() }
+          ["http", "https"].contains(scheme) else {
+      // Keep SwiftTerm’s modifier requirement and checks for local paths and app URLs.
+      if NSApp.currentEvent?.modifierFlags.contains(.command) == true { request.openDefault() }
+      return
+    }
     if request.isAllowedByDefaultPolicy() { openLink(url) }
   }
   func setTerminalTitle(source: TerminalView, title: String) {}

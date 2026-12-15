@@ -104,7 +104,7 @@ struct FloorMenu: View {
     ForEach(Array(entries.enumerated()), id: \.offset) { _, entry in
       Button {
         if let hash = entry.hash { space.openPage(hash) }
-        else if let href = entry.url, let url = URL(string: href) { space.browser.open(url) }
+        else if let href = entry.url, let url = URL(string: href) { space.openLink(url) }
       } label: {
         Label(counted(entry.label, entry.count ?? 0), systemImage: entry.url == nil ? symbol : "arrow.up.right")
       }.help(entry.hint ?? entry.url ?? entry.label)
@@ -137,7 +137,7 @@ struct FloorMenu: View {
       NSPasteboard.general.setString(path, forType: .string)
     }
     if let address = space.origins[path], let url = URL(string: address), let host = url.host {
-      Button("Open on \(host)") { space.browser.open(url) }
+      Button("Open on \(host)") { space.openLink(url) }
     }
   }
 }

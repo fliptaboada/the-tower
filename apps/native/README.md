@@ -125,6 +125,7 @@ Other locations open in the full-window Tower page. **⌘[** returns to the work
   that worker’s latest file. You can also click a file inside Brief.
 - **⌥-click** a file tab or choose **Open Beside** from its context menu to start a split.
   With a split open, right-click a file to choose **Open on Left** or **Open on Right**.
+  **⌘-click** a file tab to open the shown page in your default browser.
   The active tab has buttons for Finder (local files) and a browser tab. Right-click for
   **Open in New Window**, **Open in Editor** or **Copy Path**. Links offer **Copy Link**.
 - **⌘W** closes the focused file tab in this window. **Shown** opens the overview.
@@ -141,8 +142,10 @@ When the dock is hidden, **Show Dock** and **Renderers** appear below the floors
 
 ![Lobby filling the workspace beside the native dock](renderer.png)
 
-- Use **+** or **⌘T** to open a browser tab. **⌘L** selects its address. Terminal web links and
-  links out of a renderer open here. A search in the address field goes to DuckDuckGo.
+- Use **+** or **⌘T** to open a browser tab. **⌘L** selects its address. A search goes to DuckDuckGo.
+- Click a web link in the terminal to open it in Tower. **⌘-click** a link in the terminal, a
+  worker view, a renderer or a browser tab to send it to your Mac’s default browser. You can also
+  **⌘-click** a browser tab or pin in the dock. Tower keeps your current view in place.
 - The outlined marks are browser tabs. Use **⌃Tab** and **⌃⇧Tab** to cycle through open tabs.
   **⌘[** and **⌘]** navigate history. **⌘W** closes the active tab and returns to the renderer
   or worker behind it. The return button leaves the tab open.

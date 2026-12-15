@@ -156,6 +156,8 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDel
   private var downloads: [ObjectIdentifier: URL] = [:]
   /** The socket installs its hooks only in an app that runs it. */
   var onConfigure: ((Browser, WKWebViewConfiguration) -> Void)?
+  /** A host can direct a ⌘-clicked web link to the system browser instead of a background tab. */
+  var onCommandClick: ((URL) -> Void)?
 
   func configuration(profile: String) -> WKWebViewConfiguration {
     let config = WKWebViewConfiguration()
@@ -351,8 +353,20 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDel
 
   // MARK: Pages
 
+  /** A link can target the current frame, an iframe, or a new window. Use WebKit’s
+   * modifiers from the click, which may have ended before the delegate callback. */
+  func handleCommandLink(_ action: WKNavigationAction) -> Bool {
+    guard let onCommandClick, action.modifierFlags.contains(.command),
+          action.navigationType == .linkActivated || action.targetFrame == nil,
+          let url = action.request.url, ["http", "https"].contains(url.scheme?.lowercased()),
+          url.host != nil else { return false }
+    onCommandClick(url)
+    return true
+  }
+
   /** A page's new window is a new tab on the same configuration, which an OAuth popup needs to talk to its opener. */
   func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+    if handleCommandLink(action) { return nil }
     let profile = tab(of: webView)?.profile ?? "default"
     return open(nil, profile: profile, configuration: configuration).web
   }
@@ -362,6 +376,7 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDel
   }
 
   func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+    if handleCommandLink(action) { return decisionHandler(.cancel) }
     if let url = action.request.url, !["http", "https", "about", "blob", "data", "file"].contains(url.scheme ?? "") {
       decisionHandler(.cancel)
       return handOff(url, from: webView, clicked: action.navigationType == .linkActivated && action.targetFrame?.isMainFrame != false)

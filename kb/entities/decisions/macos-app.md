@@ -174,3 +174,6 @@ last for the window. A [native toolbar](ref:hub/apps/native/Sources/BrowserPane.
 controls each WebKit tab. Both apps use the same [browser](ref:hub/apps/macos/Sources/Browser.swift#Browser)
 code. Only Tower.app runs the [browser socket](ref:hub/apps/macos/Sources/BrowserSocket.swift#BrowserSocket)
 that instruments tabs and keeps them running at full speed off screen for workers.
+In the native preview, ⌘-click sends a web link to the Mac’s default browser and leaves the
+current tab in place. The terminal uses SwiftTerm’s link policy. Web views use the click modifiers
+WebKit supplies with the navigation, including for links inside frames and new windows.

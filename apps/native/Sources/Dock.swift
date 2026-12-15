@@ -103,6 +103,10 @@ extension Workspace {
   var foregroundTab: TabInfo? { tabs.first { $0.id == browserID } }
 
   func visit(_ item: DockItem) {
+    if commandClick, let address = openTab(for: item)?.url ?? item.pin?.url,
+       let url = URL(string: address), ["http", "https"].contains(url.scheme) {
+      return openExternal(url)
+    }
     switch item {
     case .renderer(let renderer): openRenderer(renderer.name)
     case .tab(let tab): showBrowserTab(tab.id)
@@ -331,6 +335,9 @@ struct NativeDock: View {
     }
     .contextMenu {
       Button(title) { space.visit(item) }
+      if let address = tab?.url ?? pin?.url, let url = URL(string: address), ["http", "https"].contains(url.scheme) {
+        Button("Open in Default Browser") { space.openExternal(url) }
+      }
       if let pin {
         Button("Unpin Tab") { space.unpin(pin) }.disabled(space.savingPins)
       } else if let tab {

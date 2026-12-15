@@ -122,6 +122,7 @@ final class CommandHost: NSObject, WKNavigationDelegate, Identifiable {
 
   func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+    if space?.browser.handleCommandLink(action) == true { return decisionHandler(.cancel) }
     guard action.targetFrame?.isMainFrame == true, let url = action.request.url else { return decisionHandler(.allow) }
     // Never replace the privileged main frame with a linked page, even at the same origin.
     if loadingHost && (url == tower.home || url.absoluteString == "about:blank") {
