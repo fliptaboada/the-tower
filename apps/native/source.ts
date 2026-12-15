@@ -5,9 +5,7 @@
 import hljs from 'highlight.js/lib/common'
 import type { Emitter } from 'highlight.js'
 import { langOf } from '/lib/files.js'
-import { fileRows, splitRows, type Row } from '../../src/shared/changes-lines.ts'
-import { wordRanges, type CharRange } from '../../src/shared/words.ts'
-import type { DiffFile } from '/lib/changes.js'
+import { fileRows, splitRows, wordRanges, type Row, type CharRange, type DiffFile } from '/lib/changes.js'
 
 // Ranges stay compact as they cross to TextKit. Scopes with no special colour
 // inherit their parent's colour, e.g. punctuation inside a string.

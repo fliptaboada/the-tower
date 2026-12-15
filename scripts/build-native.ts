@@ -2,7 +2,7 @@
 import { execFileSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, statSync } from 'node:fs'
 import path from 'node:path'
-import { build } from 'esbuild'
+import { build, type Plugin } from 'esbuild'
 import { renderIcon } from '../src/app.ts'
 import { withoutParentSession } from '../src/shared/env.ts'
 
@@ -27,6 +27,16 @@ copyFileSync(path.join(out, 'build/checkouts/SwiftTerm/LICENSE'), path.join(reso
 copyFileSync(path.join(here, 'Info.plist'), path.join(contents, 'Info.plist'))
 copyFileSync(path.join(here, 'panel.html'), path.join(resources, 'panel.html'))
 copyFileSync(path.join(here, 'command.html'), path.join(resources, 'command.html'))
+// The library files are named re-exports. Only initialize the modules this DOM-free client uses.
+const plugins: Plugin[] = [{
+  name: 'tower-library',
+  setup(builder) {
+    const library = path.join(import.meta.dirname, '..', 'src', 'lib')
+    builder.onResolve({ filter: /^\.\.\/.+\.ts$/ }, (args) => {
+      if (args.resolveDir === library) return { path: path.resolve(library, args.path), sideEffects: false }
+    })
+  },
+}]
 // Keep language grammars out of the board and terminal contexts. Only the
 // background highlighter needs them, once per app, when a source view opens.
 await build({
@@ -37,6 +47,7 @@ await build({
   target: 'safari17',
   format: 'iife',
   globalName: 'Source',
+  plugins,
 })
 for (const name of ['highlight.js', 'diff']) {
   copyFileSync(path.resolve(here, '../../node_modules', name, 'LICENSE'), path.join(resources, name + '-LICENSE'))
@@ -49,16 +60,7 @@ await build({
   target: 'safari17',
   format: 'iife',
   globalName: 'Native',
-  // The library files are named re-exports. Only initialize the modules this DOM-free client uses.
-  plugins: [{
-    name: 'tower-library',
-    setup(builder) {
-      const library = path.join(import.meta.dirname, '..', 'src', 'lib')
-      builder.onResolve({ filter: /^\.\.\/.+\.ts$/ }, (args) => {
-        if (args.resolveDir === library) return { path: path.resolve(library, args.path), sideEffects: false }
-      })
-    },
-  }],
+  plugins,
 })
 if (existsSync(currentIcon) && statSync(currentIcon).mtimeMs >= statSync(path.join(here, '../macos/icon.svg')).mtimeMs) copyFileSync(currentIcon, icon)
 else await renderIcon(icon)

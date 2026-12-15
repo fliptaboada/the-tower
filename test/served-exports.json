@@ -1613,6 +1613,10 @@
         "fileKey": {
           "since": "2.0"
         },
+        "fileRows": {
+          "since": "2.86",
+          "stability": "provisional"
+        },
         "isFolded": {
           "since": "2.0"
         },
@@ -1643,11 +1647,19 @@
         "spanned": {
           "since": "2.0"
         },
+        "splitRows": {
+          "since": "2.86",
+          "stability": "provisional"
+        },
         "spotSelector": {
           "since": "2.0"
         },
         "watchPickDrag": {
           "since": "2.0"
+        },
+        "wordRanges": {
+          "since": "2.86",
+          "stability": "provisional"
         }
       },
       "types": {
@@ -1661,6 +1673,10 @@
         "ChangesScope": {
           "since": "2.0"
         },
+        "CharRange": {
+          "since": "2.86",
+          "stability": "provisional"
+        },
         "DiffFile": {
           "since": "2.0",
           "stability": "provisional"
@@ -1673,6 +1689,14 @@
         },
         "RepoChanges": {
           "since": "2.0"
+        },
+        "Row": {
+          "since": "2.86",
+          "stability": "provisional"
+        },
+        "SplitRow": {
+          "since": "2.86",
+          "stability": "provisional"
         }
       }
     },

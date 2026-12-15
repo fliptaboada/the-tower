@@ -11,7 +11,7 @@
     "hub/apps/macos/Sources/Browser.swift#Browser", "hub/apps/macos/Sources/BrowserSocket.swift#BrowserSocket",
     "hub/apps/native/Sources/ChromeListing.swift#ChromeListing", "hub/apps/native/Sources/ChromePackage.swift#ChromePackage",
     "hub/apps/native/Sources/ChangesPane.swift#ChangesPane", "hub/apps/native/Sources/ChangesData.swift#ChangesReader", "hub/apps/native/Sources/ChangesDiffText.swift#ChangesDiffText",
-    "hub/apps/native/core.ts#changesReader", "hub/apps/native/source.ts#diff", "hub/apps/native/Sources/SourcePaint.swift#SourcePainter", "hub/apps/native/Sources/FilesTree.swift#FilesTree", "hub/apps/native/Sources/FilesQuickOpen.swift#FileIndex", "hub/apps/native/Sources/FilesArticle.swift#FilesArticle", "hub/apps/native/Sources/FilesPicture.swift#FilesPicture",
+    "hub/apps/native/core.ts#changesReader", "hub/apps/native/source.ts#diff", "hub/apps/native/Sources/SourcePaint.swift", "hub/apps/native/Sources/FilesTree.swift#FilesTree", "hub/apps/native/Sources/FilesQuickOpen.swift#FileIndex", "hub/apps/native/Sources/FilesArticle.swift#FilesArticle", "hub/apps/native/Sources/FilesPicture.swift#FilesPicture",
     "hub/apps/native/Sources/SourceEditors.swift#SourceEditors", "hub/apps/native/Sources/FilesPane.swift#FilesPane", "hub/apps/native/Sources/FilesModel.swift#WorkerFiles", "hub/apps/native/Sources/FilesDisk.swift#FilesDisk", "hub/apps/native/Sources/FilesGutter.swift#FilesGutter",
     "hub/scripts/build-native.ts", "hub/apps/native/Sources/Workspace.swift#Workspace", "hub/apps/native/Sources/Transport.swift#Tower", "hub/apps/native/Sources/Terminal.swift#TerminalSurface", "hub/apps/native/core.ts#boardReader", "hub/apps/native/core.ts#crewsOn", "hub/apps/native/Sources/Sidebar.swift#Sidebar", "hub/apps/native/Sources/WorkerMenu.swift#WorkerMenu", "hub/apps/native/core.ts#workerActions", "hub/apps/native/Sources/ViewerStore.swift#ViewerStore", "hub/apps/native/core.ts#terminalReader", "hub/src/shared/term-view.ts#termHandlers", "hub/src/shared/termkeys.ts#terminalBytes", "hub/apps/native/Sources/WebPane.swift#WebPane", "hub/apps/native/panel.html",
     "hub/apps/native/core.ts#contributions", "hub/apps/native/Sources/Contributions.swift#ExtensionMenu", "hub/apps/native/Sources/Contributions.swift#HeaderContributions", "hub/apps/native/Sources/CommandHost.swift#CommandHost", "hub/apps/native/command.html", "hub/apps/native/Sources/ShellPane.swift#ShellPane",
@@ -178,9 +178,9 @@ The native [Changes pane](ref:hub/apps/native/Sources/ChangesPane.swift#ChangesP
 comparison that disappeared after a rebase. The [reader](ref:hub/apps/native/Sources/ChangesData.swift#ChangesReader)
 shares one all-changes read with Files for a worker while either pane is mounted. Swift holds the
 diff. Only comparison metadata goes back into the machine. A separate
-[JavaScriptCore context](ref:hub/apps/native/Sources/SourcePaint.swift#SourcePainter) runs the
-[shared row pairing and word comparison](ref:hub/apps/native/source.ts#diff) and local language
-grammars off the UI thread. TextKit draws these ranges without editing the buffer or its undo history.
+[JavaScriptCore context](ref:hub/apps/native/Sources/SourcePaint.swift) runs the
+[shared row pairing and word comparison](ref:hub/apps/native/source.ts#diff) from `/lib/changes.js`
+and local language grammars off the UI thread. TextKit draws these ranges without editing the buffer or its undo history.
 The [diff](ref:hub/apps/native/Sources/ChangesDiffText.swift#ChangesDiffText) aligns wrapped rows
 in two columns or shows a unified diff. A current line number opens that line in
 [Files](ref:hub/apps/native/Sources/FilesPane.swift#FilesPane). The viewer store shares the layout
