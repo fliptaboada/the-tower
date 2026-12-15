@@ -9,6 +9,7 @@ struct Worker: Decodable, Identifiable, Equatable {
   let context: Int?
   let enteredAt: Double
   let panels: [Panel]
+  let shown: [Showing]
   let agents: [String]
 
   struct Gist: Decodable, Equatable {
@@ -22,7 +23,8 @@ struct Worker: Decodable, Identifiable, Equatable {
   var initialView: String { live || !panels.contains(where: { $0.id == brief }) ? terminal : brief }
   var views: [Panel] { [.init(id: terminal, label: "Terminal")] + panels }
 
-  func offers(_ view: String) -> Bool { view == terminal || panels.contains { $0.id == view } }
+  func showing(_ view: String?) -> Showing? { shown.first { $0.id == view } }
+  func offers(_ view: String) -> Bool { view == terminal || panels.contains { $0.id == view } || showing(view) != nil }
 
   func companion(to view: String) -> String? {
     if view != terminal { return terminal }
@@ -34,6 +36,15 @@ struct Worker: Decodable, Identifiable, Equatable {
 let terminal = "tower/terminal"
 let brief = "tower/brief"
 let changes = "tower/changes"
+let gallery = "tower/shown"
+
+/** A showing is a Tower subject. Re-showing a path gives it a fresh identity. */
+struct Showing: Decodable, Identifiable, Hashable {
+  let id, label, target, href: String
+  let session: String?
+  let kind: Kind
+  enum Kind: String, Decodable { case file, url, link }
+}
 
 struct Floor: Decodable, Identifiable, Equatable {
   let id, name: String

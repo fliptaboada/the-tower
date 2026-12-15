@@ -59,6 +59,9 @@ final class Workspace: NSObject {
     return Pane(left.workerID, companion)
   }
   private(set) var side = Side.left
+  private(set) var closedShowings = Set<String>()
+  private var underneath: [Side: String] = [:]
+  var windowWidth: CGFloat = 1320
   var sidebar = true
   var sidebarWidth: CGFloat = 312
   var query = ""
@@ -80,6 +83,7 @@ final class Workspace: NSObject {
   var showingWorkers: Bool { renderer == nil && browserID == nil }
   var pane: Pane? { showingWorkers ? (side == .right ? right : left) : nil }
   var worker: Worker? { board?.worker(pane?.workerID) }
+  var currentShowing: Showing? { worker?.showing(pane?.view) }
   var canSplit: Bool { right != nil || worker?.panels.isEmpty == false }
   var online: Bool { tower != nil && board != nil && disconnected == nil }
 
@@ -120,6 +124,7 @@ final class Workspace: NSObject {
             do { keys = try Core.make("keyReader", arguments: [next.keys]) }
             catch { issue = error.localizedDescription }
           }
+          let previous = board?.worker(left?.workerID)
           disconnected = nil
           board = next
           if refresh { refreshRenderers() }
@@ -128,9 +133,11 @@ final class Workspace: NSObject {
             select(created)
           } else if left == nil, let first = next.workers.first(where: \.live) ?? next.workers.first {
             select(first)
-          } else if let left, let card = next.worker(left.workerID),
-                    !card.offers(left.view) || companion.map({ !card.offers($0) }) == true {
-            follow(card)
+          } else if let left, let card = next.worker(left.workerID) {
+            if previous?.shown != card.shown { updateShowings(from: previous, to: card) }
+            if let primary = self.left, !card.offers(primary.view) || companion.map({ !card.offers($0) }) == true {
+              follow(card)
+            }
           }
           if next.active == nil && keyWindow { acted() }
           reportSelection()
@@ -230,13 +237,14 @@ final class Workspace: NSObject {
   func focusOtherPane() {
     guard showingWorkers, right != nil else { return }
     search = false
-    focus(side == .left ? .right : .left)
+    focus(opposite)
     focusToken += 1
   }
 
   // Carry the split to a new worker if possible. A view supplied by an extension can
   // be available on just one floor or only while a worker has something to show.
   private func follow(_ card: Worker) {
+    underneath.removeAll()
     var primary = card.initialView
     if let old = left, let other = companion {
       primary = card.offers(old.view) ? old.view : card.companion(to: other) ?? terminal
@@ -253,15 +261,25 @@ final class Workspace: NSObject {
     focusToken += 1
   }
 
-  func tab(_ name: String) { show(name, in: side) }
+  var opposite: Side { side == .left ? .right : .left }
+
+  // Keep Terminal in sight when switching views in a split. Each pane's own
+  // menu still addresses that pane, including replacing Terminal explicitly.
+  func tab(_ name: String) {
+    show(name, in: right != nil && pane?.view == terminal ? opposite : side)
+  }
 
   func show(_ view: String, in target: Side) {
     guard let worker, worker.offers(view) else { return }
     search = false
+    closedShowings.remove(view)
     // A shortcut for a view that's already open moves focus, preserving its state.
     if left?.view == view { focus(.left) }
     else if companion == view { focus(.right) }
     else {
+      let previous = target == .left ? left?.view : companion
+      if worker.showing(view) == nil { underneath[target] = nil }
+      else if let previous, worker.showing(previous) == nil { underneath[target] = previous }
       if target == .right { companion = view }
       else { left = Pane(worker.id, view) }
       focus(target)
@@ -277,10 +295,62 @@ final class Workspace: NSObject {
 
   func close(_ closing: Side) {
     guard let right else { return }
-    if closing == .left { left = right }
+    if closing == .left {
+      left = right
+      underneath[.left] = underneath[.right]
+    }
+    underneath[.right] = nil
     companion = nil
     focus(.left)
     focusToken += 1
+  }
+
+  // The bridge replaces an older showing of the same path. Follow an open file
+  // to its new subject, including when that pane is behind another renderer.
+  private func updateShowings(from previous: Worker?, to card: Worker) {
+    guard let previous else { return }
+    for old in previous.shown where card.showing(old.id) == nil {
+      closedShowings.remove(old.id)
+      guard let next = card.shown.first(where: { $0.target == old.target }) else { continue }
+      if left?.view == old.id { left = Pane(card.id, next.id) }
+      if companion == old.id { companion = next.id }
+    }
+  }
+
+  func openLatest(_ card: Worker) {
+    guard let latest = card.shown.first else { return }
+    if card.id != worker?.id { select(card) }
+    tab(latest.id)
+  }
+
+  func closeShowing(_ item: Showing) {
+    guard let worker else { return }
+    closedShowings.insert(item.id)
+    guard left?.view == item.id || companion == item.id else { return }
+    let target: Side = left?.view == item.id ? .left : .right
+    let focused = side
+    let other = target == .left ? companion : left?.view
+    if let last = underneath[target], worker.offers(last), last != other {
+      show(last, in: target)
+      if focused != target { focus(focused) }
+    } else if companion != nil {
+      close(target)
+    } else {
+      tab(worker.initialView)
+    }
+  }
+
+  func openInBrowser(_ item: Showing) {
+    guard let tower, let url = URL(string: item.href, relativeTo: tower.home)?.absoluteURL else { return }
+    browser.open(url)
+  }
+
+  func fileAction(_ action: String, on item: Showing) {
+    guard let tower, item.kind == .file else { return }
+    Task {
+      do { try await tower.post(action, ["path": item.target]) }
+      catch { issue = error.localizedDescription }
+    }
   }
 
   func nextWait() {

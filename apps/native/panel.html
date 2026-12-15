@@ -20,15 +20,23 @@
   button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px }
   a { color: var(--accent) }
   .view-root { position: relative; display: flex; min-height: 0; flex-direction: column; --pane-pad: 0 }
-  main.view-root, article.view-root { position: absolute }
+  main > .view-root { position: absolute; inset: 0 }
+  main > .view-root[inert] { visibility: hidden }
+  /* Keep a transparent page's default text legible on its white iframe canvas in WebKit. */
+  .shown-body iframe.page, [data-view="tower/link"] > iframe:not(.doc) { color-scheme: light }
+  article.view-root { position: absolute }
   .view-failed, #error { margin: auto; max-width: 42em; padding: 24px; overflow-wrap: anywhere }
   #error { position: fixed; z-index: 2; bottom: 0; background: var(--panel); color: var(--ink) }
 }
 </style>
-<main class="view-root"></main>
+<main></main>
 <aside hidden><header><button type="button">‹ Back</button></header><article class="view-root"></article></aside>
 <div id="toasts"></div><div id="error" hidden></div>
 <script>
+  // Selection can arrive while the modules are still loading.
+  const [id, first] = JSON.parse(atob('PANEL_ADDRESS'))
+  let selection = { view: first, excluded: [] }
+  window.addEventListener('tower-panel', event => { selection = event.detail })
   function fail(why) {
     const error = document.getElementById('error')
     error.textContent = String(why)
@@ -38,7 +46,7 @@
   addEventListener('unhandledrejection', event => fail(event.reason))
 </script>
 <script type="module">
-// One real Tower view. Borrow the page's declared regions, so a composer in Brief and a review on
+// One worker per host. Borrow the page's declared regions, so a composer in Brief and a review on
 // selected lines in Changes mount just as they do in the page. No native code is exposed to scripts.
 import '/lib-ui/popover.js'
 import '/lib-ui/toolbar.js'
@@ -51,8 +59,6 @@ import { markdownCss } from '/lib/markdown.js'
 import { componentsLayer, panelsCss, viewHost } from '/lib/view.js'
 import { ago } from '/lib/words.js'
 
-const [id, viewID] = JSON.parse(atob('PANEL_ADDRESS'))
-const key = 'card:' + id
 const main = document.querySelector('main')
 const aside = document.querySelector('aside')
 const article = document.querySelector('article')
@@ -69,7 +75,8 @@ const region = name => page.regions.find(r => r.id === name)
 const config = usableConfigLayout(page)
 const storeKey = layoutKey('page')
 let local = await tower.store.get(storeKey)
-let latest, mounted, detail
+const panels = new Map()
+let latest, active, detail
 const board = () => latest
 const views = () => viewsOf(latest)
 const layout = () => layoutOf(declaredLayout(latest, page.layout), config, local)
@@ -84,19 +91,33 @@ const close = () => {
   detail = undefined
   article.replaceChildren()
   aside.hidden = true
-  mounted?.visible(true)
+  active?.hosted.visible(true)
 }
 document.querySelector('header button').onclick = close
 
-function display(to, view) {
+function display(to, { view } = {}) {
   const subject = resolve(to)
   if (!subject) return toast('This item has left the board.')
+  if (subject.key === 'card:' + id && view) {
+    const enabled = view === 'tower/terminal' ||
+      offeredIn(views(), region('card.panes'), layout(), members, subject).some(v => v.id === view)
+    if (enabled) {
+      location.assign(href({ view: 'tower/card', subject: subject.key, pane: { view } }))
+      return
+    }
+  }
   if (subject.kind === 'shown') {
+    // The same short link as the Tower page. The window handles links to this
+    // worker's files, so Brief, the grid and the native tabs share selection.
+    if (subject.value.card === id && !view) {
+      location.assign('/r/page/#' + id + '/' + encodeURIComponent('shown:' + subject.value.target))
+      return
+    }
     const choices = offeredIn(views(), region('card.panes'), layout(), members, subject)
-    const pick = view ? choices.find(v => v.id === view) : pickView(latest, choices, undefined, subject)
+    const pick = view ? choices.find(v => v.id === view) : pickView(latest, choices, layout()['card.panes']?.order, subject)
     if (pick) {
       close()
-      mounted.visible(false)
+      active.hosted.visible(false)
       aside.hidden = false
       detail = { key: subject.key, hosted: host.mountView(pick, article, subject, { scale: 'pane', options: {} }) }
       return
@@ -130,22 +151,67 @@ const host = viewHost({
   },
 })
 
+function discard(name) {
+  const panel = panels.get(name)
+  if (!panel) return
+  if (active === panel) {
+    if (detail) close()
+    active = undefined
+  }
+  panel.hosted.close()
+  panel.root.remove()
+  panels.delete(name)
+}
+
+// Mount on first visit. Keep the worker's composer and scroll positions while the
+// native switcher is used. Limit file contents separately from the list of tabs.
 function draw(next) {
   latest = next
-  const subject = subjectAt(latest, key)
-  if (!subject) return fail('This worker is no longer on the board.')
-  if (mounted) mounted.update(subject)
-  else {
-    const view = views().find(v => v.id === viewID)
-    if (!view) return fail('This view is no longer available.')
-    mounted = host.mountView(view, main, subject, { scale: 'pane', options: layout()['card.panes']?.options?.[viewID] ?? {} })
+  const { view: name, excluded } = selection
+  const key = name.startsWith('shown:') ? name : 'card:' + id
+  for (const [id, panel] of panels) {
+    if (excluded.includes(id) || !subjectAt(next, panel.key)) discard(id)
   }
+  if (active && active.name !== name) {
+    if (detail) close()
+    active.hosted.visible(false)
+    active.root.inert = true
+    active = undefined
+  }
+  if (name === 'tower/terminal') return
+  const subject = subjectAt(next, key)
+  if (!subject) return fail('This item is no longer on the board.')
+  if (!active) {
+    document.getElementById('error').hidden = true
+    active = panels.get(name)
+    if (active) {
+      panels.delete(name)
+      active.root.inert = false
+      active.hosted.update(subject)
+      active.hosted.visible(true)
+    } else {
+      const entry = layout()['card.panes']
+      const view = subject.kind === 'shown'
+        ? pickView(next, offeredIn(views(), region('card.panes'), layout(), members, subject), entry?.order, subject)
+        : views().find(v => v.id === name)
+      if (!view) return fail('This view is no longer available.')
+      const root = document.createElement('div')
+      root.className = 'view-root'
+      main.append(root)
+      const hosted = host.mountView(view, root, subject, { scale: 'pane', options: entry?.options?.[view.id] ?? {} })
+      active = { name, key, root, hosted }
+    }
+    panels.set(name, active)
+    const files = [...panels.keys()].filter(id => id.startsWith('shown:'))
+    if (files.length > 4) discard(files[0])
+  } else active.hosted.update(subject)
   if (detail) {
-    const shown = subjectAt(latest, detail.key)
+    const shown = subjectAt(next, detail.key)
     if (shown) detail.hosted.update(shown)
     else close()
   }
 }
+window.addEventListener('tower-panel', () => { if (latest) draw(latest) })
 tower.store.on(async name => {
   if (name !== storeKey) return
   local = await tower.store.get(storeKey)

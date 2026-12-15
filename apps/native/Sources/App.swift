@@ -67,6 +67,12 @@ private struct ViewActions: View {
         .disabled(space?.worker?.panels.contains { $0.id == brief } != true)
       Button("Changes") { space?.tab(changes) }.keyboardShortcut("3")
         .disabled(space?.worker?.panels.contains { $0.id == changes } != true)
+      Button("Latest Shown File") {
+        if let card = space?.worker { space?.openLatest(card) }
+      }.keyboardShortcut("4").disabled(space?.worker?.shown.isEmpty != false)
+      if let item = space?.currentShowing {
+        Button("Close Shown Tab") { space?.closeShowing(item) }.keyboardShortcut("w")
+      }
       Button(space?.right == nil ? "Split View" : "Close Split View") { space?.split() }
         .keyboardShortcut("\\").disabled(space?.canSplit != true)
       Button("Focus Other Pane") { space?.focusOtherPane() }
@@ -109,7 +115,6 @@ private struct WorkspaceView: View {
   let initial: Pane?
   @Binding var current: Workspace?
   @State private var space = Workspace()
-  @State private var width: CGFloat = 1320
   @Environment(\.controlActiveState) private var active
 
   var body: some View {
@@ -120,16 +125,16 @@ private struct WorkspaceView: View {
       stage
     }
     .frame(minWidth: (space.sidebar ? space.sidebarWidth + 592 : 660) + (space.dockVisible ? 55 : 0), minHeight: 480)
-    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { space.windowWidth = $0 }
     .toolbarBackground(.visible, for: .windowToolbar)
     .toolbarBackground(Color(nsColor: .windowBackgroundColor), for: .windowToolbar)
     .toolbar {
       if let tab = space.foregroundTab, let page = space.browser.tabs[tab.id] {
-        BrowserBar(space: space, tab: tab, page: page, width: width)
+        BrowserBar(space: space, tab: tab, page: page, width: space.windowWidth)
       } else if let name = space.renderer, let tower = space.tower {
         RendererBar(space: space, tower: tower, name: name)
       } else {
-        WindowBar(space: space, width: width)
+        WindowBar(space: space)
       }
     }
     .background(WindowShortcuts(space: space))
@@ -161,6 +166,9 @@ private struct WorkspaceView: View {
             .help("Drag to resize the sidebar. Double-click to reset.")
         }
         VStack(spacing: 0) {
+          if let card = space.board?.worker(space.left?.workerID), !card.shown.isEmpty {
+            ShownTabs(space: space, card: card).id(card.id)
+          }
           feedback
           content
         }.frame(minWidth: 590, maxWidth: .infinity, maxHeight: .infinity)

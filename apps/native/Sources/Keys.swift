@@ -83,6 +83,10 @@ extension Workspace {
     case "Digit1": tab(terminal)
     case "Digit2": tab(brief)
     case "Digit3": tab(changes)
+    case "Digit4": if let worker { openLatest(worker) }
+    case "KeyW":
+      guard let currentShowing else { return false }
+      closeShowing(currentShowing)
     case "Backslash": if !event.isARepeat { split() }
     case "KeyK": sidebar = true; search = true
     default: return false

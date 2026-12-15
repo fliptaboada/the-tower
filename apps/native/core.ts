@@ -2,12 +2,13 @@
  * Runs in JavaScriptCore. Reuse the same reducers as Tower's other renderers without a DOM.
  * Only the fields painted by the native window cross into Swift, never whole board snapshots or patches.
  */
-import { can, cardSubject, cardsOf, changedBoard, crewFoldsOf, crewTreeIn, goneHome, goneHomeLine, hiresBy, type Board, type Card } from '/lib/board.js'
-import { branchLine, current, gistOf, statusName, statusWord } from '/lib/cards.js'
+import { can, cardSubject, cardsOf, changedBoard, crewFoldsOf, crewTreeIn, goneHome, goneHomeLine, hiresBy, shownSubject, type Board, type Card } from '/lib/board.js'
+import { shownFrom } from '/lib/brief.js'
+import { branchLine, current, gistOf, shownTitle, statusName, statusWord } from '/lib/cards.js'
 import type { BoardMsg, ChangeMsg } from '/lib/client.js'
 import { terminalTheme } from '/lib/design.js'
 import { addedCommandOf, commandOf, PANES, type KeyPress, type Keys } from '/lib/keys.js'
-import { offeredIn, viewsOf } from '/lib/layout.js'
+import { offeredIn, shownTabHref, viewsOf } from '/lib/layout.js'
 import { loop } from '/lib/machine.js'
 import { terminalBytes, termHandlers, termOpening, type TermEffect, type TermEvent } from '/lib/terminal.js'
 import { plain } from '/lib/words.js'
@@ -77,6 +78,11 @@ function windowOf(board: Board, viewer: string) {
         worktree: branchLine(c), word: statusWord(c), waiting: c.waiting,
         status: statusName(c), attention: c.attention, live: c.live, onDuty: c.onDuty, context: c.context,
         enteredAt: c.enteredAt, panels,
+        // The board already keeps the most recent showing per target, in chronological order.
+        shown: c.shown.map(s => ({
+          id: shownSubject(c, s).key, label: shownTitle(s), target: s.target, kind: s.kind,
+          href: shownTabHref(c, s), session: shownFrom(c.lineage, s)?.mark,
+        })).reverse(),
         agents: c.subagentRuns.filter(run => run.running).map(run => run.description),
       }
     })

@@ -11,21 +11,26 @@ The existing `tower app` stays available independently.
 With Tower running, open `apps/native/out/Tower Native.app`. Start Tower with `tower up` in a terminal
 if needed. Closing the app leaves workers running.
 
-- The macOS toolbar runs across the window. Next to the window buttons are the sidebar toggle,
-  **New Worker** and, when space permits, a menu of waiting workers. The center shows the current
-  task, callsign, floor and status. The view picker and split controls are on the right.
-- Use **⌘K** to find a worker by name, task, activity, floor, branch, runtime or status. Cards show
-  the current tool, request or reply. **Waiting on you** folds above the floors, oldest wait first.
+- The macOS toolbar runs across the window. The sidebar toggle, **New Worker** and the waiting
+  menu sit next to the window buttons. The task, callsign, floor and status line up with the
+  workspace. Use the buttons on the right to switch views, split or open a separate window.
+- Use **⌘K** to find a worker by name, task, activity, floor, branch, runtime or status. Each card
+  shows the status and age above the current tool, request or reply. Hover for more detail.
+  **Waiting on you** folds above the floors, oldest wait first.
   Drag the sidebar edge to resize it, or double-click the edge to reset its width.
 - Floors follow the web page’s order. Hires and reviewers sit under their lead. Follow the arrow to
   a hire on a different floor, or expand **gone home** to read completed work. **⌥↑** and **⌥↓** step
   through workers on duty. The preview uses the default crew order by first start. A custom order
   saved in a separate browser stays in that browser.
-- Use **⌘1** for Terminal, **⌘2** for Brief or **⌘3** for Changes. The view menu also lists available worker views.
+- Choose **Terminal** (⌘1), **Brief** (⌘2) or **Changes** (⌘3) directly in the toolbar.
+  Extensions appear beside them as space permits. The arrow lists the remaining worker views.
+  Narrow windows use icons for the core views.
 - **⌘ + backslash** opens two views of one worker, initially Terminal and Brief when available.
-  Choosing another worker switches both panes together. Pick a view in either pane or use **⌃Tab**
-  to switch focus. Choosing an open view focuses it. Drag the divider to resize or double-click to
-  split evenly. Your proportions survive trips to a renderer or a browser tab.
+  The toolbar and file tabs change the view beside Terminal. Use either pane’s own menu to
+  replace Terminal too. With two other views open, the toolbar changes the focused side.
+  Choosing an open view focuses it. **⌃Tab** switches focus. The underline marks the other view.
+  Choosing another worker switches both panes together. Drag the divider to resize or double-click
+  to split evenly. Your proportions survive trips to a renderer or a browser tab.
   Use **⌘⇧O** or **Open in New Window** to see a second worker.
 - If the terminal has an unsent draft, [Brief shows a warning above Attach and Send](narrow.png)
   in a narrow pane. Return to the terminal to finish or clear the draft.
@@ -37,13 +42,27 @@ the controlling window resizes the grid as you move. The other window scales to 
 **Take Control**, click or type to fit the grid to that window. A closed session’s terminal is read-only.
 The **…** menu includes **Open in Browser**.
 
+## Files and links
+
+![A worker’s HTML file open beside its terminal](shown.png)
+
+- A worker’s files and links appear as tabs above the workspace, newest first. Click a title to
+  open it. **⌘4** opens the latest one. The paperclip on any worker card jumps straight to
+  that worker’s latest file. You can also click a file inside Brief.
+- **⌥-click** a file tab or choose **Open Beside** from its context menu to start a split.
+  The active tab has buttons for Finder (local files) and a browser tab. Right-click for
+  **Open in New Window**, **Open in Editor** or **Copy Path**. Links offer **Copy Link**.
+- **⌘W** closes the focused file tab in this window. **Shown** opens the overview.
+  The arrow beside the count lists every file, including ones you closed.
+- A new file leaves your current view and keyboard focus alone. When the worker shows the same
+  path again, its open tab updates in place. A previously closed tab reappears.
+
 ## Dock and browser
 
 The Tower icon at the top of the dock returns to **Workers**. Pick a renderer below it to use the
 full workspace. **⌃0** returns to the split, **⌃1** through **⌃9** go to the first nine dock items,
 and **⌘⇧D** or the button at the foot of the sidebar hides or shows the dock. The **Renderers** menu
 also lists renderers hidden from the dock.
-Worker extensions stay in each pane’s view menu.
 
 ![Lobby filling the workspace beside the native dock](renderer.png)
 
@@ -98,14 +117,17 @@ npm run -s sandbox -- down
 ```
 
 Start a sandbox worker with **⌘⇧N**, split its terminal, open a global renderer and return to the split.
-Try a second worker and verify both panes switch together. Open two local pages in different browser
-tabs, switch between them, then return to the same split with **⌃0**.
+Show a file from that worker, open it with **⌘4** and close it with **⌘W**. Try a second worker and
+verify both panes switch together. Open two local pages in different browser tabs, switch between
+them, then return to the same split with **⌃0**.
 The sandbox uses stand-in runtimes. Its worker terminals are real PTYs.
 
 ## Preview limits
 
 The app connects to an existing local Tower. It leaves notifications, the menu bar, management of
-worktrees and the full settings UI to the existing app or page. A web panel loads on demand.
+worktrees and the full settings UI to the existing app or page. Web panels load on demand.
+Each pane keeps the worker’s visited views and four recent files mounted until you switch workers,
+reload or close the pane. A file closed or opened on the other side leaves that pane’s cache.
 A worker view appears when the preview supplies the kit members it requires. Views that rely on
 other page features can be used in the **page** renderer. A link to another Tower subject can open
 in the browser. A split, selection and font size belong to the window.

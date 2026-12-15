@@ -1,10 +1,10 @@
 import SwiftUI
 import WebKit
 
-/** WebKit exists only for a selected view module or a renderer. It gets the normal Tower origin and no native bridge. */
+/** A lazy host per pane, or a renderer. Web content has the normal Tower origin and no native bridge. */
 struct WebPane: NSViewRepresentable {
-  enum Page {
-    case worker(Pane)
+  enum Page: Equatable {
+    case worker(Pane, excluding: Set<String>)
     case renderer(String)
   }
 
@@ -28,6 +28,7 @@ struct WebPane: NSViewRepresentable {
 
   func updateNSView(_ web: WKWebView, context: Context) {
     let coordinator = context.coordinator
+    coordinator.display(page, in: web)
     let requested = focused && coordinator.token != token
     coordinator.token = token
     // A renderer or Brief can stay mounted behind a browser tab. It must release
@@ -59,6 +60,7 @@ struct WebPane: NSViewRepresentable {
     let tower: Tower
     weak var space: Workspace?
     var page: Page?
+    private var ready = false
     var token: Int?
     var focused = false
 
@@ -79,18 +81,38 @@ struct WebPane: NSViewRepresentable {
     }
 
     func load(_ destination: Page, in web: WKWebView) {
+      ready = false
       page = destination
       switch destination {
       case .renderer(let name):
         let base = tower.renderer(name)
         web.load(URLRequest(url: space?.rendererLocations[base] ?? base))
-      case .worker(let pane):
+      case .worker(let pane, _):
         do {
           let html = try String(contentsOf: Bundle.main.url(forResource: "panel", withExtension: "html")!, encoding: .utf8)
           let address = try JSONEncoder().encode([pane.workerID, pane.view]).base64EncodedString()
           web.loadHTMLString(html.replacingOccurrences(of: "PANEL_ADDRESS", with: address), baseURL: tower.home)
         } catch { space?.issue = error.localizedDescription }
       }
+    }
+
+    // Only a native selection crosses into the local panel host. Apply the latest
+    // one after navigation, even when several switches happened during the load.
+    func display(_ destination: Page, in web: WKWebView) {
+      guard destination != page else { return }
+      page = destination
+      if ready { selectPanel(in: web) }
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+      ready = true
+      selectPanel(in: webView)
+    }
+
+    private func selectPanel(in web: WKWebView) {
+      guard case .worker(let pane, let excluded) = page else { return }
+      web.callAsyncJavaScript("window.dispatchEvent(new CustomEvent('tower-panel', {detail: {view, excluded}}))",
+                              arguments: ["view": pane.view, "excluded": Array(excluded)], in: nil, in: .page)
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
@@ -121,6 +143,18 @@ struct WebPane: NSViewRepresentable {
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
       guard action.targetFrame?.isMainFrame == true, let url = action.request.url else { return decisionHandler(.allow) }
+      if case .worker(let pane, _) = page, action.sourceFrame.isMainFrame, local(url),
+         url.path == tower.renderer("page").path, let location = url.fragment(percentEncoded: false),
+         let space, let card = space.worker, card.id == pane.workerID {
+        let panel = "v/tower/card/card:" + card.id + ";"
+        let view = location.hasPrefix(panel) ? String(location.dropFirst(panel.count))
+          : card.shown.first(where: { location == card.id + "/shown:" + $0.target })?.id
+        if let view, card.offers(view) {
+          decisionHandler(.cancel)
+          space.tab(view)
+          return
+        }
+      }
       if action.navigationType == .linkActivated {
         if case .renderer(let name) = page, local(url), url.path == tower.renderer(name).path,
            !action.modifierFlags.contains(.command) { return decisionHandler(.allow) }

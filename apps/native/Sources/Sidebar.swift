@@ -136,7 +136,7 @@ struct Sidebar: View {
       .padding(.horizontal, 9).frame(height: 30)
       .background(.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 8))
       .overlay { if typing { RoundedRectangle(cornerRadius: 8).stroke(.tint, lineWidth: 2) } }
-      .padding(.horizontal, 12).padding(.top, 12)
+      .padding(.horizontal, 12).padding(.top, 9)
       .onChange(of: typing) { _, focused in space.search = focused }
       .onChange(of: space.search, initial: true) { _, asked in typing = asked }
 
@@ -148,7 +148,7 @@ struct Sidebar: View {
       }
       ScrollViewReader { proxy in
         ScrollView {
-          LazyVStack(spacing: 7) {
+          LazyVStack(spacing: 4) {
             ForEach(board?.floors ?? []) { floor in
               let cards = floor.cards.filter(matches)
               if !cards.isEmpty || query.isEmpty { section(floor, cards, index) }
@@ -157,7 +157,7 @@ struct Sidebar: View {
               Text(query.isEmpty ? "No workers on duty" : "No matching workers")
                 .font(.callout).foregroundStyle(.secondary).padding(.top, 20)
             }
-          }.padding(.horizontal, 12).padding(.vertical, 9)
+          }.padding(.horizontal, 10).padding(.vertical, 6)
         }
         .onChange(of: space.left?.workerID) { _, id in
           if let id, let selected = index[id] {
@@ -195,22 +195,22 @@ struct Sidebar: View {
           Spacer()
           Image(systemName: space.inbox ? "chevron.down" : "chevron.right")
             .font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
-        }.padding(.horizontal, 10).frame(height: 32).contentShape(Rectangle())
+        }.padding(.horizontal, 10).frame(height: 29).contentShape(Rectangle())
       }
       .buttonStyle(.plain)
       if space.inbox {
         ScrollView {
           LazyVStack(spacing: 0) {
             ForEach(waiting) { card in
-              WorkerRow(card: card, selected: space.left?.workerID == card.id, compact: true) { space.select(card) }
+              WorkerRow(space: space, card: card, compact: true)
             }
           }
         }
-        .frame(height: 43 * CGFloat(min(4, waiting.count))).padding(.bottom, 4)
+        .frame(height: WorkerRow.inboxHeight * CGFloat(min(4, waiting.count))).padding(.bottom, 4)
       }
     }
     .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 9))
-    .padding(.horizontal, 12).padding(.top, 10)
+    .padding(.horizontal, 10).padding(.top, 8)
   }
 
   private func section(_ floor: Floor, _ cards: [Worker], _ index: [String: Worker]) -> some View {
@@ -229,7 +229,7 @@ struct Sidebar: View {
             .foregroundStyle(.secondary)
           Spacer()
           Text(String(query.isEmpty ? cards.filter(\.onDuty).count : cards.count)).font(.callout).foregroundStyle(.secondary)
-        }.padding(.leading, 4).padding(.trailing, 10).frame(height: 31).contentShape(Rectangle())
+        }.padding(.leading, 4).padding(.trailing, 9).frame(height: 27).contentShape(Rectangle())
       }.buttonStyle(.plain)
       if !folded {
         if query.isEmpty {
@@ -279,9 +279,7 @@ struct Sidebar: View {
   }
 
   private func row(_ card: Worker) -> some View {
-    WorkerRow(card: card, selected: space.left?.workerID == card.id, compact: false) {
-      space.select(card)
-    }
+    WorkerRow(space: space, card: card, compact: false)
     .id(card.id)
     .contextMenu {
       ForEach(card.views) { panel in
@@ -303,7 +301,7 @@ private struct CrewGuides: ViewModifier {
   let lines: [Bool]
 
   func body(content: Content) -> some View {
-    let step: CGFloat = 20
+    let step: CGFloat = 17
     content
       .padding(.leading, step * CGFloat(lines.count))
       .overlay {
@@ -311,8 +309,8 @@ private struct CrewGuides: ViewModifier {
           Canvas { context, size in
             var path = Path()
             for (i, continues) in lines.enumerated() {
-              let x = 12.5 + step * CGFloat(i)
-              let y = min(17.5, size.height / 2)
+              let x = 9.5 + step * CGFloat(i)
+              let y = min(13.5, size.height / 2)
               if continues {
                 path.move(to: CGPoint(x: x, y: 0))
                 path.addLine(to: CGPoint(x: x, y: size.height))
@@ -333,9 +331,10 @@ private struct CrewGuides: ViewModifier {
 }
 
 private struct WorkerRow: View {
+  let space: Workspace
   let card: Worker
-  let selected, compact: Bool
-  let action: () -> Void
+  let compact: Bool
+  private var selected: Bool { space.left?.workerID == card.id }
   @State private var hover = false
   @Environment(\.colorScheme) private var scheme
 
@@ -347,44 +346,56 @@ private struct WorkerRow: View {
 
   private var foreground: Color { Color(rgb: scheme == .dark ? 0xc2c3cb : 0x494b54) }
 
+  static let inboxHeight: CGFloat = 36
+
   var body: some View {
-    Button(action: action) {
-      VStack(alignment: .leading, spacing: 2) {
-        HStack(spacing: 6) {
+    Button { space.select(card) } label: {
+      VStack(alignment: .leading, spacing: 1) {
+        HStack(spacing: 5) {
           Lamp(card: card)
-          Text(card.callsign).font(.system(size: 13, weight: .semibold)).layoutPriority(2)
+          Text(card.callsign).font(.system(size: 12, weight: .semibold)).layoutPriority(2)
           if compact { Text(card.floor).foregroundStyle(foreground) }
           Spacer(minLength: 0)
           Text(card.word).fontWeight(.medium).foregroundStyle(card.tint(scheme)).layoutPriority(1)
           Age(since: card.enteredAt).foregroundStyle(foreground)
         }
-        .lineLimit(1).font(.system(size: 11.5))
-        if !compact && !card.worktree.isEmpty {
-          Text(card.worktree).lineLimit(1).truncationMode(.middle)
-            .font(.system(size: 11.5)).foregroundStyle(foreground).padding(.leading, 14)
-        }
-        detail.font(.system(size: 12)).foregroundStyle(foreground)
-          .lineLimit(compact ? 1 : 2).fixedSize(horizontal: false, vertical: true).padding(.leading, 14)
+        .lineLimit(1).font(.system(size: 11))
+        detail.font(.system(size: 11.5)).foregroundStyle(foreground)
+          .lineLimit(1).padding(.leading, 13).padding(.trailing, card.shown.isEmpty ? 0 : 34)
       }
-      .padding(.horizontal, 9)
-      .padding(.vertical, compact ? 0 : 7)
-      .frame(height: compact ? 43 : nil)
+      .padding(.horizontal, 8)
       .frame(maxWidth: .infinity, alignment: .leading)
+      .frame(height: compact ? Self.inboxHeight : 39)
       .background {
-        let shape = RoundedRectangle(cornerRadius: 8)
+        let shape = RoundedRectangle(cornerRadius: 7)
         if !compact && card.onDuty {
           shape.fill(Color(rgb: scheme == .dark ? 0x27272b : 0xffffff))
-            .shadow(color: .black.opacity(scheme == .dark ? 0.23 : 0.08), radius: hover ? 4 : 1, y: 1)
         }
         shape.fill(tint.opacity(selected ? 0.18 : !compact && card.waiting ? 0.10 : hover ? 0.06 : 0))
         if selected { shape.strokeBorder(Color.accentColor.opacity(0.78), lineWidth: 1) }
       }
       .contentShape(Rectangle())
     }
-    .buttonStyle(.plain).onHover { hover = $0 }
-    .padding(.vertical, compact ? 0 : 1.5)
-    .help([card.callsign + " · " + card.status, card.title, card.gist?.text, card.cwd]
+    .buttonStyle(.plain)
+    .help([card.callsign + " · " + card.status, card.title, card.gist?.text, card.worktree.isEmpty ? nil : card.worktree, card.cwd]
       .compactMap { $0 }.joined(separator: "\n"))
+    .overlay(alignment: .bottomTrailing) {
+      if let file = card.shown.first {
+        Button { space.openLatest(card) } label: {
+          HStack(spacing: 2) {
+            Image(systemName: "paperclip")
+            Text(String(card.shown.count)).monospacedDigit()
+          }
+          .font(.system(size: 10.5, weight: .medium)).foregroundStyle(foreground)
+          .padding(.horizontal, 6).frame(height: 18).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).padding(.trailing, 2).padding(.bottom, compact ? 1 : 3)
+        .accessibilityLabel("Open latest file from \(card.callsign)")
+        .help("Open \(file.label)  ·  \(card.shown.count) shown")
+      }
+    }
+    .onHover { hover = $0 }
+    .padding(.vertical, compact ? 0 : 1)
   }
 
   @ViewBuilder private var detail: some View {
