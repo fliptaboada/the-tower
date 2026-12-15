@@ -224,6 +224,10 @@ import Observation
     NotificationCenter.default.addObserver(self, selector: #selector(historyChanged), name: .NSUndoManagerDidUndoChange, object: history)
     NotificationCenter.default.addObserver(self, selector: #selector(historyChanged), name: .NSUndoManagerDidRedoChange, object: history)
     indexLines()
+    scroll.verticalRulerView = FilesGutter(document: self)
+    scroll.hasVerticalRuler = true
+    scroll.hasHorizontalRuler = false
+    scroll.rulersVisible = true
   }
 
   func undoManager(for view: NSTextView) -> UndoManager? { history }
@@ -238,17 +242,26 @@ import Observation
     for (offset, unit) in editor.string.utf16.enumerated() where unit == 10 {
       lineStarts.append(offset + 1)
     }
+    (scroll.verticalRulerView as? FilesGutter)?.refresh()
   }
 
-  private func updatePosition() {
-    let location = editor.selectedRange().location
+  var lineCount: Int { lineStarts.count }
+
+  func lineNumber(at location: Int) -> Int {
     var lower = 0
     var upper = lineStarts.count
     while lower + 1 < upper {
       let middle = (lower + upper) / 2
       if lineStarts[middle] <= location { lower = middle } else { upper = middle }
     }
-    position = "Ln \(lower + 1), Col \(location - lineStarts[lower] + 1)"
+    return lower + 1
+  }
+
+  private func updatePosition() {
+    let location = editor.selectedRange().location
+    let line = lineNumber(at: location)
+    position = "Ln \(line), Col \(location - lineStarts[line - 1] + 1)"
+    scroll.verticalRulerView?.needsDisplay = true
   }
 
   func go(to line: Int) {
@@ -281,6 +294,7 @@ import Observation
   }
 
   override func layout() {
+    (verticalRulerView as? FilesGutter)?.refresh()
     super.layout()
     guard let editor = documentView as? FilesTextView,
           contentSize.width > 0, contentSize.height > 0 else { return }
@@ -289,7 +303,8 @@ import Observation
     editor.pendingLineReveal = nil
     if let container = editor.textContainer { editor.layoutManager?.ensureLayout(for: container) }
     editor.scrollRangeToVisible(range)
-    contentView.scroll(to: NSPoint(x: 0, y: contentView.bounds.origin.y))
+    // AppKit overlays rulers using clip-view insets; zero would hide code under the gutter.
+    contentView.scroll(to: NSPoint(x: -contentView.contentInsets.left, y: contentView.bounds.origin.y))
     reflectScrolledClipView(contentView)
   }
 }
