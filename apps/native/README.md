@@ -41,8 +41,12 @@ if needed. Closing the app leaves workers running.
   Use **⌘⇧O** or **Open in New Window** to see a second worker.
 - If the terminal has an unsent draft, [Brief shows a warning above Attach and Send](narrow.png)
   in a narrow pane. Return to the terminal to finish or clear the draft.
-- **⌘⇧N** opens the new worker form. Hover over a floor and click **+** to start there.
-  Use the Tower page for more launch options.
+- **⌘⇧N** opens the [new worker sheet](new-worker.png). Hover over a floor and click **+** to start there.
+  It offers what the Tower page’s form does: the first prompt (drop files or **Attach…** to add their
+  paths), a new worktree with its name, branch and base, an existing worktree or a main checkout, the
+  callsign, runtime, command, model, effort and any extension’s fields. The line above **Start Worker**
+  says what starting will do, and a taken callsign or bad worktree name is named before you press it.
+  **⌘↩** starts; **Esc** cancels and keeps a typed prompt as a draft when the floor has drafts.
 - **⌘R** reconnects the selected pane. **⌘=**, **⌘−** and **⌘0** change or reset terminal type size.
 
 A second terminal on the same worker starts in **Watching**. Both windows share one grid. Dragging

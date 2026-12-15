@@ -28,6 +28,21 @@ actor BoardReader {
 
   func layout(_ json: String) async throws { try await project([NSNull(), json]) }
 
+  /** The new-worker sheet on a floor, from the snapshot this connection holds and the shared form. */
+  func spawn(_ floor: String, _ form: SpawnSheet.Form?) throws -> SpawnSheet {
+    let given: Any = try form.map { String(decoding: try JSONEncoder().encode($0), as: UTF8.self) } ?? NSNull()
+    guard let value = read.invokeMethod("spawn", withArguments: [floor, given]), read.context.exception == nil,
+          let json = value.toString() else { throw Core.failure(read.context) }
+    let data = Data(json.utf8)
+    if let gone = try? JSONDecoder().decode(SpawnSheet.Gone.self, from: data) { throw Problem(gone.gone) }
+    return try JSONDecoder().decode(SpawnSheet.self, from: data)
+  }
+
+  /** What the page toasts after a start: the worktree it cut, or nothing. */
+  func spawned(_ reply: Data) -> String {
+    read.invokeMethod("spawned", withArguments: [String(decoding: reply, as: UTF8.self)])?.toString() ?? ""
+  }
+
   func follow(_ stream: Events) async throws {
     defer { stream.close() }
     for try await line in stream.lines {
@@ -483,12 +498,33 @@ final class Workspace: NSObject {
     }
   }
 
-  func create(project: String, runtime: String, prompt: String) async throws {
-    guard let tower, online else { throw Problem("Reconnect to Tower before starting a worker.") }
-    var fields = ["project": project, "runtime": runtime]
-    if !prompt.isEmpty { fields["prompt"] = prompt }
-    try selectArriving(await tower.post("spawn", fields))
+  /** The sheet as the shared form draws it on `floor`, `form` fitted to it; nil `form` opens it fresh. */
+  func spawnSheet(floor: String, form: SpawnSheet.Form?) async throws -> SpawnSheet {
+    guard let reader, online else { throw Problem("Reconnect to Tower before starting a worker.") }
+    return try await reader.spawn(floor, form)
+  }
+
+  /** Sends the exact call the shared form built, then follows the worker in. */
+  func start(_ request: SpawnSheet.Request) async throws {
+    guard let tower, let reader, online else { throw Problem("Reconnect to Tower before starting a worker.") }
+    let reply = try await tower.postJSON(request.route, Data(request.body.utf8))
+    try selectArriving(reply)
+    let line = await reader.spawned(reply)
+    if !line.isEmpty { notice = line }
     creating = false
+  }
+
+  /** A prompt the sheet closed on without starting a worker is kept as a draft on its floor, as the page keeps it. */
+  func keepUnsent(floor: String, text: String) {
+    guard let tower, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+    Task {
+      do {
+        _ = try await tower.post("collection/create", ["project": floor, "collection": "drafts", "ext": "md", "content": text])
+        let title = text.split(separator: "\n").lazy
+          .map { $0.replacingOccurrences(of: "^#+\\s*", with: "", options: .regularExpression).trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty } ?? "empty draft"
+        notice = "Your prompt was kept as a draft: \(title)"
+      } catch { issue = "Your prompt couldn’t be kept as a draft: \(error.localizedDescription)" }
+    }
   }
 
   func selectArriving(_ data: Data) throws {

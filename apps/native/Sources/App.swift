@@ -299,54 +299,6 @@ private struct WorkspaceView: View {
   }
 }
 
-private struct NewWorker: View {
-  let space: Workspace
-  let board: Board
-  @State private var project = ""
-  @State private var runtime = ""
-  @State private var prompt = ""
-  @State private var busy = false
-  @State private var problem: String?
-  @Environment(\.dismiss) private var dismiss
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: 16) {
-      Text("New worker").font(.title2.weight(.semibold))
-      Form {
-        Picker("Floor", selection: $project) {
-          ForEach(board.floors.filter(\.spawn)) { floor in Text(floor.name).tag(floor.id) }
-        }
-        Picker("Runtime", selection: $runtime) {
-          ForEach(board.runtimes) { item in Text(item.label).tag(item.id) }
-        }
-        TextField("First prompt", text: $prompt, prompt: Text("Optional"), axis: .vertical).lineLimit(3...7)
-      }.disabled(busy)
-      Text("Starts in the floor’s hub. The runtime opens in its terminal.")
-        .font(.callout).foregroundStyle(.secondary)
-      if let problem { Text(problem).foregroundStyle(.red).textSelection(.enabled) }
-      HStack {
-        Spacer()
-        Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).disabled(busy)
-        Button(busy ? "Starting…" : "Start Worker") {
-          busy = true
-          Task {
-            do { try await space.create(project: project, runtime: runtime, prompt: prompt) }
-            catch { problem = error.localizedDescription }
-            busy = false
-          }
-        }
-        .keyboardShortcut(.defaultAction).disabled(project.isEmpty || runtime.isEmpty || busy)
-      }
-    }
-    .padding(24).frame(width: 440).interactiveDismissDisabled(busy)
-    .onAppear {
-      let floors = board.floors.filter(\.spawn)
-      project = (floors.first { $0.id == (space.newWorkerFloor ?? space.worker?.project) } ?? floors.first)?.id ?? ""
-      runtime = board.runtimes.first?.id ?? ""
-    }
-  }
-}
-
 private struct ExtensionDialogs: ViewModifier {
   let space: Workspace
 

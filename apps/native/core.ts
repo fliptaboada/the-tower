@@ -12,9 +12,10 @@ import { mediaTypeOf } from '/lib/files.js'
 import { addedCommandOf, commandOf, PANES, type KeyPress, type Keys } from '/lib/keys.js'
 import { actionId, actionWords, addedActions, badgeGlyphOf, drawnEntry, exemptionsOf, glyphOf, hashOf, headRanked, isCommand, lineId, offeredIn, pickView, rankedActions, rankedBadges, rankedLines, shownTabHref, viewsOf, type Layout } from '/lib/layout.js'
 import { loop } from '/lib/machine.js'
+import { branchPlaceholder, callsignRefusal, cutLine, cutNameOf, cutWhy, defaultWhere, effortsOn, formFields, joinable, modelNote, promptPlaceholder, spawnCall, spawnDefaults, spawnSummaryHtml, type SpawnForm, type Where } from '/lib/spawn.js'
 import { SHELL_SCROLLBACK, terminalBytes, termHandlers, termOpening, type TermEffect, type TermEvent } from '/lib/terminal.js'
 import { ICON } from '/lib/view.js'
-import { plain } from '/lib/words.js'
+import { modelName, plain } from '/lib/words.js'
 import type { Pin, ShownPin } from '../../extensions/pins/pins.ts'
 
 // The terminal machine ships in the bundle. The server only needs the existing board and routes.
@@ -270,12 +271,129 @@ export function keyReader(keys: Keys) {
   }
 }
 
+/** A fact of the form's summary as text runs, the names the page sets in bold marked so. */
+const factRuns = (html: string) =>
+  html.replace(/^<span>|<\/span>$/g, '').split(/(<b>.*?<\/b>)/).filter(Boolean).map(part => {
+    const bold = part.startsWith('<b>')
+    const text = (bold ? part.slice(3, -4) : part)
+      .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&')
+    return { text, bold }
+  })
+
+/** A worktree's name: what the cut verb takes, as the page's field checks it. */
+const WORKTREE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
+
+/**
+ * The form `given` fitted to `f`, as the page keeps what was typed when another floor is picked: text stays, a choice
+ * stays while the floor still offers it. An empty `where`, sent when another floor is picked, starts at the floor's
+ * default, as does one the floor no longer offers. `undefined` opens it.
+ */
+function fitted(board: Board, f: Board['floors'][number], given: SpawnForm | undefined): SpawnForm {
+  const fresh = spawnDefaults(f)
+  if (!given) return fresh
+  const runtime = board.runtimes[given.runtime] ? given.runtime : fresh.runtime
+  const declared = board.runtimes[runtime]
+  const custom = declared.absent.includes('modelList')
+  const model = custom || declared.models.some(m => m.id === given.model) ? given.model : ''
+  const effort = custom || effortsOn(declared, model).includes(given.effort) ? given.effort : ''
+  const commands = declared.commands ?? []
+  const command = runtime === given.runtime && commands.includes(given.command) ? given.command : f.runtimes[runtime]?.command ?? ''
+  const offered = given.where === 'new' ? can(f, 'cut') : given.where === 'worktree' ? joinable(f).length > 0 : given.where === 'main'
+  const where: Where = offered ? given.where : defaultWhere(f)
+  const worktree = joinable(f).some(w => w.repos[0].path === given.worktree) ? given.worktree : fresh.worktree
+  const checkout = [f.hub, ...f.repos].includes(given.checkout) ? given.checkout : fresh.checkout
+  const fields = formFields(board, f)
+  const x: SpawnForm['x'] = {}
+  for (const field of fields) {
+    const value = given.x[field.cap]?.[field.name]
+    if (value && (!field.options || field.options.some(o => o.value === value))) x[field.cap] = { ...x[field.cap], [field.name]: value }
+  }
+  return { ...given, runtime, model, effort, command, where, worktree, checkout, base: f.bases.includes(given.base) ? given.base : '', x }
+}
+
+/**
+ * The new-worker sheet on floor `project`: every choice the page's form offers there, read from the same shared form,
+ * with the values `given` fitted to it, what Start would do, and why it can't yet. `request` is the exact call the
+ * page would send. A floor that is gone or no longer starts workers answers `gone`.
+ */
+function spawnSheet(board: Board, project: string, given: SpawnForm | undefined) {
+  const f = board.floors.find(f => f.id === project)
+  if (!f || !can(f, 'spawn')) return { gone: f ? `${f.name} can't start a worker now: the host is down.` : 'That floor is no longer on the board.' }
+  const v = fitted(board, f, given)
+  const declared = board.runtimes[v.runtime]
+  const { label, defaults } = declared
+  const fields = formFields(board, f)
+  const custom = declared.absent.includes('modelList')
+  const repos = [f.hub, ...f.repos]
+  const worktrees = joinable(f)
+  const cutting = cutWhy(f)
+  const fallback = defaultWhere(f)
+  const problems: string[] = []
+  const callsign = callsignRefusal(board, v)
+  if (callsign) problems.push(callsign)
+  const nameWhy = v.where === 'new' && v.name.trim() && !WORKTREE_NAME.test(v.name.trim()) ? 'A worktree name starts with a letter or digit and holds only letters, digits, dots, dashes and underscores.' : ''
+  if (nameWhy) problems.push(nameWhy)
+  let request: { route: string; body: string } | undefined
+  try {
+    // The same merge as tower.js's run: the offered call's body, then the fields the form supplies.
+    const [[route, body], fields] = spawnCall(f, v)
+    request = { route, body: JSON.stringify({ ...body, ...fields }) }
+  } catch (err) {
+    problems.push((err as Error).message)
+  }
+  const seenModel = custom ? defaults.model : modelName(defaults.model)
+  return {
+    form: v,
+    floor: { id: f.id, name: f.name, color: f.color },
+    where: [
+      { id: 'new', title: 'New worktree', detail: `Its own branch, in ${repos.map(r => r.split('/').pop()).join(' + ')}`, enabled: !cutting, aside: cutting ?? (fallback === 'new' ? 'default' : undefined) },
+      { id: 'worktree', title: 'Existing worktree', detail: worktrees.length ? `Join one of ${worktrees.length} on this floor` : 'None on this floor', enabled: worktrees.length > 0 },
+      { id: 'main', title: 'Main checkout', detail: 'Shared with you and every worker there', enabled: true, aside: fallback === 'main' ? 'default' : undefined },
+    ],
+    worktrees: worktrees.map(w => ({
+      path: w.repos[0].path, name: w.name, branch: worktreeBranch(w),
+      state: w.sessions.length && w.state !== 'unread' ? `${w.sessions.length} on duty` : WORKTREE_STATE_NAME[w.state],
+    })),
+    checkouts: repos.map((dir, i) => ({ dir, name: dir.split('/').filter(Boolean).pop() ?? dir, detail: i ? "Its own CLAUDE.md, not the hub's" : 'The hub: its CLAUDE.md and skills' })),
+    bases: f.bases.filter(b => b !== f.defaultBase),
+    basePlaceholder: f.defaultBase ? `${f.defaultBase} · origin's default` : "Each repo's origin default",
+    branchPlaceholder: branchPlaceholder(f, cutNameOf(v)),
+    runtimes: Object.entries(board.runtimes).map(([id, r]) => ({ id, label: r.label })),
+    runtime: {
+      label, custom,
+      commands: declared.commands && declared.commands.length > 1 ? declared.commands : [],
+      models: declared.models.map(m => ({ id: m.id, label: custom ? m.id : modelName(m.id) || m.id })),
+      efforts: effortsOn(declared, v.model.trim()),
+      modelDefault: custom ? (declared.models.length ? (seenModel ? `${seenModel} (default)` : `${label}'s default`) : 'provider/model, typed') : seenModel ? `${seenModel} (default)` : `${label}'s default`,
+      effortDefault: defaults.effort ? `${defaults.effort} (default)` : `${label}'s default`,
+      modelNote: modelNote(declared, v.model),
+      prompt: promptPlaceholder(label),
+    },
+    fields: fields.map(field => ({ id: `${field.cap}.${field.name}`, cap: field.cap, name: field.name, label: field.words.label, hint: field.words.hint, options: field.options })),
+    summary: spawnSummaryHtml(f, v, declared, fields).match(/<span>.*?<\/span>/g)?.map(factRuns) ?? [],
+    drafts: f.collections.some(c => c.id === 'drafts' && c.by === 'drafts'),
+    callsignWhy: callsign,
+    nameWhy,
+    problems,
+    request,
+  }
+}
+
+/** The line the page toasts once a worker started in a worktree of its own. */
+const spawned = (reply: string) => {
+  const { cut } = JSON.parse(reply)
+  return cut ? 'Started in ' + cutLine(cut) : ''
+}
+
 /** One instance per connection. The server always starts a new stream with a whole board. */
 export function boardReader(viewer: string) {
   let held: Board | undefined
   let layout: Layout = {}
   const [major, minor] = REQUIRED_API.split('.').map(Number)
-  return (line: string | null, settings: string) => {
+  /** The new-worker sheet reads the snapshot this connection holds: `form` is JSON, or null as it opens. */
+  const spawn = (project: string, form: string | null) =>
+    JSON.stringify(held ? spawnSheet(held, project, form === null ? undefined : JSON.parse(form)) : { gone: 'Waiting for the board.' })
+  return Object.assign((line: string | null, settings: string) => {
     if (line === null) {
       layout = JSON.parse(settings)
       return held ? JSON.stringify(windowOf(held, viewer, layout)) : null
@@ -287,7 +405,7 @@ export function boardReader(viewer: string) {
     if ('change' in msg && !held) throw new Error('A board change arrived before its snapshot.')
     held = 'board' in msg ? msg.board : changedBoard(held!, msg.change)
     return JSON.stringify(windowOf(held, viewer, layout))
-  }
+  }, { spawn, spawned })
 }
 
 /** SwiftTerm executes the same ownership, resize, handoff and input effects as the web terminal. */

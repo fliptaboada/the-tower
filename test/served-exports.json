@@ -2812,6 +2812,14 @@
     "/lib/spawn.js": {
       "runtime": "browser",
       "values": {
+        "branchPlaceholder": {
+          "since": "2.85",
+          "stability": "provisional"
+        },
+        "callsignRefusal": {
+          "since": "2.85",
+          "stability": "provisional"
+        },
         "closedIn": {
           "since": "2.79"
         },
@@ -2819,12 +2827,40 @@
           "since": "2.0",
           "stability": "provisional"
         },
+        "cutNameOf": {
+          "since": "2.85",
+          "stability": "provisional"
+        },
+        "cutWhy": {
+          "since": "2.85",
+          "stability": "provisional"
+        },
         "defaultWhere": {
           "since": "2.0",
           "stability": "provisional"
         },
+        "effortsOn": {
+          "since": "2.85",
+          "stability": "provisional"
+        },
+        "formFields": {
+          "since": "2.85",
+          "stability": "provisional"
+        },
         "hireBlocked": {
           "since": "2.1",
+          "stability": "provisional"
+        },
+        "joinable": {
+          "since": "2.85",
+          "stability": "provisional"
+        },
+        "modelNote": {
+          "since": "2.85",
+          "stability": "provisional"
+        },
+        "promptPlaceholder": {
+          "since": "2.85",
           "stability": "provisional"
         },
         "shellPlaces": {
@@ -2841,11 +2877,19 @@
         "spawnIn": {
           "since": "2.79"
         },
+        "spawnSummaryHtml": {
+          "since": "2.85",
+          "stability": "provisional"
+        },
         "wireSpawn": {
           "since": "2.0"
         }
       },
       "types": {
+        "FormField": {
+          "since": "2.85",
+          "stability": "provisional"
+        },
         "ShellPlace": {
           "since": "2.0",
           "stability": "provisional"
@@ -2863,6 +2907,10 @@
         },
         "Spawning": {
           "since": "2.0",
+          "stability": "provisional"
+        },
+        "Where": {
+          "since": "2.85",
           "stability": "provisional"
         }
       }

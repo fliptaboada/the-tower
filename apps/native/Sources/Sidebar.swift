@@ -21,7 +21,7 @@ extension ColorScheme {
   var accent: Color { Color(rgb: self == .dark ? 0x4c9bff : 0x0a62d0) }
 }
 
-private extension Color {
+extension Color {
   var legibleInk: Color {
     let c = resolve(in: EnvironmentValues())
     let luminance = 0.2126 * c.linearRed + 0.7152 * c.linearGreen + 0.0722 * c.linearBlue
