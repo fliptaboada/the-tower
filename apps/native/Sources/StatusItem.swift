@@ -25,7 +25,7 @@ final class StatusItem: NSObject, NSPopoverDelegate {
   @ObservationIgnored private var observer: Task<Void, Never>?
   private var standby: (tower: Tower, board: Board, store: ViewerStore?)?
   private var disconnected: String?
-  private(set) var failed: String?
+  private var failures: [String: (wait: Board.Wait, message: String)] = [:]
   private(set) var sending: String?
   // A screen the core could not safely answer belongs in the worker for this wait.
   private var terminalOnly: [String: Board.Wait] = [:]
@@ -96,7 +96,7 @@ final class StatusItem: NSObject, NSPopoverDelegate {
   func popoverDidClose(_ notification: Notification) {
     // The status count is cheap to follow. Release the hidden list and its age timers.
     popover.contentViewController = nil
-    failed = nil
+    failures = [:]
   }
 
   func track(_ space: Workspace, openWindow: OpenWindowAction) {
@@ -184,6 +184,16 @@ final class StatusItem: NSObject, NSPopoverDelegate {
 
   enum Reply { case dismiss, deny, allow, pick(String) }
 
+  func failure(on entry: Entry) -> String? {
+    let failure = failures[entry.wait.key]
+    return failure?.wait == entry.wait ? failure?.message : nil
+  }
+
+  private func fail(_ message: String, on wait: Board.Wait) {
+    failures = failures.filter { key, _ in waits.contains { $0.key == key } }
+    failures[wait.key] = (wait, message)
+  }
+
   func canAnswer(_ entry: Entry) -> Bool {
     entry.wait.call != nil && entry.wait.asked != nil && entry.card.askAnswers
       && terminalOnly[entry.wait.key] != entry.wait
@@ -195,10 +205,10 @@ final class StatusItem: NSObject, NSPopoverDelegate {
     let wait = entry.wait
     guard sending == nil, problem == nil, let tower, let store, let board else { return }
     guard waits.contains(wait) else {
-      failed = "This request changed. Open the worker to see what it needs now."
+      fail("This request changed. Open the worker to see what it needs now.", on: wait)
       return
     }
-    failed = nil
+    failures[wait.key] = nil
     sending = wait.key
     Task {
       defer { sending = nil }
@@ -209,7 +219,7 @@ final class StatusItem: NSObject, NSPopoverDelegate {
         }
         guard let current = entries.first(where: { $0.wait == wait }), canAnswer(current),
               let call = wait.call, let prompt = wait.asked else {
-          failed = "Answer this request in the worker’s terminal."
+          fail("Answer this request in the worker’s terminal.", on: wait)
           return
         }
         let answer: [String: Any]
@@ -219,7 +229,7 @@ final class StatusItem: NSObject, NSPopoverDelegate {
         case .pick(let label) where prompt.options?.contains(where: { $0.label == label }) == true:
           answer = ["t": "pick", "answers": [["labels": [label]]]]
         default:
-          failed = "This answer is no longer offered. Open the worker to respond."
+          fail("This answer is no longer offered. Open the worker to respond.", on: wait)
           return
         }
         try await tower.post("ask/answer", ["id": wait.id, "call": call, "answer": answer])
@@ -229,7 +239,7 @@ final class StatusItem: NSObject, NSPopoverDelegate {
           terminalOnly = terminalOnly.filter { key, _ in waits.contains { $0.key == key } }
           terminalOnly[wait.key] = wait
         }
-        failed = error.localizedDescription
+        fail(error.localizedDescription, on: wait)
       }
     }
   }
@@ -250,7 +260,7 @@ struct StatusInbox: View {
         SymbolButton(name: "xmark", title: "Close menu", action: status.close)
       }.padding(.leading, 14).padding(.trailing, 9).frame(height: 49)
       Divider()
-      if let message = status.problem ?? status.failed {
+      if let message = status.problem {
         Text(message).foregroundStyle(.secondary).padding(14)
       }
       if entries.isEmpty {
@@ -327,9 +337,13 @@ private struct StatusCard: View {
       if wait.call != nil && !status.canAnswer(entry) {
         Text("Respond in the worker’s terminal.").font(.callout).foregroundStyle(.secondary)
       }
+      if let message = status.failure(on: entry) {
+        Text(message).font(.callout).foregroundStyle(.secondary)
+          .fixedSize(horizontal: false, vertical: true)
+      }
       HStack(spacing: 7) {
         Button { status.show(.worker(card.id)) } label: {
-          HStack(spacing: 4) { Text("Open worker"); Image(systemName: "arrow.up.right") }
+          HStack(spacing: 4) { Text("Open"); Image(systemName: "arrow.up.right") }.fixedSize()
         }.buttonStyle(.link).help("Open \(card.callsign) in Tower")
         Spacer()
         if status.sending == wait.key { ProgressView().controlSize(.small) }
