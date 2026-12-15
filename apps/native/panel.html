@@ -169,8 +169,14 @@ function draw(next) {
   latest = next
   const { view: name, excluded } = selection
   const key = name.startsWith('shown:') ? name : 'card:' + id
-  for (const [id, panel] of panels) {
-    if (excluded.includes(id) || !subjectAt(next, panel.key)) discard(id)
+  const subject = subjectAt(next, key)
+  // The window and this host read separate board streams. A re-show replaces
+  // the subject in one before the other. Keep the old preview until they agree.
+  // The window owns the selection and switches away if the file really left.
+  main.inert = !subject && name.startsWith('shown:')
+  if (main.inert) return
+  for (const [view, panel] of panels) {
+    if (excluded.includes(view) || !subjectAt(next, panel.key)) discard(view)
   }
   if (active && active.name !== name) {
     if (detail) close()
@@ -179,7 +185,6 @@ function draw(next) {
     active = undefined
   }
   if (name === 'tower/terminal') return
-  const subject = subjectAt(next, key)
   if (!subject) return fail('This item is no longer on the board.')
   if (!active) {
     document.getElementById('error').hidden = true
