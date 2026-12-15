@@ -277,8 +277,11 @@ final class TerminalSurface: NSView, TerminalViewDelegate {
                       height: current.height / CGFloat(grid.rows) * CGFloat(rows))
     let scale = min(1, bounds.width / size.width, bounds.height / size.height)
     canvas.frame = NSRect(x: 0, y: 0, width: size.width * scale, height: size.height * scale)
-    canvas.bounds = NSRect(origin: .zero, size: size)
-    emulator.frame = canvas.bounds
+    // Reading bounds back through AppKit's scale can lose a fraction of a point.
+    // SwiftTerm counts only whole cells. Give it the exact, unscaled rectangle.
+    let gridFrame = NSRect(origin: .zero, size: size)
+    canvas.bounds = gridFrame
+    emulator.frame = gridFrame
   }
 
   func send(source: TerminalView, data: ArraySlice<UInt8>) {
