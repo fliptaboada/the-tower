@@ -31,7 +31,7 @@ struct ShownTabs: View {
       tabs
     }
     .font(.system(size: 12))
-    .frame(height: 37)
+    .frame(height: 36)
   }
 
   private var overview: some View {
@@ -47,7 +47,7 @@ struct ShownTabs: View {
           Text(String(card.shown.count)).font(.system(size: 10, weight: .semibold)).monospacedDigit()
             .padding(.horizontal, 5).frame(minWidth: 16, minHeight: 16)
             .background(fresh == nil ? Color.primary.opacity(0.08) : Color.accentColor.opacity(0.25), in: Capsule())
-        }.frame(height: 28).contentShape(Rectangle())
+        }.frame(height: 27).contentShape(Rectangle())
       }
       .buttonStyle(.plain)
       .foregroundStyle(space.pane?.view == gallery ? Color.accentColor : .secondary)
@@ -62,7 +62,7 @@ struct ShownTabs: View {
         }
       } label: {
         Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold))
-          .frame(width: 20, height: 26).contentShape(Rectangle())
+          .frame(width: 20, height: 27).contentShape(Rectangle())
       }
       .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
       .accessibilityLabel("All shown files").help("All shown files and links")
@@ -182,7 +182,7 @@ private struct ShownTab: View {
     Button(action: run) {
       Image(systemName: symbol)
         .font(.system(size: symbol == "xmark" ? 10 : 12, weight: .medium))
-        .frame(width: 22, height: 26).contentShape(Rectangle())
+        .frame(width: 22, height: 27).contentShape(Rectangle())
     }
     .help(label).accessibilityLabel(label + " · " + item.label)
   }

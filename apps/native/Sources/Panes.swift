@@ -48,11 +48,15 @@ struct WindowBar: ToolbarContent {
   let space: Workspace
 
   var body: some ToolbarContent {
-    ToolbarItem(placement: .navigation) {
-      HStack(spacing: 6) {
-        SymbolButton(name: "sidebar.left", title: space.sidebar ? "Hide sidebar" : "Show sidebar") { space.sidebar.toggle() }
-        SymbolButton(name: "square.and.pencil", title: "New worker  ⇧⌘N", enabled: space.online) { space.creating = true }
-      }.padding(.horizontal, 4)
+    ToolbarItemGroup(placement: .navigation) {
+      Button { space.sidebar.toggle() } label: {
+        Label(space.sidebar ? "Hide sidebar" : "Show sidebar", systemImage: "sidebar.left")
+      }
+      .help(space.sidebar ? "Hide sidebar" : "Show sidebar")
+      Button { space.creating = true } label: {
+        Label("New worker", systemImage: "square.and.pencil")
+      }
+      .disabled(!space.online).help("New worker  ⇧⌘N")
     }.ungroupedTitle()
   }
 }
@@ -236,7 +240,8 @@ private struct WorkerControls: View {
           WorkerActions(space: space, card: card)
         }
       } label: {
-        Image(systemName: "ellipsis").frame(width: 27, height: 27).contentShape(Rectangle())
+        Image(systemName: "ellipsis").font(.system(size: 14, weight: .medium))
+          .frame(width: 27, height: 27).contentShape(Rectangle())
       }
       .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).accessibilityLabel("More").help("More")
     }

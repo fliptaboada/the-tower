@@ -99,26 +99,34 @@ struct BrowserBar: ToolbarContent {
   let space: Workspace
   let tab: TabInfo
   let page: BrowserTab
-  let width: CGFloat
 
   var body: some ToolbarContent {
-    ToolbarItemGroup(placement: .navigation) {
-      Button(action: space.returnFromBrowser) {
-        Label("Return to \(space.renderer ?? "workers")", systemImage: "rectangle.portrait.and.arrow.right")
-      }.help("Return to \(space.renderer ?? "workers")")
-      Button { page.go("back") } label: { Label("Back", systemImage: "chevron.left") }
-        .disabled(!tab.canGoBack).help("Back  ⌘[")
-      Button { page.go("forward") } label: { Label("Forward", systemImage: "chevron.right") }
-        .disabled(!tab.canGoForward).help("Forward  ⌘]")
-      Button { page.go(tab.loading ? "stop" : "reload") } label: {
-        Label(tab.loading ? "Stop loading" : "Reload", systemImage: tab.loading ? "xmark" : "arrow.clockwise")
-      }.help(tab.loading ? "Stop loading" : "Reload  ⌘R")
-    }
-    ToolbarItem(placement: .principal) {
-      AddressField(page: page, address: tab.url, token: space.addressToken)
-        .id(tab.id).frame(width: min(920, max(150, width - 526)), height: 26)
+    ToolbarItem(placement: .navigation) {
+      HStack(spacing: 5) {
+        SymbolButton(name: "rectangle.portrait.and.arrow.right", title: "Return to \(space.renderer ?? "workers")",
+                     action: space.returnFromBrowser)
+        SymbolButton(name: "chevron.left", title: "Back  ⌘[", enabled: tab.canGoBack) { page.go("back") }
+        SymbolButton(name: "chevron.right", title: "Forward  ⌘]", enabled: tab.canGoForward) { page.go("forward") }
+        SymbolButton(name: tab.loading ? "xmark" : "arrow.clockwise", title: tab.loading ? "Stop loading" : "Reload  ⌘R") {
+          page.go(tab.loading ? "stop" : "reload")
+        }
+      }.frame(height: 27).padding(.horizontal, 5).fixedSize()
     }.ungroupedTitle()
-    ToolbarItem(placement: .primaryAction) {
+  }
+}
+
+/** Keep the address and controls in the title bar during a live resize. An AppKit toolbar
+ * can move both into overflow before the address field learns the new width. */
+struct BrowserHeader: View {
+  let space: Workspace
+  let tab: TabInfo
+  let page: BrowserTab
+
+  var body: some View {
+    HStack(spacing: 12) {
+      AddressField(page: page, address: tab.url, token: space.addressToken)
+        .id(tab.id).frame(height: 26).frame(maxWidth: 920)
+        .frame(maxWidth: .infinity)
       BrowserControls(space: space, tab: tab)
     }
   }
@@ -159,11 +167,16 @@ private struct BrowserControls: View {
         Divider()
         Button("New Browser Tab") { space.browser.open(nil) }
       } label: {
-        Label("\(space.tabs.count)", systemImage: "square.on.square").labelStyle(.titleAndIcon)
-      }.menuStyle(.borderlessButton).fixedSize().help("Open tabs")
+        HStack(spacing: 4) {
+          Image(systemName: "square.on.square").font(.system(size: 14, weight: .medium))
+          Text("\(space.tabs.count)").monospacedDigit()
+          Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold))
+        }.frame(height: 27).contentShape(Rectangle())
+      }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+        .accessibilityLabel("Open tabs").help("Open tabs")
       SymbolButton(name: "xmark", title: "Close browser tab  ⌘W") { _ = space.browser.close(tab.id) }
     }
-    .padding(.horizontal, 5).fixedSize()
+    .frame(height: 27).padding(.horizontal, 5).fixedSize()
   }
 }
 

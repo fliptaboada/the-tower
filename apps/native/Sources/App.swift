@@ -125,7 +125,11 @@ private struct WorkspaceView: View {
   var body: some View {
     GeometryReader { layout in
       VStack(spacing: 0) {
-        if space.showingWorkers {
+        if let tab = space.foregroundTab, let page = space.browser.tabs[tab.id] {
+          BrowserHeader(space: space, tab: tab, page: page)
+            .frame(height: max(42, layout.safeAreaInsets.top))
+            .padding(.leading, 241).padding(.trailing, 7)
+        } else if space.showingWorkers {
           WorkerHeader(space: space, width: layout.size.width)
             .frame(height: max(42, layout.safeAreaInsets.top))
             .padding(.leading, 160).padding(.trailing, 7)
@@ -138,10 +142,10 @@ private struct WorkspaceView: View {
         }
         .modifier(TabTooltip())
       }
-      .ignoresSafeArea(.container, edges: space.showingWorkers ? .top : [])
+      .ignoresSafeArea(.container, edges: space.showingWorkers || space.foregroundTab != nil ? .top : [])
       .toolbar {
         if let tab = space.foregroundTab, let page = space.browser.tabs[tab.id] {
-          BrowserBar(space: space, tab: tab, page: page, width: layout.size.width)
+          BrowserBar(space: space, tab: tab, page: page)
         } else if let name = space.renderer, let tower = space.tower {
           RendererBar(space: space, tower: tower, name: name)
         } else {

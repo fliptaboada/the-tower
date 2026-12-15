@@ -191,7 +191,8 @@ struct BrowserExtensionButton: View {
         Divider()
         Button("Manage Browser Extensions…", action: manage)
       } label: {
-        Image(systemName: "puzzlepiece.extension.fill").frame(width: 24, height: 24).contentShape(Rectangle())
+        Image(systemName: "puzzlepiece.extension.fill").font(.system(size: 14, weight: .medium))
+          .frame(width: 27, height: 27).contentShape(Rectangle())
       }
       .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
       .accessibilityLabel("Browser extensions").help("Browser extensions")
