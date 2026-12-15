@@ -1,0 +1,117 @@
+import Foundation
+
+/** A local renderer, never the parent of a daemon or a runtime. */
+struct Tower: Equatable {
+  let home: URL
+  let origin: String
+
+  static let config: String = {
+    let args = CommandLine.arguments
+    if let at = args.firstIndex(of: "--config"), args.indices.contains(at + 1) { return args[at + 1] }
+    return ProcessInfo.processInfo.environment["TOWER_CONFIG"] ?? NSHomeDirectory() + "/.tower/config.json"
+  }()
+
+  init() throws {
+    struct Config: Decodable { let port: Int? }
+    let data = try Data(contentsOf: URL(fileURLWithPath: Self.config))
+    let port = try JSONDecoder().decode(Config.self, from: data).port ?? 4317
+    guard (1...65535).contains(port) else { throw Problem("Check the port in \(Self.config).") }
+    origin = "http://127.0.0.1:\(port)"
+    home = URL(string: origin + "/")!
+  }
+
+  private static let http = URLSession(configuration: .ephemeral)
+
+  func renderer(_ name: String) -> URL { home.appending(path: "r/\(name)/") }
+
+  func renderers() async throws -> [Renderer] {
+    struct Reply: Decodable { let renderers: [Renderer] }
+    let data = try await answer(URLRequest(url: home.appending(path: "renderers"), cachePolicy: .reloadIgnoringLocalCacheData))
+    return try JSONDecoder().decode(Reply.self, from: data).renderers.filter { $0.available && $0.listed != false }
+  }
+
+  @discardableResult
+  func post(_ verb: String, _ body: [String: Any]) async throws -> Data {
+    var request = URLRequest(url: home.appending(path: verb))
+    request.httpMethod = "POST"
+    request.setValue(origin, forHTTPHeaderField: "Origin")
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.httpBody = try JSONSerialization.data(withJSONObject: body)
+    return try await answer(request)
+  }
+
+  private func answer(_ request: URLRequest) async throws -> Data {
+    struct Failure: Decodable { let t, message: String }
+    let (data, response) = try await Self.http.data(for: request)
+    if let failure = try? JSONDecoder().decode(Failure.self, from: data), failure.t == "error" {
+      throw Problem(failure.message)
+    }
+    let status = (response as! HTTPURLResponse).statusCode
+    guard (200..<300).contains(status) else { throw Problem("Tower returned HTTP \(status) for \(request.url!.path).") }
+    return data
+  }
+
+  func moves(viewer: String) -> Events {
+    Events(home.appending(path: "board/changes").appending(queryItems: [
+      URLQueryItem(name: "viewer", value: viewer), URLQueryItem(name: "renderer", value: "native"),
+    ]))
+  }
+}
+
+/**
+ * Each board or visible terminal owns one cancellable stream. Closing its mux releases every watch on it.
+ * Tower writes a JSON record on one data line. Split bytes before decoding, including across UTF-8 boundaries.
+ * If a reader falls behind, start over from a snapshot instead of applying a patch after a missing event.
+ */
+final class Events: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+  private let pipe = AsyncThrowingStream<Data, Error>.makeStream(bufferingPolicy: .bufferingOldest(256))
+  var lines: AsyncThrowingStream<Data, Error> { pipe.stream }
+  private var session: URLSession!
+  // Only touched on this session’s serial delegate queue.
+  private var partial = Data()
+  private let prefix = Data("data: ".utf8)
+
+  init(_ url: URL) {
+    super.init()
+    var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 3600)
+    request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+    request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
+    session = URLSession(configuration: .ephemeral, delegate: self, delegateQueue: nil)
+    session.dataTask(with: request).resume()
+  }
+
+  func close() {
+    pipe.continuation.finish()
+    session.invalidateAndCancel()
+  }
+
+  func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
+                  completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+    guard (response as? HTTPURLResponse)?.statusCode == 200, response.mimeType == "text/event-stream" else {
+      pipe.continuation.finish(throwing: Problem("Expected a Tower event stream at \(response.url!.path)."))
+      return completionHandler(.cancel)
+    }
+    completionHandler(.allow)
+  }
+
+  func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+    var start = data.startIndex
+    for end in data.indices where data[end] == 10 {
+      partial.append(data[start..<end])
+      start = end + 1
+      if partial.starts(with: prefix) {
+        let event = Data(partial.dropFirst(prefix.count))
+        if case .dropped = pipe.continuation.yield(event) {
+          pipe.continuation.finish(throwing: Problem("The stream fell behind. Reconnecting…"))
+          return dataTask.cancel()
+        }
+      }
+      partial.removeAll(keepingCapacity: true)
+    }
+    partial.append(data[start...])
+  }
+
+  func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+    pipe.continuation.finish(throwing: error ?? Problem("Tower disconnected."))
+  }
+}

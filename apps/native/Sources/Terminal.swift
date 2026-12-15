@@ -1,0 +1,310 @@
+import AppKit
+import JavaScriptCore
+import SwiftTerm
+import SwiftUI
+
+private struct MuxLine: Decodable {
+  let id, key: String?
+  let data: Message?
+
+  struct Message: Decodable {
+    enum Kind: String, Decodable { case snapshot, o, r, x }
+    let t: Kind
+    let data, size: String?
+    let cols, rows, terminals: Int?
+    let exited: Bool?
+  }
+}
+
+private final class RuntimeView: TerminalView {
+  var press: (() -> Void)?
+
+  override func mouseDown(with event: NSEvent) {
+    press?()
+    super.mouseDown(with: event)
+  }
+
+  override func paste(_ sender: Any) {
+    press?()
+    super.paste(sender)
+  }
+}
+
+let enamel = NSColor(srgbRed: 0.098, green: 0.11, blue: 0.14, alpha: 1)
+
+/** The host already owns the PTY. This view is only a terminal emulator and a client of terminal/<id>. */
+final class TerminalSurface: NSView, TerminalViewDelegate {
+  private let tower: Tower
+  private let id: String
+  private let canvas = NSView()
+  private var emulator: RuntimeView?
+  private var dispatch: JSValue?
+  private var reader: Task<Void, Never>?
+  private var writer: Task<Void, Never>?
+  private var settle: Task<Void, Never>?
+  private var monitor: Any?
+  private var connected = false
+  private let key: (NSEvent) -> KeyAction
+  private var pointSize: CGFloat = 14
+  private var lastSize = CGSize.zero
+  private var focused = false
+  private var token: Int?
+  private let status: (String) -> Void
+  private let select: () -> Void
+  private let report: (String) -> Void
+
+  override var isFlipped: Bool { true }
+
+  init(tower: Tower, id: String, key: @escaping (NSEvent) -> KeyAction, status: @escaping (String) -> Void, select: @escaping () -> Void,
+       report: @escaping (String) -> Void) {
+    self.tower = tower
+    self.id = id
+    self.key = key
+    self.status = status
+    self.select = select
+    self.report = report
+    super.init(frame: .zero)
+    wantsLayer = true
+    layer?.backgroundColor = enamel.cgColor
+    layer?.masksToBounds = true
+    addSubview(canvas)
+  }
+
+  required init?(coder: NSCoder) { fatalError("init(coder:) is unavailable") }
+
+  func update(fontSize: CGFloat, focused: Bool, token: Int) {
+    let focus = focused && (!self.focused || self.token != token)
+    if !focused, self.focused, let emulator, window?.firstResponder === emulator {
+      window?.makeFirstResponder(nil)
+    }
+    self.focused = focused
+    self.token = token
+    if pointSize != fontSize {
+      pointSize = fontSize
+      emulator?.font = font
+      event(["type": "font"])
+    }
+    if focus {
+      DispatchQueue.main.async { [weak self] in self?.takeFocus() }
+    }
+  }
+
+  private func takeFocus() {
+    if focused, let emulator, let window, window.attachedSheet == nil {
+      window.makeFirstResponder(emulator)
+    }
+  }
+
+  override func layout() {
+    super.layout()
+    guard bounds.width > 24, bounds.height > 24, bounds.size != lastSize else { return }
+    lastSize = bounds.size
+    if reader == nil { start() }
+    else { event(["type": "pane"]) }
+  }
+
+  private func start() {
+    // Keyboard input claims the PTY. A focus change or modifier-only shortcut never does.
+    monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] key in
+      if let self, let emulator, key.window?.firstResponder === emulator {
+        select()
+        switch self.key(key) {
+        case .handled: return nil
+        case .send(let bytes):
+          event(["type": "pressed"])
+          event(["type": "typed", "data": bytes])
+          return nil
+        case .pass:
+          if !key.modifierFlags.contains(.command) { event(["type": "pressed"]) }
+        }
+      }
+      return key
+    }
+    do { dispatch = try Core.make("terminalReader") }
+    catch { return report(error.localizedDescription) }
+    reader = Task { [weak self, tower, id] in
+      while !Task.isCancelled {
+        do {
+          let mux = Events(tower.home.appending(path: "mux"))
+          defer { mux.close() }
+          for try await bytes in mux.lines {
+            try Task.checkCancellation()
+            let packet = try JSONDecoder().decode(MuxLine.self, from: bytes)
+            if let name = packet.id {
+              try await tower.post("mux/watch", ["mux": name, "key": id, "path": "terminal/\(id)"])
+            } else if packet.key == id, let message = packet.data {
+              try self?.receive(message)
+            } else {
+              throw Problem("Unexpected message on the terminal stream.")
+            }
+          }
+        } catch {
+          guard !Task.isCancelled else { return }
+          self?.connected = false
+          self?.settle?.cancel()
+          self?.status("Reconnecting · \(error.localizedDescription)")
+          try? await Task.sleep(for: .seconds(2))
+        }
+      }
+    }
+  }
+
+  func close() {
+    reader?.cancel()
+    settle?.cancel()
+    emulator?.terminalDelegate = nil
+    if let monitor { NSEvent.removeMonitor(monitor) }
+    monitor = nil
+  }
+
+  private func receive(_ message: MuxLine.Message) throws {
+    switch message.t {
+    case .snapshot:
+      guard let cols = message.cols, let rows = message.rows, let data = message.data,
+            let exited = message.exited, let terminals = message.terminals else { throw Problem("Incomplete terminal snapshot.") }
+      connected = true
+      event(["type": "snapshot", "cols": cols, "rows": rows, "data": data, "exited": exited, "others": terminals > 0])
+    case .o:
+      guard let data = message.data, let emulator else { throw Problem("Missing terminal output or snapshot.") }
+      emulator.feed(text: data)
+    case .r:
+      let size = message.size?.split(separator: "x").compactMap { Int($0) }
+      guard let size, size.count == 2 else { throw Problem("Invalid terminal dimensions.") }
+      event(["type": "resized", "cols": size[0], "rows": size[1]])
+    case .x:
+      event(["type": "ended"])
+    }
+  }
+
+  /** Interpret only the effects returned by the shared term-view machine. */
+  private func event(_ input: [String: Any]) {
+    guard connected, let dispatch else { return }
+    guard let effects = dispatch.call(withArguments: [input]), dispatch.context.exception == nil else {
+      return report(Core.failure(dispatch.context).message)
+    }
+    for index in 0..<Int(effects.forProperty("length").toInt32()) {
+      let effect = effects.atIndex(index)!
+      func text(_ key: String) -> String { effect.forProperty(key).toString() }
+      func number(_ key: String) -> Int { Int(effect.forProperty(key).toInt32()) }
+      switch text("type") {
+      case "open": open(cols: number("cols"), rows: number("rows"), data: text("data"))
+      case "fit":
+        guard let emulator else { break }
+        fit()
+        let grid = emulator.terminalDimensions
+        event(["type": "fitted", "cols": grid.cols, "rows": grid.rows, "then": text("then")])
+      case "follow": follow(cols: number("cols"), rows: number("rows"))
+      case "resize": write("resize", ["id": id, "cols": number("cols"), "rows": number("rows")])
+      case "send": write("keys", ["id": id, "data": text("data")])
+      case "mode":
+        let mode = effect.forProperty("mode")!
+        switch mode.forProperty("t").toString() {
+        case "owning": status("\(mode.forProperty("cols").toInt32()) × \(mode.forProperty("rows").toInt32())")
+        case "watching": status("Watching · Click or type to control")
+        case "exited": status("Session ended · Read only")
+        default: report("Unknown terminal mode.")
+        }
+      case "timer/start":
+        settle?.cancel()
+        let ms = number("ms")
+        settle = Task { [weak self] in
+          do { try await Task.sleep(for: .milliseconds(ms)) } catch { return }
+          self?.event(["type": "settled"])
+        }
+      case "timer/cancel": settle?.cancel()
+      default: report("Unknown terminal event \(text("type")).")
+      }
+    }
+  }
+
+  /** Resize before keys. Each input chunk is sent once, in order, even if the user closes this pane immediately. */
+  private func write(_ verb: String, _ body: [String: Any]) {
+    writer = Task { [weak self, previous = writer, tower] in
+      await previous?.value
+      do { try await tower.post(verb, body) }
+      catch { self?.report(error.localizedDescription) }
+    }
+  }
+
+  private var font: NSFont { .monospacedSystemFont(ofSize: pointSize, weight: .regular) }
+
+  private static let palette: [SwiftTerm.Color] = {
+    let colors = try! Core.make("terminalPalette").toArray() as! [String]
+    return colors.map { SwiftTerm.Color.parse($0)! }
+  }()
+
+  private func open(cols: Int, rows: Int, data: String) {
+    emulator?.terminalDelegate = nil
+    emulator?.removeFromSuperview()
+    let view = RuntimeView(frame: bounds, font: font, options: TerminalOptions(cols: cols, rows: rows, scrollback: 0))
+    view.installColors(Self.palette)
+    view.nativeBackgroundColor = enamel
+    view.nativeForegroundColor = NSColor(srgbRed: 0.87, green: 0.89, blue: 0.94, alpha: 1)
+    view.caretColor = .systemTeal
+    view.selectedTextBackgroundColor = NSColor.systemBlue.withAlphaComponent(0.45)
+    view.caretViewTracksFocus = true
+    view.terminalDelegate = self
+    view.press = { [weak self] in
+      self?.select()
+      self?.event(["type": "pressed"])
+    }
+    emulator = view
+    canvas.addSubview(view)
+    follow(cols: cols, rows: rows)
+    view.feed(text: data)
+    takeFocus()
+  }
+
+  private func fit() {
+    canvas.frame = bounds
+    canvas.bounds = bounds
+    emulator?.frame = bounds
+  }
+
+  /** A spectator sees the host's exact grid. Scale the canvas, never the remote PTY. */
+  private func follow(cols: Int, rows: Int) {
+    guard let emulator else { return }
+    let grid = emulator.terminalDimensions
+    let current = emulator.getOptimalFrameSize().size
+    let size = CGSize(width: current.width * CGFloat(cols) / CGFloat(grid.cols) + 0.25,
+                      height: current.height * CGFloat(rows) / CGFloat(grid.rows) + 0.25)
+    let scale = min(1, bounds.width / size.width, bounds.height / size.height)
+    canvas.frame = NSRect(x: 0, y: 0, width: size.width * scale, height: size.height * scale)
+    canvas.bounds = NSRect(origin: .zero, size: size)
+    emulator.frame = canvas.bounds
+  }
+
+  func send(source: TerminalView, data: ArraySlice<UInt8>) {
+    guard source === emulator else { return }
+    let type = NSApp.currentEvent?.type == .scrollWheel ? "wheeled" : "typed"
+    event(["type": type, "data": String(decoding: data, as: UTF8.self)])
+  }
+
+  func sizeChanged(source: TerminalView, newCols: Int, newRows: Int) {}
+  func setTerminalTitle(source: TerminalView, title: String) {}
+  func hostCurrentDirectoryUpdate(source: TerminalView, directory: String?) {}
+  func scrolled(source: TerminalView, position: Double) {}
+  func rangeChanged(source: TerminalView, startY: Int, endY: Int) {}
+}
+
+struct TerminalPane: NSViewRepresentable {
+  let tower: Tower
+  let id: String
+  let fontSize: CGFloat
+  let focused: Bool
+  let token: Int
+  let key: (NSEvent) -> KeyAction
+  let status: (String) -> Void
+  let select: () -> Void
+  let report: (String) -> Void
+
+  func makeNSView(context: Context) -> TerminalSurface {
+    TerminalSurface(tower: tower, id: id, key: key, status: status, select: select, report: report)
+  }
+
+  func updateNSView(_ surface: TerminalSurface, context: Context) {
+    surface.update(fontSize: fontSize, focused: focused, token: token)
+  }
+
+  static func dismantleNSView(_ surface: TerminalSurface, coordinator: ()) { surface.close() }
+}

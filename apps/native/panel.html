@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en" data-tower-themes-of="page">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tower panel</title>
+<link rel="stylesheet" href="/design.css">
+<link rel="stylesheet" href="/renderers/page/themes.css" data-tower-themes="">
+<script src="/tower.js"></script>
+<style>
+@layer tower.page {
+  * { box-sizing: border-box }
+  html, body { height: 100%; margin: 0; overscroll-behavior: none }
+  body { color: var(--ink); background: var(--panel); font: var(--fs-l)/var(--body-leading) var(--ui); -webkit-font-smoothing: antialiased }
+  main, aside { position: absolute; inset: 0; background: var(--panel) }
+  aside { z-index: 1 }
+  header { padding: 6px 10px; border-bottom: 1px solid var(--line) }
+  article { position: absolute; inset: 43px 0 0 }
+  button { font: inherit; font-weight: 600; font-size: var(--fs-m); color: inherit; background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--radius-control); padding: var(--button-pad); cursor: pointer }
+  button:hover { border-color: var(--deco) }
+  button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px }
+  a { color: var(--accent) }
+  .view-root { position: relative; display: flex; min-height: 0; flex-direction: column; --pane-pad: 0 }
+  main.view-root, article.view-root { position: absolute }
+  .view-failed, #error { margin: auto; max-width: 42em; padding: 24px; overflow-wrap: anywhere }
+  #error { position: fixed; z-index: 2; bottom: 0; background: var(--panel); color: var(--ink) }
+}
+</style>
+<main class="view-root"></main>
+<aside hidden><header><button type="button">‹ Back</button></header><article class="view-root"></article></aside>
+<div id="toasts"></div><div id="error" hidden></div>
+<script>
+  function fail(why) {
+    const error = document.getElementById('error')
+    error.textContent = String(why)
+    error.hidden = false
+  }
+  addEventListener('error', event => { if (event.error) fail(event.message) })
+  addEventListener('unhandledrejection', event => fail(event.reason))
+</script>
+<script type="module">
+// One real Tower view. Borrow the page's declared regions, so a composer in Brief and a review on
+// selected lines in Changes mount just as they do in the page. No native code is exposed to scripts.
+import '/lib-ui/popover.js'
+import '/lib-ui/toolbar.js'
+import '/lib-ui/dialog.js'
+import '/lib-ui/choice.js'
+import { subjectAt, runVerb } from '/lib/board.js'
+import { ask, closableNoticer, closePopoversOnFramePress, toaster, toastsCss, watchTips } from '/lib/chrome.js'
+import { actionId, actionRegion, actionWords, addedActions, busOf, declaredLayout, displayed, hashOf, isCommand, layoutKey, layoutOf, offeredIn, pickView, runCommandWith, usableConfigLayout, viewsOf } from '/lib/layout.js'
+import { markdownCss } from '/lib/markdown.js'
+import { componentsLayer, panelsCss, viewHost } from '/lib/view.js'
+import { ago } from '/lib/words.js'
+
+const [id, viewID] = JSON.parse(atob('PANEL_ADDRESS'))
+const key = 'card:' + id
+const main = document.querySelector('main')
+const aside = document.querySelector('aside')
+const article = document.querySelector('article')
+const stack = document.querySelector('#toasts')
+const toast = toaster(stack)
+const notice = closableNoticer(stack)
+const bus = busOf()
+document.head.append(Object.assign(document.createElement('style'), { textContent: componentsLayer(markdownCss + panelsCss + toastsCss) }))
+watchTips(document)
+closePopoversOnFramePress(window)
+
+const page = (await tower.get('renderers')).renderers.find(r => r.name === 'page')
+const region = name => page.regions.find(r => r.id === name)
+const config = usableConfigLayout(page)
+const storeKey = layoutKey('page')
+let local = await tower.store.get(storeKey)
+let latest, mounted, detail
+const board = () => latest
+const views = () => viewsOf(latest)
+const layout = () => layoutOf(declaredLayout(latest, page.layout), config, local)
+const resolve = to => typeof to === 'string' ? subjectAt(latest, to) ?? bus.at(to) : to
+const locationFor = (subject, view) => displayed({
+  board: latest, views: views(), layout: layout(), regions: page.regions, kit: page.kit, main: region('board.main'),
+}, subject, view)
+const href = at => '/r/page/' + hashOf(at)
+const open = at => at ? window.open(href(at), '_blank', 'noreferrer') : toast('No view for this item.')
+const close = () => {
+  detail?.hosted.close()
+  detail = undefined
+  article.replaceChildren()
+  aside.hidden = true
+  mounted?.visible(true)
+}
+document.querySelector('header button').onclick = close
+
+function display(to, view) {
+  const subject = resolve(to)
+  if (!subject) return toast('This item has left the board.')
+  if (subject.kind === 'shown') {
+    const choices = offeredIn(views(), region('card.panes'), layout(), members, subject)
+    const pick = view ? choices.find(v => v.id === view) : pickView(latest, choices, undefined, subject)
+    if (pick) {
+      close()
+      mounted.visible(false)
+      aside.hidden = false
+      detail = { key: subject.key, hosted: host.mountView(pick, article, subject, { scale: 'pane', options: {} }) }
+      return
+    }
+  }
+  open(locationFor(subject, view))
+}
+
+const kit = {
+  display, bus, toast, now: Date.now, confirm: (question, verb) => ask(question, verb),
+  notice: (text, action) => notice(text, action, () => {}),
+  go: at => { open(at) },
+  href: to => href('kind' in to ? locationFor(to) : to),
+  async run(command, subject) {
+    if (!subject) return false
+    const action = addedActions(latest, subject).find(a => actionId(a) === command)
+    if (!action) return false
+    const words = actionWords(latest, action)
+    if (words.destructive && !(await ask(words.label + '?', words.label))) return true
+    await (isCommand(action) ? runCommandWith(latest, action, subject, kit) : runVerb(action))
+    return true
+  },
+}
+const members = ['region', ...Object.keys(kit)]
+const host = viewHost({
+  tower, board, views, layout, declared: () => page.regions, kit: members, lent: kit,
+  fills: {
+    contributions: (el, name, subject) => actionRegion(el, subject, {
+      board, entry: () => layout()[name], holds: region(name).holds,
+    }, kit),
+  },
+})
+
+function draw(next) {
+  latest = next
+  const subject = subjectAt(latest, key)
+  if (!subject) return fail('This worker is no longer on the board.')
+  if (mounted) mounted.update(subject)
+  else {
+    const view = views().find(v => v.id === viewID)
+    if (!view) return fail('This view is no longer available.')
+    mounted = host.mountView(view, main, subject, { scale: 'pane', options: layout()['card.panes']?.options?.[viewID] ?? {} })
+  }
+  if (detail) {
+    const shown = subjectAt(latest, detail.key)
+    if (shown) detail.hosted.update(shown)
+    else close()
+  }
+}
+tower.store.on(async name => {
+  if (name !== storeKey) return
+  local = await tower.store.get(storeKey)
+  if (latest) draw(latest)
+})
+tower.select(id)
+tower.subscribe(draw)
+setInterval(() => {
+  for (const el of document.querySelectorAll('[data-since]')) {
+    const text = ago(Date.now() - Number(el.dataset.since))
+    if (el.textContent !== text) el.textContent = text
+  }
+}, 1000)
+</script>
+</html>

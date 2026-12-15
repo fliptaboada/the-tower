@@ -1,0 +1,75 @@
+import Foundation
+import JavaScriptCore
+
+struct Worker: Decodable, Identifiable, Equatable {
+  let id, callsign, project, floor, runtime, cwd, branch: String
+  let title, status, attention: String
+  let live, onDuty: Bool
+  let context: Int?
+  let enteredAt: Double
+  let panels: [Panel]
+
+  struct Panel: Decodable, Identifiable, Hashable {
+    let id, label: String
+  }
+
+  var initialView: String { live || !panels.contains(where: { $0.id == brief }) ? terminal : brief }
+}
+
+let terminal = "tower/terminal"
+let brief = "tower/brief"
+let changes = "tower/changes"
+
+struct Floor: Decodable, Identifiable, Equatable {
+  let id, name: String
+  let color: String?
+  let spawn: Bool
+  let cards: [Worker]
+}
+
+struct Board: Decodable, Equatable {
+  let floors: [Floor]
+  let waiting: [String]
+  let keys: [String: [String]]
+  let runtimes: [Runtime]
+  let active, selected: String?
+  let extensions: [String]
+  let problem: String?
+
+  struct Runtime: Decodable, Identifiable, Equatable {
+    let id, label: String
+  }
+
+  var workers: [Worker] { floors.flatMap(\.cards) }
+  func worker(_ id: String?) -> Worker? { workers.first { $0.id == id } }
+}
+
+struct Renderer: Decodable, Identifiable, Equatable {
+  let name: String
+  let available: Bool
+  let listed: Bool?
+  var id: String { name }
+}
+
+/** The app bundles just the pure Tower modules it uses. No page or network access in this context. */
+enum Core {
+  static let source: String = try! String(contentsOf: Bundle.main.url(forResource: "core", withExtension: "js")!, encoding: .utf8)
+
+  static func make(_ factory: String, arguments: [Any] = []) throws -> JSValue {
+    let context = JSContext()!
+    context.evaluateScript(source)
+    guard let function = context.objectForKeyedSubscript("Native")?.invokeMethod(factory, withArguments: arguments),
+          context.exception == nil, function.isObject else { throw failure(context) }
+    return function
+  }
+
+  static func failure(_ context: JSContext) -> Problem {
+    Problem(context.exception?.toString() ?? "Couldn’t load Tower’s shared modules. Rebuild the app.")
+  }
+}
+
+struct Problem: LocalizedError {
+  let message: String
+  init(_ message: String) { self.message = message }
+  var errorDescription: String? { message }
+}

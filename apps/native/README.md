@@ -1,0 +1,65 @@
+# Tower Native for macOS
+
+The preview opens a live worker in its runtime’s terminal. The sidebar, window controls, splits and
+terminal are native. Brief, Changes, Shown and compatible extension views use Tower’s own web modules.
+The existing `tower app` stays available independently.
+
+![Native terminal and Brief side by side in a sandbox session](preview.png)
+
+## Try it
+
+With Tower running, open `apps/native/out/Tower Native.app`. Start Tower with `tower up` in a terminal
+if needed. Closing the app leaves workers running.
+
+- Use **⌘K** to find a worker by name, task, floor, branch, runtime or status. **Waiting on you** filters the list.
+- Use **⌘1** for Terminal, **⌘2** for Brief or **⌘3** for Changes. The view menu also lists available worker views.
+- **⌘\** opens Brief beside a live terminal when available. Drag the divider to resize. **⌃Tab** switches focus.
+  Option-click a worker to open its terminal on the right. **⌘⇧O** opens the selected pane in a separate window.
+- Under **Renderers**, choose **Open Beside** or **Open Here**. Use **Refresh Renderers** after adding a renderer.
+- **⌘⇧N** starts a worker in a floor’s hub using the chosen runtime. Use the Tower page for more launch options.
+- **⌘R** reconnects the selected pane. **⌘=**, **⌘−** and **⌘0** change or reset terminal type size.
+
+A second terminal on the same worker starts in **Watching**. Click or type in it to take control of
+the PTY size. A closed session’s terminal is read-only. The **…** menu includes **Open in Browser**.
+
+## Build locally
+
+Use a Mac with macOS 14 or later, a Swift 6.2 or newer toolchain and the checkout’s Node dependencies
+(`npm ci`). Use current WebKit for Tower’s web views. From the repository root, run
+
+```sh
+node --import tsx apps/native/build.ts
+open 'apps/native/out/Tower Native.app'
+```
+
+Swift Package Manager fetches the locked dependencies on the first build. The build packages
+[SwiftTerm](https://github.com/migueldeicaza/SwiftTerm), the shared Tower logic, panel host, license
+and app icon into a locally signed app under the ignored `out/` directory. Launch that bundle so the
+resources are present. Rebuild after updating Tower’s shared modules.
+
+The app reads the port from `~/.tower/config.json`. An explicit `--config` takes priority over
+`TOWER_CONFIG`. For a different local system, use
+
+```sh
+open -n 'apps/native/out/Tower Native.app' --args --config /absolute/path/to/config.json
+```
+
+## Check it on the sandbox
+
+```sh
+npm run -s sandbox -- up
+npm run -s sandbox -- run 'apps/native/out/Tower Native.app/Contents/MacOS/TowerNative'
+# After quitting the preview
+npm run -s sandbox -- down
+```
+
+Start a sandbox worker with **⌘⇧N**, split its terminal, select Brief and open a renderer beside it.
+The sandbox uses stand-in runtimes. Its worker terminals are real PTYs.
+
+## Preview limits
+
+The app connects to an existing local Tower. It leaves notifications, the menu bar, management of
+worktrees and the full settings UI to the existing app or page. A web panel loads on demand.
+A worker view appears when the preview supplies the kit members it requires. Views that rely on
+other page features can be used in the **page** renderer. A link to another Tower subject can open
+in the browser. A split, selection and font size belong to the window.
