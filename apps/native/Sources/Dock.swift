@@ -195,16 +195,65 @@ private func markColor(_ name: String, _ custom: String?) -> Color {
   return Color(hue: Double(hash % 360) / 360, saturation: 0.32, brightness: 0.88)
 }
 
+/** An anchor keeps the label next to its tab while the rail scrolls. Render on
+ * top of the whole stage so neither the scroll view nor the web view clips it. */
+private struct TabHint {
+  let title: String
+  let site: String?
+  let shortcut: String
+}
+
+private struct HintAnchor: PreferenceKey {
+  static var defaultValue: (TabHint, Anchor<CGRect>)? { nil }
+  static func reduce(value: inout (TabHint, Anchor<CGRect>)?, nextValue: () -> (TabHint, Anchor<CGRect>)?) {
+    value = nextValue() ?? value
+  }
+}
+
+struct TabTooltip: ViewModifier {
+  func body(content: Content) -> some View {
+    content.overlayPreferenceValue(HintAnchor.self) { value in
+      if let (tip, anchor) = value {
+        GeometryReader { proxy in
+          let row = proxy[anchor]
+          if row.midY > 0, row.midY < proxy.size.height {
+            HStack(alignment: .firstTextBaseline, spacing: 14) {
+              VStack(alignment: .leading, spacing: 3) {
+                Text(tip.title).font(.system(size: 12.5, weight: .semibold)).lineLimit(3)
+                if let site = tip.site, site != tip.title {
+                  Text(site).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                }
+              }
+              if !tip.shortcut.isEmpty { Text(tip.shortcut).font(.callout).foregroundStyle(.secondary) }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.vertical, 9).padding(.horizontal, 12)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+            .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(.primary.opacity(0.13)) }
+            .shadow(color: .black.opacity(0.22), radius: 8, y: 3)
+            .frame(maxWidth: 300, alignment: .leading)
+            .alignmentGuide(.top) { $0.height / 2 }
+            .frame(maxHeight: .infinity, alignment: .top)
+            .offset(x: row.maxX + 7, y: min(proxy.size.height - 46, max(46, row.midY)))
+          }
+        }.allowsHitTesting(false).accessibilityHidden(true)
+      }
+    }
+  }
+}
+
 private struct RailButton<Content: View>: View {
   let title: String
   let selected: Bool
   var open = false
+  var hint: TabHint?
   let action: () -> Void
   @ViewBuilder let content: () -> Content
   @State private var hovered = false
+  @State private var reveal = false
 
   var body: some View {
-    Button(action: action) {
+    Button { reveal = false; action() } label: {
       content()
         .frame(width: 38, height: 38)
         .background(.primary.opacity(hovered ? 0.12 : 0), in: RoundedRectangle(cornerRadius: 10))
@@ -219,9 +268,19 @@ private struct RailButton<Content: View>: View {
         .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
-    .help(title).accessibilityLabel(title)
+    .accessibilityLabel(title)
     .accessibilityAddTraits(selected ? .isSelected : [])
-    .onHover { hovered = $0 }
+    .onHover {
+      hovered = $0
+      if !$0 { reveal = false }
+    }
+    .task(id: hovered) {
+      guard hovered, hint != nil else { return }
+      do { try await Task.sleep(for: .milliseconds(110)); reveal = true } catch {}
+    }
+    .anchorPreference(key: HintAnchor.self, value: .bounds) { anchor in
+      reveal && hovered ? hint.map { ($0, anchor) } : nil
+    }
   }
 }
 
@@ -234,7 +293,7 @@ struct NativeDock: View {
     VStack(spacing: 4) {
       RailButton(title: "Workers  ⌃0", selected: space.showingWorkers, action: space.backToWorkers) {
         Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 37, height: 37)
-      }
+      }.help("Workers  ⌃0")
       rule
       ScrollViewReader { proxy in
         ScrollView(.vertical) {
@@ -299,24 +358,28 @@ struct NativeDock: View {
         Text(custom?.initials ?? initials(r.name)).font(.system(size: 13, weight: .semibold))
           .lineLimit(1).minimumScaleFactor(0.7).foregroundStyle(Color(rgb: 0x17171a))
           .frame(width: 32, height: 32).background(color, in: RoundedRectangle(cornerRadius: 9))
-      }
+      }.help(item.label(on: space.board) + key)
     case .pin, .tab:
       browserMark(item, key: key, tab: space.openTab(for: item), pin: item.pin)
     }
   }
 
   private func browserMark(_ item: DockItem, key: String, tab: TabInfo?, pin: TabPin?) -> some View {
-    let title = item.label(on: space.board)
-    let site = item.host
+    let title = tab?.label ?? item.label(on: space.board)
+    let site = tab?.host ?? item.host
     let color = markColor(site ?? title, pin?.color)
+    let icon = space.tabIcons.icon(tab, pin: pin)
     return RailButton(title: title + key + (site.map { "\n" + $0 } ?? ""),
                       selected: tab != nil && space.browserID == tab?.id, open: tab != nil,
+                      hint: TabHint(title: title, site: site, shortcut: key.trimmingCharacters(in: .whitespaces)),
                       action: { space.visit(item) }) {
       ZStack {
         RoundedRectangle(cornerRadius: 9)
-          .strokeBorder(color, lineWidth: 2)
-          .background(color.opacity(0.1), in: RoundedRectangle(cornerRadius: 9))
-        if tab?.loading == true {
+          .strokeBorder(icon == nil ? color : color.opacity(0.52), lineWidth: icon == nil ? 2 : 1)
+          .background(color.opacity(0.12), in: RoundedRectangle(cornerRadius: 9))
+        if let icon {
+          Image(nsImage: icon).resizable().interpolation(.high).scaledToFit().frame(width: 20, height: 20)
+        } else if tab?.loading == true {
           ProgressView().controlSize(.small)
         } else if site == nil {
           Image(systemName: "globe")

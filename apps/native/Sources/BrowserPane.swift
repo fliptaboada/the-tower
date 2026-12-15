@@ -65,11 +65,15 @@ struct NewTab: View {
     return HStack(spacing: 4) {
       Button { space.visitFromNewTab(item) } label: {
         HStack(spacing: 12) {
-          Image(systemName: tab == nil ? "globe" : "rectangle.on.rectangle")
-            .foregroundStyle(Color.accentColor).frame(width: 20)
+          if let icon = space.tabIcons.icon(tab, pin: item.pin) {
+            Image(nsImage: icon).resizable().scaledToFit().frame(width: 20, height: 20)
+          } else {
+            Image(systemName: tab == nil ? "globe" : "rectangle.on.rectangle")
+              .foregroundStyle(Color.accentColor).frame(width: 20)
+          }
           VStack(alignment: .leading, spacing: 3) {
-            Text(item.label(on: space.board)).fontWeight(.medium).lineLimit(1)
-            Text(item.host ?? "").font(.callout).foregroundStyle(.secondary).lineLimit(1)
+            Text(tab?.label ?? item.label(on: space.board)).fontWeight(.medium).lineLimit(1)
+            Text(tab?.host ?? item.host ?? "").font(.callout).foregroundStyle(.secondary).lineLimit(1)
           }
           Spacer()
         }.padding(12).contentShape(Rectangle())
@@ -142,6 +146,9 @@ private struct BrowserControls: View {
         ForEach(space.tabs, id: \.id) { other in
           Button { space.visit(.tab(other)) } label: {
             if tab.id == other.id { Label(other.label, systemImage: "checkmark") }
+            else if let icon = space.tabIcons.icon(other) {
+              Label { Text(other.label) } icon: { Image(nsImage: icon) }
+            }
             else { Text(other.label) }
           }
         }

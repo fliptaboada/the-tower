@@ -73,6 +73,7 @@ final class Workspace: NSObject {
   private(set) var rendererReload = 0
   var dockVisible = true
   let browser = Browser()
+  let tabIcons: TabIcons
   private(set) var tabs: [TabInfo] = []
   private(set) var browserID: String?
   var addressToken = 0
@@ -118,11 +119,17 @@ final class Workspace: NSObject {
   var online: Bool { tower != nil && board != nil && disconnected == nil }
 
   override init() {
+    tabIcons = TabIcons(browser)
     super.init()
     browser.onCommandClick = { [weak self] url in self?.openExternal(url) }
+    browser.onConfigure = { [weak self] _, configuration in
+      self?.tabIcons.configure(configuration)
+    }
     browser.onChange = { [weak self] show in
       guard let self else { return }
+      let previous = tabs.count
       tabs = browser.list
+      if tabs.count < previous { tabIcons.changed(tabs) }
       if let show {
         showBrowserTab(show)
       } else if let id = browserID, browser.tabs[id] == nil {

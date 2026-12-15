@@ -133,6 +133,7 @@ private struct WorkspaceView: View {
           }
           stage
         }
+        .modifier(TabTooltip())
       }
       .ignoresSafeArea(.container, edges: space.showingWorkers ? .top : [])
       .toolbar {

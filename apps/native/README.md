@@ -146,14 +146,16 @@ When the dock is hidden, **Show Dock** and **Renderers** appear below the floors
 - Click a web link in the terminal to open it in Tower. **⌘-click** a link in the terminal, a
   worker view, a renderer or a browser tab to send it to your Mac’s default browser. You can also
   **⌘-click** a browser tab or pin in the dock. Tower keeps your current view in place.
-- The outlined marks are browser tabs. Use **⌃Tab** and **⌃⇧Tab** to cycle through open tabs.
+- The outlined marks are browser tabs. Hover briefly for the current title, site and dock shortcut.
+  A visited page supplies its own icon when WebKit can read it. An unopened pin shows initials.
+  Use **⌃Tab** and **⌃⇧Tab** to cycle through open tabs.
   **⌘[** and **⌘]** navigate history. **⌘W** closes the active tab and returns to the renderer
   or worker behind it. The return button leaves the tab open.
 - Pin or close a tab from the toolbar, its dock context menu or the new-tab page. A closed pin
   stays available and loads only when you choose it. The Safari button opens the current address
   in your default browser.
 
-![An empty browser tab with a saved pin and two open pages](browser.png)
+![The new tab list with page icons and a dock tooltip showing a title, site and shortcut](browser.png)
 
 With the Dock extension running, the native dock follows its renderer order, hidden list, labels,
 initials and six-digit hex colors. Pinning or unpinning updates the extension’s **tabs** setting,
