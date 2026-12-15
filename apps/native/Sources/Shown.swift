@@ -165,6 +165,9 @@ private struct ShownTab: View {
       Button("Open in Browser Tab") { space.openInBrowser(item) }
       Divider()
       if item.kind == .file {
+        if card.root(containing: item.target) != nil {
+          Button("Open in Files") { space.openInFiles(item.target) }
+        }
         Button("Reveal in Finder") { space.fileAction("reveal", on: item) }
         Button("Open in Editor") { space.fileAction("edit", on: item) }
       }

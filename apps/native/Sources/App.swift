@@ -1,6 +1,7 @@
 import SwiftUI
 
 @main struct NativeApp: App {
+  @NSApplicationDelegateAdaptor(EditorTermination.self) private var termination
   // AppKit and WebKit controls can be first responder outside SwiftUI's focus tree.
   // Menu commands belong to the key window for as long as it is open.
   @State private var current: Workspace?
@@ -44,6 +45,11 @@ private struct FileActions: View {
       .keyboardShortcut("n", modifiers: [.command, .shift]).disabled(space?.online != true || space?.showingWorkers != true)
     Button("Open Pane in New Window") { if let pane = space?.pane { openWindow(value: pane) } }
       .keyboardShortcut("o", modifiers: [.command, .shift]).disabled(space?.pane == nil)
+    if let files = space?.currentFiles, let document = files.selected {
+      Divider()
+      Button("Save File") { files.save() }.keyboardShortcut("s").disabled(!document.isDirty)
+      Button("Close File") { files.close(document) }.keyboardShortcut("w")
+    }
   }
 }
 
@@ -77,6 +83,8 @@ private struct ViewActions: View {
       Button("Latest Shown File") {
         if let card = space?.worker { space?.openLatest(card) }
       }.keyboardShortcut("4").disabled(space?.worker?.shown.isEmpty != false)
+      Button("Files") { space?.tab(explorer) }.keyboardShortcut("5")
+        .disabled(space?.worker?.offers(explorer) != true)
       if let item = space?.currentShowing {
         Button("Close Shown Tab") { space?.closeShowing(item) }.keyboardShortcut("w")
       }

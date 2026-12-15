@@ -10,6 +10,8 @@
   "refs": ["hub/src/app.ts#openApp", "hub/src/app.ts#infoPlist", "hub/src/app.ts#renderIcon", "hub/apps/macos/icon.svg", "hub/src/cli.ts", "hub/apps/macos/Sources/Tower.swift#Tower", "hub/apps/macos/Sources/Tower.swift#defaultRenderer", "hub/apps/macos/Sources/App.swift#start", "hub/apps/macos/Sources/App.swift#TowerWebView", "hub/apps/macos/Sources/App.swift#AppDelegate", "hub/apps/macos/Sources/App.swift#webViewDidRequestPointerLock", "hub/apps/macos/Sources/Find.swift#FindBar", "hub/apps/macos/Sources/App.swift#TowerWindow", "hub/apps/macos/Sources/Attention.swift#Attention", "hub/src/shared/waits.ts#heededWaits", "hub/src/shared/waits.ts#transitions",
     "hub/apps/macos/Sources/Browser.swift#Browser", "hub/apps/macos/Sources/BrowserSocket.swift#BrowserSocket",
     "hub/apps/native/Sources/ChromeListing.swift#ChromeListing", "hub/apps/native/Sources/ChromePackage.swift#ChromePackage",
+    "hub/apps/native/Sources/ChangesPane.swift#ChangesPane", "hub/apps/native/Sources/ChangesData.swift#ChangesReader", "hub/apps/native/Sources/ChangesDiffText.swift#ChangesDiffText",
+    "hub/apps/native/Sources/SourceEditors.swift#SourceEditors", "hub/apps/native/Sources/FilesPane.swift#FilesPane", "hub/apps/native/Sources/FilesModel.swift#WorkerFiles", "hub/apps/native/Sources/FilesDisk.swift#FilesDisk", "hub/apps/native/Sources/FilesGutter.swift#FilesGutter",
     "hub/scripts/build-native.ts", "hub/apps/native/Sources/Workspace.swift#Workspace", "hub/apps/native/Sources/Transport.swift#Tower", "hub/apps/native/Sources/Terminal.swift#TerminalSurface", "hub/apps/native/core.ts#boardReader", "hub/apps/native/core.ts#crewsOn", "hub/apps/native/Sources/Sidebar.swift#Sidebar", "hub/apps/native/Sources/WorkerMenu.swift#WorkerMenu", "hub/apps/native/core.ts#workerActions", "hub/apps/native/Sources/ViewerStore.swift#ViewerStore", "hub/apps/native/core.ts#terminalReader", "hub/src/shared/term-view.ts#termHandlers", "hub/src/shared/termkeys.ts#terminalBytes", "hub/apps/native/Sources/WebPane.swift#WebPane", "hub/apps/native/panel.html",
     "hub/apps/native/core.ts#contributions", "hub/apps/native/Sources/Contributions.swift#ExtensionMenu", "hub/apps/native/Sources/Contributions.swift#HeaderContributions", "hub/apps/native/Sources/CommandHost.swift#CommandHost", "hub/apps/native/command.html", "hub/apps/native/Sources/ShellPane.swift#ShellPane",
     "hub/apps/native/core.ts#floorMenu", "hub/apps/native/Sources/FloorMenu.swift#FloorMenu", "hub/apps/native/core.ts#spawnSheet", "hub/apps/native/Sources/NewWorker.swift#NewWorker", "hub/apps/native/core.ts#sidebarPins", "hub/apps/native/Sources/PinnedSection.swift#PinnedSection", "hub/apps/native/Sources/Settings.swift#SettingsDialogs", "hub/apps/native/core.ts#menuWait", "hub/apps/native/Sources/StatusItem.swift#StatusItem",
@@ -161,7 +163,7 @@ shells get quoted words. Contiguous input effects share an ordered write, flushe
 or close, so a wheel gesture can send several mouse reports together.
 Each [workspace](ref:hub/apps/native/Sources/Workspace.swift#Workspace) has one worker selection.
 A [split](ref:hub/apps/native/Sources/Panes.swift#WorkerPanes) keeps its proportions as its two views
-follow that selection. Terminal, Brief, Changes and extension views share a switcher in the header
+follow that selection. Terminal, Brief, Changes, Files and extension views share a switcher in the header
 in a single pane. In a split, one switcher sits over each pane and only changes that pane. A
 view open on the other side is dimmed. The shared file tabs move into the header and indicate
 their destination. File tabs and keyboard shortcuts open beside Terminal or in the focused pane
@@ -169,6 +171,21 @@ if neither pane holds Terminal.
 [Shown tabs](ref:hub/apps/native/Sources/Shown.swift#ShownTabs) use the board’s showing subjects,
 newest first. A new showing of the same target replaces its open tab. Closing one hides the tab
 in this window and leaves it in the worker’s overview.
+
+The native [Changes pane](ref:hub/apps/native/Sources/ChangesPane.swift#ChangesPane) uses the
+[same Git read](ref:hub/apps/native/Sources/ChangesData.swift#ChangesReader) as the page,
+`changes/<id>` with a scope. The [diff](ref:hub/apps/native/Sources/ChangesDiffText.swift#ChangesDiffText)
+opens a line from the current side in [Files](ref:hub/apps/native/Sources/FilesPane.swift#FilesPane).
+The [ruler](ref:hub/apps/native/Sources/FilesGutter.swift#FilesGutter) draws visible line numbers
+and marks the caret’s line separately from the editor text.
+A window can use the web Changes view for the page’s review and extension tools.
+The [window](ref:hub/apps/native/Sources/SourceEditors.swift#SourceEditors) keeps a
+[file browser and its open documents](ref:hub/apps/native/Sources/FilesModel.swift#WorkerFiles)
+per visited worker directory. The board’s checkout identifies the worker’s directories across
+repos. Local [file access](ref:hub/apps/native/Sources/FilesDisk.swift#FilesDisk) stays within
+the selected root, refuses symlinks below it and checks for another writer’s edits before saving.
+Unsaved text stays in memory as the user moves between workers. Closing a window or quitting
+asks about its unsaved documents, including those in hidden views.
 
 Both panes stay mounted while a global renderer from `/renderers` fills the workspace. WebKit loads
 that renderer or a [worker panel host](ref:hub/apps/native/panel.html) on demand. A pane reuses the

@@ -69,7 +69,6 @@ import Observation
       issue = "Twelve files are open. Close a tab before opening another file."
       return
     }
-    openTask?.cancel()
     opening = true
     let disk = disk
     openTask = Task { [weak self] in
@@ -81,6 +80,7 @@ import Observation
       }.value
       guard !Task.isCancelled, let self else { return }
       opening = false
+      openTask = nil
       switch result {
       case .success(let (snapshot, text)):
         let document = FilesDocument(path: path, snapshot: snapshot, format: text)
@@ -90,15 +90,19 @@ import Observation
         }
         documents.append(document)
         select(document, line: line)
-        browse((path as NSString).deletingLastPathComponent)
       case .failure(let error): issue = error.localizedDescription
       }
     }
   }
 
   func select(_ document: FilesDocument, line: Int? = nil) {
+    openTask?.cancel()
+    opening = false
+    issue = nil
     selected = document
     browserVisible = false
+    let parent = (document.path as NSString).deletingLastPathComponent
+    if parent != folder || listing { browse(parent) }
     if let line { document.go(to: line) }
   }
 
@@ -139,8 +143,9 @@ import Observation
   func close(_ document: FilesDocument) {
     guard approve([document]) else { return }
     documents.removeAll { $0 === document }
-    if selected === document { selected = documents.last }
-    if selected == nil { browserVisible = true }
+    guard selected === document else { return }
+    if let last = documents.last { select(last) }
+    else { selected = nil; issue = nil; browserVisible = true }
   }
 
   /// Call for every retained WorkerFiles before closing the window (and quitting).
@@ -288,6 +293,18 @@ import Observation
 /// A requested line can arrive before SwiftUI mounts the retained editor. Wait for
 /// a real viewport before revealing it, and keep the first column and inset visible.
 @MainActor final class FilesScrollView: NSScrollView {
+  // Detaching a scroll view for a new tab or split can reset the clip view's
+  // origin to zero. With an overlaid ruler that would hide the first columns.
+  private var restoreOrigin: NSPoint? = .zero
+
+  override func viewWillMove(toWindow next: NSWindow?) {
+    if window != nil, next == nil {
+      restoreOrigin = NSPoint(x: contentView.bounds.minX + contentView.contentInsets.left,
+                              y: contentView.bounds.minY)
+    }
+    super.viewWillMove(toWindow: next)
+  }
+
   override func viewDidMoveToWindow() {
     super.viewDidMoveToWindow()
     needsLayout = true
@@ -299,12 +316,16 @@ import Observation
     guard let editor = documentView as? FilesTextView,
           contentSize.width > 0, contentSize.height > 0 else { return }
     editor.minSize = contentSize
-    guard window != nil, let range = editor.pendingLineReveal else { return }
-    editor.pendingLineReveal = nil
-    if let container = editor.textContainer { editor.layoutManager?.ensureLayout(for: container) }
-    editor.scrollRangeToVisible(range)
-    // AppKit overlays rulers using clip-view insets; zero would hide code under the gutter.
-    contentView.scroll(to: NSPoint(x: -contentView.contentInsets.left, y: contentView.bounds.origin.y))
+    guard window != nil else { return }
+    if let range = editor.pendingLineReveal {
+      editor.pendingLineReveal = nil
+      if let container = editor.textContainer { editor.layoutManager?.ensureLayout(for: container) }
+      editor.scrollRangeToVisible(range)
+      restoreOrigin = NSPoint(x: 0, y: contentView.bounds.minY)
+    }
+    guard let origin = restoreOrigin else { return }
+    restoreOrigin = nil
+    contentView.scroll(to: NSPoint(x: origin.x - contentView.contentInsets.left, y: origin.y))
     reflectScrolledClipView(contentView)
   }
 }

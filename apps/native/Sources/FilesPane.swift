@@ -1,9 +1,10 @@
 import SwiftUI
 import AppKit
 
-struct FilesPane: View {
+struct FilesPane<RootLabel: View>: View {
   @Bindable var files: WorkerFiles
   let fontSize: CGFloat
+  @ViewBuilder let rootLabel: () -> RootLabel
   @State private var pathPresented = false
   @State private var destination = ""
 
@@ -32,7 +33,7 @@ struct FilesPane: View {
           }
         }
       }
-      .background(Color(nsColor: .textBackgroundColor))
+      .background(Color(nsColor: .textBackgroundColor), ignoresSafeAreaEdges: [])
       .clipped()
     }
   }
@@ -46,8 +47,12 @@ struct FilesPane: View {
           .accessibilityLabel(files.browserVisible ? "Show editor" : "Browse files")
       }
       Image(systemName: "folder").foregroundStyle(.secondary)
-      Text((files.root as NSString).lastPathComponent).fontWeight(.medium)
-        .lineLimit(1).truncationMode(.middle).help(files.root)
+      rootLabel()
+      if let document = files.selected {
+        Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.tertiary)
+        Text(String(document.path.dropFirst(files.root.count + (files.root == "/" ? 0 : 1))))
+          .lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary).help(document.path)
+      }
       Spacer(minLength: 0)
       if files.opening { ProgressView().controlSize(.small) }
       Button {
@@ -77,7 +82,7 @@ struct FilesPane: View {
         .menuStyle(.borderlessButton).fixedSize().help("File options").accessibilityLabel("File options")
     }
     .buttonStyle(.borderless).font(.system(size: 12)).padding(.horizontal, 10).frame(height: 34)
-    .background(Color(nsColor: .windowBackgroundColor))
+    .background(Color(nsColor: .windowBackgroundColor), ignoresSafeAreaEdges: [])
   }
 
   private var browser: some View {
@@ -103,34 +108,39 @@ struct FilesPane: View {
       TextField("Filter this folder", text: $files.filter).textFieldStyle(.roundedBorder)
         .padding(.horizontal, 10).padding(.bottom, 8).accessibilityLabel("Filter this folder")
       Divider()
-      List {
-        ForEach(files.visibleEntries) { entry in
-          Button {
-            if entry.directory { files.browse(entry.path) }
-            else { files.open(entry.path) }
-          } label: {
-            HStack(spacing: 8) {
-              Image(systemName: entry.blocked ? "link" : entry.directory ? "folder.fill" : "doc.text")
-                .foregroundStyle(entry.directory ? Color.accentColor : .secondary)
-                .frame(width: 16)
-              Text(entry.name).lineLimit(1).truncationMode(.middle)
-              Spacer(minLength: 0)
-              if files.documents.contains(where: { $0.path == entry.path && $0.isDirty }) {
-                Circle().fill(Color.accentColor).frame(width: 5, height: 5).accessibilityLabel("Unsaved changes")
-              }
-              if entry.directory { Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.tertiary) }
-            }.padding(.vertical, 3).contentShape(Rectangle())
-          }.buttonStyle(.plain).disabled(entry.blocked)
-            .help(entry.blocked ? "Symlinks and special files are not opened" : entry.path)
-            .listRowBackground(files.selected?.path == entry.path ? Color.accentColor.opacity(0.12) : Color.clear)
+      ScrollViewReader { proxy in
+        List {
+          ForEach(files.visibleEntries) { entry in
+            Button {
+              if entry.directory { files.browse(entry.path) }
+              else { files.open(entry.path) }
+            } label: {
+              HStack(spacing: 8) {
+                Image(systemName: entry.blocked ? "link" : entry.directory ? "folder.fill" : "doc.text")
+                  .foregroundStyle(entry.directory ? Color.accentColor : .secondary)
+                  .frame(width: 16)
+                Text(entry.name).lineLimit(1).truncationMode(.middle)
+                Spacer(minLength: 0)
+                if files.documents.contains(where: { $0.path == entry.path && $0.isDirty }) {
+                  Circle().fill(Color.accentColor).frame(width: 5, height: 5).accessibilityLabel("Unsaved changes")
+                }
+                if entry.directory { Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.tertiary) }
+              }.padding(.vertical, 3).contentShape(Rectangle())
+            }.buttonStyle(.plain).disabled(entry.blocked).id(entry.path)
+              .help(entry.blocked ? "Symlinks and special files are not opened" : entry.path)
+              .listRowBackground(files.selected?.path == entry.path ? Color.accentColor.opacity(0.12) : Color.clear)
+          }
+        }.listStyle(.plain)
+        .onChange(of: files.listing, initial: true) { _, loading in
+          if !loading, let path = files.selected?.path { proxy.scrollTo(path, anchor: .center) }
         }
-      }.listStyle(.plain)
         .overlay {
           if files.visibleEntries.isEmpty && !files.listing {
             Text(files.filter.isEmpty ? "No visible files" : "No matching files")
               .font(.caption).foregroundStyle(.secondary).allowsHitTesting(false)
           }
         }
+      }
       Divider()
       HStack {
         Text("\(files.visibleEntries.count) items").foregroundStyle(.secondary)
@@ -157,26 +167,29 @@ struct FilesPane: View {
   private var editor: some View {
     VStack(spacing: 0) {
       if let document = files.selected {
-        ScrollView(.horizontal) {
-          HStack(spacing: 0) {
-            ForEach(files.documents) { item in
-              HStack(spacing: 6) {
-                Button { files.select(item) } label: {
-                  HStack(spacing: 5) {
-                    if item.isDirty { Circle().fill(Color.accentColor).frame(width: 6, height: 6) }
-                    Text((item.path as NSString).lastPathComponent).lineLimit(1)
-                  }.contentShape(Rectangle())
-                }.buttonStyle(.plain).help(item.path)
-                  .accessibilityLabel("\((item.path as NSString).lastPathComponent)\(item.isDirty ? ", unsaved changes" : "")")
-                Button { files.close(item) } label: { Image(systemName: "xmark").font(.system(size: 9)) }
-                  .buttonStyle(.plain).foregroundStyle(.secondary).help("Close \((item.path as NSString).lastPathComponent)")
-                  .accessibilityLabel("Close \((item.path as NSString).lastPathComponent)")
-              }.padding(.horizontal, 10).frame(height: 32)
-                .background(item === document ? Color.accentColor.opacity(0.12) : Color.clear)
-              Divider().frame(height: 16)
+        ScrollViewReader { proxy in
+          ScrollView(.horizontal) {
+            HStack(spacing: 0) {
+              ForEach(files.documents) { item in
+                HStack(spacing: 6) {
+                  Button { files.select(item) } label: {
+                    HStack(spacing: 5) {
+                      if item.isDirty { Circle().fill(Color.accentColor).frame(width: 6, height: 6) }
+                      Text((item.path as NSString).lastPathComponent).lineLimit(1)
+                    }.contentShape(Rectangle())
+                  }.buttonStyle(.plain).help(item.path)
+                    .accessibilityLabel("\((item.path as NSString).lastPathComponent)\(item.isDirty ? ", unsaved changes" : "")")
+                  Button { files.close(item) } label: { Image(systemName: "xmark").font(.system(size: 9)) }
+                    .buttonStyle(.plain).foregroundStyle(.secondary).help("Close \((item.path as NSString).lastPathComponent)")
+                    .accessibilityLabel("Close \((item.path as NSString).lastPathComponent)")
+                }.padding(.horizontal, 10).frame(height: 32).id(item.path)
+                  .background(item === document ? Color.accentColor.opacity(0.12) : Color.clear)
+                Divider().frame(height: 16)
+              }
             }
-          }
-        }.background(Color(nsColor: .windowBackgroundColor))
+          }.background(Color(nsColor: .windowBackgroundColor))
+            .onChange(of: document.path, initial: true) { _, path in proxy.scrollTo(path) }
+        }
         Divider()
         FilesEditor(document: document, fontSize: fontSize).id(document.path)
         Divider()

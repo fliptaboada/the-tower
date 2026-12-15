@@ -8,7 +8,7 @@ import { addedTidyOf, branchLine, current, extensionTitle, gistOf, letGoAsk, off
 import { extensionsInOrder } from '/lib/extensions-panel.js'
 import type { BoardMsg, ChangeMsg } from '/lib/client.js'
 import { terminalTheme } from '/lib/design.js'
-import { mediaTypeOf } from '/lib/files.js'
+import { checkoutDirs, mediaTypeOf, repoName } from '/lib/files.js'
 import { addedCommandOf, commandOf, PANES, type KeyPress, type Keys } from '/lib/keys.js'
 import { actionId, actionWords, addedActions, badgeGlyphOf, drawnEntry, exemptionsOf, glyphOf, hashOf, headRanked, isCommand, lineId, offeredIn, pickView, rankedActions, rankedBadges, rankedLines, shownTabHref, viewsOf, type Layout } from '/lib/layout.js'
 import { loop } from '/lib/machine.js'
@@ -212,11 +212,13 @@ function windowOf(board: Board, viewer: string, layout: Layout) {
         .map(v => ({ id: v.id, label: v.words.label }))
       const prompt = current(c)?.prompt
       const gist = gistOf(c)
+      const roots = checkoutDirs(f, c.checkout)
       // Older sessions can outlive their runtime's entry in the current config.
       const runtime = board.runtimes[c.runtime]
       return {
         id: c.id, callsign: c.callsign, project: c.project, floor: f.name,
         runtime: runtime?.label ?? c.runtime, cwd: c.cwd, branch: c.worktree?.branch ?? c.checkout,
+        roots: roots.includes(c.cwd) ? roots.map(path => ({ path, name: repoName(path) })) : [],
         title: (prompt ? plain(prompt) : gist?.text ?? statusName(c)).replace(/\s+/g, ' ').trim().slice(0, 240),
         gist: gist && { kind: gist.kind, text: gist.text.replace(/\s+/g, ' ').trim().slice(0, 400) },
         worktree: branchLine(c), word: statusWord(c),

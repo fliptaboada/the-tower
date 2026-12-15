@@ -37,6 +37,7 @@ private func symbol(_ id: String) -> String {
   case terminal: "terminal"
   case brief: "text.bubble"
   case changes: "arrow.triangle.branch"
+  case explorer: "folder"
   case gallery: "square.grid.2x2"
   default: "puzzlepiece.extension"
   }
@@ -108,12 +109,12 @@ private struct WorkerSwitcher: View {
   private var peer: String? { (side == .left ? space.right : space.left)?.view }
   private var name: String { side == .left ? "left" : "right" }
   private var available: CGFloat { width - (split && !card.shown.isEmpty ? 95 : 0) }
-  private var iconsOnly: Bool { available < 240 || (split && width < 315) }
+  private var iconsOnly: Bool { available < 286 || (split && width < 360) }
 
   var body: some View {
-    let core = card.views.filter { [terminal, brief, changes].contains($0.id) }
+    let core = card.views.filter { [terminal, brief, changes, explorer].contains($0.id) }
     let extra = card.panels.filter { ![brief, changes, gallery].contains($0.id) }
-    let count = available >= 534 ? 2 : available >= 416 ? 1 : 0
+    let count = available >= 610 ? 2 : available >= 494 ? 1 : 0
     // Keep the core targets in place. Give an active extension the last available slot.
     var pinned = Array(extra.prefix(count))
     if count > 0, let active = extra.dropFirst(count).first(where: { $0.id == selected }) {
@@ -173,12 +174,13 @@ private struct WorkerSwitcher: View {
   private func segment(_ item: Worker.Panel) -> some View {
     let on = selected == item.id
     let elsewhere = peer == item.id
-    let shortcut = [terminal: "  ⌘1", brief: "  ⌘2", changes: "  ⌘3"][item.id] ?? ""
+    let shortcut = [terminal: "  ⌘1", brief: "  ⌘2", changes: "  ⌘3", explorer: "  ⌘5"][item.id] ?? ""
+    let edited = item.id == explorer && space.editors.edited(card)
     let hint = elsewhere ? "Already open on the \(side == .left ? "right" : "left")"
       : split ? "Show \(item.label) on the \(name)" : item.label + shortcut
     return Button { space.show(item.id, in: side) } label: {
       HStack(spacing: 5) {
-        if available >= 335 || iconsOnly {
+        if available >= 400 || iconsOnly {
           Image(systemName: symbol(item.id)).foregroundStyle(on ? Color.primary : .secondary)
         }
         if !iconsOnly { Text(item.label).lineLimit(1).frame(maxWidth: 59) }
@@ -186,10 +188,13 @@ private struct WorkerSwitcher: View {
       .foregroundStyle(on || hovered == item.id ? Color.primary : Color.primary.opacity(0.8))
       .padding(.horizontal, iconsOnly ? 7 : 9).frame(height: 26)
       .background { highlight(on, over: hovered == item.id && !elsewhere) }
+      .overlay(alignment: .topTrailing) {
+        if edited { Circle().fill(Color.accentColor).frame(width: 5, height: 5).padding(3) }
+      }
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain).disabled(elsewhere)
-    .help(hint).accessibilityLabel(item.label).accessibilityHint(hint)
+    .help(edited ? hint + " · Unsaved edits" : hint).accessibilityLabel(item.label).accessibilityHint(hint)
     .accessibilityAddTraits(on ? .isSelected : [])
     .onHover { over in
       if over { hovered = item.id } else if hovered == item.id { hovered = nil }
@@ -221,6 +226,9 @@ private struct WorkerControls: View {
       }
       Menu {
         if let card = space.worker { WaitAction(space: space, card: card) }
+        if space.worker?.offers(changes) == true {
+          Toggle("Use Web Changes for Reviews", isOn: Bindable(space).webChanges)
+        }
         Button("New Worker…") { space.creating = true }.disabled(!space.online)
         Button("Next Waiting Worker") { space.nextWait() }.disabled(space.waiting.isEmpty)
         Divider()
@@ -398,15 +406,22 @@ private struct PaneView: View {
   @ViewBuilder private var surface: some View {
     if let card {
       if card.offers(pane.view) {
-        let inTerminal = pane.view == terminal
+        let inChanges = pane.view == changes && !space.webChanges
+        let inWeb = pane.view != terminal && pane.view != explorer && !inChanges
         ZStack {
-          if inTerminal { terminalView(card) }
-          // The first switch away from Terminal loads one WebKit host for this side.
-          // A return trip keeps the host and the worker's in-progress edits.
-          if !inTerminal || openedPanel {
-            web
+          if pane.view == terminal { terminalView(card) }
+          if inChanges {
+            ChangesPane(tower: tower, card: card, fontSize: space.fontSize, openFile: { path, line in
+              space.openInFiles(path, line: line)
+            })
+            .clipped()
+          }
+          if pane.view == explorer { WorkerEditor(space: space, card: card, focused: focused) }
+          // Load WebKit only for a web view. Park a previous host to keep its composer intact.
+          if inWeb || openedPanel {
+            web(active: inWeb)
               .onAppear { openedPanel = true }
-              .opacity(inTerminal ? 0 : 1).allowsHitTesting(!inTerminal).accessibilityHidden(inTerminal)
+              .opacity(inWeb ? 1 : 0).allowsHitTesting(inWeb).accessibilityHidden(!inWeb)
           }
         }
       } else {
@@ -453,11 +468,13 @@ private struct PaneView: View {
     .background(Color(nsColor: enamel), ignoresSafeAreaEdges: [])
   }
 
-  private var web: some View {
+  private func web(active: Bool) -> some View {
     var excluded = space.closedShowings
     if let peer = side == .left ? space.right : space.left { excluded.insert(peer.view) }
-    return WebPane(space: space, tower: tower, page: .worker(pane, excluding: excluded),
-                   focused: focused && pane.view != terminal, token: space.focusToken)
+    // The host's terminal selection suspends the current web view without mounting another.
+    let selection = active ? pane : Pane(pane.workerID, terminal)
+    return WebPane(space: space, tower: tower, page: .worker(selection, excluding: excluded),
+                   focused: focused && active, token: space.focusToken)
   }
 }
 

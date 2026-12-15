@@ -1,7 +1,7 @@
 # Tower Native for macOS
 
 The preview opens a live worker in its runtime’s terminal. The sidebar, dock, window controls, splits,
-browser controls and terminal are native. Brief, Changes, Shown and compatible extension views use Tower’s own web modules.
+browser controls, terminal, Changes and Files are native. Brief, Shown and compatible extension views use Tower’s web modules.
 The existing `tower app` stays available independently.
 
 ![A pinned document next to its worker’s terminal, with running subtasks inside the worker card](sidebar.png)
@@ -28,7 +28,7 @@ if needed. Closing the app leaves workers running.
   a hire on a different floor, or expand **gone home** to read completed work. **⌥↑** and **⌥↓** step
   through workers on duty. The preview uses the default crew order by first start. A custom order
   saved in a separate browser stays in that browser.
-- Choose **Terminal** (⌘1), **Brief** (⌘2) or **Changes** (⌘3) directly in the toolbar.
+- Choose **Terminal** (⌘1), **Brief** (⌘2), **Changes** (⌘3) or **Files** (⌘5) in the toolbar.
   Extensions appear beside them as space permits. The arrow lists the remaining worker views.
   Narrow windows use icons for the core views.
 - **⌘ + backslash** opens two views of one worker, initially [Terminal and Brief](preview.png) when available.
@@ -49,7 +49,8 @@ if needed. Closing the app leaves workers running.
   **⌘↩** starts; **Esc** cancels and keeps a typed prompt as a draft when the floor has drafts.
   **Drafts** beside the floor opens a kept draft in the sheet: what you typed is kept as a draft first,
   Esc keeps your edits in that draft, and starting a worker deletes it, as on the Tower page.
-- **⌘R** reconnects the selected pane. **⌘=**, **⌘−** and **⌘0** change or reset terminal type size.
+- **⌘R** reloads the selected view. **⌘=**, **⌘−** and **⌘0** change or reset text size in
+  Terminal, Changes and Files.
 
 A second terminal on the same worker starts in **Watching**. Both windows share one grid. Dragging
 the controlling window resizes the grid as you move. The other window scales to show it. Use
@@ -124,7 +125,36 @@ For [a confirmation opened with `kit.confirm`](extension-confirm.png), **Return*
 and **Escape** cancels. A command can open a worker’s native pane or a shown file.
 Other locations open in the full-window Tower page. **⌘[** returns to the workspace.
 
-## Files and links
+## Changes and Files
+
+**Changes** (⌘3) shows the worker’s Git diff. Choose all changes since the base, uncommitted
+changes or a single commit. Filter the list by path and select a file. In a narrow split,
+use the file menu or the previous and next buttons. The refresh button reads Git again.
+
+![Native Changes showing a file and its diff](changes.png)
+
+Click a new line number to jump to that line in **Files**. **Open File** opens the copy on disk,
+even when reviewing an older commit. For marks, line comments and the page’s other review tools,
+choose **… → Use Web Changes for Reviews** in the window header. Turn it off to return to native Changes.
+
+**Files** (⌘5) starts in the worker’s checkout. On a floor with several repositories, use the
+folder menu to switch between them. Opening a diff goes straight to the file’s repository.
+In a split, open Files beside the terminal or [alongside Changes](source-split.png). Use the
+sidebar button inside Files to alternate between the folder and the editor when space is tight.
+
+![Native file browser and editor in a worker’s checkout](files.png)
+
+- Browse folders, filter by name or open an absolute path in this checkout. The eye toggles hidden files.
+  Right-click a shown file in the checkout and choose **Open in Files** to edit it.
+- **⌘F** finds text, **⌘S** saves, **⌘R** reloads from disk and **⌘W** closes the current file.
+  Switching views, workers or repositories keeps edits in this window. Closing a file or window
+  and quitting the app prompt for unsaved changes.
+- If another process changed the file, a save stops. Copy your edits before reloading the new version.
+  The editor opens up to 12 files per worker directory, each up to 2 MiB, with UTF-8 text and
+  consistent line endings. It skips symbolic links and special files. Use **Open in Editor** on the
+  worker for other formats.
+
+## Shown files and links
 
 ![A worker’s HTML file open beside its terminal](shown.png)
 
@@ -246,6 +276,8 @@ Show a file from that worker, open it with **⌘4** and close it with **⌘W**. 
 verify both panes switch together. Open two local pages in different browser tabs, switch between
 them, then return to the same split with **⌃0**. Drag the window narrower and wider in one motion.
 Try each pane’s switcher. Dismiss and restore a wait and confirm the worker stays on duty.
+Open a changed line in Files, edit it, switch workers and return. Cancel a window close and save
+the edit. Change the file on disk and check that the editor refuses to overwrite it.
 Drop two files, one with a space in its name, into the worker terminal and a shell. Check that
 both paths appear in order and stay on the input line. Repeat in a second window in Watching mode.
 With Pins enabled, pin and unpin another worker and a shown document from their menus.
@@ -260,7 +292,7 @@ The sandbox uses stand-in runtimes. Its worker terminals are real PTYs.
 
 The app connects to an existing local Tower. Use the existing app or page for notifications,
 advanced worktree management and the full settings UI. Web panels load on demand.
-Each pane keeps the worker’s visited views and four recent files mounted until you switch workers,
+Each web panel host keeps visited web views and four recent shown files mounted until you switch workers,
 reload or close the pane. A file closed or opened on the other side leaves that pane’s cache.
 A worker view appears when the preview supplies the kit members it requires. Views that rely on
 other page features can be used in the **page** renderer. A link to another Tower subject can open

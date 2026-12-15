@@ -10,6 +10,7 @@ struct Worker: Decodable, Identifiable, Equatable {
   let gist: Gist?
   let context: Int?
   let enteredAt: Double
+  let roots: [Root]
   let panels: [Panel]
   let shown: [Showing]
   let agents: [String]
@@ -20,6 +21,11 @@ struct Worker: Decodable, Identifiable, Equatable {
 
   struct Panel: Decodable, Identifiable, Hashable {
     let id, label: String
+  }
+
+  struct Root: Decodable, Identifiable, Hashable {
+    let path, name: String
+    var id: String { path }
   }
 
   struct Action: Decodable, Equatable, Identifiable {
@@ -34,21 +40,30 @@ struct Worker: Decodable, Identifiable, Equatable {
   }
 
   var initialView: String { live || !panels.contains(where: { $0.id == brief }) ? terminal : brief }
-  var views: [Panel] { [.init(id: terminal, label: "Terminal")] + panels }
+  var views: [Panel] {
+    var items = [Panel(id: terminal, label: "Terminal")]
+    items += panels.filter { $0.id == brief || $0.id == changes }
+    if !roots.isEmpty { items.append(Panel(id: explorer, label: "Files")) }
+    return items + panels.filter { $0.id != brief && $0.id != changes }
+  }
 
   func showing(_ view: String?) -> Showing? { shown.first { $0.id == view } }
-  func offers(_ view: String) -> Bool { view == terminal || panels.contains { $0.id == view } || showing(view) != nil }
+  func offers(_ view: String) -> Bool {
+    if view == explorer { return !roots.isEmpty }
+    return view == terminal || panels.contains { $0.id == view } || showing(view) != nil
+  }
 
   func companion(to view: String) -> String? {
     if view != terminal { return terminal }
     if offers(brief) { return brief }
-    return panels.first?.id
+    return panels.first?.id ?? (roots.isEmpty ? nil : explorer)
   }
 }
 
 let terminal = "tower/terminal"
 let brief = "tower/brief"
 let changes = "tower/changes"
+let explorer = "tower/files"
 let gallery = "tower/shown"
 
 /** A showing is a Tower subject. Re-showing a path gives it a fresh identity. */

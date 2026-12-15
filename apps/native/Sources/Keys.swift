@@ -85,7 +85,15 @@ extension Workspace {
     case "Digit2": tab(brief)
     case "Digit3": tab(changes)
     case "Digit4": if let worker { openLatest(worker) }
+    case "Digit5": tab(explorer)
+    case "KeyS":
+      guard let files = currentFiles, files.selected != nil else { return false }
+      if !event.isARepeat { files.save() }
     case "KeyW":
+      if let files = currentFiles, let document = files.selected {
+        files.close(document)
+        return true
+      }
       guard let currentShowing else { return false }
       closeShowing(currentShowing)
     case "Backslash": if !event.isARepeat { split() }
@@ -152,12 +160,14 @@ struct WindowShortcuts: NSViewRepresentable {
 
   final class Monitor: NSView {
     weak var space: Workspace?
+    let closing = EditorCloseGuard()
     var openWindow: OpenWindowAction?
     private var monitor: Any?
 
     override func viewDidMoveToWindow() {
       super.viewDidMoveToWindow()
       space?.window = window
+      closing.attach(to: window, editors: space?.editors)
       if let monitor { NSEvent.removeMonitor(monitor); self.monitor = nil }
       guard window != nil else { return }
       monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
@@ -181,6 +191,7 @@ struct WindowShortcuts: NSViewRepresentable {
   func updateNSView(_ monitor: Monitor, context: Context) {
     monitor.space = space
     space.window = monitor.window
+    monitor.closing.attach(to: monitor.window, editors: space.editors)
     monitor.openWindow = openWindow
   }
 }

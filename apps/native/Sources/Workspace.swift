@@ -170,6 +170,8 @@ final class Workspace: NSObject {
   // A split has one worker. Only its view can differ on the other side.
   private(set) var left: Pane?
   private var companion: String?
+  let editors = SourceEditors()
+  var webChanges = false
   var right: Pane? {
     guard let left, let companion else { return nil }
     return Pane(left.workerID, companion)
@@ -201,7 +203,7 @@ final class Workspace: NSObject {
   var pane: Pane? { showingWorkers ? (side == .right ? right : left) : nil }
   var worker: Worker? { board?.worker(pane?.workerID) }
   var currentShowing: Showing? { worker?.showing(pane?.view) }
-  var canSplit: Bool { right != nil || worker?.panels.isEmpty == false }
+  var canSplit: Bool { right != nil || worker?.companion(to: terminal) != nil }
   var online: Bool { tower != nil && board != nil && disconnected == nil }
 
   override init() {
@@ -347,6 +349,7 @@ final class Workspace: NSObject {
   func reloadCurrent() {
     if let id = browserID { browser.tabs[id]?.go("reload") }
     else if renderer != nil { rendererReload += 1 }
+    else if let currentFiles { currentFiles.reload() }
     else { reload[side, default: 0] += 1 }
   }
 
