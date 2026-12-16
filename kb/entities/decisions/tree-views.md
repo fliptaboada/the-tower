@@ -32,7 +32,9 @@ needs a second JavaScript host, and only plain trees and plain events cross betw
   one, naming its path and what belongs there. The vocabulary grows by addition.
 - *The runner.* [`treeRunner`](ref:hub/src/shared/tree-view.ts#treeRunner) renders on each board and each change of
   the view's state, does the acts in order (a failed call stops the rest and shows above the tree), and keeps the
-  state only while it runs: view state, never stored.
+  state only while it runs: view state, never stored. It starts from a state it is handed and reads it back, so a
+  view mounted again continues: treeMount answers `kept` with it and starts from `ctx.kept`, and hostTrees hands a
+  view mounted over a running one (its module reloaded) that one's state.
 - *The page.* [`treeMount`](ref:hub/src/shared/tree-view.ts#treeMount) is the Mount: it draws the tree as html with
   the tower's components and morphs it, so a field keeps its focus while typed in. The extension exports it as
   `export`, so the page and any view host need no change.
@@ -46,8 +48,8 @@ needs a second JavaScript host, and only plain trees and plain events cross betw
   [the module's URL](ref:hub/src/shared/adds.ts#startedUrl) names it. Tower Native re-imports the module and redraws
   an open tab or row, with no app restart; [the view host](ref:hub/src/shared/view-host.ts#viewHost) of the tower page and
   every renderer built on it sees the new `startedAt` on the next board, imports the module again and mounts the
-  open view afresh, handing it what it kept (`Mounted.kept`) as `ctx.kept`. A tree's own state is in its runner's
-  memory and starts over.
+  open view afresh, handing it what it kept (`Mounted.kept`) as `ctx.kept`. A tree view keeps its state through both: it is
+  what treeMount keeps, and native's remount takes over the running one's.
 - *Rows.* A tree view that opts into `card.widget` draws under each worker's row in the sidebar. The page mounts it
   like any row view, and treeMount tightens its spacing at `row` scale. Native's core picks it as the page's region
   does ([`widgetOf`](ref:hub/apps/native/core.ts#widgetOf)), and

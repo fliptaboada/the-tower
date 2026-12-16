@@ -92,9 +92,10 @@ bundled one) and gives its board entry a new `startedAt`. Every renderer imports
 names it (`startedUrl`, `/lib/layout.js`), so the view host imports the module anew and mounts the open view afresh
 on the next board, with no page reload, and Tower Native redraws its open tab with no restart of the app. A view that
 failed is tried again the same way, so the save that mends it brings it back. What the view hands back from
-`Mounted.kept` it gets as `ctx.kept`, and what it keeps in `ctx.state` stays; anything else starts over, a tree
-view's state among it. Only the module the manifest names is imported anew: a `.ts` one is served bundled with what
-it imports from its folder, so all of that is new, while a `.js` one's own imports keep the copy loaded first.
+`Mounted.kept` it gets as `ctx.kept`, and what it keeps in `ctx.state` stays; anything else starts over. A tree
+view keeps its state, what was typed in a field or a toggle's side, through both. Only the module the manifest
+names is imported anew: a `.ts` one is served bundled with what it imports from its folder, so all of that is new,
+while a `.js` one's own imports keep the copy loaded first.
 
 **The core's views** are modules too, served at `/x/tower/<name>.js`, each an entry of `viewsOf(board)` in
 `/lib/layout.js` (the core's first) with its `module`, `export` and `needs`: a renderer whose kit lends those hosts it
