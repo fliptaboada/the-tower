@@ -101,6 +101,13 @@ actor BoardReader {
     try JSONDecoder().decode(String?.self, from: await awaiting("keepUnsent", [floor, text]))
   }
 
+  /** The layout file `id` holds, `text`, as the core draws it on this connection's board, `selected` the worker shown. */
+  func windowLayout(_ id: String, _ text: String, selected: String?) throws -> DrawnLayout {
+    guard let value = read.invokeMethod("windowLayout", withArguments: [id, text, selected ?? NSNull()]), read.context.exception == nil,
+          let json = value.toString() else { throw Core.failure(read.context) }
+    return try JSONDecoder().decode(DrawnLayout.self, from: Data(json.utf8))
+  }
+
   /** A worker started on the sheet: the draft it was open on is deleted. */
   func spawnStarted() async throws { _ = try await awaiting("spawnStarted", []) }
 
@@ -169,6 +176,8 @@ final class Workspace: NSObject {
   var disconnected: String?
   var issue: String?
   var reconnect = 0
+  /** The window layout the layouts extension names for native, its file as read, and what is drawn of it (WindowLayout.swift). */
+  var windowLayout = WindowLayoutState()
   // A split has one worker. Only its view can differ on the other side.
   private(set) var left: Pane?
   private var companion: String?
@@ -655,6 +664,12 @@ final class Workspace: NSObject {
     // The worker is on its way: the draft the sheet was open on goes, as the page deletes it.
     do { try await reader.spawnStarted() }
     catch { issue = "The worker started, but its draft couldn’t be deleted: \(error.localizedDescription)" }
+  }
+
+  /** The layout file `id` holds, drawn on the board as it stands, for the worker shown now. */
+  func drawnLayout(_ id: String, _ text: String) async throws -> DrawnLayout {
+    guard let reader else { throw Problem("Waiting for the board.") }
+    return try await reader.windowLayout(id, text, selected: worker?.id)
   }
 
   /** The sheet opens on no draft. */
