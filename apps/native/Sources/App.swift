@@ -157,6 +157,7 @@ private struct WorkspaceView: View {
             .overlay(alignment: .topLeading) {
               if space.dockVisible { DockCorner() }
             }
+            .toasts(space)
         }
         .modifier(TabTooltip())
       }

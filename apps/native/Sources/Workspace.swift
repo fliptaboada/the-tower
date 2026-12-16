@@ -142,7 +142,10 @@ final class Workspace: NSObject {
   var extensionConfirmation: ExtensionRequest?
   var runningExtension = false
   var command: CommandHost?
+  /** Words to read, such as a tidy's report or an extension's message: a bar that stays until dismissed. */
   var notice: String?
+  /** A few words on what just happened, out of sight otherwise: the toast under the toolbar (`toast(_:)`). */
+  var told: Told?
   var shellID: String?
   var shellFocused = false
   var openingShell = false
@@ -348,7 +351,7 @@ final class Workspace: NSObject {
     guard let tower else { return }
     let base = tower.renderer("page")
     guard hash.hasPrefix("#"), let url = URL(string: hash, relativeTo: base) else {
-      notice = "No view is available for this item."
+      toast("No view is available for this item.")
       return
     }
     rendererLocations[base] = url.absoluteURL
@@ -644,6 +647,9 @@ final class Workspace: NSObject {
     return try await reader.spawn(floor, form)
   }
 
+  /** Toasts `text`, in place of any toast showing; told again, it shows anew. */
+  func toast(_ text: String) { told = Told(text: text) }
+
   /** Sends the exact call the shared form built, then follows the worker in. */
   func start(_ request: SpawnSheet.Request) async throws {
     guard let tower, let reader, online else { throw Problem("Reconnect to Tower before starting a worker.") }
@@ -664,7 +670,7 @@ final class Workspace: NSObject {
   func openDraft(floor: String, id: String, typed: String) async throws -> SpawnSheet.Opened {
     guard let reader, online else { throw Problem("Reconnect to Tower before opening a draft.") }
     let opened = try await reader.openDraft(floor, id, typed: typed)
-    if let kept = opened.kept { notice = kept }
+    if let kept = opened.kept { toast(kept) }
     return opened
   }
 
@@ -672,7 +678,7 @@ final class Workspace: NSObject {
   func keepUnsent(floor: String, text: String) {
     guard let reader else { return }
     Task {
-      do { if let kept = try await reader.keepUnsent(floor, text) { notice = kept } }
+      do { if let kept = try await reader.keepUnsent(floor, text) { toast(kept) } }
       catch { issue = "Your prompt couldn’t be kept as a draft: \(error.localizedDescription)" }
     }
   }

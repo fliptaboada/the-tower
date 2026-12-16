@@ -237,7 +237,7 @@ struct FloorReviewSheet: View {
           }
           catch { failures.append(call.label + " · " + error.localizedDescription) }
         }
-        if failures.isEmpty { space.notice = "Resumed " + group.calls.map(\.label).joined(separator: ", ") }
+        if failures.isEmpty { space.toast("Resumed " + group.calls.map(\.label).joined(separator: ", ")) }
         else { space.issue = failures.joined(separator: "\n") }
       }
     }
