@@ -69,7 +69,7 @@ struct WorkerHeader: View {
   let width: CGFloat
 
   var body: some View {
-    let edge = space.sidebar ? space.sidebarWidth + (space.dockVisible ? 55 : 0) : (width < 830 ? 172 : 270)
+    let edge = space.sidebar ? space.sidebarWidth + space.dockWidth : (width < 830 ? 172 : 270)
     let room = width - edge
     HStack(spacing: 0) {
       if edge > 240, let board = space.board {

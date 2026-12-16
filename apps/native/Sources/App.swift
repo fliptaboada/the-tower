@@ -149,6 +149,9 @@ private struct WorkspaceView: View {
             NativeDock(space: space)
           }
           stage
+            .overlay(alignment: .topLeading) {
+              if space.dockVisible { DockCorner() }
+            }
         }
         .modifier(TabTooltip())
       }
@@ -163,7 +166,7 @@ private struct WorkspaceView: View {
         }
       }
     }
-    .frame(minWidth: (space.sidebar ? space.sidebarWidth + 592 : 660) + (space.dockVisible ? 55 : 0), minHeight: 480)
+    .frame(minWidth: (space.sidebar ? space.sidebarWidth + 592 : 660) + space.dockWidth, minHeight: 480)
     .background(scheme.rail, ignoresSafeAreaEdges: .top)
     .toolbarBackground(.hidden, for: .windowToolbar)
     .background(WindowShortcuts(space: space))

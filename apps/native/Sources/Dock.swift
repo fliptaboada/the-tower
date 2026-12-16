@@ -1,7 +1,37 @@
 import SwiftUI
 
 extension ColorScheme {
-  var rail: Color { Color(rgb: self == .dark ? 0x101013 : 0xe3e5ea) }
+  var rail: Color { Color(rgb: self == .dark ? 0x0b0b0e : 0xd7d9df) }
+}
+
+/** Only paint the join. The terminal and WebKit keep their rectangular surfaces and hit targets. */
+struct DockCorner: View {
+  @Environment(\.colorScheme) private var scheme
+  @Environment(\.pixelLength) private var pixel
+  private let radius: CGFloat = 16
+
+  var body: some View {
+    GeometryReader { box in
+      let bend = Path { path in
+        path.move(to: CGPoint(x: 0, y: radius))
+        path.addArc(tangent1End: .zero, tangent2End: CGPoint(x: radius, y: 0), radius: radius)
+      }
+      Path { path in
+        path.addPath(bend)
+        path.addLine(to: .zero)
+        path.closeSubpath()
+      }.fill(scheme.rail)
+      Path { path in
+        path.addPath(bend)
+        path.addLine(to: CGPoint(x: box.size.width, y: 0))
+        path.move(to: CGPoint(x: 0, y: radius))
+        path.addLine(to: CGPoint(x: 0, y: box.size.height))
+      }
+      .stroke(.primary.opacity(0.085), lineWidth: pixel)
+      .offset(x: pixel / 2, y: pixel / 2)
+    }
+    .allowsHitTesting(false).accessibilityHidden(true)
+  }
 }
 
 struct RendererChoices: View {
@@ -67,6 +97,8 @@ extension TabInfo {
 }
 
 extension Workspace {
+  var dockWidth: CGFloat { dockVisible ? 55 : 0 }
+
   var pins: [TabPin] { board?.dock?.settings?.tabs ?? windowPins }
 
   var destinations: [DockItem] {
@@ -286,7 +318,6 @@ private struct RailButton<Content: View>: View {
 
 struct NativeDock: View {
   let space: Workspace
-  @Environment(\.colorScheme) private var scheme
 
   var body: some View {
     let items = space.destinations
@@ -340,10 +371,8 @@ struct NativeDock: View {
       }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
         .help("Renderers and browser tabs").accessibilityLabel("Renderers and browser tabs")
     }
-    .padding(.top, 8).padding(.bottom, 10)
-    .frame(width: 54)
-    .background(scheme.rail, ignoresSafeAreaEdges: [])
-    .padding(.trailing, 1).overlay(alignment: .trailing) { Divider() }
+    .padding(.top, 4).padding(.bottom, 10)
+    .padding(.trailing, 1).frame(width: space.dockWidth)
   }
 
   private var rule: some View { Divider().frame(width: 26) }

@@ -11,8 +11,9 @@ The existing `tower app` stays available independently.
 With Tower running, open `apps/native/out/Tower Native.app`. Start Tower with `tower up` in a terminal
 if needed. Closing the app leaves workers running.
 
-- The header matches the dock. The sidebar toggle, **New Worker** and the waiting menu sit next
-  to the window buttons. The task, callsign, floor and status line up with the workspace.
+- The [vertical dock and header](dock.png) meet in a rounded corner. The sidebar toggle,
+  **New Worker** and the waiting menu sit next to the window buttons. The task, callsign, floor
+  and status line up with the workspace.
 - Use **⌘K** to find a worker by name, task, activity, floor, branch, runtime or status. Each card
   shows the status and age above the current tool, request or reply. Hover for more detail.
   Drag the sidebar edge to resize it, or double-click the edge to reset its width.
