@@ -3,10 +3,19 @@
 An extension is a folder holding `extension.json`, its manifest, and optionally the server module it names, whose
 default export is `start(ctx)`. The config adds one by its absolute folder ([config.md](../config.md#extensions)); the
 tower reads every manifest before any code runs, refuses what can't load, starts the rest beside its own pieces, and
-restarts one when its config entry changes. Code edits wait for `tower extensions restart <id>` (`extension/restart`):
-it reads the folder again and restarts the extension with what depends on it, importing its server module and every
-module it imports inside the folder afresh (its `node_modules` aside); meanwhile its calls answer `unavailable` and its
-state is `restarting`. `tower extensions` and `GET /extensions` say how each stands.
+restarts one when its config entry changes.
+
+The author's loop is to save. The tower watches the folder of each extension the config adds, and a save there (dot
+files and `node_modules` aside) reads the folder again and restarts the extension with what depends on it. It imports
+its server module and every module it imports inside the folder afresh (its `node_modules` aside); meanwhile its calls
+answer `unavailable` and its state is `restarting`. Every renderer then imports its views and commands from their new
+address and redraws the open views ([Views](views.md#views)), with no command and no page reload. A save that
+breaks it (a manifest that doesn't parse, a `start` that throws) says so on the board as its problem, as any start
+does, and the next save that mends it brings it back. `tower extensions restart <id>` (`extension/restart`) does the
+same on request, for a bundled extension too: those change with the tower's checkout and aren't watched, since a pull
+that changes them changes the core they stand on, which only a tower restart loads. An extension that writes into
+its own folder restarts itself: what it writes belongs in its store, a collection or a dot file. `tower extensions`
+and `GET /extensions` say how each stands.
 
 To start from a working one, copy a folder of [`examples/extensions/`](../../examples/extensions/) and add it to the
 config by its path. `npm test` loads every example as `tower extensions check` does, so each works with the tower it
@@ -283,8 +292,8 @@ commands that have no `on`. An ask (`board.asks`) is listed with the waits by th
 rung there and in Tower 3D; going to it opens its subject, or the view its `opens` names (`AskOpens`).
 
 A command is an action: a place of its own on screen is a view ([Views](views.md#views)). Its module is imported once
-per page and stays loaded between presses until the page reloads (`tower extensions restart` doesn't reach a page
-already open), so it may keep state in the module. It runs in the renderer's document at the tower's origin: it may
+per running instance of its extension (at `startedUrl`, naming its `startedAt`) and stays loaded between presses until
+the extension restarts, so it may keep state in the module, which a restart starts over. It runs in the renderer's document at the tower's origin: it may
 add elements of its own, such as a dialog or an overlay, which the renderer doesn't know of, so it removes them when
 done; it leaves the renderer's own elements alone. A pane of your own is a renderer the config declares or the
 extension contributes ([Contributing surfaces](#contributing-surfaces)), framed on a floor's shelf as a `renderer`
@@ -313,7 +322,7 @@ described at `/schema`'s `extension.<key>`:
 
 Each contributed thing carries `from`, the capability it came from: a renderer in `GET /renderers`, a shelf entry
 and an item on the board. The extension's folder is read when the tower resolves its extensions, so an edit there
-shows after `tower extensions restart <id>`, as code does. Turning the capability off on a floor
+shows once it restarts, on a save or `tower extensions restart <id>`, as code does. Turning the capability off on a floor
 (`projects.<p>.capabilities.<cap>.off`) hides its shelf entries and items there; its renderers are the tower's, on no
 floor. `tower config check` checks each contributed shelf entry on each floor, at `extensions.<id>.shelf[<n>]`.
 

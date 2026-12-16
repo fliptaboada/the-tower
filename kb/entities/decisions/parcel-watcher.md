@@ -6,8 +6,8 @@
   "in": "bridge",
   "status": "accepted",
   "date": "2026-10-27",
-  "reviewed": "2026-12-12",
-  "refs": ["hub/src/subscribe.ts#subscribe", "hub/src/system.ts#watchSystem", "hub/src/repo-watch.ts#watchRepos", "hub/src/file-versions.ts#fileVersions", "hub/package.json"]
+  "reviewed": "2026-12-16",
+  "refs": ["hub/src/subscribe.ts#subscribe", "hub/src/system.ts#watchSystem", "hub/src/repo-watch.ts#watchRepos", "hub/src/file-versions.ts#fileVersions", "hub/src/tower/extension-watch.ts#watchFolders", "hub/package.json"]
 }
 ---
 **Context.** On macOS Node's recursive `fs.watch` goes through libuv's FSEvents backend, which keeps one
@@ -23,8 +23,10 @@ a review thread. Standalone, a recursive `fs.watch` with another opening and clo
 watched. The repo watches ([`watchRepos`](ref:hub/src/repo-watch.ts#watchRepos)), the collections, system streams
 and project streams watches ([`watchSystem`](ref:hub/src/system.ts#watchSystem)), and the folders of files whose
 versions someone follows ([`fileVersions`](ref:hub/src/file-versions.ts#fileVersions), its subfolders ignored, opened
-and closed as views come and go), the sessions directory and the config's directory (and a linked config's target
-directory) all go through it: no folder in the tower is an `fs.watch`, only single files are (the tails). On macOS
+and closed as views come and go), the folders of the extensions the config adds
+([`watchFolders`](ref:hub/src/tower/extension-watch.ts#watchFolders), each by its real path, its `node_modules`
+ignored), the sessions directory and the config's directory (and a linked config's target directory) all go through
+it: no folder in the tower is an `fs.watch`, only single files are (the tails). On macOS
 libuv watches a folder through the same shared FSEventStream whether or not it is recursive; only a watch of a single
 file is kqueue. Measured the same way, a non-recursive folder `fs.watch` missed 30 to 55 of 200 events while another
 folder `fs.watch`, recursive or not, opened and closed every 3 ms, and none while a file watch or a parcel
