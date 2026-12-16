@@ -202,6 +202,15 @@ Workers read the same numbers from the API (`GET /stats`). The rate limits in th
 Claude's turns and from the **quota probe**, a bundled extension that reads your account's usage while no worker's turn
 reports it. `tower x quota limits` says how much is used, `tower x quota probes` how the probe stands and when it reads next, and `tower x quota read-now` reads now.
 
+## Window layouts
+
+The tower page can show its window as a layout: rows, columns and tabs of panes, each the sidebar, the main pane, or a
+view on a worker, a floor or the worker you select. **Window layout** in the palette lists them and makes one the
+page's; the page's own window is one choice among them. Each layout is a JSON file in the tower-wide `layouts`
+collection, so you or a worker can edit one in place or keep a new one, and every page redraws on save. A file that
+doesn't check out leaves the page on the last good one, with the problem said. The bundled `layouts` extension's
+README describes the format.
+
 ## Tower 3D
 
 A first-person tower with the tower page's full feature set: a floor per project, a desk per worker with its live

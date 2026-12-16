@@ -285,6 +285,28 @@ body:has(.crew-group.dragged) .tower-tip { visibility: hidden; }
 .side-renderers a:hover { color: var(--ink); }
 .side-foot code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--fs-xs) var(--mono); direction: rtl; text-align: left; }
 .side-split:not(:defined) { display: grid; grid-template-columns: var(--side-w) minmax(0, 1fr); }
+/* A window layout (window.js): rows and columns share their room by each cell's flex, a stack shows one pane under its tabs. */
+.win { display: flex; flex-direction: column; height: 100dvh; min-height: 0; overflow: hidden; }
+.win-body { flex: 1; display: flex; min-height: 0; }
+.win-body > *, .win-cell > * { flex: 1; }
+.win-row, .win-column { display: flex; min-width: 0; min-height: 0; }
+.win-column { flex-direction: column; }
+.win-cell { display: flex; min-width: 0; min-height: 0; }
+.win-row > .win-cell + .win-cell { border-left: 1px solid var(--side-rule); }
+.win-column > .win-cell + .win-cell { border-top: 1px solid var(--side-rule); }
+.win-pane { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
+.win-pane > .side, .win-pane > .main { flex: 1; width: auto; height: 100%; }
+.win-pane > .side { border-right: 0; }
+.win-pane:not([data-part]) { padding: var(--main-pad); }
+.win-view { flex: 1; display: flex; flex-direction: column; min-height: 0; overflow: auto; }
+.win-stack { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.win-stack > .win-pane { flex: 1; }
+.win-tabs { display: flex; gap: var(--sp-xs); padding: var(--sp-s) var(--sp-m) 0; }
+.win-tab { font: inherit; font-size: var(--fs-s); padding: var(--sp-2xs) var(--sp-m); border: 1px solid transparent; border-radius: var(--radius-control); background: none; color: var(--muted); cursor: pointer; }
+.win-tab.on { color: var(--ink); border-color: var(--side-rule); background: var(--panel); }
+.win-empty { margin: auto; color: var(--muted); max-width: 32ch; text-align: center; }
+.win-problem { padding: var(--sp-s) var(--sp-l); background: var(--broken); color: var(--on-broken); font-size: var(--fs-s); font-weight: var(--label-weight); }
+@media (min-width: 901px) { body.collapsed .win-cell:has(> .win-pane[data-part="sidebar"]) { flex: 0 0 44px !important; } }
 .rail { display: none; flex-direction: column; align-items: center; gap: var(--sp-l); padding: var(--sp-l) 0; overflow-y: auto; scrollbar-width: none; }
 @media (min-width: 901px) {
   body.collapsed { --side-w: 44px; }

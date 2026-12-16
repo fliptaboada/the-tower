@@ -1,0 +1,8 @@
+{
+  "title": "Beside the selected worker",
+  "root": { "t": "row", "sizes": [1, 2, 2], "children": [
+    { "t": "part", "id": "sidebar" },
+    { "t": "part", "id": "main" },
+    { "t": "stack", "children": [{ "t": "view", "of": "selected", "view": "tower/changes" }, { "t": "view", "of": "selected", "view": "tower/brief" }] }
+  ] }
+}

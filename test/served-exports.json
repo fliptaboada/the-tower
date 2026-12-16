@@ -526,6 +526,7 @@
       "bundled.floors",
       "bundled.guides",
       "bundled.inbox",
+      "bundled.layouts",
       "bundled.pins",
       "bundled.policies",
       "bundled.quota",
@@ -2322,6 +2323,9 @@
           "since": "2.47",
           "stability": "provisional"
         },
+        "leavesOf": {
+          "since": "2.96"
+        },
         "lineId": {
           "since": "2.0",
           "stability": "provisional"
@@ -2422,6 +2426,27 @@
         "viewsOf": {
           "since": "2.0"
         },
+        "winClose": {
+          "since": "2.96"
+        },
+        "winNodeAt": {
+          "since": "2.96"
+        },
+        "winPlace": {
+          "since": "2.96"
+        },
+        "winResize": {
+          "since": "2.96"
+        },
+        "winSplit": {
+          "since": "2.96"
+        },
+        "winSwap": {
+          "since": "2.96"
+        },
+        "windowLayoutOf": {
+          "since": "2.96"
+        },
         "withFolded": {
           "since": "2.47",
           "stability": "provisional"
@@ -2464,6 +2489,9 @@
           "since": "2.0",
           "stability": "provisional"
         },
+        "PartLeaf": {
+          "since": "2.96"
+        },
         "Ranked": {
           "since": "2.0"
         },
@@ -2474,6 +2502,24 @@
         "Scale": {
           "since": "2.0",
           "stability": "provisional"
+        },
+        "ViewLeaf": {
+          "since": "2.96"
+        },
+        "WinEdge": {
+          "since": "2.96"
+        },
+        "WinLeaf": {
+          "since": "2.96"
+        },
+        "WinNode": {
+          "since": "2.96"
+        },
+        "WinPath": {
+          "since": "2.96"
+        },
+        "WindowLayout": {
+          "since": "2.96"
         }
       }
     },

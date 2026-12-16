@@ -39,6 +39,7 @@ import { placedKey, subjectMenus } from './subject-menus.js'
 import { archive } from './archive.js'
 import { EXTENSIONS_VIEW, extensionsEntry } from './extensions-entry.js'
 import { boardKit } from './board.js'
+import { windowLayout } from './window.js'
 import { onDuty, $, signHtml, sightAnchorOf, holdRow, announce, toast, notice, closableNotice, told } from './kit.js'
 import { DRAFTS, draftsOf, keepUnsent, titleOf } from './clients.js'
 import { palette } from './palette.js'
@@ -125,7 +126,7 @@ function render() {
   morphPanel($('host'), `<span class="host-state ${HOST_ATTENTION[host]}" tabindex="0" data-tip="${esc(HOST_MEANS[host])}"><span class="lamp"></span><span class="host-word">${HOST_NAME[host]}</span></span>`)
   paintStrip()
   paintSections()
-  morphPanel($('notes'), `${untestedHtml(board()) ?? ''}${layoutNoteHtml()}${asksHtml(board(), heededAsks(board(), heed()).filter((a) => !projectOfKey(board(), a.subject)), pageNow())}`)
+  morphPanel($('notes'), `${untestedHtml(board()) ?? ''}${layoutNoteHtml()}${windowFrame.noteHtml()}${asksHtml(board(), heededAsks(board(), heed()).filter((a) => !projectOfKey(board(), a.subject)), pageNow())}`)
   paintKeys()
   morphPanel($('board-sign'), boardSignHtml())
   paintLimits()
@@ -143,6 +144,7 @@ function render() {
   mainRegion.update()
   boardDialog.update()
   renderDock()
+  windowFrame.paint()
   // Morphs empty every [data-since] span the html draws, so the clock fills them again before the frame is painted.
   tick()
 }
@@ -1465,6 +1467,9 @@ const floorTrays = mainRegion.rows('floor.trays', 'tray')
 
 /** A worker's widget under its row in the sidebar (`card.widget`): a view per card, placed in the sidebar's paint. */
 const cardWidgets = mainRegion.rows('card.widget', 'widget')
+
+/** The window as the layout the layouts extension names for the page, drawn on each paint. */
+const windowFrame = windowLayout({ tower, board, selected, card: (id) => findCard(id), panes: mainRegion.panes(), redraw: () => render() })
 
 /** Where a worker's row holds its widget, when a view the region offers draws one. @param {Card} c */
 const widgetHtml = (c) => {
