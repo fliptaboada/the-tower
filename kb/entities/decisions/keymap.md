@@ -6,8 +6,8 @@
   "in": "tower",
   "status": "accepted",
   "date": "2026-10-08",
-  "reviewed": "2026-12-14",
-  "refs": ["hub/src/shared/keymap.ts#COMMANDS", "hub/src/shared/keymap.ts#keysProblems", "hub/src/shared/keymap.ts#keymapOf", "hub/src/shared/keymap.ts#commandOf", "hub/src/shared/keymap.ts#typedInto", "hub/renderers/tower3d/src/controls.ts#startControls", "hub/src/shared/keymap.ts#frameCommandOf", "hub/src/tower/frame-keys.js", "hub/src/tower/http.ts#serveSandboxed", "hub/src/shared/shelf-page.ts#FromPage", "hub/renderers/page/page.js#frameKey", "hub/src/shared/keymap.ts#keymapSheetHtml", "hub/src/shared/keymap.ts#keyshortcuts", "hub/src/shared/keymap.ts#keysHint", "hub/src/shared/termkeys.ts#terminalKeymap", "hub/src/shared/termkeys.ts#deadKeys", "hub/src/shared/termkeys.ts#leftToComposition", "hub/src/shared/term-view.ts#mountTermView", "hub/src/shared/term-view.ts#keepTextareaEmpty", "hub/src/shared/model.ts#configuredKeys", "hub/src/config-check.ts#configProblems", "hub/src/bridge/board.ts#Board", "hub/renderers/page/page.js#run", "hub/renderers/page/screen.js#leaveTerminal", "hub/renderers/tower3d/src/panels.ts#runCommand", "hub/docs/config.md", "hub/src/shared/keymap.ts#addedKeys", "hub/src/shared/keymap.ts#addedCommandOf", "hub/src/shared/keymap.ts#panesOf", "hub/src/shared/keymap.ts#chordsOf", "hub/renderers/page/page.js#pressAdded", "hub/renderers/page/page.js#escapeDismisses", "hub/src/shared/duty.ts#offDutyVerb"]
+  "reviewed": "2026-12-16",
+  "refs": ["hub/src/shared/keymap.ts#COMMANDS", "hub/src/shared/keymap.ts#keysProblems", "hub/src/shared/keymap.ts#keymapOf", "hub/src/shared/keymap.ts#commandOf", "hub/src/shared/keymap.ts#typedInto", "hub/renderers/tower3d/src/controls.ts#startControls", "hub/src/shared/keymap.ts#frameCommandOf", "hub/src/tower/frame-keys.js", "hub/src/tower/http.ts#serveSandboxed", "hub/src/shared/shelf-page.ts#FromPage", "hub/renderers/page/page.js#frameKey", "hub/src/shared/keymap.ts#keymapSheetHtml", "hub/src/shared/keymap.ts#keyshortcuts", "hub/src/shared/keymap.ts#keysHint", "hub/src/shared/termkeys.ts#terminalKeymap", "hub/src/shared/termkeys.ts#deadKeys", "hub/src/shared/termkeys.ts#leftToComposition", "hub/src/shared/term-view.ts#mountTermView", "hub/src/shared/term-view.ts#keepTextareaEmpty", "hub/src/shared/model.ts#configuredKeys", "hub/src/config-check.ts#configProblems", "hub/src/bridge/board.ts#Board", "hub/renderers/page/page.js#run", "hub/renderers/page/screen.js#leaveTerminal", "hub/renderers/tower3d/src/panels.ts#runCommand", "hub/docs/config.md", "hub/src/shared/keymap.ts#addedKeys", "hub/src/shared/keymap.ts#addedCommandOf", "hub/src/shared/keymap.ts#panesOf", "hub/src/shared/keymap.ts#chordsOf", "hub/renderers/page/page.js#pressAdded", "hub/renderers/page/page.js#escapeDismisses", "hub/src/shared/duty.ts#offDutyVerb", "hub/src/shared/keymap.ts#APP_GROUP", "hub/apps/native/core.ts#keyReader", "hub/apps/native/Sources/Keys.swift#run", "hub/apps/native/Sources/Keys.swift#shortcut"]
 }
 ---
 **Problem.** The keys lived in several places (shared constants, the page's shortcuts and hand-written `?` sheet,
@@ -112,6 +112,17 @@ every other key, and reach every renderer the way `user.name` does.
   terminal ([`runCommand`](ref:hub/renderers/tower3d/src/panels.ts#runCommand)), and every terminal and field command in
   its terminal and fields. Its pause card's `keymapSheetHtml` lists only those
   ([`runsHere`](ref:hub/renderers/tower3d/src/keymap-here.ts#runsHere)): a command that does nothing there is not offered there.
+- Tower Native answers the same keymap ([[macos-app]]). Its own commands (the dock, browser tabs, closing, history,
+  the split, quick open, a new window, text size) are commands of the keymap too, in the group `Mac app`
+  ([`APP_GROUP`](ref:hub/src/shared/keymap.ts#APP_GROUP)), so the config rebinds them like any other and its check
+  sees their clashes. The page's palette and `?` sheet leave that group out and the page runs none of it. Native
+  matches every key press through [`keyReader`](ref:hub/apps/native/core.ts#keyReader) with its focus (a terminal,
+  a field or web page, the window), after only the keys of what is open (the file picker, an editor's find, the
+  review's steps), and runs the command in [`run`](ref:hub/apps/native/Sources/Keys.swift#run); over a renderer or a
+  browser tab only the `Mac app` group, the page answering the rest. Its menus show each command's first chord from
+  `board.keys` ([`shortcut`](ref:hub/apps/native/Sources/Keys.swift#shortcut)). Shared commands keep the web's
+  defaults there too: the user chose one set of keys over the Mac's own (⌘1–3 for the panes, ⌘, for the settings),
+  which the config can bind back.
 
 **Alternatives considered.**
 - Overrides in `tower.store`, per viewer: the user chose the config, the hand-edited intent every renderer and worker

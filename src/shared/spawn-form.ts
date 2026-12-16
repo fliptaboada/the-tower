@@ -102,7 +102,7 @@ export const hireBlocked = (f: Floor): string | undefined => {
 export const defaultWhere = (f: Floor): Where => (f.cutByDefault && can(f, 'cut') ? 'new' : 'main')
 
 /** The worktrees a worker can join: every one whose folders are still there. */
-const joinable = (f: Floor) => f.worktrees.filter((w) => w.state !== 'lost')
+export const joinable = (f: Floor) => f.worktrees.filter((w) => w.state !== 'lost')
 
 /** A directory a shell can start in: a floor's hub or repo, or a repo of one of its worktrees. */
 export type ShellPlace = { project: string; dir: string; name: string; worktree?: string }

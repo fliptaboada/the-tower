@@ -6,7 +6,7 @@
   "in": "tower",
   "status": "accepted",
   "date": "2026-10-03",
-  "reviewed": "2026-12-14",
+  "reviewed": "2026-12-16",
   "refs": ["hub/src/shared/design.ts", "hub/src/shared/design.ts#size", "hub/src/shared/design.ts#space", "hub/src/shared/design.ts#controls", "hub/src/shared/design.ts#iconSize", "hub/src/shared/design.ts#roles", "hub/src/shared/design.ts#character", "hub/src/shared/icons.ts#ICON", "hub/src/shared/icons.ts#withIcons", "hub/src/shared/design.ts#fonts", "hub/src/shared/design.ts#terminalTheme", "hub/src/shared/design.ts#terminalThemeOn", "hub/src/shared/design.ts#ansi", "hub/src/shared/term-view.ts", "hub/src/shared/design.ts#designCss", "hub/src/shared/design.ts#skyAt", "hub/src/shared/design.ts#documentCss", "hub/src/bridge/board.ts", "hub/src/tower/http.ts#design", "hub/renderers/page/index.html", "hub/renderers/page/page.js", "hub/src/tower/tower.js", "hub/renderers/tower3d/src/outside.ts", "hub/renderers/tower3d/src/cards.ts#WORLD", "hub/renderers/tower3d/src/ui.ts", "hub/renderers/tower3d/src/toon.ts#loadFaces", "hub/src/shared/design.ts#projectTones", "hub/renderers/tower3d/src/sign.ts#paintSign", "hub/renderers/tower3d/src/palette.ts#floorPalette", "hub/scripts/contrast.ts"]
 }
 ---
@@ -46,7 +46,8 @@ terminal that is a block of the ink colour.
   ([`term-view.ts`](ref:hub/src/shared/term-view.ts)) takes `--enamel`, `--term-fg` and the sixteen `--ansi-*` as the page computes them at
   its box, again on a change of scheme, prefs or themes, so whatever sets the tokens (a scheme, more contrast, a theme)
   recolours it. A canvas, which reads no CSS, takes the scheme's
-  ([`terminalTheme`](ref:hub/src/shared/design.ts#terminalTheme)).
+  ([`terminalTheme`](ref:hub/src/shared/design.ts#terminalTheme)). A renderer that draws natively reads every colour
+  token the same way, in a document of its own ([`computedColors`](ref:hub/src/shared/computed-color.ts#computedColors), [[themes]]).
 - **Panels follow the scheme; the world doesn't.** Tower 3D's DOM chrome uses the shared components in the viewer's
   scheme. Everything drawn into the scene is a thing in the building and keeps one palette,
   [`WORLD`](ref:hub/renderers/tower3d/src/cards.ts#WORLD) = `palettes.light`: the world has its own light (the sky

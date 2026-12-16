@@ -235,6 +235,8 @@ export type ExtensionViewEntry = {
   tab?: string
   /** The opt-in regions it asks to be offered in (`Region.optIn`): `board.nav`, the tower page's sidebar entries. @since 2.35 */
   optsInto?: string[]
+  /** The export of its module that renders it as a tree of parts (`/lib/view.js`'s Render), for a renderer that draws trees itself. @since 2.92 */
+  tree?: string
 }
 
 /** What a fold may contribute beside its own part: the `adds` a manifest's fold declares. */
@@ -1013,6 +1015,13 @@ const View = z.strictObject({
       .min(1)
       .optional()
       .describe("The opt-in regions it asks to be offered in, by id: a region a renderer declares opt-in offers only the views that name it here, as the tower page's board.nav, the sidebar's entries, does."),
+  ),
+  tree: sinceAt('2.92')(
+    z
+      .string()
+      .min(1)
+      .optional()
+      .describe("An export of its module, render(subject, { board, state, settings }) returning a tree of parts (/lib/view.js's TreePart): a renderer that draws trees itself, as Tower Native does, draws the view natively from it, while `export` (treeMount(render)) draws it in a page."),
   ),
 })
 const RegionDecl = z.strictObject({

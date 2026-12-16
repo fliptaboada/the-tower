@@ -18,6 +18,7 @@
     }
   },
   "include": [
+    "apps/native/*.ts",
     "extensions",
     "scripts",
     "spikes",

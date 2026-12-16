@@ -12,6 +12,7 @@ import {
   keepingTyped,
   markdownBody,
   playScore,
+  PREF_GROUPS,
   prefsBody,
   screenBody,
   section,
@@ -124,17 +125,19 @@ const chosen = (e: Event, attr: string): { el: HTMLElement; value: string } | un
   return el.matches(`tower-choice[${attr}]`) && value !== null ? { el, value } : undefined
 }
 
-/** A section of the viewer's appearance (`tower.prefs`), its settings named by `keys`. */
-const prefsView = (title: string, keys: Parameters<typeof prefsBody>[0]): Mount =>
-  sectionView(
+/** A section of the viewer's appearance (`tower.prefs`), one of `PREF_GROUPS` by name. */
+const prefsView = (name: (typeof PREF_GROUPS)[number]['name']): Mount => {
+  const { title, keys } = PREF_GROUPS.find((g) => g.name === name)!
+  return sectionView(
     ({ ctx }) => section(title, BROWSER, prefsBody(keys, ctx.tower.prefs.get(), faceInstalled)),
     (host, d) => wirePrefs(host, d().ctx.tower.prefs.set),
   )
+}
 
-export const scheme = prefsView('Scheme', ['scheme'])
-export const type = prefsView('Type', ['ui', 'display', 'mono', 'termSize'])
-export const size = prefsView('Text size', ['scale'])
-export const access = prefsView('Motion, contrast and waits', ['motion', 'contrast', 'waits'])
+export const scheme = prefsView('scheme')
+export const type = prefsView('type')
+export const size = prefsView('size')
+export const access = prefsView('access')
 
 export const notifications = sectionView(
   () => section('Notifications', BROWSER, alertsBody(Notification.permission)),

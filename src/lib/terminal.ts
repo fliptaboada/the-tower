@@ -2,7 +2,12 @@
 export {
   modeText,
   mountTermView,
+  /** @provisional */ termHandlers,
+  /** @provisional */ termOpening,
 } from '../shared/term-view.ts'
+export {
+  /** @provisional */ terminalBytes,
+} from '../shared/termkeys.ts'
 export {
   /** @provisional */ loadTerminalFont,
   terminalFont,
@@ -14,6 +19,8 @@ export type {
   /** @provisional */ JobStream,
 } from '../shared/jobs.ts'
 export type {
+  /** @provisional */ TermEffect,
+  /** @provisional */ TermEvent,
   /** @provisional */ TermMode,
   /** @provisional */ TermView,
   TermViewHandle,

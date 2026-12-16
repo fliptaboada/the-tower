@@ -6,7 +6,7 @@
   "in": "tower-core",
   "status": "accepted",
   "date": "2026-10-08",
-  "reviewed": "2026-12-14",
+  "reviewed": "2026-12-16",
   "refs": [
     "hub/src/shared/prefs.ts",
     "hub/src/shared/prefs.ts#PREFS_DEFAULT",
@@ -17,6 +17,7 @@
     "hub/src/shared/settings.ts#settingsHtml",
     "hub/src/shared/settings.ts#soundSection",
     "hub/src/shared/settings.ts#PREF_SECTIONS",
+    "hub/src/shared/settings.ts#PREF_GROUPS",
     "hub/src/shared/settings.ts#prefSections",
     "hub/src/shared/settings.ts#wirePrefs",
     "hub/src/shared/settings.ts#keepingTyped",
@@ -98,7 +99,9 @@ they are written once in shared code and a next renderer gets them by importing 
   [`PREF_SECTIONS`](ref:hub/src/shared/settings.ts#PREF_SECTIONS) describes each appearance setting by kind;
   [`prefSections`](ref:hub/src/shared/settings.ts#prefSections) draws them and
   [`wirePrefs`](ref:hub/src/shared/settings.ts#wirePrefs) wires them, so a next setting is a descriptor with no
-  renderer to touch. Each choice in it is a `<tower-choice>` ([`choiceHtml`](ref:hub/src/shared/elements.ts#choiceHtml),
+  renderer to touch. [`PREF_GROUPS`](ref:hub/src/shared/settings.ts#PREF_GROUPS) says which settings the dialog's
+  sections hold and on which tab, read by the dialog and by Tower Native, which draws the same sections natively
+  ([[macos-app]]). Each choice in it is a `<tower-choice>` ([`choiceHtml`](ref:hub/src/shared/elements.ts#choiceHtml),
   [[tower-elements]]): one Tab stop whose arrow keys choose, read from its `valuechange`, which `wirePrefs` listens
   for; each item also carries its section's mark with its value, so a click wiring on it still reads a press. Tower 3D's is a native `popover` (light dismiss, top layer, not a modal), drawn again while open through
   the morph (`morphPanel`), its fields carrying the ids `pref:<key>`. A pref another window changes while the viewer is

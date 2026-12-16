@@ -58,11 +58,14 @@ final class BrowserTab: NSObject {
   var view: NSView { web }
   /** Called when its title, address, loading or history changes. */
   var onChange: (() -> Void)?
+  /** The tab whose page opened this one as a new window, so a host can keep the two together. */
+  private(set) var opener: String?
   private var watches: [NSKeyValueObservation] = []
 
-  init(id: String, profile: String, configuration: WKWebViewConfiguration, browser: Browser) {
+  init(id: String, profile: String, configuration: WKWebViewConfiguration, browser: Browser, opener: String? = nil) {
     self.id = id
     self.profile = profile
+    self.opener = opener
     // A tab no box holds (a worker's, read and driven through the socket) lays its page out at a window's size.
     web = WKWebView(frame: NSRect(x: 0, y: 0, width: 1280, height: 800), configuration: configuration)
     web.isInspectable = true
@@ -82,6 +85,8 @@ final class BrowserTab: NSObject {
 
   /** Why its last navigation failed, until the next starts. */
   var failure: String?
+  /** The address that last navigation failed on: a first load that fails leaves the page with none. */
+  var failedURL: URL?
   /** What its pages said to the console and threw uncaught, oldest first, the latest `CONSOLE_KEPT`. */
   var console: [[String: Any]] = []
   static let CONSOLE_KEPT = 500
@@ -99,6 +104,7 @@ final class BrowserTab: NSObject {
   /** Loads `url`: a file with read access to its folder, which WebKit asks for, anything else as a request. */
   func load(_ url: URL) {
     failure = nil
+    failedURL = nil
     if url.isFileURL { web.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent()) } else { web.load(URLRequest(url: url)) }
   }
 
@@ -153,7 +159,13 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDel
   /** The order tabs were opened in, for listing. */
   private var order: [String] = []
   /** Where each download in flight is being written. */
-  private var downloads: [ObjectIdentifier: URL] = [:]
+  private var downloads: [ObjectIdentifier: (file: URL, response: URLResponse)] = [:]
+  /** The socket installs its hooks only in an app that runs it. */
+  var onConfigure: ((Browser, WKWebViewConfiguration) -> Void)?
+  /** A host can direct a ⌘-clicked web link to the system browser instead of a background tab. */
+  var onCommandClick: ((URL) -> Void)?
+  /** A host may offer an action on a completed download initiated by the user. */
+  var onUserDownload: ((WKWebView, URLResponse, URL) -> Void)?
 
   func configuration(profile: String) -> WKWebViewConfiguration {
     let config = WKWebViewConfiguration()
@@ -161,14 +173,7 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDel
     config.applicationNameForUserAgent = safariUserAgent
     config.preferences.isElementFullscreenEnabled = true
     config.preferences.javaScriptCanOpenWindowsAutomatically = true
-    // A tab off screen keeps running at full speed: a worker drives it there.
-    config.preferences.inactiveSchedulingPolicy = .none
-    // What each frame's page says to its console, and throws uncaught, kept on its tab (`console` on the socket); a
-    // script the socket runs (`eval`, in its own world) told as well.
-    for world in [WKContentWorld.page, BrowserSocket.world] {
-      config.userContentController.addUserScript(WKUserScript(source: Browser.consoleHook, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: world))
-      config.userContentController.add(self, contentWorld: world, name: "towerConsole")
-    }
+    onConfigure?(self, config)
     return config
   }
 
@@ -253,10 +258,10 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDel
 
   /** A new tab, brought into view unless `background`. */
   @discardableResult
-  func open(_ url: URL?, profile: String = "default", background: Bool = false, configuration: WKWebViewConfiguration? = nil) -> BrowserTab {
+  func open(_ url: URL?, profile: String = "default", background: Bool = false, configuration: WKWebViewConfiguration? = nil, opener: String? = nil) -> BrowserTab {
     let id = "t\(next)"
     next += 1
-    let tab = BrowserTab(id: id, profile: profile, configuration: configuration ?? self.configuration(profile: profile), browser: self)
+    let tab = BrowserTab(id: id, profile: profile, configuration: configuration ?? self.configuration(profile: profile), browser: self, opener: opener)
     tab.onChange = { [weak self] in self?.onChange?(nil) }
     tabs[id] = tab
     order.append(id)
@@ -356,10 +361,22 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDel
 
   // MARK: Pages
 
+  /** A link can target the current frame, an iframe, or a new window. Use WebKit’s
+   * modifiers from the click, which may have ended before the delegate callback. */
+  func handleCommandLink(_ action: WKNavigationAction) -> Bool {
+    guard let onCommandClick, action.modifierFlags.contains(.command),
+          action.navigationType == .linkActivated || action.targetFrame == nil,
+          let url = action.request.url, ["http", "https"].contains(url.scheme?.lowercased()),
+          url.host != nil else { return false }
+    onCommandClick(url)
+    return true
+  }
+
   /** A page's new window is a new tab on the same configuration, which an OAuth popup needs to talk to its opener. */
   func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
-    let profile = tab(of: webView)?.profile ?? "default"
-    return open(nil, profile: profile, configuration: configuration).web
+    if handleCommandLink(action) { return nil }
+    let opener = tab(of: webView)
+    return open(nil, profile: opener?.profile ?? "default", configuration: configuration, opener: opener?.id).web
   }
 
   func webViewDidClose(_ webView: WKWebView) {
@@ -367,6 +384,7 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDel
   }
 
   func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+    if handleCommandLink(action) { return decisionHandler(.cancel) }
     if let url = action.request.url, !["http", "https", "about", "blob", "data", "file"].contains(url.scheme ?? "") {
       decisionHandler(.cancel)
       return handOff(url, from: webView, clicked: action.navigationType == .linkActivated && action.targetFrame?.isMainFrame != false)
@@ -416,15 +434,18 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDel
       url = folder.appendingPathComponent("\(name.deletingPathExtension) \(n)").appendingPathExtension(name.pathExtension)
       n += 1
     }
-    downloads[ObjectIdentifier(download)] = url
+    downloads[ObjectIdentifier(download)] = (url, response)
     completionHandler(url)
   }
 
   /** A finished download is quarantined, as Safari's are, so Gatekeeper checks it before it first runs. */
   func downloadDidFinish(_ download: WKDownload) {
-    guard let url = downloads.removeValue(forKey: ObjectIdentifier(download)) else { return }
+    guard let (url, response) = downloads.removeValue(forKey: ObjectIdentifier(download)) else { return }
     let mark = String(format: "0081;%08x;Tower;", Int(Date().timeIntervalSince1970))
     _ = setxattr(url.path, "com.apple.quarantine", mark, mark.utf8.count, 0, 0)
+    if #available(macOS 15.2, *), download.isUserInitiated, let web = download.webView {
+      onUserDownload?(web, response, url)
+    }
   }
 
   func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
@@ -445,8 +466,10 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDel
   private func failed(_ webView: WKWebView, _ error: Error) {
     let e = error as NSError
     if (e.domain == NSURLErrorDomain && e.code == NSURLErrorCancelled) || (e.domain == "WebKitErrorDomain" && e.code == 102) { return }
-    let url = (e.userInfo[NSURLErrorFailingURLErrorKey] as? URL)?.absoluteString
+    let failing = e.userInfo[NSURLErrorFailingURLErrorKey] as? URL
+    let url = failing?.absoluteString
     tab(of: webView)?.failure = url.map { "\($0): \(e.localizedDescription)" } ?? e.localizedDescription
+    tab(of: webView)?.failedURL = failing
     tab(of: webView)?.onChange?()
   }
 

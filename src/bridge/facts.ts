@@ -456,7 +456,9 @@ const streamed = (startedAt: number, { tool, steppedAt, turnStartedAt }: Facts) 
 
 /**
  * Output draws the screen, and changes no fact but a blocking screen's state: otherwise the same facts come back, so a
- * caller can tell nothing changed.
+ * caller can tell nothing changed. So does input nobody typed (`isTyped`: a viewer's wheel and mouse reports, focus
+ * reports, answers to the program's queries) that moves nothing: a wheel stroke logs dozens of reports a second, and
+ * each change the tower hears rebuilds the board.
  */
 const stepAfter = (reading: Reading, facts: Facts, event: NormalEvent): Facts => {
   const { startedAt } = reading
@@ -470,7 +472,10 @@ const stepAfter = (reading: Reading, facts: Facts, event: NormalEvent): Facts =>
     conversations: conversationsAfter(facts.conversations, event),
     heldSince: heldAfter(facts.heldSince, facts.state.status, streamed(startedAt, facts), event),
   }
-  if (event[1] === 'i') return isTyped(event[2]) ? { ...next, typedAt: event[0], typed: facts.typed + 1 } : next
+  if (event[1] === 'i') {
+    if (isTyped(event[2])) return { ...next, typedAt: event[0], typed: facts.typed + 1 }
+    return next.state === facts.state && next.conversations === facts.conversations && next.heldSince === facts.heldSince ? facts : next
+  }
   if (event[1] === 'x') return { ...next, hostStopped: event[2].hostStopped, exitCode: event[2].exitCode, signal: event[2].signal, exitedFrom: facts.state.status }
   if (event[1] !== 'e') return next
   if (event[2].t === LET_GO) return { ...next, letGoAt: event[0] }

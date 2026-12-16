@@ -31,6 +31,16 @@ final class BrowserSocket {
   init(path: String, browser: Browser) {
     self.path = path
     self.browser = browser
+    browser.onConfigure = Self.prepare
+  }
+
+  /** Workers drive even offscreen tabs and read console messages from the page and the socket's own world. */
+  private static func prepare(_ browser: Browser, _ config: WKWebViewConfiguration) {
+    config.preferences.inactiveSchedulingPolicy = .none
+    for world in [WKContentWorld.page, BrowserSocket.world] {
+      config.userContentController.addUserScript(WKUserScript(source: Browser.consoleHook, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: world))
+      config.userContentController.add(browser, contentWorld: world, name: "towerConsole")
+    }
   }
 
   func start() throws {

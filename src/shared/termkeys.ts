@@ -12,6 +12,9 @@ const BYTES: Record<string, string> = {
   'word-left': '\x1bb', 'word-right': '\x1bf',
 }
 
+/** Natural editing keys use the same bytes in the browser and the native terminal. */
+export const terminalBytes = (id: string) => Object.hasOwn(BYTES, id) ? BYTES[id] : undefined
+
 /** A key that types text: no named key (`Enter`, `ArrowLeft`, `F5` are words), no ⌃ or ⌘ held. */
 const isText = (e: KeyboardEvent): boolean => !/^[A-Z][A-Za-z0-9]*$/.test(e.key) && !e.ctrlKey && !e.metaKey
 
@@ -69,7 +72,8 @@ export const terminalKeymap = (keys: () => Keys, run: (id: string, e: KeyboardEv
     const id = commandOf(keys(), e, 'terminal') ?? (e.type === 'keydown' ? addedCommandOf(keys(), e, 'terminal') : undefined)
     if (!id) return true
     if (e.type !== 'keydown') return false
-    if (Object.hasOwn(BYTES, id)) send(BYTES[id])
+    const bytes = terminalBytes(id)
+    if (bytes !== undefined) send(bytes)
     else if (!run(id, e)) return true
     e.preventDefault()
     return false

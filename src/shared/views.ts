@@ -445,8 +445,8 @@ export const offeredIn = (views: View[], region: Region, layout: Layout, kit: re
       !(subject.project !== undefined && v.off?.includes(subject.project)),
   )
 
-/** `views` in a region's layout `order`, the rest after in their own. */
-export const ordered = (views: View[], order: string[] | undefined) =>
+/** `views` in a region's layout `order`, the rest after in their own; anything with an `id` since 2.90. */
+export const ordered = <V extends { id: string }>(views: V[], order: string[] | undefined): V[] =>
   order ? [...order.flatMap((id) => views.filter((v) => v.id === id)), ...views.filter((v) => !order.includes(v.id))] : views
 
 /**

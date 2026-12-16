@@ -111,8 +111,12 @@ export function screenMirrors(logPathOf: (id: string) => string, graceMs: number
   return { watch, grid, stop }
 }
 
-/** How long a watched screen's mirror outlives its last viewer: a reconnect or a switch back finds it built. */
-const MIRROR_GRACE_MS = 30_000
+/**
+ * How long a watched screen's mirror outlives its last viewer: a reconnect or a switch back finds it built. A renderer
+ * drops a worker's stream when another worker is selected, and building a mirror replays the whole log (about 2 s for a
+ * 160 MB one), so this covers moving between workers; a mirror holds a few MB, and one whose session exits goes sooner.
+ */
+const MIRROR_GRACE_MS = 10 * 60_000
 
 /** How many ended sessions' last frames are kept; a frame is a few KB. */
 const LAST_FRAMES_KEPT = 500

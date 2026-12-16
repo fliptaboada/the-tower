@@ -10,7 +10,7 @@ import { actionWords, addedActions, boardSubject, cardSubject, floorSubject, gis
 import type { Action, Added, Words } from './extensions.ts'
 import type { Subject } from './subjects.ts'
 import { offDutyVerb } from './duty.ts'
-import { chordsOf, COMMANDS, panesOf } from './keymap.ts'
+import { chordsOf, COMMANDS, isAppCommand, panesOf } from './keymap.ts'
 import { earlierLabel, VERB_WORDS, verbHint, verbId, type VerbId } from './verb-words.ts'
 
 export type GoTarget =
@@ -131,8 +131,8 @@ const UNLISTED: ReadonlySet<VerbId> = new Set(['card/submit', 'card/prompt', 'ca
  */
 const RUN_ELSEWHERE: ReadonlySet<string> = new Set(['palette', 'spawn', 'send-home'])
 
-/** Commands only a terminal or a text field runs, and those another entry runs, are not listed in it. */
-const listedCommand = (id: string, scope: string) => scope === 'global' && !RUN_ELSEWHERE.has(id)
+/** Commands only a terminal or a text field runs, those another entry runs, and the Mac app's own are not listed in it. */
+const listedCommand = (id: string, scope: string) => scope === 'global' && !RUN_ELSEWHERE.has(id) && !isAppCommand(id)
 
 const PANE_COMMANDS: ReadonlySet<string> = new Set(COMMANDS.filter((c) => c.group === 'Panes').map((c) => c.id))
 
