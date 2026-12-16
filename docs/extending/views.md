@@ -64,6 +64,29 @@ location leaves or its subject leaves the board. The rules a view keeps:
 A view whose module doesn't load, lacks its export, throws or hasn't mounted in 10 s is one line where it would draw,
 and the page goes on.
 
+**Tree views** draw in every renderer, a native one included. The module exports `render(subject, { board, state,
+settings })`, which returns a tree of parts as plain data (`TreePart` in `/lib/view.js`): `stack`, `text`, `badge`,
+`button`, `field`, `toggle`, `progress` and `divider`, each tagged by `t`. What a press does is data too: an act `{ t:
+'set', key, value }` sets the view's own state and draws it again, and `{ t: 'call', verb, input }` calls a verb of the
+API. A part takes one act or a list, done in order; a call that fails stops the rest and shows above the tree. A field
+keeps what is typed in the state at its `name` and acts on Return. The manifest names render in `tree`, and the Mount
+in `export` is `treeMount(render)`:
+
+```js
+import { treeMount } from '/lib/view.js'
+export const render = (subject, { state }) => ({ t: 'stack', children: [
+  { t: 'text', text: subject.value.callsign, style: 'heading' },
+  { t: 'button', label: 'Hello', act: { t: 'call', verb: 'submit', input: { id: subject.value.id, text: 'hello' } } },
+] })
+export const mount = treeMount(render)
+```
+
+The tower page mounts `export` and draws the tree with the tower's components. A renderer that draws trees itself
+imports the module in a page at the tower's origin, runs it with `hostTrees`, draws each tree it is told and hands back
+what the viewer does; Tower Native draws one in a worker's tab with its own controls. A tree that isn't one, such as a
+part with no `t` it knows, shows its path and what belongs there in place of the view.
+[`examples/extensions/glance`](../../examples/extensions/glance/) is one to copy.
+
 **The core's views** are modules too, served at `/x/tower/<name>.js`, each an entry of `viewsOf(board)` in
 `/lib/layout.js` (the core's first) with its `module`, `export` and `needs`: a renderer whose kit lends those hosts it
 as it hosts any extension's.

@@ -3649,6 +3649,10 @@
             "type": "string"
           },
           "description": "The opt-in regions it asks to be offered in (`Region.optIn`): `board.nav`, the tower page's sidebar entries."
+        },
+        "tree": {
+          "type": "string",
+          "description": "The export of its module that renders it as a tree of parts (`/lib/view.js`'s Render), for a renderer that draws trees itself."
         }
       },
       "required": [

@@ -24,6 +24,8 @@ struct Worker: Decodable, Identifiable, Equatable {
 
   struct Panel: Decodable, Identifiable, Hashable {
     let id, label: String
+    /** Where a tree view's render lives, which native draws itself; nil for a view the Tower page draws. */
+    let tree: TreeSource?
   }
 
   struct Root: Decodable, Identifiable, Hashable {

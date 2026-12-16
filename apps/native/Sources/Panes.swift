@@ -425,9 +425,14 @@ private struct PaneView: View {
     if let card {
       if card.offers(pane.view) {
         let inChanges = pane.view == changes && !space.webChanges
-        let inWeb = pane.view != terminal && pane.view != explorer && !inChanges
+        let tree = card.panels.first { $0.id == pane.view }?.tree
+        let inWeb = pane.view != terminal && pane.view != explorer && !inChanges && tree == nil
         ZStack {
           if pane.view == terminal { terminalView(card) }
+          if let tree {
+            TreeView(host: TreeHost.at(tower.home), id: "\(side)/\(card.id)/\(pane.view)", source: tree, subject: "card:\(card.id)")
+              .background(scheme.panel)
+          }
           if inChanges {
             ChangesPane(tower: tower, card: card, space: space, position: space.editors.review(card.id),
                         reload: space.reload[side] ?? 0)

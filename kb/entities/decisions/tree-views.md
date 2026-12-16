@@ -1,0 +1,45 @@
+---
+{
+  "type": "decision",
+  "name": "Tree views: a view as a tree of parts every renderer draws with its own controls",
+  "summary": "A view's module may export render(subject, { board, state, settings }), which returns a tree of tagged plain parts (stack, text, badge, button, field, toggle, progress, divider) whose presses are acts, data too: set the view's own state, or call a verb. The manifest names it in views.<v>.tree. The tower page mounts treeMount(render), drawing the tree with the tower's components; a renderer that draws trees itself runs the module in a page at the tower's origin with hostTrees and is told each tree, as Tower Native does in a worker's tab with SwiftUI. Checking the tree (treeOf) fails at the part that isn't one, naming its path.",
+  "in": "tower",
+  "status": "accepted",
+  "date": "2026-12-16",
+  "reviewed": "2026-12-16",
+  "refs": ["hub/src/shared/tree.ts#TreePart", "hub/src/shared/tree.ts#Act", "hub/src/shared/tree.ts#treeOf", "hub/src/shared/tree.ts#partAt", "hub/src/shared/tree-view.ts#treeRunner", "hub/src/shared/tree-view.ts#treeMount", "hub/src/shared/tree-view.ts#hostTrees", "hub/src/shared/tree-view.ts#partHtml", "hub/src/shared/extensions.ts#ExtensionViewEntry", "hub/src/lib/view.ts", "hub/apps/native/core.ts", "hub/apps/native/Sources/Trees.swift#TreeHost", "hub/apps/native/Sources/Trees.swift#TreeView", "hub/apps/native/Sources/Panes.swift", "hub/examples/extensions/glance/client/glance.js", "hub/docs/extending/views.md"],
+  "links": [
+    { "to": "extensions", "verb": "extends", "carries": "views.<v>.tree, a render export beside the Mount" },
+    { "to": "macos-app", "verb": "drawn by", "carries": "a worker tab's tree, with SwiftUI controls" },
+    { "to": "renderer-is-disposable", "verb": "keeps", "carries": "a view's drawing out of any one renderer" }
+  ]
+}
+---
+**Problem.** A view is a Mount: code handed a DOM element. A renderer with no DOM, Tower Native's SwiftUI, could
+show an extension's view only by embedding the tower page in a web view. It looked foreign there, and the extension
+could not reach native's controls, theme or keys. The user wants Tower Native as customizable as the page. The
+same want returns for any renderer to come, a GPUI one among them.
+
+**Why.** What most extension views draw is a small vocabulary: words, a status, a meter, a button, a line to type in.
+Said as data, every renderer can draw it its own way. The extension's code still runs in one place, a page at the
+tower's origin that imports its module as the page would, so it keeps the whole library and the board. No renderer
+needs a second JavaScript host, and only plain trees and plain events cross between renderer and runner.
+
+**How.**
+- *The contract.* `TreePart` and `Act` in [`tree.ts`](ref:hub/src/shared/tree.ts#TreePart) are tagged plain data. A part
+  addressed by path (`0.2`, [`partAt`](ref:hub/src/shared/tree.ts#partAt)) is how a renderer names what was pressed.
+  [`treeOf`](ref:hub/src/shared/tree.ts#treeOf) checks what render returned and fails at the first part that isn't
+  one, naming its path and what belongs there. The vocabulary grows by addition.
+- *The runner.* [`treeRunner`](ref:hub/src/shared/tree-view.ts#treeRunner) renders on each board and each change of
+  the view's state, does the acts in order (a failed call stops the rest and shows above the tree), and keeps the
+  state only while it runs: view state, never stored.
+- *The page.* [`treeMount`](ref:hub/src/shared/tree-view.ts#treeMount) is the Mount: it draws the tree as html with
+  the tower's components and morphs it, so a field keeps its focus while typed in. The extension exports it as
+  `export`, so the page and any view host need no change.
+- *Native.* [`TreeHost`](ref:hub/apps/native/Sources/Trees.swift#TreeHost) keeps one hidden page at the tower's
+  origin running [`hostTrees`](ref:hub/src/shared/tree-view.ts#hostTrees). The core gives a worker's tab its tree's
+  source (`/x/<cap>/<module>` and the render export). [`TreeView`](ref:hub/apps/native/Sources/Trees.swift#TreeView)
+  draws it with SwiftUI controls and the theme's tones.
+
+**Consequences.** A view that needs more than the vocabulary stays a Mount, drawn in a web view where a renderer has
+no DOM. The next slice opens a region, the sidebar's card, to tree views, so the default card can be an extension.

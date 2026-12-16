@@ -6,6 +6,7 @@ export {
   /** @provisional */ badgeGlyphOf,
   badgesOf,
   /** @provisional */ exemptionsOf,
+  /** @provisional */ commandUrl,
   /** @provisional */ glyphOf,
   glyphHtml,
   /** @provisional */ headRanked,
