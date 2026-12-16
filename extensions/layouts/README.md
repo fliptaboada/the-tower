@@ -34,7 +34,7 @@ written by a worker on request ("make my main view a trello board"): the `tower:
 - `stack` shows one pane under its tabs, `open` the one shown first.
 - `part` is one of the renderer's parts. The tower page and Tower Native both have `sidebar` and `main` (the main
   pane, with the shells under it). Each part is placed at most once; a part a layout leaves out isn't drawn.
-- `view` is a view on `of`: a subject key (`card:<session id>`, `floor:<id>`), or `selected`, the worker the viewer
+- `view` is a view on `of`: a subject key (`board`, `card:<session id>`, `floor:<id>`), or `selected`, the worker the viewer
   selects. `view` names the view; left out, the renderer picks one for the subject at pane scale. Tower Native draws a
   tree view on any subject, and a worker's other views in a web pane; a worker's terminal and files stay in its main
   pane, one of each per window.

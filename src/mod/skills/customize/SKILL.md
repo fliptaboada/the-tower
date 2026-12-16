@@ -61,7 +61,7 @@ extension's (`tower extensions` lists them).
 `on` is what the view draws: `board` (everything), `floor`, or `card` (one worker). `scales` must include `pane` for a
 layout to place it. Its id in a layout is `<extension id>/<view key>`, here `board-view/board`.
 
-**The module**, `client/board.ts`. A tree view returns plain data, never HTML, which is what lets Tower Native draw
+**The module**, `client/board.ts` (a `.ts` module is served bundled; `.js` works too). A tree view returns plain data, never HTML, which is what lets Tower Native draw
 it with its own controls:
 
 ```ts
@@ -70,7 +70,7 @@ import { ATTENTION_NAME, statusWord } from '/lib/cards.js'
 import { treeMount, type Render } from '/lib/view.js'
 
 // A column per attention, the order a person reads them in: what needs them first.
-const COLUMNS = ['needs', 'working', 'ready', 'quiet'] as const
+const COLUMNS = ['needs', 'working', 'ready', 'quiet', 'broken'] as const
 
 export const render: Render = (_subject, { board }) => ({
   t: 'stack', axis: 'h', gap: 'l', children: COLUMNS.map((column) => ({
@@ -88,7 +88,7 @@ export const mount = treeMount(render)
 The parts are `stack` (`axis` `v` or `h`, `gap` `s`, `m` or `l`), `text` (`style` `body`, `heading`, `muted`, `mono`),
 `badge` (`tone`), `button` (`act`), `field`, `toggle`, `progress` and `divider`. A press is data too: `{ t: 'set', key,
 value }` sets the view's own state, `{ t: 'call', verb, input }` calls a verb of the tower's API (`tower api` lists
-them). The board's shape is `tower api board`; `/lib/board.js` and `/lib/cards.js` read it as the tower page does
+them). A card (`cardsOf(board)`) carries `id`, `callsign`, `project`, `attention` (`needs`, `working`, `ready`, `quiet`, `broken`), `status`, `cwd`, `worktree` and `context`; the board's full shape is `tower api board`; `/lib/board.js` and `/lib/cards.js` read it as the tower page does
 (`tower types` prints their JSDoc). Read `docs/extending/views.md` in the tower's checkout (`realpath $(which tower)`
 is `<checkout>/src/mod/bin/tower`) for anything this leaves out, and `examples/extensions/glance` there for a working
 tree view.
@@ -115,9 +115,10 @@ keep a new one with `tower keep layouts <file>.json`. A Trello board as the main
 Leaving out `{ "t": "part", "id": "main" }` drops the worker's own pane; keep it, in a column or a stack, when the user
 still wants to open a worker in the same window.
 
-**Show it** in the renderers the user means, both when they don't say: `tower config add
-extensions.layouts.settings.page '"<item id>"'` and the same for `.native` (`set … --was '"<old id>"'` once one is
-set). The item id is the file's name in the collection, as `tower kept layouts` prints it. Every open window redraws
+**Show it** in the renderers the user means. Read what is set first, `tower config get extensions.layouts.settings`; then, in each renderer, both when they don't say: `tower config add
+extensions.layouts.settings.page '"<item id>"'` and the same for `.native`, or `set … --was '"<old id>"'` where one is
+set. The item id is the file name at the end of the path `tower kept layouts` prints, its timestamp included
+(`20261216T213615Z-trello.json`), not the name you kept it under; a shipped one's is plain (`beside.json`). Every open window redraws
 on each save of the file or the setting.
 
 A layout file that fails its check leaves each window on the last good one, the problem said above it, naming the

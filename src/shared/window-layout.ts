@@ -54,7 +54,7 @@ const nodeOf = (v: unknown, path: WinPath): WinNode => {
     }
     case 'view': {
       refuse(['t', 'of', 'view'])
-      if (typeof v.of !== 'string' || !v.of) throw new Error(`${at(path)} (view) needs of: a subject key such as "card:<id>", or "selected"`)
+      if (typeof v.of !== 'string' || !v.of) throw new Error(`${at(path)} (view) needs of: a subject key such as "board", "floor:<id>" or "card:<id>", or "selected"`)
       if (v.view !== undefined && (typeof v.view !== 'string' || !v.view)) throw new Error(`${at(path)} (view) has a view that is no view id: give one such as "tower/terminal", or leave it out`)
       return { t: 'view', of: v.of, ...(typeof v.view === 'string' && { view: v.view }) }
     }
