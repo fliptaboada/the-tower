@@ -175,6 +175,10 @@ private struct WorkspaceView: View {
     .task(id: space.store?.layout) {
       if let layout = space.store?.layout { await space.applyLayout(layout) }
     }
+    .task(id: space.board?.pageThemes) {
+      guard let themes = space.board?.pageThemes, let store = space.store else { return }
+      do { try await store.followTheme(themes) } catch { space.issue = error.localizedDescription }
+    }
     .onAppear { StatusItem.shared.track(space, openWindow: openWindow) }
     .onChange(of: space.online) { _, online in
       if online { StatusItem.shared.ready(space) }
@@ -225,7 +229,7 @@ private struct WorkspaceView: View {
           if space.right == nil, let card = space.board?.worker(space.left?.workerID), !card.shown.isEmpty {
             ShownTabs(space: space, card: card).id(card.id)
               .padding(.leading, 16).padding(.trailing, 9)
-              .background(Color(nsColor: .windowBackgroundColor), ignoresSafeAreaEdges: [])
+              .background(scheme.surface, ignoresSafeAreaEdges: [])
               .overlay(alignment: .bottom) { Divider() }
           }
           feedback

@@ -104,6 +104,12 @@ store), so a change in one reaches the others at once. A separate browser keeps 
 face draws the terminal when this Mac has it, and Motion set to Reduce, or the system's while it is
 System, stops native's animations. The scheme command flips light and dark as on the Tower page.
 
+Tower Native draws the Tower page's theme too: the one picked in the config (`renderers.page.theme`),
+or the one chosen on this screen in the Tower page's Theme dialog while an extension still offers it.
+The sidebar, panels, accent, worker colours, code views, terminals and shells take the theme's colours
+in both schemes and in more contrast, as its pages compute them. With no theme picked, Tower Native
+keeps its own look.
+
 **Local Tower** shows the connection and the config file. **Reveal** locates it in Finder. **Edit**
 opens it in your configured editor.
 

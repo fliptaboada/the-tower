@@ -22,3 +22,5 @@ export type {
   DocSide,
   Viewer,
 } from '../shared/viewer.ts'
+export { /** @provisional */ computedColor, /** @provisional */ computedColors } from '../shared/computed-color.ts'
+export type { /** @provisional */ ComputedColors } from '../shared/computed-color.ts'

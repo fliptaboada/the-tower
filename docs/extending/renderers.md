@@ -154,7 +154,9 @@ in more contrast, rounder corners, and headings in sentence case.
 
 - **Set tokens.** The palette (`--panel`, `--ink`, `--accent`…), the scales, and the character tokens
   ([Character](library.md#beside-the-library)) are what a theme is for: every renderer, view and element reads them,
-  the terminal too (`--enamel`, `--term-fg`, `--ansi-*`). A token keeps its name and meaning within a major.
+  the terminal too (`--enamel`, `--term-fg`, `--ansi-*`). A token keeps its name and meaning within a major. A
+  renderer that reads no CSS takes the colour tokens alone, as a page computes them (`computedColors` in
+  `/lib/viewer.js`): Tower Native draws the page's theme this way, so a theme's colours reach it and its rules don't.
 - **Write the schemes yourself.** A theme that sets the palette sets it per scheme, as `/design.css` does: the
   viewer's choice is `data-scheme` on the root (`light`, `dark`, or none to follow the system), and more contrast is
   `data-contrast="more"` or the system's `prefers-contrast: more`.

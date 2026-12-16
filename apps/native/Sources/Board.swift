@@ -107,6 +107,8 @@ struct Board: Decodable, Equatable {
   let keys: [String: [String]]
   let runtimes: [Runtime]
   let active, selected: String?
+  /** The Tower page's themes as JSON (offered, picked, sheets), handed to the store page as it is. */
+  let pageThemes: String
   let config: String
   let extensions: [InstalledExtension]
   let titles: [String: String]

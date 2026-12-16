@@ -192,7 +192,7 @@ private struct WorkerSwitcher: View {
       .padding(.horizontal, iconsOnly ? 7 : 9).frame(height: 26)
       .background { highlight(on, over: hovered == item.id && !elsewhere) }
       .overlay(alignment: .topTrailing) {
-        if edited { Circle().fill(Color.accentColor).frame(width: 5, height: 5).padding(3) }
+        if edited { Circle().fill(scheme.selection).frame(width: 5, height: 5).padding(3) }
       }
       .contentShape(Rectangle())
     }
@@ -206,7 +206,7 @@ private struct WorkerSwitcher: View {
 
   private func highlight(_ selected: Bool, over: Bool) -> some View {
     let active = split && space.side == side
-    let fill = active ? Color.accentColor.opacity(scheme == .dark ? 0.32 : 0.16)
+    let fill = active ? scheme.selection.opacity(scheme == .dark ? 0.32 : 0.16)
       : scheme == .dark ? Color(rgb: 0x48484f) : .white
     return RoundedRectangle(cornerRadius: 6)
       .fill(selected ? fill : .primary.opacity(over ? 0.08 : 0))
@@ -217,13 +217,14 @@ private struct WorkerSwitcher: View {
 private struct WorkerControls: View {
   let space: Workspace
   @Environment(\.openWindow) private var openWindow
+  @Environment(\.colorScheme) private var scheme
 
   var body: some View {
     HStack(spacing: 5) {
       SymbolButton(name: space.right == nil ? "rectangle.split.2x1" : "rectangle.split.2x1.fill",
                    title: space.right == nil ? "Split this worker’s views  ⌘\\" : "Close right pane  ⌘\\",
                    enabled: space.canSplit, action: space.split)
-        .foregroundStyle(space.right == nil ? Color.primary : .accentColor)
+        .foregroundStyle(space.right == nil ? Color.primary : scheme.selection)
       SymbolButton(name: "arrow.up.right.square", title: "Open pane in a new window  ⇧⌘O", enabled: space.pane != nil) {
         if let pane = space.pane { openWindow(value: pane) }
       }
@@ -381,6 +382,7 @@ private struct PaneView: View {
   let tower: Tower
   let pane: Pane
   let side: Side
+  @Environment(\.colorScheme) private var scheme
   @State private var openedPanel = false
   @State private var mode = TerminalStatus(text: "Connecting…")
   private var card: Worker? { space.board?.worker(pane.workerID) }
@@ -403,9 +405,9 @@ private struct PaneView: View {
           .frame(maxHeight: .infinity)
         }
         .frame(height: 40)
-        .background(Color(nsColor: .windowBackgroundColor), ignoresSafeAreaEdges: [])
+        .background(scheme.surface, ignoresSafeAreaEdges: [])
         .overlay(alignment: .bottom) {
-          if space.side == side { Color.accentColor.frame(height: 2) } else { Divider() }
+          if space.side == side { scheme.selection.frame(height: 2) } else { Divider() }
         }
       }
       surface
@@ -453,7 +455,7 @@ private struct PaneView: View {
   private func terminalView(_ card: Worker) -> some View {
     VStack(spacing: 0) {
       TerminalPane(tower: tower, topic: .worker(card.id), font: space.prefs.terminalFont(size: space.fontSize),
-                   focused: focused, token: space.focusToken,
+                   colors: .of(scheme), focused: focused, token: space.focusToken,
                    key: space.handle,
                    status: { mode = $0 }, select: { space.focus(side) },
                    openLink: space.openLink, report: { space.issue = $0 })
@@ -478,10 +480,10 @@ private struct PaneView: View {
         }
       }
       .font(.system(size: 11, weight: .regular, design: .monospaced))
-      .foregroundStyle(Color(red: 0.68, green: 0.73, blue: 0.81))
+      .foregroundStyle(scheme.terminalNote)
       .padding(.horizontal, 16).frame(height: 32).background(.white.opacity(0.04)).help(mode.text)
     }
-    .background(Color(nsColor: enamel), ignoresSafeAreaEdges: [])
+    .background(scheme.terminalSurface, ignoresSafeAreaEdges: [])
   }
 
   private func web(active: Bool) -> some View {

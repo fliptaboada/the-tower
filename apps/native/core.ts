@@ -254,6 +254,13 @@ function windowOf(board: Board, viewer: string, layout: Layout) {
     askKeys: board.asks.map(a => a.key),
     pins: sidebarPins(board, available),
     active: board.viewers.active, selected: board.viewers.selected?.[viewer],
+    // The Tower page's themes, which native draws as the page does: JSON the store page takes as it is, so a change to
+    // any of it (an offer, the config's pick, its tweak sheets) is one change of this string.
+    pageThemes: JSON.stringify({
+      offered: (board.offeredThemes.page ?? []).map(t => t.id),
+      picked: board.offeredThemes.page?.find(t => t.picked)?.id ?? null,
+      sheets: board.themes.page ?? [],
+    }),
     config: board.config,
     extensions: extensionsInOrder(board.extensions).map(e => ({
       id: e.id, title: e.title, version: e.version, bundled: e.bundled, state: e.state,

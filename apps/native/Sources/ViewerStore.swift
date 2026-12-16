@@ -18,6 +18,9 @@ final class ViewerStore: NSObject, WKNavigationDelegate {
   private(set) var prefs: ViewerPrefs?
   /** How the brief draws prompts and answers for this viewer (`brief.markdown`): nil until read. */
   private(set) var briefMarkdown: String?
+  /** The board's latest `pageThemes`, and whether the page has defined what draws them. */
+  @ObservationIgnored private var themes: String?
+  @ObservationIgnored private var drawsThemes = false
 
   static func at(_ home: URL) -> ViewerStore {
     if let shared, shared.home == home { return shared }
@@ -30,7 +33,11 @@ final class ViewerStore: NSObject, WKNavigationDelegate {
   private final class Listener: NSObject, WKScriptMessageHandler {
     weak var store: ViewerStore?
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-      if let change = message.body as? [String: Any], let prefs = change["prefs"] as? [String: Any] {
+      if let change = message.body as? [String: Bool], change["themes"] == true {
+        store?.readyForThemes()
+      } else if let change = message.body as? [String: Any], let theme = change["theme"] {
+        ThemePalette.shared.take(theme as? [String: Any])
+      } else if let change = message.body as? [String: Any], let prefs = change["prefs"] as? [String: Any] {
         store?.prefs = ViewerPrefs(prefs)
       } else if let json = message.body as? String {
         store?.layout = json
@@ -62,6 +69,7 @@ final class ViewerStore: NSObject, WKNavigationDelegate {
 
   func load() {
     problem = nil
+    drawsThemes = false
     page.loadHTMLString("""
       <!doctype html><meta charset="utf-8">
       <script src="/tower.js"></script>
@@ -73,6 +81,41 @@ final class ViewerStore: NSObject, WKNavigationDelegate {
           post({ prefs: tower.prefs.get() })
           tower.prefs.on(prefs => post({ prefs }))
           window.setPrefs = patch => tower.prefs.set(patch)
+          // The Tower page's drawn theme, its colours as its pages compute them in each scheme: the screen's choice
+          // (tower.theme's key for the page) while an extension offers it, else the config's. None, native's own look.
+          const { computedColors } = await import('/lib/viewer.js')
+          const screenKey = 'theme:page'
+          let themes, screen, drawing = 0
+          const heardScreen = kept => { screen = kept && typeof kept === 'object' && 'theme' in kept ? kept.theme : undefined }
+          heardScreen(await tower.store.get(screenKey))
+          const drawTheme = async () => {
+            if (!themes) return
+            const turn = ++drawing
+            const drawn = screen === null || (screen !== undefined && themes.offered.includes(screen)) ? screen : themes.picked
+            if (drawn === null) return post({ theme: null })
+            const frame = document.createElement('iframe')
+            frame.style.cssText = 'position: absolute; width: 0; height: 0; border: 0; visibility: hidden'
+            const loaded = new Promise(done => frame.addEventListener('load', done, { once: true }))
+            frame.srcdoc = '<!doctype html><link rel="stylesheet" href="/design.css">'
+              + '<link rel="stylesheet" href="/renderers/page/themes.css?theme=' + encodeURIComponent(drawn) + '"><body>'
+            document.body.append(frame)
+            await loaded
+            const root = frame.contentDocument.documentElement
+            const contrast = tower.prefs.get().contrast
+            if (contrast) root.dataset.contrast = contrast
+            const read = scheme => (root.dataset.scheme = scheme, computedColors(frame.contentDocument.body))
+            const theme = { id: drawn, light: read('light'), dark: read('dark') }
+            frame.remove()
+            if (turn === drawing) post({ theme })
+          }
+          window.followTheme = json => { themes = JSON.parse(json); return drawTheme() }
+          tower.store.on(async changed => {
+            if (changed !== screenKey) return
+            heardScreen(await tower.store.get(screenKey))
+            await drawTheme()
+          })
+          tower.prefs.on(() => drawTheme())
+          post({ themes: true })
           const { readViewer, VIEWER_KEYS } = await import('/lib/viewer.js')
           const readBrief = async () => post({ brief: (await readViewer(tower.store.get)).briefMarkdown })
           window.setBrief = value => tower.store.set(VIEWER_KEYS.briefMarkdown, value)
@@ -177,6 +220,25 @@ final class ViewerStore: NSObject, WKNavigationDelegate {
   /** Changes some of this viewer's appearance for every page of theirs, as the Tower page's settings do. */
   func setPrefs(_ patch: [String: Any]) async throws {
     _ = try await page.callAsyncJavaScript("setPrefs(patch)", arguments: ["patch": patch], in: nil, contentWorld: .page)
+  }
+
+  /** The Tower page's themes as the board has them (`Board.pageThemes`): the store page draws the one the page does
+   * and answers with its colours. */
+  func followTheme(_ themes: String) async throws {
+    self.themes = themes
+    if drawsThemes { try await drawTheme(themes) }
+  }
+
+  private func drawTheme(_ themes: String) async throws {
+    _ = try await page.callAsyncJavaScript("return await followTheme(themes)", arguments: ["themes": themes],
+                                          in: nil, contentWorld: .page)
+  }
+
+  /** The page can draw themes now, after it loads or loads again: the latest themes go to it. */
+  fileprivate func readyForThemes() {
+    drawsThemes = true
+    guard let themes else { return }
+    Task { do { try await drawTheme(themes) } catch { failed() } }
   }
 
   /** How the brief draws prompts and answers, for every page of this viewer's. */

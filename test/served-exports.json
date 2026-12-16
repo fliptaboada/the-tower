@@ -3406,6 +3406,14 @@
         "VIEWER_KEYS": {
           "since": "2.0"
         },
+        "computedColor": {
+          "since": "2.91",
+          "stability": "provisional"
+        },
+        "computedColors": {
+          "since": "2.91",
+          "stability": "provisional"
+        },
         "readViewer": {
           "since": "2.0"
         },
@@ -3424,6 +3432,10 @@
         }
       },
       "types": {
+        "ComputedColors": {
+          "since": "2.91",
+          "stability": "provisional"
+        },
         "DocColumn": {
           "since": "2.53"
         },
