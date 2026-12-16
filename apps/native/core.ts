@@ -71,13 +71,27 @@ function workerActions(card: Card, everyone: Card[]) {
     const { verb } = action
     if (verb !== 'resume' && verb !== 'carry-on' && verb !== 'send-home' && verb !== 'let-go') continue
     const calls = verb === 'send-home' ? action.call : [action.call]
-    const ask = verb === 'send-home' ? sendHomeAsk(card, sentHome(everyone, card)) : verb === 'let-go' ? letGoAsk(card) : undefined
+    const crew = verb === 'send-home' ? sentHome(everyone, card) : verb === 'let-go' ? [card] : undefined
+    const ask = verb === 'send-home' ? sendHomeAsk(card, crew!) : verb === 'let-go' ? letGoAsk(card) : undefined
     actions.push({
       id: verb, label: verbLabel('card', verb), hint: verbHint('card', verb, card), ask,
+      confirm: ask && crew && confirmOf(card, ask, crew),
       calls: calls.map(([route, body]) => ({ route, body })),
     })
   }
   return actions
+}
+
+/**
+ * The shared ask laid out for a dialog: its question, what going ahead means (its last paragraph, as the shared asks
+ * end), and each worker it takes off duty, `card` itself marked `target`, so the sheet draws the crew as rows, not text.
+ */
+const confirmOf = (card: Card, ask: string, crew: Card[]) => {
+  const parts = ask.split('\n\n')
+  return {
+    question: parts[0], means: parts.length > 1 ? parts[parts.length - 1] : '',
+    crew: crew.map(c => ({ id: c.id, callsign: c.callsign, status: statusName(c), working: c.status === 'working', target: c.id === card.id })),
+  }
 }
 
 /** The same actions as the Extensions group of subjectMenu. Project them directly for rows so

@@ -15,16 +15,26 @@ if needed. Closing the app leaves workers running.
   **New Worker** and the waiting menu sit next to the window buttons. The task, callsign, floor
   and status line up with the workspace.
 - Use **⌘K** to find a worker by name, task, activity, floor, branch, runtime or status. Each card
-  shows the status and age above the current tool, request or reply. Hover for more detail.
-  Drag the sidebar edge to resize it, or double-click the edge to reset its width.
+  shows the status and age above the current tool, request or reply. Click the command, a note or
+  a plain badge to select the worker, including in **Pinned**. Links and buttons keep their own actions.
+  Hover for more detail. Drag the sidebar edge to resize it, or double-click the edge to reset its width.
 - **Waiting on you** lists the oldest waits first. Click **×** to dismiss one. The worker keeps
   running and its next wait appears automatically. To undo, choose **Restore to Waiting on You**
   from the worker’s **…** menu. **⌥J** goes to the next wait and skips dismissed ones. Tower Native windows and the
   renderers inside them share dismissals for this Tower. Other browsers keep their own preferences.
-- Right-click any card or use **…** for its views, files, folder and available actions. **Send home**
-  asks you to confirm the worker and any running crew members it will stop. **Let go** moves a
-  stranded worker to the archive. **Resume** reopens a saved conversation. **Carry on** also asks a
-  worker cut off mid-turn to continue. In Terminal, the default **⌥W** asks before taking anyone off duty.
+- [**Resume** and **Let go**](worker-actions.png) appear over the status and age as soon as you
+  point at another stranded worker’s card, even in a background window. Keyboard focus also
+  reveals them. The [selected worker’s header](worker-actions-header.png) offers **Resume**,
+  **Let go** and **Send home** even with the sidebar hidden. In narrow spaces the buttons show
+  only their icons. Right-click the card or open **…** for all actions, views and files.
+  **Resume** reopens a saved conversation. **Carry on** in the menu also asks an interrupted worker
+  to continue where it left off.
+- **Send home** stops a running worker and its running hires. **Let go** archives a stranded worker.
+  If a stranded lead still has active hires, **Send home** stops those hires and **Let go** archives
+  just the lead. Both actions [ask for confirmation](worker-confirmation.png). In Terminal,
+  **⌥W** opens the confirmation by default.
+  Check the names and who is mid-turn. **Return** confirms and **Esc** cancels. If the crew changes
+  while the sheet is open, choose **Review** to see the new list before confirming.
 - Floors follow the web page’s order. Hires and reviewers sit under their lead. Follow the arrow to
   a hire on a different floor, or expand **gone home** to read completed work. **⌥↑** and **⌥↓** step
   through workers on duty. The preview uses the default crew order by first start. A custom order
@@ -60,9 +70,10 @@ the controlling window resizes the grid as you move. The other window scales to 
 The **…** menu includes **Open in Browser**.
 
 Drag one or more local files from Finder onto a live terminal. The pane outlines the drop target.
-Dropping takes control and pastes the paths in order. You decide when to press Return. The runtime
-can recognize a pasted image path when it supports bracketed paste. The [shell quotes paths](drop.png)
-with spaces and punctuation. Names containing line breaks or control characters are refused.
+Tower copies each file locally so the runtime can read it, even when macOS grants access only to
+Tower. This also works for screenshot thumbnails. The terminal takes control and pastes the paths
+of the copies in order. You decide when to press Return. Edits to a copy leave the original
+unchanged. Drop regular files up to 20 MB each. Folders are refused.
 
 ## Floors, pins and the menu bar
 
@@ -71,9 +82,17 @@ items and shelf pages, or work in a repo or worktree. Pick a directory to start 
 open your editor, reveal it in Finder or copy its path. **Tidy** and **Resume Stranded Workers** show
 a review first. If a plan changes, reopen the menu to see the new list.
 
-With Pins enabled, use **Pin to sidebar** on a worker or a shown file. **Pinned** sits above the floors.
-Click the pin count beside search to return to the list from any scroll position. Click a document
-to open its latest showing. **×** removes the pin and keeps the worker or file available.
+With Pins enabled, click the [pin in a worker’s header](pin-button.png) to pin it to the sidebar. Click the
+filled blue pin to unpin it. A small pin beside the callsign marks the worker in the floor list.
+A shown file’s menu offers **Pin document**.
+
+[**Pinned**](pins.png) stays above the floors as you scroll. A long list of pins scrolls separately.
+Click the heading to collapse or expand the list. A new pin expands it and scrolls to the top.
+Pinned workers keep the same status, extension lines, badges, buttons and menus as their floor
+cards. Each card also shows its floor and the pin’s note and age. A worker that went home stays
+a short row. Click a document to open its latest showing. **×** removes the pin and keeps the
+worker or file available.
+
 Running subagents appear inside their worker’s card. A separate hired worker has its own card.
 
 The building in the Mac menu bar counts undismissed waits across floors. Open it to jump to a

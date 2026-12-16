@@ -20,6 +20,7 @@ extension ColorScheme {
   var muted: Color { theme.color("muted", self) ?? Color(rgb: self == .dark ? 0xb8b8bf : 0x48484f) }
   var accentWash: Color { theme.mix("accent", 0.16, over: "panel", self) ?? Color(rgb: self == .dark ? 0x1d3150 : 0xe3edfb) }
   var link: Color { theme.color("accent", self) ?? Color(rgb: self == .dark ? 0x8bbfff : 0x064ea6) }
+  var danger: Color { theme.color("needsText", self) ?? Color(rgb: self == .dark ? 0xff817b : 0xb11710) }
   var accent: Color { theme.color("accent", self) ?? Color(rgb: self == .dark ? 0x4c9bff : 0x0a62d0) }
   /** What marks the current choice in a control: the system's accent in native's own look. */
   var selection: Color { theme.color("accent", self) ?? .accentColor }
@@ -45,7 +46,7 @@ private extension Worker {
        let themed = ThemePalette.shared.color("\(attention)Text", scheme) { return themed }
     switch attention {
     case "working": return Color(rgb: dark ? 0xffb340 : 0x874b00)
-    case "needs": return Color(rgb: dark ? 0xff817b : 0xb11710)
+    case "needs": return scheme.danger
     case "ready": return Color(rgb: dark ? 0x4cdb69 : 0x196632)
     case "broken": return Color(rgb: dark ? 0xff8a80 : 0x9b2a22)
     default: return .secondary
@@ -149,7 +150,7 @@ private enum SidebarItem: Identifiable {
 /** Index the board once. Hovering a row or scrolling it on screen costs no scan of
  * the waiting list, and a row only sees the values it needs from each board update. */
 @MainActor
-private struct SidebarCards {
+struct SidebarCards {
   let space: Workspace
   let byID: [String: Worker]
   let waits: [String: Board.Wait]
@@ -171,8 +172,30 @@ private struct SidebarCards {
     let wait = waits[card.id]
     return WorkerRow(space: space, card: card, compact: compact, selected: selected == card.id,
                     wait: wait, muted: wait.map { dismissed.contains($0.key) } ?? false,
-                    extras: compact ? nil : adds[card.subject])
+                    extras: compact ? nil : adds[card.subject], select: RowSelect(card.id) { space.select(card) })
   }
+
+  /** A pinned worker's card is the floors' card: its lines, badges, returns, hires and actions, laid out
+   * by the same `card.row` budgets. Only what the pin adds differs: its floor, its note and its ×. */
+  func pinned(_ card: Worker, pin: SidebarPin, selected: Bool, open: @escaping () -> Void) -> some View {
+    let wait = waits[card.id]
+    return WorkerRow(space: space, card: card, compact: false, selected: selected,
+                    wait: wait, muted: wait.map { dismissed.contains($0.key) } ?? false,
+                    extras: adds[card.subject], select: RowSelect(pin.id, open), pin: pin)
+  }
+}
+
+/** What a click on a card does. Equal by what it opens, so a card's identity is drawn again only when that changes. */
+struct RowSelect: Equatable {
+  let opens: String
+  let run: () -> Void
+
+  init(_ opens: String, _ run: @escaping () -> Void) {
+    self.opens = opens
+    self.run = run
+  }
+
+  static func == (a: RowSelect, b: RowSelect) -> Bool { a.opens == b.opens }
 }
 
 struct Sidebar: View {
@@ -182,7 +205,8 @@ struct Sidebar: View {
   @FocusState private var typing: Bool
   @State private var selectingPin: String?
   @State private var pinsExpanded = true
-  @State private var trayLimit = 4
+  @State private var pinsReveal = 0
+  @State private var height: CGFloat = 600
 
   @Environment(\.colorScheme) private var scheme
   private var board: Board? { space.board }
@@ -224,20 +248,19 @@ struct Sidebar: View {
     let items = items(matching: phrase)
     ScrollViewReader { proxy in
       VStack(spacing: 0) {
-        search(phrase, proxy: proxy)
+        search(phrase)
         if phrase.isEmpty {
           let waiting = space.waiting.sorted { $0.since < $1.since }.compactMap { cards.byID[$0.id] }
           if !waiting.isEmpty { tray(waiting, cards: cards) }
+          // Fixed above the floors, as the page's sections are: the floors scroll on their own below.
+          PinnedSection(space: space, cards: cards, expanded: $pinsExpanded, limit: pinsLimit(waiting.count),
+                        reveal: pinsReveal) { selectingPin = $0 }
         } else {
           Text("Results").font(.callout.weight(.semibold)).foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 17).padding(.top, 12)
         }
         ScrollView {
           LazyVStack(spacing: 0) {
-            if phrase.isEmpty {
-              PinnedSection(space: space, workers: cards.byID, expanded: $pinsExpanded) { selectingPin = $0 }
-                .id("pinned")
-            }
             ForEach(items) { item in
               VStack(spacing: 0) {
                 switch item {
@@ -278,14 +301,27 @@ struct Sidebar: View {
     }
     .background(scheme.sidebarBackdrop, ignoresSafeAreaEdges: [])
     .onChange(of: board?.pins.count ?? 0) { before, after in
-      if after > before { pinsExpanded = true }
+      if after > before { showPins() }
     }
-    .onGeometryChange(for: Int.self) { size in
-      min(6, max(3, Int(size.size.height / 140)))
-    } action: { trayLimit = $0 }
+    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
   }
 
-  private func search(_ phrase: String, proxy: ScrollViewProxy) -> some View {
+  private var trayLimit: Int { min(6, max(3, Int(height / 140))) }
+
+  /** Five full rows fit under the page's 12.5rem cap. In short windows give pins roughly a quarter
+   * of the space left by open waits, keeping the floors reachable below both lists. */
+  private func pinsLimit(_ waiting: Int) -> Int {
+    let waits = space.inbox ? min(trayLimit, waiting) : 0
+    let available = height - CGFloat(waits) * WorkerRow.inboxHeight
+    return min(5, max(2, Int(available / 140)))
+  }
+
+  private func showPins() {
+    pinsExpanded = true
+    pinsReveal += 1
+  }
+
+  private func search(_ phrase: String) -> some View {
     HStack(spacing: 6) {
       HStack(spacing: 8) {
         Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
@@ -311,25 +347,6 @@ struct Sidebar: View {
       .overlay { if typing { RoundedRectangle(cornerRadius: 8).stroke(.tint, lineWidth: 2) } }
       .onChange(of: typing) { _, focused in space.search = focused }
       .onChange(of: space.search, initial: true) { _, asked in typing = asked }
-      if let count = board?.pins.count, count > 0 {
-        Button {
-          space.search = false
-          space.query = ""
-          pinsExpanded = true
-          DispatchQueue.main.async { proxy.scrollTo("pinned", anchor: .top) }
-        } label: {
-          HStack(spacing: 5) {
-            Image(systemName: "pin.fill").imageScale(.small).symbolEffect(.bounce, value: count)
-            Text(String(count)).monospacedDigit()
-          }
-          .font(.callout.weight(.semibold)).foregroundStyle(scheme.link)
-          .padding(.horizontal, 9).frame(height: 30)
-          .background(scheme.link.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
-          .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain).fixedSize()
-        .help("Show pinned items").accessibilityLabel("Show pinned items").accessibilityValue(String(count))
-      }
     }
     .padding(.horizontal, 12).padding(.top, 9)
   }
@@ -471,6 +488,14 @@ private struct FloorHeader: View {
   }
 }
 
+/** A click that brings the window forward still selects, as the card's buttons do: SwiftUI otherwise drops a tap
+ * gesture's window-activating click, so a card's lines would miss while the window is in the background. */
+private struct ActivatingClicks: ViewModifier {
+  func body(content: Content) -> some View {
+    if #available(macOS 15, *) { content.allowsWindowActivationEvents(true) } else { content }
+  }
+}
+
 private struct CrewGuides: ViewModifier {
   let lines: [Bool]
 
@@ -504,7 +529,7 @@ private struct CrewGuides: ViewModifier {
   }
 }
 
-private struct WorkerRow: View {
+struct WorkerRow: View {
   let space: Workspace
   let card: Worker
   let compact: Bool
@@ -512,7 +537,11 @@ private struct WorkerRow: View {
   let wait: Board.Wait?
   let muted: Bool
   let extras: Contributions?
+  let select: RowSelect
+  /** The pin this card stands for in Pinned, which names its floor and ends the card with the pin's note and ×. */
+  var pin: SidebarPin? = nil
   @State private var hover = false
+  @FocusState private var focus: WorkerFocus?
   @Environment(\.colorScheme) private var scheme
 
   @State private var dismissHover = false
@@ -521,17 +550,26 @@ private struct WorkerRow: View {
   private var inset: CGFloat { compact ? 25 : 22 }
   static let inboxHeight: CGFloat = 38
 
+  /** Resume and Let go follow the card highlight in every window. Keyboard focus also keeps them visible.
+   * The selected worker's header has its actions. */
+  private var floating: Worker.Action? {
+    guard !compact, !selected, hover || focus != nil else { return nil }
+    return card.resumeAction
+  }
+
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       identity
-      if let extras, !extras.lines.isEmpty || !extras.badges.isEmpty {
-        RowContributions(space: space, extras: extras)
-          .padding(.leading, 22).padding(.trailing, 9).padding(.bottom, 6)
-          .frame(maxWidth: .infinity, alignment: .leading)
-          .background { Color.clear.contentShape(Rectangle()).onTapGesture { space.select(card) } }
+      if let extras {
+        let chips = extras.rowChips
+        if !chips.isEmpty || !extras.lines.isEmpty {
+          RowContributions(space: space, extras: extras, chips: chips)
+            .padding(.leading, 22).padding(.trailing, 9).padding(.bottom, 6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
       }
       if !compact, !card.agents.isEmpty {
-        Button { space.select(card) } label: {
+        Button(action: select.run) {
           VStack(alignment: .leading, spacing: 5) {
             ForEach(card.agents.indices, id: \.self) { index in
               HStack(spacing: 6) {
@@ -547,34 +585,52 @@ private struct WorkerRow: View {
         }
         .buttonStyle(.plain)
       }
+      if let pin { PinStrip(space: space, pin: pin, select: select) }
     }
     .background { face }
     .contentShape(Rectangle())
+    // Any click on the card selects it: its lines, badges without a link, the pin's note and the room between them.
+    // A control inside the card (a button, a linked badge, a menu) takes its own click first.
+    .onTapGesture(perform: select.run)
+    .modifier(ActivatingClicks())
     .contextMenu { WorkerMenu(space: space, card: card) }
     .onHover { hover = $0 }
     .padding(.vertical, compact ? 0 : 2)
   }
 
   private var identity: some View {
-    WorkerIdentity(space: space, card: card, compact: compact, muted: muted,
-                   selected: selected, scheme: scheme, inset: inset)
+    // In Pinned the strip below says the card is pinned, so the mark beside the callsign gives way to the floor.
+    let mark = pin == nil ? extras?.pinBadge : nil
+    let float = floating
+    return WorkerIdentity(space: space, card: card, compact: compact, muted: muted,
+                          selected: selected, covered: float != nil, scheme: scheme, inset: inset, pin: mark,
+                          floor: compact || pin != nil, select: select)
       .equatable()
+      .focused($focus, equals: .card)
+      .modifier(WorkerAccessibilityActions(space: space, card: card))
       .overlay(alignment: .bottomTrailing) { fileButton.padding(.trailing, inset) }
-      .overlay(alignment: .trailing) {
+      .overlay(alignment: .topTrailing) {
+        if let float {
+          WorkerFloat(space: space, card: card, resume: float, keep: callsignRoom(marked: mark != nil), focus: $focus)
+            .padding(.top, 2).padding(.trailing, 3)
+        }
+      }
+      .overlay(alignment: compact ? .trailing : .topTrailing) {
         if compact, let wait {
           dismiss(wait)
         } else if !compact {
-          Menu { WorkerMenu(space: space, card: card) } label: {
-            Image(systemName: "ellipsis").font(.system(size: 11, weight: .semibold))
-              .foregroundStyle(hover ? Color.primary : scheme.muted)
-              .frame(width: 21, height: 21).background(.primary.opacity(hover ? 0.11 : 0), in: RoundedRectangle(cornerRadius: 6))
-              .frame(width: 27, height: 36).contentShape(Rectangle())
-          }
-          .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-          .padding(.trailing, 1)
-          .help("Actions for \(card.callsign)").accessibilityLabel("Actions for \(card.callsign)")
+          WorkerMenuButton(space: space, card: card, hover: hover || float != nil)
+            .focused($focus, equals: .menu)
+            .padding(.top, 3).padding(.trailing, 1)
         }
       }
+  }
+
+  /** The leading padding, lamp, callsign and pin mark the float leaves in view, with a gap before it. */
+  private func callsignRoom(marked: Bool) -> CGFloat {
+    let font = NSFont.systemFont(ofSize: 12.5, weight: .semibold)
+    let callsign = (card.callsign as NSString).size(withAttributes: [.font: font]).width.rounded(.up)
+    return 8 + 8 + 6 + callsign + (marked ? 16 : 0) + 8
   }
 
   private var face: some View {
@@ -626,20 +682,31 @@ private struct WorkerIdentity: View, Equatable {
   let space: Workspace
   let card: Worker
   let compact, muted, selected: Bool
+  /** The float lies over the status word and age, so they give way under it. */
+  let covered: Bool
   let scheme: ColorScheme
   let inset: CGFloat
+  let pin: Contributions.Badge?
+  /** Waiting on You and Pinned mix floors, so their cards name the worker's. */
+  let floor: Bool
+  let select: RowSelect
 
   var body: some View {
-    Button { space.select(card) } label: {
+    Button(action: select.run) {
       VStack(alignment: .leading, spacing: 1) {
         HStack(spacing: 6) {
           Lamp(card: card).saturation(muted ? 0 : 1).opacity(muted ? 0.65 : 1)
           Text(card.callsign).font(.system(size: 12.5, weight: .semibold)).layoutPriority(2)
-          if compact { Text(card.floor).foregroundStyle(scheme.muted) }
+          if pin != nil {
+            Image(systemName: "pin.fill").font(.system(size: 10, weight: .semibold))
+              .foregroundStyle(scheme.link).accessibilityLabel("Pinned to sidebar")
+          }
+          if floor { Text(card.floor).foregroundStyle(scheme.muted) }
           Spacer(minLength: 0)
           Text(card.word).fontWeight(.medium)
             .foregroundStyle(muted ? scheme.muted : card.tint(scheme)).layoutPriority(1)
-          Age(since: card.enteredAt).foregroundStyle(scheme.muted)
+            .opacity(covered ? 0 : 1)
+          Age(since: card.enteredAt).foregroundStyle(scheme.muted).opacity(covered ? 0 : 1)
         }
         .lineLimit(1).font(.system(size: 11))
         detail.font(.system(size: 11.5)).foregroundStyle(scheme.muted)
@@ -652,7 +719,7 @@ private struct WorkerIdentity: View, Equatable {
     }
     .buttonStyle(.plain)
     .accessibilityAddTraits(selected ? .isSelected : [])
-    .help([card.callsign + " · " + card.status, card.title, card.gist?.text, card.worktree.isEmpty ? nil : card.worktree, card.cwd]
+    .help([card.callsign + " · " + card.status, pin?.hint, card.title, card.gist?.text, card.worktree.isEmpty ? nil : card.worktree, card.cwd]
       .compactMap { $0 }.joined(separator: "\n"))
   }
 

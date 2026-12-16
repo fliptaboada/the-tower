@@ -6,7 +6,7 @@
   "in": "tower",
   "status": "accepted",
   "date": "2026-10-04",
-  "reviewed": "2026-12-14",
+  "reviewed": "2026-12-16",
   "refs": ["hub/src/cli-verbs.ts#CLI_VERBS", "hub/src/directory.ts#cardAt", "hub/src/directory.ts#cardFacts", "hub/src/shared/crews.ts#workerAt", "hub/src/shared/crews.ts#holdersOf", "hub/src/mod/bin/tower", "hub/src/mod/skills/handbook/SKILL.md", "hub/src/bridge/resources.ts#sessionClaudes", "hub/src/bridge/resources.ts#registrationFile", "hub/src/machine.ts#peersIn", "hub/src/bridge/board.ts#board", "hub/src/shared/launches.ts#resumeRequest", "hub/src/bridge/chains.ts#resumeName", "hub/src/shared/callsign.ts#callsigns", "hub/src/shared/launches.ts#spawnRequest", "hub/src/shared/spawn-form.ts#spawnCall"]
 }
 ---
@@ -48,6 +48,8 @@ name belongs to which callsign, floor or task.
   over the floor's offered calls, an extension's spawn fields given as `x.<cap>.<field> <value>`, on a prompt from stdin or from
   any item of the floor's collections by its tag: the core reads an item's text and never what a draft means
   ([[collections]]). `floor <id>` sends it to another floor's calls, when the user asks for work there ([[hire]]).
+  `cwd <dir>` starts the hire in an existing project directory or worktree, preserving its hirer and the hiring
+  limits. The command rejects `name` or `base` with `cwd` because those options choose a new worktree.
   `runtime <id>` starts it on another runtime than Claude's: one the tower doesn't know, or the config doesn't run, is
   refused with the fix ([`runtimeRefusal`](ref:hub/src/shared/spawn-form.ts#runtimeRefusal)); any `model` id is sent,
   with a line when it isn't in the runtime's list ([`modelNote`](ref:hub/src/shared/spawn-form.ts#modelNote), [[opencode]]).

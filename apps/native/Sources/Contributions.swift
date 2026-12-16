@@ -195,15 +195,23 @@ struct ExtensionBadge: View {
   }
 }
 
+extension Contributions {
+  /** The worker's pin belongs beside its callsign. It never takes a line or displaces a link on the card. */
+  var pinBadge: Badge? { badges.first { $0.cap == "pins" } }
+  var rowChips: [Badge] { pinBadge == nil ? badges : badges.filter { $0.cap != "pins" } }
+}
+
 struct RowContributions: View {
   let space: Workspace
   let extras: Contributions
+  let chips: [Contributions.Badge]
 
-  private var remaining: Int { extras.lines.count - extras.rowLines + extras.badges.count - extras.rowBadges }
+  private var visible: ArraySlice<Contributions.Badge> { chips.prefix(extras.rowBadges) }
+  private var remaining: Int { extras.lines.count - extras.rowLines + chips.count - visible.count }
 
   var body: some View {
     ViewThatFits(in: .horizontal) {
-      if extras.rowLines == 1, extras.rowBadges > 0 {
+      if extras.rowLines == 1, !visible.isEmpty {
         HStack(spacing: 6) { labels; badges }.fixedSize()
       }
       VStack(alignment: .leading, spacing: 3) { labels; badges }
@@ -217,9 +225,9 @@ struct RowContributions: View {
   }
 
   @ViewBuilder private var badges: some View {
-    if extras.rowBadges > 0 || remaining > 0 {
+    if !visible.isEmpty || remaining > 0 {
       HStack(spacing: 4) {
-        ForEach(extras.badges.prefix(extras.rowBadges)) { badge in
+        ForEach(visible) { badge in
           ExtensionBadge(space: space, badge: badge).layoutPriority(badge.exempt ? 1 : 0)
         }
         if remaining > 0 {
@@ -242,10 +250,16 @@ struct HeaderContributions: View {
   let extras: Contributions
   let width: CGFloat
 
+  /** Keep the same button (and keyboard focus) when Pins replaces its pin offer with unpin and a badge. */
+  private static let pinSlot = "sidebar-pin"
+  private var sidebarPin: Contributions.Action? { extras.actions.first { $0.verb == "pins/pin" || $0.verb == "pins/unpin" } }
+
   var body: some View {
     HStack(spacing: 5) {
       ForEach(visible, id: \.self) { id in
-        if let badge = extras.badges.first(where: { $0.id == id }) {
+        if id == Self.pinSlot, let toggle = sidebarPin {
+          SidebarPinToggle(space: space, card: card, extras: extras, action: toggle)
+        } else if let badge = extras.badges.first(where: { $0.id == id }) {
           ExtensionBadge(space: space, badge: badge).frame(maxWidth: 162).fixedSize(horizontal: false, vertical: true)
         } else if let action = extras.actions.first(where: { $0.id == id }) {
           HeaderAction(space: space, card: card, extras: extras, action: action)
@@ -255,17 +269,29 @@ struct HeaderContributions: View {
   }
 
   private var visible: [String] {
-    var room = width
+    var room = min(width - 205, width * 0.50)
     var result: [String] = []
+    let actionID = sidebarPin?.id
+    let badgeID = extras.pinBadge?.id
+    // Keep the action's place among other extensions. A header configured to show only the badge
+    // can still use that place for the button.
+    let showsAction = actionID.map(extras.header.contains) == true
     for id in extras.header {
       let size: CGFloat
-      if let badge = extras.badges.first(where: { $0.id == id }) {
+      var slot = id
+      if actionID != nil, id == actionID || id == badgeID {
+        if id == badgeID, showsAction { continue }
+        slot = Self.pinSlot
+        size = 27
+        // A wide view switcher can leave only a short title. Keep the pin if the callsign still fits.
+        if result.isEmpty, width >= 172 { room = max(room, size) }
+      } else if let badge = extras.badges.first(where: { $0.id == id }) {
         size = min(162, measured(badge.label, at: 10.5) + (badge.glyph == nil ? 13 : 28))
       } else if let action = extras.actions.first(where: { $0.id == id }) {
         size = action.glyph == nil ? min(125, measured(action.label, at: 11.5) + 17) : 27
       } else { continue }
       guard size <= room else { break }
-      result.append(id)
+      result.append(slot)
       room -= size + 5
     }
     return result
@@ -273,6 +299,48 @@ struct HeaderContributions: View {
 
   private func measured(_ text: String, at size: CGFloat) -> CGFloat {
     ceil((text as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: size, weight: .medium)]).width)
+  }
+}
+
+/** Pins' offer as a toggle: the outline pin offers Pin to sidebar, the filled and tinted pin says the worker is
+ * pinned and offers Unpin from sidebar. It runs the very action Pins offered, as the menus do. */
+private struct SidebarPinToggle: View {
+  let space: Workspace
+  let card: Worker
+  let extras: Contributions
+  let action: Contributions.Action
+  @State private var hover = false
+  @Environment(\.colorScheme) private var scheme
+
+  private var pinned: Bool { action.verb == "pins/unpin" }
+
+  var body: some View {
+    Button { space.request(action, on: extras, title: card.callsign) } label: {
+      Image(systemName: pinned ? "pin.fill" : "pin")
+        .font(.system(size: 12, weight: .semibold))
+        .foregroundStyle(pinned ? scheme.link : hover ? Color.primary : Color.secondary)
+        .frame(width: 27, height: 26)
+        .background(pinned ? scheme.link.opacity(hover ? 0.22 : 0.13) : Color.primary.opacity(hover ? 0.14 : 0.065),
+                    in: RoundedRectangle(cornerRadius: 7))
+        .overlay {
+          RoundedRectangle(cornerRadius: 7).strokeBorder(scheme.link.opacity(pinned ? (hover ? 0.7 : 0.35) : 0), lineWidth: 0.7)
+        }
+        .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain).disabled(!space.canRunExtension)
+    .help([action.label, extras.pinBadge?.hint].compactMap { $0 }.joined(separator: "\n"))
+    .accessibilityLabel("Pin to sidebar")
+    .accessibilityValue(pinned ? "Pinned" : "Not pinned")
+    .accessibilityHint(action.label)
+    .accessibilityAddTraits(.isToggle)
+    .onHover { hover = $0 }
+    .contextMenu {
+      Button(action.label) { space.request(action, on: extras, title: card.callsign) }.disabled(!space.canRunExtension)
+      Divider()
+      Button(action.pinned ? "Unpin from Header" : "Pin to Header") {
+        space.pin(action.pin, to: "card.head", on: !action.pinned)
+      }.disabled(space.store?.layout == nil)
+    }
   }
 }
 
