@@ -20,5 +20,6 @@ export const CODEX_SURFACES: { surface: string; read: string }[] = [
   { surface: '`codex debug models` and its fields slug, visibility, supported_reasoning_levels, context_window', read: 'src/codex.ts' },
   { surface: 'the screens drawn before the first prompt: the composer, sign-in, hook review', read: 'src/bridge/runtimes/codex.ts' },
   { surface: 'the program status escape written to the terminal as a turn or a /compact fails, after its last attempt (OSC 7501, state=error:app=codex)', read: 'src/bridge/runtimes/codex.ts' },
+  { surface: 'the same escape as a dialog shows (state=blocked) and closes (any other state), one dialog at a time, its ask hook first', read: 'src/bridge/runtimes/codex.ts' },
   { surface: 'the permission dialog and the question dialog (its notes, "None of the above") as drawn, and the keys each takes', read: 'src/bridge/runtimes/codex-asks.ts' },
 ]

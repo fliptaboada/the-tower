@@ -40,7 +40,7 @@ const FAILED = `${STATE}error:app=codex`
 
 /**
  * Any state but `blocked` by the same protocol: Codex writes `blocked` once its dialog shows, after the hook that asks,
- * and another state only once the dialog closes (recorded on 0.177.4, over 471 asks). So each one closes a dialog, if
+ * and another state only once the dialog closes (the fixtures, on 0.174.0, and 471 asks on 0.177.4). So each one closes a dialog, if
  * one shows: the ask is answered when the user answers it, not when the call it allowed ends, which can take minutes or
  * never come. An escape the terminal's reads cut in two leaves the ask to its call's end.
  */
