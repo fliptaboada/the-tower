@@ -55,6 +55,17 @@ test('codex: a denied permission interrupts the turn, which ends idle with no an
   assert.deepEqual(stepWords(turn.steps), ['Bash ok: tower whoami', 'Bash abandoned: touch /var/tmp/tower-codex-check/denied.txt'])
 })
 
+test('codex: a request an interrupt cancels counts nothing and the log reads on past it', () => {
+  // The shape Codex 0.177 logged as a worker was interrupted mid-request: cancelled, its usage null.
+  const log = fixture('codex-deny')
+  const at = log.events.findIndex((e) => e[1] === 'h' && e[2].hook_event_name === 'Interrupt')
+  const cancelled = [9.236, 'h', { kind: 'sampling', model: 'gpt-6.2-sol', hook_event_name: 'PostModelRequest', status: 'cancelled', error: null, token_usage: null, response_id: null }]
+  const spliced = { ...log, events: [...log.events.slice(0, at), cancelled, ...log.events.slice(at)] } as SessionLog
+  assert.equal(factsOf(spliced).broken, undefined)
+  assert.deepEqual(timeline(spliced), timeline(log))
+  assert.deepEqual(factsOf(spliced).tokens, factsOf(log).tokens)
+})
+
 test('codex: a question is its tool call, asked about until the user answers its dialog', () => {
   const log = fixture('codex-question')
   assert.deepEqual(timeline(log), [['idle', 0.276], ['working', 2.423], ['needs_input', 7.011], ['working', 9.792], ['done', 11.174], ['exited', 14.098]])
