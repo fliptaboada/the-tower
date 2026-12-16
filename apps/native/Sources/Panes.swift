@@ -112,8 +112,8 @@ private struct WorkerSwitcher: View {
   private var iconsOnly: Bool { available < 286 || (split && width < 360) }
 
   var body: some View {
-    let core = card.views.filter { [terminal, brief, changes, explorer].contains($0.id) }
-    let extra = card.panels.filter { ![brief, changes, gallery].contains($0.id) }
+    let coreIDs = [terminal, brief, changes, explorer]
+    let extra = card.views.filter { !coreIDs.contains($0.id) && $0.id != gallery }
     let count = available >= 610 ? 2 : available >= 494 ? 1 : 0
     // Keep the core targets in place. Give an active extension the last available slot.
     var pinned = Array(extra.prefix(count))
@@ -122,7 +122,9 @@ private struct WorkerSwitcher: View {
     }
     let overflow = extra.filter { !pinned.contains($0) }
     return HStack(spacing: 2) {
-      ForEach(core + pinned) { item in segment(item) }
+      // As the Tower page draws them: the core tabs first and always in sight, then an extension's while
+      // it has room, the layout's order arranging each group apart.
+      ForEach(card.views.filter { coreIDs.contains($0.id) } + pinned) { item in segment(item) }
       if !overflow.isEmpty || (split && !card.shown.isEmpty) { more(overflow) }
     }
     .font(.system(size: 12, weight: .medium))

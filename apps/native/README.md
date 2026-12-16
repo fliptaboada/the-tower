@@ -31,7 +31,8 @@ if needed. Closing the app leaves workers running.
   saved in a separate browser stays in that browser.
 - Choose **Terminal** (⌃⇧1), **Brief** (⌃⇧2), **Changes** (⌃⇧3) or **Files** (⌃⇧6) in the toolbar.
   Extensions appear beside them as space permits. The arrow lists the remaining worker views.
-  Narrow windows use icons for the core views.
+  Narrow windows use icons for the core views. The tabs follow the Tower page's layout of a
+  worker's tabs (`card.panes` in the config): its order, and the tabs it hides.
 - **⌘ + backslash** opens two views of one worker, initially [Terminal and Brief](preview.png) when available.
   Each pane has its own switcher. A dimmed choice is open on the other side. The accent line
   marks the focused pane. **⌃Tab** moves focus. View shortcuts and shared file tabs open beside

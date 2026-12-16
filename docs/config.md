@@ -120,6 +120,8 @@ Changes, Reviews), where they stay put, and every other tab after them in the st
 each of the two apart, so a view ordered before Brief draws after Reviews. In `wrap` and `menu` the views follow `order`,
 unsplit; `menu` draws those that fit and lists the rest behind "+n ▾", never the pane chords' tabs or the open one.
 In every form the worker's showings come after its views, in the order they were shown.
+Tower Native lays its worker tabs out by the page's `card.panes` too, as in `scroll`: its own Files tab sits after
+Changes unless `order` names `tower/files`, and `hidden` takes any tab away, Terminal and Files included.
 
 ## Projects
 

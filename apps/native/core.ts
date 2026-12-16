@@ -10,7 +10,7 @@ import type { BoardMsg, ChangeMsg } from '/lib/client.js'
 import { terminalTheme } from '/lib/design.js'
 import { checkoutDirs, mediaTypeOf, repoName } from '/lib/files.js'
 import { addedCommandOf, commandOf, isAppCommand, keysLabel, PANES, type Focus, type KeyPress, type Keys } from '/lib/keys.js'
-import { actionId, actionWords, addedActions, badgeGlyphOf, drawnEntry, exemptionsOf, glyphOf, hashOf, headRanked, isCommand, lineId, offeredIn, pickView, rankedActions, rankedBadges, rankedLines, shownTabHref, viewsOf, type Layout } from '/lib/layout.js'
+import { actionId, actionWords, addedActions, badgeGlyphOf, drawnEntry, exemptionsOf, glyphOf, hashOf, headRanked, isCommand, lineId, offeredIn, ordered as layoutOrdered, pickView, rankedActions, rankedBadges, rankedLines, shownTabHref, viewsOf, type Layout } from '/lib/layout.js'
 import { loop } from '/lib/machine.js'
 import { changesHandlers, changesPath, noChanges, type ChangesEvent } from '/lib/changes.js'
 import { branchPlaceholder, callsignRefusal, cutLine, cutNameOf, cutWhy, defaultWhere, effortsOn, formFields, joinable, modelNote, promptPlaceholder, spawnCall, spawnDefaults, spawnSummaryHtml, type SpawnForm, type Where } from '/lib/spawn.js'
@@ -192,6 +192,9 @@ function menuWait({ id, key, since, call, asked }: Board['waiting'][number]) {
   return wait
 }
 
+/** The region of a worker's tabs, as the Tower page declares it. */
+const PANES_REGION: Parameters<typeof offeredIn>[1] = { id: 'card.panes', subject: 'card', holds: ['views'], scale: 'pane' }
+
 function windowOf(board: Board, viewer: string, layout: Layout) {
   const dock = board.extensions.find(e => e.provides === 'dock' && e.state === 'started')
   const available = viewsOf(board)
@@ -208,7 +211,8 @@ function windowOf(board: Board, viewer: string, layout: Layout) {
     collect(floorSubject(f))
     const { rows, ordered } = crewsOn(f.cards, everyone, everywhere)
     const cards = ordered.map(c => {
-      const offered = offeredIn(views, { id: 'card.panes', subject: 'card', holds: ['views'], scale: 'pane' }, {},
+      // The worker's tabs as the Tower page lays them out (`card.panes`): hidden ones gone, the layout's order first.
+      const offered = offeredIn(views, PANES_REGION, layout,
         ['region', 'run', 'display', 'go', 'bus', 'toast', 'notice', 'confirm', 'href', 'now'], collect(cardSubject(c)))
       const panels = offered
         .filter(v => (v.id !== 'tower/brief' || can(c, 'brief')) && (v.id !== 'tower/shown' || c.shown.length > 0))
@@ -216,6 +220,10 @@ function windowOf(board: Board, viewer: string, layout: Layout) {
       const prompt = current(c)?.prompt
       const gist = gistOf(c)
       const roots = checkoutDirs(f, c.checkout)
+      const files = roots.includes(c.cwd) ? [{ id: 'tower/files', label: 'Files' }] : []
+      const core = panels.filter(p => p.id === 'tower/brief' || p.id === 'tower/changes')
+      const tabs = layoutOrdered([{ id: 'tower/terminal', label: 'Terminal' }, ...core, ...files, ...panels.filter(p => !core.includes(p))],
+        layout['card.panes']?.order).filter(t => !layout['card.panes']?.hidden?.includes(t.id))
       // Older sessions can outlive their runtime's entry in the current config.
       const runtime = board.runtimes[c.runtime]
       return {
@@ -227,7 +235,7 @@ function windowOf(board: Board, viewer: string, layout: Layout) {
         worktree: branchLine(c), word: statusWord(c),
         actions: workerActions(c, everyone), offDuty: offDutyVerb(c),
         status: statusName(c), rawStatus: c.status, attention: c.attention, live: c.live, onDuty: c.onDuty, context: c.context,
-        enteredAt: c.enteredAt, panels, askAnswers: !!runtime && !runtime.absent.includes('askAnswers'),
+        enteredAt: c.enteredAt, panels, tabs, askAnswers: !!runtime && !runtime.absent.includes('askAnswers'),
         // The board already keeps the most recent showing per target, in chronological order.
         shown: c.shown.map(s => ({
           id: collect(shownSubject(c, s)).key, label: shownTitle(s), target: s.target, kind: s.kind,

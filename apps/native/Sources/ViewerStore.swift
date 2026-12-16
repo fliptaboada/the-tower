@@ -99,7 +99,7 @@ final class ViewerStore: NSObject, WKNavigationDelegate {
           const saved = async () => (await tower.store.get(native)) ?? {}
           const draw = async () => {
             const layout = layoutOf(page.layout, config, await saved())
-            post(JSON.stringify({ 'card.row': layout['card.row'], 'card.head': layout['card.head'] }))
+            post(JSON.stringify({ 'card.row': layout['card.row'], 'card.head': layout['card.head'], 'card.panes': layout['card.panes'] }))
           }
           // Same union of pins as the page. Reading immediately before a write keeps changes made
           // by a second window. Unpinning a config pin belongs only to this viewer.
