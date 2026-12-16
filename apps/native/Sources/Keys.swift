@@ -211,9 +211,9 @@ extension Workspace {
     case "files":
       guard showingWorkers, worker?.offers(explorer) == true else { return false }
       tab(explorer)
-    case "text-larger": fontSize = min(26, fontSize + 1)
-    case "text-smaller": fontSize = max(9, fontSize - 1)
-    case "text-actual": fontSize = 14
+    case "text-larger": stepTermSize(1)
+    case "text-smaller": stepTermSize(-1)
+    case "text-actual": stepTermSize(0)
     default:
       if let worker, let items = board?.adds[worker.subject],
          let action = items.actions.first(where: { $0.pin == command }) {

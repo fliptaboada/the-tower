@@ -66,7 +66,7 @@ struct ShellPane: View {
         Text(status.text).monospacedDigit()
         SymbolButton(name: "chevron.down", title: "Hide shell and keep it running", action: space.hideShell)
       }.foregroundStyle(.secondary).padding(.horizontal, 12).frame(height: 30).font(.caption)
-      TerminalPane(tower: tower, topic: .shell(shell.id, history: history), fontSize: space.fontSize,
+      TerminalPane(tower: tower, topic: .shell(shell.id, history: history), font: space.prefs.terminalFont(size: space.fontSize),
                    focused: space.showingWorkers && space.shellFocused && !space.search && !space.creating,
                    token: space.focusToken, key: space.handle, status: { status = $0 },
                    select: { space.shellFocused = true; space.acted() },

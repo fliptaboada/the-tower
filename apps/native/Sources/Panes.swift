@@ -240,9 +240,9 @@ private struct WorkerControls: View {
           }
         }
         Divider()
-        Button("Larger Text") { space.fontSize = min(space.fontSize + 1, 26) }
-        Button("Smaller Text") { space.fontSize = max(space.fontSize - 1, 9) }
-        Button("Reset Text Size") { space.fontSize = 14 }
+        Button("Larger Text") { space.stepTermSize(1) }
+        Button("Smaller Text") { space.stepTermSize(-1) }
+        Button("Reset Text Size") { space.stepTermSize(0) }
         if let card = space.worker {
           ExtensionMenu(space: space, key: card.subject, title: card.callsign)
           WorkerActions(space: space, card: card)
@@ -449,7 +449,7 @@ private struct PaneView: View {
 
   private func terminalView(_ card: Worker) -> some View {
     VStack(spacing: 0) {
-      TerminalPane(tower: tower, topic: .worker(card.id), fontSize: space.fontSize,
+      TerminalPane(tower: tower, topic: .worker(card.id), font: space.prefs.terminalFont(size: space.fontSize),
                    focused: focused, token: space.focusToken,
                    key: space.handle,
                    status: { mode = $0 }, select: { space.focus(side) },

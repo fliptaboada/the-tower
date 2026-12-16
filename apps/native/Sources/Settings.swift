@@ -103,11 +103,13 @@ struct SettingsDialogs: ViewModifier {
 
   func body(content: Content) -> some View {
     content
-      .preferredColorScheme(space.appearance.scheme)
+      .preferredColorScheme(space.prefs.colorScheme)
+      // Motion set to Reduce, or the system's while it is System: changes land without animating.
+      .transaction { if space.prefs.reducesMotion { $0.disablesAnimations = true } }
       .sheet(isPresented: Binding(get: { space.settings != nil }, set: { if !$0 { space.settings = nil } }),
              onDismiss: { space.focusToken += 1 }) {
         SettingsPanel(space: space)
-          .preferredColorScheme(space.appearance.scheme)
+          .preferredColorScheme(space.prefs.colorScheme)
       }
       .sheet(item: $space.floorReview) { FloorReviewSheet(space: space, review: $0) }
       .task(id: space.board?.floors.map(\.menu.directories)) {
@@ -117,13 +119,6 @@ struct SettingsDialogs: ViewModifier {
           if !Task.isCancelled { space.origins = links }
         } catch { if !Task.isCancelled { space.issue = error.localizedDescription } }
       }
-  }
-}
-
-enum WindowAppearance: String, CaseIterable {
-  case system = "System", light = "Light", dark = "Dark"
-  var scheme: ColorScheme? {
-    switch self { case .system: nil; case .light: .light; case .dark: .dark }
   }
 }
 
@@ -158,15 +153,16 @@ private struct SettingsPanel: View {
     let path = space.board?.config ?? Tower.config
     return Form {
       Section("This window") {
-        Picker("Appearance", selection: $space.appearance) {
-          ForEach(WindowAppearance.allCases, id: \.self) { item in Text(item.rawValue).tag(item) }
-        }.pickerStyle(.segmented)
+        Picker("Appearance", selection: Binding(get: { space.prefs.scheme }, set: { space.setPrefs(["scheme": $0]) })) {
+          ForEach(PrefsModel.shared.setting("scheme")?.choices ?? [], id: \.self) { choice in
+            Text(choice.label).tag(choice.value.json as? String ?? "")
+          }
+        }.pickerStyle(.segmented).disabled(space.store?.prefs == nil)
         LabeledContent("Terminal text size") {
-          Button("Reset") { space.fontSize = 14 }.disabled(space.fontSize == 14)
-          Stepper(value: $space.fontSize, in: 9...26, step: 1) {
-            Text("\(Int(space.fontSize)) pt").monospacedDigit()
-          }.fixedSize()
-        }
+          Button("Reset") { space.stepTermSize(0) }.disabled(space.prefs.termSize == ViewerPrefs.standard.termSize)
+          Stepper { Text("\(Int(space.fontSize)) px").monospacedDigit() }
+            onIncrement: { space.stepTermSize(1) } onDecrement: { space.stepTermSize(-1) }.fixedSize()
+        }.disabled(space.store?.prefs == nil)
         Toggle("Worker sidebar", isOn: $space.sidebar)
         Toggle("Dock", isOn: $space.dockVisible)
       }

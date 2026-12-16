@@ -95,9 +95,9 @@ private struct ViewActions: View {
       Button("Focus Other Pane") { space?.focusOtherPane() }
         .keyboardShortcut(space?.shortcut("next-tab")).disabled(space?.right == nil)
       Divider()
-      Button("Larger Text") { if let space { space.fontSize = min(26, space.fontSize + 1) } }.keyboardShortcut(space?.shortcut("text-larger"))
-      Button("Smaller Text") { if let space { space.fontSize = max(9, space.fontSize - 1) } }.keyboardShortcut(space?.shortcut("text-smaller"))
-      Button("Actual Size") { space?.fontSize = 14 }.keyboardShortcut(space?.shortcut("text-actual"))
+      Button("Larger Text") { space?.stepTermSize(1) }.keyboardShortcut(space?.shortcut("text-larger"))
+      Button("Smaller Text") { space?.stepTermSize(-1) }.keyboardShortcut(space?.shortcut("text-smaller"))
+      Button("Actual Size") { space?.stepTermSize(0) }.keyboardShortcut(space?.shortcut("text-actual"))
     }
     Divider()
     Button("Reload") { space?.reloadCurrent() }.keyboardShortcut(space?.shortcut("reload"))

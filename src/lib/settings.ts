@@ -11,6 +11,7 @@ export {
   /** @provisional */ markdownBody,
   markdownSection,
   /** @provisional */ playScore,
+  /** @provisional */ PREF_SECTIONS,
   /** @provisional */ prefsBody,
   prefSections,
   /** @provisional */ screenBody,

@@ -137,7 +137,6 @@ final class Workspace: NSObject {
   @ObservationIgnored private var reader: BoardReader?
   var confirmation: WorkerRequest?
   var settings: SettingsPage?
-  var appearance = WindowAppearance.system
   var floorReview: FloorReview?
   var origins: [String: String] = [:]
   var extensionConfirmation: ExtensionRequest?
@@ -187,7 +186,6 @@ final class Workspace: NSObject {
   var creating = false
   /** Bumped as a draft's title arrives, so an open sheet lists it. */
   var draftTitles = 0
-  var fontSize: CGFloat = 14
   var focusToken = 0
   var reload: [Side: Int] = [:]
   @ObservationIgnored var keys: JSValue?
@@ -271,7 +269,7 @@ final class Workspace: NSObject {
              !next.shells.contains(where: { $0.id == id }) { hideShell() }
           disconnected = nil
           board = next
-          if store == nil, !next.waiting.isEmpty || !next.adds.isEmpty { store = ViewerStore.at(address.home) }
+          if store == nil { store = ViewerStore.at(address.home) }
           if refresh { refreshRenderers() }
           if let created = next.worker(opening) {
             opening = nil

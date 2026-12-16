@@ -88,7 +88,12 @@ until you quit.
 ## Config and installed extensions
 
 The buttons at the bottom of the sidebar stay in place as you scroll. Both are also in the app menu.
-[**Config**](config.png) adjusts this window’s appearance, terminal text size, sidebar and dock.
+[**Config**](config.png) adjusts the appearance, terminal text size, sidebar and dock. The scheme and
+the terminal’s text size are yours, not the window’s: Tower Native keeps them in the same record as
+the Tower page and the renderers open in its windows (`tower.prefs`), so a change in one reaches
+the others at once. A separate browser keeps its own. Your code face
+from the Tower page’s settings draws the terminal when this Mac has it, and Motion set to Reduce,
+or the system’s while it is System, stops native’s animations.
 **Reveal** locates this Tower’s config in Finder. **Edit** opens the file in your configured editor.
 
 **Extensions** shows installed versions, source and running status. Search by name, identifier,
@@ -335,4 +340,4 @@ Each web panel host keeps visited web views and four recent shown files mounted 
 reload or close the pane. A file closed or opened on the other side leaves that pane’s cache.
 A worker view appears when the preview supplies the kit members it requires. Views that rely on
 other page features can be used in the **page** renderer. A link to another Tower subject can open
-in the browser. A split, selection and font size belong to the window.
+in the browser. A split and selection belong to the window.

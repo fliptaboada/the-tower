@@ -13,6 +13,9 @@ final class ViewerStore: NSObject, WKNavigationDelegate {
   private(set) var problem: String?
   private(set) var reviewRevision = 0
   private(set) var splitDiff = false
+  /** This viewer's appearance, `tower.prefs`, the record the Tower page and every renderer in these
+   * windows keep too: nil until the page has read it. */
+  private(set) var prefs: ViewerPrefs?
 
   static func at(_ home: URL) -> ViewerStore {
     if let shared, shared.home == home { return shared }
@@ -25,7 +28,9 @@ final class ViewerStore: NSObject, WKNavigationDelegate {
   private final class Listener: NSObject, WKScriptMessageHandler {
     weak var store: ViewerStore?
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-      if let json = message.body as? String {
+      if let change = message.body as? [String: Any], let prefs = change["prefs"] as? [String: Any] {
+        store?.prefs = ViewerPrefs(prefs)
+      } else if let json = message.body as? String {
         store?.layout = json
       } else if let change = message.body as? [String: String] {
         if let layout = change["diff"] { store?.splitDiff = layout == "split" }
@@ -60,6 +65,11 @@ final class ViewerStore: NSObject, WKNavigationDelegate {
       <script type="module">
         const post = value => webkit.messageHandlers.preferences.postMessage(value)
         try {
+          // tower.js keeps the record in this origin's storage, as each renderer here does, and
+          // hears their changes through the storage event.
+          post({ prefs: tower.prefs.get() })
+          tower.prefs.on(prefs => post({ prefs }))
+          window.setPrefs = patch => tower.prefs.set(patch)
           const { DISMISSED_KEY: key } = await import('/lib/viewer.js')
           const { dismissing } = await import('/lib/cards.js')
           const read = async () => (await tower.store.get(key)) ?? []
@@ -154,6 +164,11 @@ final class ViewerStore: NSObject, WKNavigationDelegate {
   func setDiffLayout(split: Bool) async throws {
     _ = try await page.callAsyncJavaScript("diffLayout(layout)", arguments: ["layout": split ? "split" : "unified"],
                                           in: nil, contentWorld: .page)
+  }
+
+  /** Changes some of this viewer's appearance for every page of theirs, as the Tower page's settings do. */
+  func setPrefs(_ patch: [String: Any]) async throws {
+    _ = try await page.callAsyncJavaScript("setPrefs(patch)", arguments: ["patch": patch], in: nil, contentWorld: .page)
   }
 
   func pin(_ id: String, to region: String, on: Bool) async throws {
