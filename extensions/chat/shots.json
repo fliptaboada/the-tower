@@ -49,7 +49,7 @@
     {
       "name": "holds",
       "open": "#$WORKER_1",
-      "size": "1180x620",
+      "size": "450x720",
       "steps": [
         {
           "click": ".pane-tab",

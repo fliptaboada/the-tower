@@ -25,7 +25,8 @@ the line under the box says why: it is working, it asks you something, or one of
 | ![The box under a working worker](shots/working-light.png) | ![The box under a working worker](shots/working-dark.png) |
 
 When someone has typed into the worker's terminal and not sent it, the box won't add to that text. It says so and
-links to the terminal, where you can send that text or clear it.
+links to the terminal, where you can send that text or clear it. In a narrow pane, the message wraps above
+Attach and Send so both buttons stay in reach.
 
 | Light | Dark |
 | --- | --- |
