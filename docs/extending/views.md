@@ -87,6 +87,11 @@ what the viewer does; Tower Native draws one in a worker's tab with its own cont
 part with no `t` it knows, shows its path and what belongs there in place of the view.
 [`examples/extensions/glance`](../../examples/extensions/glance/) is one to copy.
 
+While you change a tree view, `tower extensions restart <id>` reads its folder again and gives its board entry a new
+`startedAt`. Tower Native puts that in the module's URL, so it imports the module anew and redraws the open tab,
+with no restart of the app; the view's state starts over. Only the module the manifest names is imported anew: a
+module it imports keeps the copy loaded first. The tower page draws the change on its next reload.
+
 **The core's views** are modules too, served at `/x/tower/<name>.js`, each an entry of `viewsOf(board)` in
 `/lib/layout.js` (the core's first) with its `module`, `export` and `needs`: a renderer whose kit lends those hosts it
 as it hosts any extension's.
