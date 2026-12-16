@@ -2,6 +2,7 @@ import AppKit
 import Carbon.HIToolbox
 import JavaScriptCore
 import SwiftUI
+import WebKit
 
 /** Named editing keys and physical letter/digit keys, as Tower's shared keymap identifies them. */
 private let physical: [Int: String] = {
@@ -32,25 +33,55 @@ private let physical: [Int: String] = {
 
 enum KeyAction { case send(String), handled, pass }
 
+/** Where a key press lands, as the shared keymap reads it (`Focus`): a terminal, something that types, or the window. */
+enum KeyFocus: String { case terminal, field, page }
+
+/** Commands a held key runs again: moving, stepping through tabs and history, sizing text. */
+private let repeatable: Set<String> = ["next-worker", "prev-worker", "next-tab", "prev-tab", "back", "forward", "text-larger", "text-smaller"]
+
 extension Workspace {
-  /** A WebKit page and the terminal both handle keys before the menu bar gets them.
-   * Resolve these against the current window, including ⌘W before macOS closes it. */
+  /** What holds the keys in `window`. A web page can be typing into a field the window can't see,
+   * so it is a field: only chords with ⌥, ⌃ or ⌘ reach the keymap from it, as from a framed page. */
+  func keyFocus(in window: NSWindow) -> KeyFocus {
+    let responder = window.firstResponder
+    if responder is RuntimeView { return .terminal }
+    if responder is NSText { return .field }
+    var view = responder as? NSView
+    while let at = view {
+      if at is WKWebView { return .field }
+      view = at.superview
+    }
+    return .page
+  }
+
+  /** A key press's keymap command, run: a repeat runs again only what moves or steps. */
+  func runKey(_ command: String, _ event: NSEvent) -> Bool {
+    if event.isARepeat, !repeatable.contains(command) { return true }
+    return run(command)
+  }
+
+  /** The keymap's answer for a key press where focus is (`keyReader` in core.ts), with the config's overrides.
+   * Over a renderer or a browser tab only the Mac app's own commands run: a renderer's page runs the rest itself. */
+  func keymapped(_ event: NSEvent, _ focus: KeyFocus) -> (command: String?, bytes: String?) {
+    guard let keys else { return (nil, nil) }
+    let flags = event.modifierFlags
+    let press: [String: Any] = [
+      "key": event.characters ?? "", "code": physical[Int(event.keyCode)] ?? "",
+      "altKey": flags.contains(.option), "ctrlKey": flags.contains(.control),
+      "shiftKey": flags.contains(.shift), "metaKey": flags.contains(.command),
+    ]
+    guard let result = keys.call(withArguments: [press, focus.rawValue]) else { return (nil, nil) }
+    let bytes = result.forProperty("bytes").flatMap { $0.isString ? $0.toString() : nil }
+    let command = result.forProperty("command").flatMap { $0.isString ? $0.toString() : nil }
+    guard showingWorkers || result.forProperty("app")?.toBool() == true else { return (nil, nil) }
+    return (command, bytes)
+  }
+
+  /** Keys that belong to what is open: the file picker, an editor's find and go-to-line, the
+   * review's steps and saving a file. They act on that thing alone, before the keymap. */
   func navigate(_ event: NSEvent) -> Bool {
     let flags = event.modifierFlags.intersection([.control, .command, .shift, .option])
     guard let code = physical[Int(event.keyCode)] else { return false }
-    if flags == [.command, .shift], code == "KeyD" {
-      if !event.isARepeat { dockVisible.toggle() }
-      return true
-    }
-    if flags == .control, code.hasPrefix("Digit"), let digit = Int(code.suffix(1)) {
-      if digit == 0 { backToWorkers(); return true }
-      let items = destinations
-      if items.indices.contains(digit - 1) { visit(items[digit - 1]); return true }
-    }
-    if code == "Tab", flags == .control || flags == [.control, .shift] {
-      if browserID != nil { cycleTab(flags == .control ? 1 : -1); return true }
-      if showingWorkers, right != nil { focusOtherPane(); return true }
-    }
     if let files = filePicker {
       if (code == "Escape" && flags.isEmpty) || (code == "KeyW" && flags == .command) {
         closeFilePicker()
@@ -98,107 +129,128 @@ extension Workspace {
         if flags == .option { review.navigation.move(step); return true }
       }
     }
-    if showingWorkers, flags == [.command, .shift] {
-      switch code {
-      case "BracketRight": nextWait()
-      case "KeyN" where online: creating = true
-      default: return false
-      }
-      return true
-    }
-    guard flags == .command else { return false }
-    if event.isARepeat, ["KeyT", "KeyW", "KeyR"].contains(code) { return true }
-    switch code {
-    case "Comma": settings = .config; return true
-    case "KeyT": browser.open(nil); return true
-    case "KeyL": focusAddress(); return true
-    case "KeyR": reloadCurrent(); return true
-    default: break
-    }
-    if let id = browserID {
-      switch code {
-      case "KeyW": _ = browser.close(id)
-      case "BracketLeft": browser.tabs[id]?.go("back")
-      case "BracketRight": browser.tabs[id]?.go("forward")
-      default: return false
-      }
-      return true
-    }
-    if code == "BracketLeft", renderer != nil { backToWorkers(); return true }
-    guard showingWorkers else { return false }
-    // SwiftUI can leave the View menu disabled until it is first opened.
-    switch code {
-    case "Digit1": tab(terminal)
-    case "Digit2": tab(brief)
-    case "Digit3": tab(changes)
-    case "Digit4": if let worker { openLatest(worker) }
-    case "Digit5": tab(explorer)
-    case "KeyP" where worker?.offers(explorer) == true: if !event.isARepeat { quickOpenFile() }
-    case "KeyS":
-      guard let files = currentFiles, files.selected != nil else { return false }
+    if flags == .command, code == "KeyS", showingWorkers, let files = currentFiles, files.selected != nil {
       if !event.isARepeat { files.save() }
-    case "KeyW":
-      if let files = currentFiles, let document = files.selected {
-        files.close(document)
-        return true
-      }
-      guard let currentShowing else { return false }
-      closeShowing(currentShowing)
-    case "Backslash": if !event.isARepeat { split() }
-    case "KeyK": sidebar = true; search = true
-    default: return false
+      return true
     }
-    return true
+    return false
   }
 
-  /** Leave regular typing, composition, and unmatched chords to SwiftTerm. */
+  /** In the terminal: its editing commands type their bytes, other commands run, and the rest
+   * (typing, composition, unmatched chords) is SwiftTerm's. Plain keys never reach the keymap
+   * here, where every one of them types. */
   func handle(_ event: NSEvent) -> KeyAction {
-    let action = mappedAction(event)
-    if case .pass = action, navigate(event) { return .handled }
-    return action
+    if !event.modifierFlags.isDisjoint(with: [.shift, .option, .control, .command]) {
+      let (command, bytes) = keymapped(event, .terminal)
+      if let bytes { return .send(bytes) }
+      if let command, runKey(command, event) { return .handled }
+    }
+    return navigate(event) ? .handled : .pass
   }
 
-  private func mappedAction(_ event: NSEvent) -> KeyAction {
-    let flags = event.modifierFlags
-    guard !flags.isDisjoint(with: [.shift, .option, .control, .command]), let keys else { return .pass }
-    let press: [String: Any] = [
-      "key": event.characters ?? "", "code": physical[Int(event.keyCode)] ?? "",
-      "altKey": flags.contains(.option), "ctrlKey": flags.contains(.control),
-      "shiftKey": flags.contains(.shift), "metaKey": flags.contains(.command),
-    ]
-    guard let result = keys.call(withArguments: [press]) else { return .pass }
-    if let bytes = result.forProperty("bytes"), bytes.isString { return .send(bytes.toString()) }
-    guard let name = result.forProperty("command"), name.isString, let command = name.toString() else { return .pass }
+  /** Runs a keymap command by id, as the keys and the menu bar both do: false when it means
+   * nothing here or now, so the key goes on to whoever else takes it. */
+  @discardableResult
+  func run(_ command: String) -> Bool {
+    if command.hasPrefix("dock-"), let n = Int(command.dropFirst(5)) {
+      let items = destinations
+      guard items.indices.contains(n - 1) else { return false }
+      visit(items[n - 1])
+      return true
+    }
     switch command {
     case "sidebar": sidebar.toggle()
     case "palette": sidebar = true; search = true
-    case "leave-terminal": event.window?.makeFirstResponder(nil)
-    case "spawn", "spawn-pick": creating = true
+    case "settings": settings = .config
+    case "leave-terminal": window?.makeFirstResponder(nil)
+    case "spawn", "spawn-pick":
+      guard online, showingWorkers else { return false }
+      creating = true
     case "next-waiting": nextWait()
     case "shell-here":
-      guard let worker else { return .pass }
-      if !event.isARepeat {
-        if shellFocused { hideShell() } else { showShell(for: worker) }
-      }
+      guard let worker else { return false }
+      if shellFocused { hideShell() } else { showShell(for: worker) }
     case "send-home":
-      guard let worker, let action = worker.actions.first(where: { $0.id == worker.offDuty }) else { return .pass }
-      if canManageWorkers, !event.isARepeat { request(action, on: worker) }
+      guard let worker, let action = worker.actions.first(where: { $0.id == worker.offDuty }) else { return false }
+      if canManageWorkers { request(action, on: worker) }
     case "next-worker", "prev-worker":
       let cards = board?.workers.filter(\.onDuty) ?? []
-      guard !cards.isEmpty else { return .pass }
+      guard !cards.isEmpty else { return false }
       let current = cards.firstIndex { $0.id == pane?.workerID } ?? 0
       let delta = command == "next-worker" ? 1 : -1
       select(cards[(current + delta + cards.count) % cards.count])
+    case "dock": dockVisible.toggle()
+    case "workers": backToWorkers()
+    case "next-tab":
+      if browserID != nil { cycleTab(1) } else if showingWorkers, right != nil { focusOtherPane() } else { return false }
+    case "prev-tab":
+      guard browserID != nil else { return false }
+      cycleTab(-1)
+    case "new-tab": browser.open(nil)
+    case "address": focusAddress()
+    case "reload": reloadCurrent()
+    case "close":
+      if let id = browserID { _ = browser.close(id) }
+      else if showingWorkers, let files = currentFiles, let document = files.selected { files.close(document) }
+      else if showingWorkers, let currentShowing { closeShowing(currentShowing) }
+      else { return false }
+    case "back":
+      if let id = browserID { browser.tabs[id]?.go("back") } else if renderer != nil { backToWorkers() } else { return false }
+    case "forward":
+      guard let id = browserID else { return false }
+      browser.tabs[id]?.go("forward")
+    case "split":
+      guard showingWorkers, canSplit else { return false }
+      split()
+    case "quick-open":
+      guard showingWorkers, worker?.offers(explorer) == true else { return false }
+      quickOpenFile()
+    case "latest-shown":
+      guard showingWorkers, let worker, !worker.shown.isEmpty else { return false }
+      openLatest(worker)
+    case "files":
+      guard showingWorkers, worker?.offers(explorer) == true else { return false }
+      tab(explorer)
+    case "text-larger": fontSize = min(26, fontSize + 1)
+    case "text-smaller": fontSize = max(9, fontSize - 1)
+    case "text-actual": fontSize = 14
     default:
       if let worker, let items = board?.adds[worker.subject],
          let action = items.actions.first(where: { $0.pin == command }) {
-        if !event.isARepeat && canRunExtension { request(action, on: items, title: worker.callsign) }
-        return .handled
+        if canRunExtension { request(action, on: items, title: worker.callsign) }
+        return true
       }
-      guard command == terminal || worker?.panels.contains(where: { $0.id == command }) == true else { return .pass }
+      guard showingWorkers, command == terminal || worker?.panels.contains(where: { $0.id == command }) == true else { return false }
       tab(command)
     }
-    return .handled
+    return true
+  }
+}
+
+/** Keys a chord names by code, as a menu item shows them. Letters and digits are themselves. */
+private let menuKeys: [String: KeyEquivalent] = [
+  "Enter": .return, "Escape": .escape, "Tab": .tab, "Space": .space, "Backspace": .delete, "Delete": .deleteForward,
+  "Home": .home, "End": .end, "PageUp": .pageUp, "PageDown": .pageDown,
+  "ArrowUp": .upArrow, "ArrowDown": .downArrow, "ArrowLeft": .leftArrow, "ArrowRight": .rightArrow,
+  "Minus": "-", "Equal": "=", "BracketLeft": "[", "BracketRight": "]", "Backslash": "\\", "Semicolon": ";",
+  "Quote": "'", "Backquote": "`", "Comma": ",", "Period": ".", "Slash": "/",
+]
+
+private let menuModifiers: [String: SwiftUI.EventModifiers] = ["Ctrl": .control, "Alt": .option, "Shift": .shift, "Meta": .command]
+
+extension Workspace {
+  /** A command's first chord as a menu shows and answers it, so the menus follow the keymap and the
+   * config's `keys`: none when it is unbound, or bound to a key a menu can't name (`F5`). */
+  func shortcut(_ command: String) -> KeyboardShortcut? {
+    guard let chord = board?.keys[command]?.first else { return nil }
+    var parts = chord.split(separator: "+", omittingEmptySubsequences: false).map(String.init)
+    // A chord of the plus key itself ends in an empty part after its separator.
+    if chord.hasSuffix("++") || chord == "+" { parts = parts.dropLast(2) + ["+"] }
+    let key = parts.removeLast()
+    let modifiers = parts.reduce(into: SwiftUI.EventModifiers()) { set, name in set.formUnion(menuModifiers[name] ?? []) }
+    if key.count == 1, let character = key.lowercased().first { return KeyboardShortcut(KeyEquivalent(character), modifiers: modifiers) }
+    guard let equivalent = menuKeys[key] else { return nil }
+    return KeyboardShortcut(equivalent, modifiers: modifiers)
   }
 }
 
@@ -220,15 +272,23 @@ struct WindowShortcuts: NSViewRepresentable {
       guard window != nil else { return }
       monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
         guard let self, let window, let space, event.window === window, window.attachedSheet == nil else { return event }
-        if event.keyCode == kVK_ANSI_O,
-           event.modifierFlags.intersection([.control, .command, .shift, .option]) == [.command, .shift],
-           let pane = space.pane {
+        let focus = space.keyFocus(in: window)
+        // The terminal runs the keymap itself (`handle`), its editing keys among it. A new
+        // window needs SwiftUI's openWindow, which only this view holds, so it is taken here.
+        if focus == .terminal {
+          guard !event.modifierFlags.isDisjoint(with: [.option, .control, .command]),
+                space.keymapped(event, focus).command == "new-window", let pane = space.pane else { return event }
           if !event.isARepeat { openWindow?(value: pane) }
           return nil
         }
-        // The terminal checks the user's configured bindings before native shortcuts.
-        if window.firstResponder is RuntimeView { return event }
-        return space.navigate(event) ? nil : event
+        if space.navigate(event) { return nil }
+        guard let command = space.keymapped(event, focus).command else { return event }
+        if command == "new-window" {
+          guard let pane = space.pane else { return event }
+          if !event.isARepeat { openWindow?(value: pane) }
+          return nil
+        }
+        return space.runKey(command, event) ? nil : event
       }
     }
 

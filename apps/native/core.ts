@@ -9,7 +9,7 @@ import { extensionsInOrder } from '/lib/extensions-panel.js'
 import type { BoardMsg, ChangeMsg } from '/lib/client.js'
 import { terminalTheme } from '/lib/design.js'
 import { checkoutDirs, mediaTypeOf, repoName } from '/lib/files.js'
-import { addedCommandOf, commandOf, PANES, type KeyPress, type Keys } from '/lib/keys.js'
+import { addedCommandOf, commandOf, isAppCommand, PANES, type Focus, type KeyPress, type Keys } from '/lib/keys.js'
 import { actionId, actionWords, addedActions, badgeGlyphOf, drawnEntry, exemptionsOf, glyphOf, hashOf, headRanked, isCommand, lineId, offeredIn, pickView, rankedActions, rankedBadges, rankedLines, shownTabHref, viewsOf, type Layout } from '/lib/layout.js'
 import { loop } from '/lib/machine.js'
 import { changesHandlers, changesPath, noChanges, type ChangesEvent } from '/lib/changes.js'
@@ -288,11 +288,14 @@ export const terminalPalette = () => {
 /** Load the library's symbols once, separately from board traffic. */
 export const glyphs = () => ICON
 
+/** The command a key press runs where focus is (`board.keys`, the config's overrides in it), as the page matches
+ * them: the keymap's, then an extension's. A pane's command comes back as its view; a terminal's editing command
+ * as the bytes it types; `app`, whether it is the Mac app's own, which it runs over a renderer's page too. */
 export function keyReader(keys: Keys) {
-  return (event: KeyPress) => {
-    const id = commandOf(keys, event, 'terminal') ?? addedCommandOf(keys, event, 'terminal')
+  return (event: KeyPress, focus: Focus) => {
+    const id = commandOf(keys, event, focus) ?? addedCommandOf(keys, event, focus)
     if (!id) return {}
-    return { command: PANES.find(p => p.command === id)?.view ?? id, bytes: terminalBytes(id) }
+    return { command: PANES.find(p => p.command === id)?.view ?? id, bytes: terminalBytes(id), app: isAppCommand(id) }
   }
 }
 

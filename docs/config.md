@@ -372,6 +372,24 @@ Modifiers match exactly: `Alt+J` doesn't fire on ⌥⇧J. Where a chord fires is
 | `submit` | field | `Meta+Enter`, `Ctrl+Enter` |
 | `cancel-pick` (drop the lines picked for a note) | field | `Escape` |
 
+Tower Native answers the same keymap, these overrides included, in its windows and in its menus' shortcuts, and
+adds commands of its own for what the pages lack, its group `Mac app`. The pages' palette and `?` sheet leave them
+out, and a page ignores them. Over a renderer or a browser tab Tower Native runs only these, leaving the rest to the
+page. A menu shows a command's first chord, none when it is a key a menu can't name (`F5`).
+
+| Command | Scope | Default |
+|---|---|---|
+| `dock` (hide or show the dock) | global | `Meta+Shift+D` |
+| `workers` (back to the workers) | global | `Ctrl+0` |
+| `dock-1` … `dock-9` (the dock's items, in order) | global | `Ctrl+1` … `Ctrl+9` |
+| `next-tab`, `prev-tab` (browser tabs; `next-tab` also crosses a split) | global | `Ctrl+Tab`, `Ctrl+Shift+Tab` |
+| `new-tab`, `address`, `reload` | global | `Meta+T`, `Meta+L`, `Meta+R` |
+| `close` (a browser tab, a file, or a shown tab) | global | `Meta+W` |
+| `back`, `forward` (a browser tab's history; `back` also leaves a renderer) | global | `Meta+BracketLeft`, `Meta+BracketRight` |
+| `split`, `quick-open`, `new-window` | global | `Meta+Backslash`, `Meta+P`, `Meta+Shift+O` |
+| `latest-shown`, `files` | global | `Ctrl+Shift+5`, `Ctrl+Shift+6` |
+| `text-larger`, `text-smaller`, `text-actual` | global | `Meta+Equal`, `Meta+Minus`, `Meta+0` |
+
 `pane-reviews` went at 2.0: a config that holds it is refused, the problem naming the line to write, the chord of
 the reviews extension's view, `"reviews/thread"`, or saying to remove it when `reviews/thread` is set too.
 

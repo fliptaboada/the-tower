@@ -6,7 +6,7 @@
   "in": "tower",
   "status": "accepted",
   "date": "2026-10-21",
-  "reviewed": "2026-12-12",
+  "reviewed": "2026-12-16",
   "refs": ["hub/src/shared/duty.ts#offDutyVerb", "hub/src/shared/palette.ts#paletteEntries", "hub/src/shared/palette.ts#addedEntries", "hub/src/shared/adds.ts#unboundCommands", "hub/src/shared/palette.ts#rankPalette", "hub/src/shared/palette.ts#spawnPickEntries", "hub/src/shared/palette.ts#rankSpawnPick", "hub/src/shared/palette.ts#WEIGHTS", "hub/src/shared/palette.ts#matchScore", "hub/src/shared/waits.ts#heededWaits", "hub/src/shared/verb-words.ts#VERB_WORDS", "hub/src/shared/keymap.ts#COMMANDS", "hub/src/shared/capabilities.ts#CAPABILITIES", "hub/renderers/page/palette.js#palette", "hub/renderers/page/page.js#doPick", "hub/renderers/page/page.js#runAddedAt", "hub/test/palette.test.ts"]
 }
 ---
@@ -20,7 +20,7 @@ same palette, and only the drawing is a renderer's.
 
 **How.**
 - Three kinds of entries ([`paletteEntries`](ref:hub/src/shared/palette.ts#paletteEntries)): **go to** (every worker
-  on duty by callsign, task and floor; floors; shelf entries; drafts), **do** (the global keymap commands by their
+  on duty by callsign, task and floor; floors; shelf entries; drafts), **do** (the global keymap commands but the Mac app's own ([[keymap]]) by their
   `label` with their chords; what the selected worker and its earlier conversations offer, its processes one entry,
   "End <n> processes…", which asks with each listed and is offered only once the worker has stopped (in a turn, or
   watching, its processes are its own work in flight); every floor's verbs; what extensions add to the selected worker, the floors, the board and each floor's items, verbs and

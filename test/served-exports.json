@@ -2144,6 +2144,10 @@
     "/lib/keys.js": {
       "runtime": "browser",
       "values": {
+        "APP_GROUP": {
+          "since": "2.87",
+          "stability": "provisional"
+        },
         "COMMANDS": {
           "since": "2.0"
         },
@@ -2174,6 +2178,10 @@
           "since": "2.0",
           "stability": "provisional"
         },
+        "isAppCommand": {
+          "since": "2.87",
+          "stability": "provisional"
+        },
         "keymapSheetHtml": {
           "since": "2.0"
         },
@@ -2200,6 +2208,10 @@
       "types": {
         "BoardPane": {
           "since": "2.0",
+          "stability": "provisional"
+        },
+        "Focus": {
+          "since": "2.87",
           "stability": "provisional"
         },
         "KeyPress": {
