@@ -70,9 +70,10 @@ the controlling window resizes the grid as you move. The other window scales to 
 The **…** menu includes **Open in Browser**.
 
 Drag one or more local files from Finder onto a live terminal. The pane outlines the drop target.
-Dropping takes control and pastes the paths in order. You decide when to press Return. The runtime
-can recognize a pasted image path when it supports bracketed paste. The [shell quotes paths](drop.png)
-with spaces and punctuation. Names containing line breaks or control characters are refused.
+Tower copies each file locally so the runtime can read it, even when macOS grants access only to
+Tower. This also works for screenshot thumbnails. The terminal takes control and pastes the paths
+of the copies in order. You decide when to press Return. Edits to a copy leave the original
+unchanged. Drop regular files up to 20 MB each. Folders are refused.
 
 ## Floors, pins and the menu bar
 

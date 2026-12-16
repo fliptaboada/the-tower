@@ -107,6 +107,38 @@ enum TerminalTopic {
   }
 }
 
+/** A dropped file, copied through `upload` as the web terminal copies one, so the PTY
+ * gets a path its runtime can read. A drop grants its files to this app alone: a
+ * screenshot thumbnail lives in the temp folder's `TemporaryItems`, and a file on the
+ * Desktop sits behind the user's privacy settings, both "Operation not permitted" to
+ * the runtime. The bytes are read while the drop is handled. */
+private struct DroppedFile {
+  /** `UPLOAD_LIMIT` in src/shared/uploads.ts: checked before a file is read. */
+  private static let limit = 20_000_000
+
+  let name: String
+  let bytes: Data
+
+  init(_ file: URL) throws {
+    let values = try file.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+    guard values.isRegularFile == true, let size = values.fileSize else {
+      throw Problem("\(file.lastPathComponent) is a folder or not a regular file. Drop files only.")
+    }
+    guard size <= Self.limit else {
+      throw Problem("\(file.lastPathComponent) is \(size / 1_000_000) MB: the tower takes files up to 20 MB")
+    }
+    name = file.lastPathComponent
+    bytes = try Data(contentsOf: file)
+  }
+
+  /** Where the tower copied it. */
+  func upload(_ tower: Tower) async throws -> String {
+    struct Uploaded: Decodable { let path: String }
+    let reply = try await tower.post("upload", ["name": name, "data": bytes.base64EncodedString()])
+    return try JSONDecoder().decode(Uploaded.self, from: reply).path
+  }
+}
+
 /** The host and terms daemons own the PTYs. The surface watches one mux topic at a time. */
 final class TerminalSurface: NSView, TerminalViewDelegate {
   private let tower: Tower
@@ -211,25 +243,28 @@ final class TerminalSurface: NSView, TerminalViewDelegate {
     return sender.draggingSourceOperationMask.contains(.copy) && pasteDroppedFiles(sender.draggingPasteboard)
   }
 
-  /** Finder already supplies local paths. Paste each one separately, just like the
+  /** Copy each dropped file and paste the copies' paths separately, just like the
    * web terminal, leaving the clipboard and the user's Return key alone. */
   func pasteDroppedFiles(_ board: NSPasteboard) -> Bool {
     guard let view = dropTarget, let input = view.terminalInputStateSnapshot(),
           let files = board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL],
           !files.isEmpty else { return false }
-    let paths = files.map(\.path)
-    // A newline in a filename would submit input on an unbracketed terminal.
-    guard paths.allSatisfy({ path in
-      !path.contains(where: \.isNewline) && !path.unicodeScalars.contains { $0.properties.generalCategory == .control }
-    }) else {
-      report("A file path contains a line break or control character. Rename it before dropping it here.")
-      return false
-    }
+    // Read every file here, while handling the drop: its grant is this app's alone.
+    let dropped: [DroppedFile]
+    do { dropped = try files.map(DroppedFile.init) }
+    catch { report(error.localizedDescription); return false }
     view.press?()
     window?.makeFirstResponder(view)
-    for (i, path) in paths.enumerated() {
-      if i > 0 { view.pasteText(" ") }
-      view.pasteText(topic.droppedPath(path, bracketed: input.bracketedPasteMode))
+    Task { @MainActor [weak self, tower, topic] in
+      do {
+        var paths: [String] = []
+        for file in dropped { paths.append(try await file.upload(tower)) }
+        guard let self, let view = self.dropTarget else { return }
+        for (i, path) in paths.enumerated() {
+          if i > 0 { view.pasteText(" ") }
+          view.pasteText(topic.droppedPath(path, bracketed: input.bracketedPasteMode))
+        }
+      } catch { self?.report(error.localizedDescription) }
     }
     return true
   }

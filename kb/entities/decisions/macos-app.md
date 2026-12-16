@@ -14,6 +14,7 @@
     "hub/apps/native/core.ts#changesReader", "hub/apps/native/source.ts#diff", "hub/apps/native/Sources/SourcePaint.swift", "hub/apps/native/Sources/FilesTree.swift#FilesTree", "hub/apps/native/Sources/FilesQuickOpen.swift#FileIndex", "hub/apps/native/Sources/FilesArticle.swift#FilesArticle", "hub/apps/native/Sources/FilesPicture.swift#FilesPicture",
     "hub/apps/native/Sources/SourceEditors.swift#SourceEditors", "hub/apps/native/Sources/FilesPane.swift#FilesPane", "hub/apps/native/Sources/FilesModel.swift#WorkerFiles", "hub/apps/native/Sources/FilesDisk.swift#FilesDisk", "hub/apps/native/Sources/FilesGutter.swift#FilesGutter",
     "hub/scripts/build-native.ts", "hub/apps/native/Sources/Workspace.swift#Workspace", "hub/apps/native/Sources/Transport.swift#Tower", "hub/apps/native/Sources/Terminal.swift#TerminalSurface", "hub/apps/native/core.ts#boardReader", "hub/apps/native/core.ts#crewsOn", "hub/apps/native/Sources/Sidebar.swift#Sidebar", "hub/apps/native/Sources/WorkerMenu.swift#WorkerMenu", "hub/apps/native/core.ts#workerActions", "hub/apps/native/Sources/ViewerStore.swift#ViewerStore", "hub/apps/native/core.ts#terminalReader", "hub/src/shared/term-view.ts#termHandlers", "hub/src/shared/termkeys.ts#terminalBytes", "hub/apps/native/Sources/WebPane.swift#WebPane", "hub/apps/native/panel.html",
+    "hub/apps/native/Sources/Terminal.swift#DroppedFile",
     "hub/apps/native/Sources/Sidebar.swift#SidebarCards", "hub/apps/native/Sources/WorkerLifecycle.swift#WorkerFloat", "hub/apps/native/Sources/WorkerLifecycle.swift#WorkerHeaderActions", "hub/apps/native/Sources/WorkerConfirmation.swift#WorkerConfirmationDialog",
     "hub/apps/native/core.ts#contributions", "hub/apps/native/Sources/Contributions.swift#ExtensionMenu", "hub/apps/native/Sources/Contributions.swift#HeaderContributions", "hub/apps/native/Sources/CommandHost.swift#CommandHost", "hub/apps/native/command.html", "hub/apps/native/Sources/ShellPane.swift#ShellPane",
     "hub/apps/native/core.ts#floorMenu", "hub/apps/native/Sources/FloorMenu.swift#FloorMenu", "hub/apps/native/core.ts#spawnSheet", "hub/apps/native/Sources/NewWorker.swift#NewWorker", "hub/apps/native/core.ts#sidebarPins", "hub/apps/native/Sources/PinnedSection.swift#PinnedSection", "hub/apps/native/Sources/Settings.swift#SettingsDialogs", "hub/apps/native/core.ts#menuWait", "hub/apps/native/Sources/StatusItem.swift#StatusItem",
@@ -192,8 +193,11 @@ follows the workspace edge while the dock is visible, leaving the terminal grid 
 The [AppKit terminal](ref:hub/apps/native/Sources/Terminal.swift#TerminalSurface) presents the runtime’s
 actual PTY over `/mux`. It executes the [same rules](ref:hub/src/shared/term-view.ts#termHandlers) for
 watching, taking control and resizing as the [[web-tower]]. This matters when both clients show one worker.
-The terminal accepts local file URLs only while connected to a live PTY. A drop takes control
-and pastes the paths without Return. Bracketed worker pastes preserve literal paths, while
+The terminal accepts local file URLs only while connected to a live PTY. It reads each
+[dropped file](ref:hub/apps/native/Sources/Terminal.swift#DroppedFile) while macOS grants the app
+access, accepting regular files up to 20 MB each. The existing `upload` verb makes a local copy
+the runtime can read. A drop takes control and pastes the copies’ paths in order without Return.
+Bracketed worker pastes preserve literal paths, while
 shells get quoted words. Contiguous input effects share an ordered write, flushed before a resize
 or close, so a wheel gesture can send several mouse reports together.
 Each [workspace](ref:hub/apps/native/Sources/Workspace.swift#Workspace) has one worker selection.
