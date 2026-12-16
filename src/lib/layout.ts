@@ -18,6 +18,7 @@ export {
   rankedActions,
   /** @provisional */ rankedBadges,
   rankedLines,
+  startedUrl,
   viewGlyphOf,
 } from '../shared/adds.ts'
 export {

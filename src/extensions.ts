@@ -167,11 +167,17 @@ export const discover = (config: Config, root = BUNDLED_DIR): Found[] => {
 /** The renderers the extensions the config would accept contribute, as a process with no running tower reads them. */
 export const contributedIn = (config: Config): Contributed => contributedRenderers(resolve(discover(config), config, API_VERSION).accepted.values())
 
-/** The newest modification time of any file below `dir` (epoch ms), dot files and `node_modules` aside: a code edit moves it. */
-export const newestIn = (dir: string): number =>
-  readdirSync(dir, { withFileTypes: true })
+/**
+ * Each file below `dir`, dot files and `node_modules` aside, as its path below `dir`, size and modification time (epoch
+ * ms), in path order: a code edit changes it, and so does a file added, removed or renamed.
+ */
+export const filesIn = (dir: string, below = ''): string[] =>
+  readdirSync(path.join(dir, below), { withFileTypes: true })
     .filter((entry) => !entry.name.startsWith('.') && entry.name !== 'node_modules')
-    .reduce((newest, entry) => {
-      const full = path.join(dir, entry.name)
-      return Math.max(newest, entry.isDirectory() ? newestIn(full) : statSync(full).mtimeMs)
-    }, 0)
+    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+    .flatMap((entry) => {
+      const rel = path.join(below, entry.name)
+      if (entry.isDirectory()) return filesIn(dir, rel)
+      const stat = statSync(path.join(dir, rel))
+      return [`${rel} ${stat.size} ${stat.mtimeMs}`]
+    })

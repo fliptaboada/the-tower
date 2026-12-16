@@ -7,7 +7,7 @@
   "status": "accepted",
   "date": "2026-12-16",
   "reviewed": "2026-12-16",
-  "refs": ["hub/src/shared/tree.ts#TreePart", "hub/src/shared/tree.ts#Act", "hub/src/shared/tree.ts#treeOf", "hub/src/shared/tree.ts#partAt", "hub/src/shared/tree-view.ts#treeRunner", "hub/src/shared/tree-view.ts#treeMount", "hub/src/shared/tree-view.ts#hostTrees", "hub/src/shared/tree-view.ts#partHtml", "hub/src/shared/extensions.ts#ExtensionViewEntry", "hub/src/shared/extensions.ts#ExtensionView", "hub/src/bridge/extensions.ts#registry", "hub/apps/native/core.ts#treeModule", "hub/apps/native/core.ts#widgetOf", "hub/apps/native/Sources/Trees.swift#TreeRow", "hub/apps/native/Sources/Sidebar.swift", "hub/src/lib/view.ts", "hub/apps/native/core.ts", "hub/apps/native/Sources/Trees.swift#TreeHost", "hub/apps/native/Sources/Trees.swift#TreeView", "hub/apps/native/Sources/Panes.swift", "hub/examples/extensions/glance/client/glance.js", "hub/docs/extending/views.md"],
+  "refs": ["hub/src/shared/tree.ts#TreePart", "hub/src/shared/tree.ts#Act", "hub/src/shared/tree.ts#treeOf", "hub/src/shared/tree.ts#partAt", "hub/src/shared/tree-view.ts#treeRunner", "hub/src/shared/tree-view.ts#treeMount", "hub/src/shared/tree-view.ts#hostTrees", "hub/src/shared/tree-view.ts#partHtml", "hub/src/shared/extensions.ts#ExtensionViewEntry", "hub/src/shared/extensions.ts#ExtensionView", "hub/src/bridge/extensions.ts#registry", "hub/src/shared/adds.ts#startedUrl", "hub/src/shared/view-host.ts#viewHost", "hub/apps/native/core.ts#widgetOf", "hub/apps/native/Sources/Trees.swift#TreeRow", "hub/apps/native/Sources/Sidebar.swift", "hub/src/lib/view.ts", "hub/apps/native/core.ts", "hub/apps/native/Sources/Trees.swift#TreeHost", "hub/apps/native/Sources/Trees.swift#TreeView", "hub/apps/native/Sources/Panes.swift", "hub/examples/extensions/glance/client/glance.js", "hub/docs/extending/views.md"],
   "links": [
     { "to": "extensions", "verb": "extends", "carries": "views.<v>.tree, a render export beside the Mount" },
     { "to": "macos-app", "verb": "drawn by", "carries": "a worker tab's tree, with SwiftUI controls" },
@@ -41,9 +41,13 @@ needs a second JavaScript host, and only plain trees and plain events cross betw
   source (`/x/<cap>/<module>` and the render export). [`TreeView`](ref:hub/apps/native/Sources/Trees.swift#TreeView)
   draws it with SwiftUI controls and the theme's tones.
 - *Reloading.* A page imports a module once. The board says when each extension's running instance started
-  (`startedAt`, from its start's [outcome](ref:hub/src/bridge/extensions.ts#registry)), and a restart reads its
-  folder again, so [the module's URL](ref:hub/apps/native/core.ts#treeModule) names it: `tower extensions restart`
-  re-imports the module and redraws an open tab, with no app restart.
+  (`startedAt`, from its start's [outcome](ref:hub/src/bridge/extensions.ts#registry)), and a restart, on a save in
+  its folder or `tower extensions restart`, reads its folder again ([[extensions]]), so
+  [the module's URL](ref:hub/src/shared/adds.ts#startedUrl) names it. Tower Native re-imports the module and redraws
+  an open tab or row, with no app restart; [the view host](ref:hub/src/shared/view-host.ts#viewHost) of the tower page and
+  every renderer built on it sees the new `startedAt` on the next board, imports the module again and mounts the
+  open view afresh, handing it what it kept (`Mounted.kept`) as `ctx.kept`. A tree's own state is in its runner's
+  memory and starts over.
 - *Rows.* A tree view that opts into `card.widget` draws under each worker's row in the sidebar. The page mounts it
   like any row view, and treeMount tightens its spacing at `row` scale. Native's core picks it as the page's region
   does ([`widgetOf`](ref:hub/apps/native/core.ts#widgetOf)), and

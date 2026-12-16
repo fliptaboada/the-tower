@@ -163,8 +163,10 @@ which the tower starts beside its own pieces. Bundled ones live in the checkout'
 turned off; the config adds others by id. `tower extensions` lists each with its state and problems, `tower doctor`
 says what keeps one from starting, and `GET /schema` serves the manifest's JSON Schema as `extension`. An edit here is
 taken without a restart: an extension the edit leaves unchanged keeps running, and a changed one restarts with what
-depends on it. A code edit is not an edit here: `tower extensions restart <id>` takes it, restarting the extension with what
-depends on it; a page already open keeps its client modules until it reloads.
+depends on it. A code edit is not an edit here: a save in the folder of an extension the config adds restarts it with
+what depends on it, and `tower extensions restart <id>` does the same on request, for a bundled one too. A page already
+open imports its client modules again once it restarts
+([Extensions](extending/extensions.md#extensions)).
 
 | Key | Takes | Unset |
 |---|---|---|

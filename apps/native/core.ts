@@ -10,7 +10,7 @@ import type { BoardMsg, ChangeMsg } from '/lib/client.js'
 import { terminalTheme } from '/lib/design.js'
 import { checkoutDirs, mediaTypeOf, repoName } from '/lib/files.js'
 import { addedCommandOf, commandOf, isAppCommand, keysLabel, PANES, type Focus, type KeyPress, type Keys } from '/lib/keys.js'
-import { actionId, actionWords, addedActions, commandUrl, badgeGlyphOf, drawnEntry, exemptionsOf, glyphOf, hashOf, headRanked, isCommand, lineId, offeredIn, ordered as layoutOrdered, pickView, rankedActions, rankedBadges, rankedLines, shownTabHref, viewsOf, type Layout } from '/lib/layout.js'
+import { actionId, actionWords, addedActions, badgeGlyphOf, drawnEntry, exemptionsOf, glyphOf, hashOf, headRanked, isCommand, lineId, offeredIn, ordered as layoutOrdered, pickView, rankedActions, rankedBadges, rankedLines, shownTabHref, startedUrl, viewsOf, type Layout } from '/lib/layout.js'
 import { loop } from '/lib/machine.js'
 import { changesHandlers, changesPath, noChanges, type ChangesEvent } from '/lib/changes.js'
 import { branchPlaceholder, callsignRefusal, cutLine, cutNameOf, cutWhy, defaultWhere, effortsOn, formFields, joinable, modelNote, promptPlaceholder, spawnCall, spawnDefaults, spawnSummaryHtml, type SpawnForm, type Where } from '/lib/spawn.js'
@@ -206,12 +206,6 @@ function menuWait({ id, key, since, call, asked }: Board['waiting'][number]) {
   return wait
 }
 
-/** A tree view's module URL, naming when the extension providing `cap` last started: a restart imports it anew. */
-const treeModule = (board: Board, cap: string, module: string) => {
-  const started = board.extensions.find(e => e.provides === cap && e.state === 'started')?.startedAt
-  return started === undefined ? commandUrl(cap, module) : `${commandUrl(cap, module)}?started=${started}`
-}
-
 /** The region of a worker's tabs, as the Tower page declares it. */
 const PANES_REGION: Parameters<typeof offeredIn>[1] = { id: 'card.panes', subject: 'card', holds: ['views'], scale: 'pane' }
 
@@ -225,7 +219,7 @@ const WIDGET_REGION: Parameters<typeof offeredIn>[1] = { id: 'card.widget', subj
 const widgetOf = (board: Board, views: ReturnType<typeof viewsOf>, layout: Layout, subject: Subject) => {
   const offered = offeredIn(views, WIDGET_REGION, layout, [], subject).filter(v => v.tree && v.module)
   const v = pickView(board, offered, layout['card.widget']?.order, subject)
-  return v?.tree && v.module ? { id: v.id, label: v.words.label, tree: { module: treeModule(board, v.cap, v.module), export: v.tree, cap: v.cap } } : undefined
+  return v?.tree && v.module ? { id: v.id, label: v.words.label, tree: { module: startedUrl(board, v.cap, v.module), export: v.tree, cap: v.cap } } : undefined
 }
 
 function windowOf(board: Board, viewer: string, layout: Layout) {
@@ -253,7 +247,7 @@ function windowOf(board: Board, viewer: string, layout: Layout) {
           id: v.id, label: v.words.label,
           // A tree view (`tree`), which native draws itself from the tree its module renders. Its URL names when its
           // extension last started, so a restart (its folder read again) imports the module anew and redraws it.
-          tree: v.tree && v.module ? { module: treeModule(board, v.cap, v.module), export: v.tree, cap: v.cap } : undefined,
+          tree: v.tree && v.module ? { module: startedUrl(board, v.cap, v.module), export: v.tree, cap: v.cap } : undefined,
         }))
       const prompt = current(c)?.prompt
       const gist = gistOf(c)
