@@ -191,8 +191,12 @@ A native diff preview stops at 12,000 rows or one million units. To use another 
   **Open in New Window**, **Open in Editor** or **Copy Path**. Links offer **Copy Link**.
 - **⌘W** closes the focused file tab in this window. **Shown** opens the overview.
   The arrow beside the count lists every file, including ones you closed.
-- A new file leaves your current view and keyboard focus alone. When the worker shows the same
-  path again, its open tab updates in place. A previously closed tab reappears.
+- When the worker you’re viewing shows a file, it opens automatically. In a split with Terminal
+  focused, the file opens on the other side and you can keep typing. Showing the same path again
+  brings its tab back to the front, even if you closed it.
+- Scroll over the tabs to move sideways. Files appear beside **Shown** and new browser tabs
+  appear beside **+**, which stays in reach as you scroll. Opening a tab brings it into view.
+  [Before and after in narrow and split layouts](shown-strip.png).
 
 ## Dock and browser
 

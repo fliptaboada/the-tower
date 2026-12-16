@@ -16,7 +16,7 @@
     "hub/scripts/build-native.ts", "hub/apps/native/Sources/Workspace.swift#Workspace", "hub/apps/native/Sources/Transport.swift#Tower", "hub/apps/native/Sources/Terminal.swift#TerminalSurface", "hub/apps/native/core.ts#boardReader", "hub/apps/native/core.ts#crewsOn", "hub/apps/native/Sources/Sidebar.swift#Sidebar", "hub/apps/native/Sources/WorkerMenu.swift#WorkerMenu", "hub/apps/native/core.ts#workerActions", "hub/apps/native/Sources/ViewerStore.swift#ViewerStore", "hub/apps/native/core.ts#terminalReader", "hub/src/shared/term-view.ts#termHandlers", "hub/src/shared/termkeys.ts#terminalBytes", "hub/apps/native/Sources/WebPane.swift#WebPane", "hub/apps/native/panel.html",
     "hub/apps/native/core.ts#contributions", "hub/apps/native/Sources/Contributions.swift#ExtensionMenu", "hub/apps/native/Sources/Contributions.swift#HeaderContributions", "hub/apps/native/Sources/CommandHost.swift#CommandHost", "hub/apps/native/command.html", "hub/apps/native/Sources/ShellPane.swift#ShellPane",
     "hub/apps/native/core.ts#floorMenu", "hub/apps/native/Sources/FloorMenu.swift#FloorMenu", "hub/apps/native/core.ts#spawnSheet", "hub/apps/native/Sources/NewWorker.swift#NewWorker", "hub/apps/native/core.ts#sidebarPins", "hub/apps/native/Sources/PinnedSection.swift#PinnedSection", "hub/apps/native/Sources/Settings.swift#SettingsDialogs", "hub/apps/native/core.ts#menuWait", "hub/apps/native/Sources/StatusItem.swift#StatusItem",
-    "hub/apps/native/Sources/Panes.swift#WorkerPanes", "hub/apps/native/Sources/Panes.swift#WindowBar", "hub/apps/native/Sources/Panes.swift#WorkerHeader", "hub/apps/native/Sources/Shown.swift#ShownTabs", "hub/apps/native/Sources/Dock.swift#NativeDock", "hub/apps/native/Sources/Dock.swift#DockCorner", "hub/apps/native/Sources/BrowserPane.swift#BrowserBar", "hub/apps/native/Sources/BrowserPane.swift#BrowserHeader", "hub/apps/native/Sources/TabIcons.swift#TabIcons", "hub/apps/native/Sources/WebExtensions.swift#WebExtensions", "hub/apps/native/Sources/BrowserExtensionSettings.swift#BrowserExtensionSettings"]
+    "hub/apps/native/Sources/Panes.swift#WorkerPanes", "hub/apps/native/Sources/Panes.swift#WindowBar", "hub/apps/native/Sources/Panes.swift#WorkerHeader", "hub/apps/native/Sources/Shown.swift#ShownTabs", "hub/apps/native/Sources/Shown.swift#StripScroller", "hub/apps/native/Sources/Dock.swift#NativeDock", "hub/apps/native/Sources/Dock.swift#DockCorner", "hub/apps/native/Sources/BrowserPane.swift#BrowserBar", "hub/apps/native/Sources/BrowserPane.swift#BrowserHeader", "hub/apps/native/Sources/TabIcons.swift#TabIcons", "hub/apps/native/Sources/WebExtensions.swift#WebExtensions", "hub/apps/native/Sources/BrowserExtensionSettings.swift#BrowserExtensionSettings"]
 }
 ---
 **Problem.** The tower lives in a browser tab, one among many: no Dock icon or window of its own, and it is gone with
@@ -171,8 +171,12 @@ view open on the other side is dimmed. The shared file tabs move into the header
 their destination. File tabs and keyboard shortcuts open beside Terminal or in the focused pane
 if neither pane holds Terminal.
 [Shown tabs](ref:hub/apps/native/Sources/Shown.swift#ShownTabs) use the board’s showing subjects,
-newest first. A new showing of the same target replaces its open tab. Closing one hides the tab
-in this window and leaves it in the worker’s overview.
+newest first. New showings for the visible worker open where file tabs open and leave focus in
+Terminal when it occupies the other pane. A new showing of the same target replaces its tab.
+Closing a tab hides it in this window and leaves it in the worker’s overview.
+The [scroller](ref:hub/apps/native/Sources/Shown.swift#StripScroller) measures the selected tab after
+layout and scrolls just enough to reveal it. A wheel or swipe moves the strip sideways and
+releases the selection until another tab opens or the strip resizes.
 
 The native [Changes pane](ref:hub/apps/native/Sources/ChangesPane.swift#ChangesPane) uses the
 [shared Changes machine](ref:hub/apps/native/core.ts#changesReader) for polls, turn ends and a
