@@ -2,7 +2,8 @@
 
 Window layouts: the whole window as a file. A layout is a tree of rows, columns and stacks whose panes are a part of
 the renderer, such as the tower page's sidebar, or a view on a subject: a worker, a floor, anything a view draws. Each
-renderer shows the one its setting names, and redraws when the file or the setting changes.
+renderer shows the one its setting names, and redraws when the file or the setting changes. Layouts are meant to be
+written by a worker on request ("make my main view a trello board"): the `tower:customize` skill is the recipe.
 
 ## What it adds
 
@@ -10,11 +11,8 @@ renderer shows the one its setting names, and redraws when the file or the setti
   - `default.json`, the page's own window drawn as a layout;
   - `focus.json`, the main pane alone;
   - `beside.json`, the selected worker's Changes and Brief in a stack beside the main pane.
-- **The setting** `extensions.layouts.settings.page`: the id of the layout the tower page shows. Left out, the page
-  draws its own window, as without this extension. It is in Settings → Layout. Tower Native has its own setting,
-  `native`, which it doesn't read yet.
-- **Window layout** in the palette (`layouts/pick`): every layout with a **Use** button, and the page's own window. A
-  tree view, so a native renderer draws it with its own controls.
+- **The settings** `extensions.layouts.settings.page` and `.native`: the id of the layout the tower page and Tower
+  Native show. Left out, each draws its own window, as without this extension. `tower config` sets them.
 
 ## A layout's file
 
@@ -34,17 +32,18 @@ renderer shows the one its setting names, and redraws when the file or the setti
 
 - `row` and `column` split their room by `sizes`, one weight per child (even when left out).
 - `stack` shows one pane under its tabs, `open` the one shown first.
-- `part` is one of the renderer's parts. The tower page has `sidebar` and `main` (the main pane, with the shells under
-  it). Each part is placed at most once; a part a layout leaves out isn't drawn.
+- `part` is one of the renderer's parts. The tower page and Tower Native both have `sidebar` and `main` (the main
+  pane, with the shells under it). Each part is placed at most once; a part a layout leaves out isn't drawn.
 - `view` is a view on `of`: a subject key (`card:<session id>`, `floor:<id>`), or `selected`, the worker the viewer
-  selects. `view` names the view; left out, the page picks one for the subject at pane scale.
+  selects. `view` names the view; left out, the renderer picks one for the subject at pane scale. Tower Native draws a
+  tree view on any subject, and a worker's other views in a web pane; a worker's terminal and files stay in its main
+  pane, one of each per window.
 
-`windowLayoutOf` in `/lib/layout.js` checks a file and fails at the first wrong node, naming its path. The page then
-keeps the last good layout drawn and says the problem above it; with none drawn yet, it draws its own window and says
-the problem in the sidebar's notes. `winSplit`, `winClose`, `winResize`, `winSwap` and `winPlace` edit a tree over
-paths, for a renderer that lets the viewer rearrange it.
+`windowLayoutOf` in `/lib/layout.js` checks a file and fails at the first wrong node, naming its path. A renderer
+then keeps the last good layout drawn and says the problem above it; with none drawn yet, it draws its own window and
+says the problem (the page in the sidebar's notes, Tower Native above the window).
 
 ## Writing one
 
 Keep a new one with `tower keep layouts mine.json`, or copy a shipped one with `tower own <tag>` and edit it in place.
-Every page showing it redraws on each save. A worker does the same when asked to arrange the window.
+Every window showing it redraws on each save. A worker does the same when asked to arrange the window.
