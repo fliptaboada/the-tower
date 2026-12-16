@@ -104,11 +104,6 @@ actor BoardReader {
   /** A worker started on the sheet: the draft it was open on is deleted. */
   func spawnStarted() async throws { _ = try await awaiting("spawnStarted", []) }
 
-  /** What the page toasts after a start: the worktree it cut, or nothing. */
-  func spawned(_ reply: Data) -> String {
-    read.invokeMethod("spawned", withArguments: [String(decoding: reply, as: UTF8.self)])?.toString() ?? ""
-  }
-
   func follow(_ stream: Events) async throws {
     defer { stream.close() }
     for try await line in stream.lines {
@@ -650,13 +645,12 @@ final class Workspace: NSObject {
   /** Toasts `text`, in place of any toast showing; told again, it shows anew. */
   func toast(_ text: String) { told = Told(text: text) }
 
-  /** Sends the exact call the shared form built, then follows the worker in. */
+  /** Sends the exact call the shared form built, then follows the worker in: its arrival is the confirmation, and its
+   * terminal's footer says where it works. */
   func start(_ request: SpawnSheet.Request) async throws {
     guard let tower, let reader, online else { throw Problem("Reconnect to Tower before starting a worker.") }
     let reply = try await tower.postJSON(request.route, Data(request.body.utf8))
     try selectArriving(reply)
-    let line = await reader.spawned(reply)
-    if !line.isEmpty { notice = line }
     creating = false
     // The worker is on its way: the draft the sheet was open on goes, as the page deletes it.
     do { try await reader.spawnStarted() }

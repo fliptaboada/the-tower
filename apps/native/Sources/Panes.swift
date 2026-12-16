@@ -493,9 +493,13 @@ private struct PaneView: View {
                    openLink: { url, modifiers in space.openLink(url, modifiers: modifiers, from: card.id) },
                    report: { space.issue = $0 })
         .padding(.horizontal, 15).padding(.vertical, 13)
-      HStack(spacing: 8) {
-        Image(systemName: "arrow.triangle.branch")
-        Text(card.branch).lineLimit(1).truncationMode(.middle).help(card.cwd)
+      HStack(spacing: 12) {
+        if !card.branch.isEmpty {
+          copyable(card.branch, icon: "arrow.triangle.branch", help: "Copy the branch · \(card.cwd)")
+        }
+        if !card.worktreeName.isEmpty {
+          copyable(card.worktreeName, icon: "folder", help: "Copy the worktree’s name · \(card.cwd)")
+        }
         Spacer(minLength: 6)
         ViewThatFits(in: .horizontal) {
           HStack(spacing: 12) {
@@ -517,6 +521,21 @@ private struct PaneView: View {
       .padding(.horizontal, 16).frame(height: 32).background(.white.opacity(0.04)).help(mode.text)
     }
     .background(scheme.terminalSurface, ignoresSafeAreaEdges: [])
+  }
+
+  /** A footer fact that copies itself on click, saying so in a toast. */
+  private func copyable(_ text: String, icon: String, help: String) -> some View {
+    Button {
+      NSPasteboard.general.clearContents()
+      NSPasteboard.general.setString(text, forType: .string)
+      space.toast("Copied \(text)")
+    } label: {
+      HStack(spacing: 6) {
+        Image(systemName: icon)
+        Text(text).lineLimit(1).truncationMode(.middle)
+      }.contentShape(Rectangle())
+    }
+    .buttonStyle(.plain).help(help)
   }
 
   private func web(active: Bool) -> some View {

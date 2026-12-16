@@ -4,6 +4,8 @@ import JavaScriptCore
 struct Worker: Decodable, Identifiable, Equatable {
   let id, callsign, project, floor, runtime, cwd, branch: String
   let title, status, rawStatus, word, attention, worktree: String
+  /** The worktree it works in, by name; empty in a main checkout. */
+  let worktreeName: String
   let live, onDuty, askAnswers: Bool
   let actions: [Action]
   let offDuty: String?

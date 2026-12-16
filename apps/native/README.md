@@ -51,6 +51,9 @@ if needed. Closing the app leaves workers running.
   Choosing another worker switches both panes together. Drag the divider to resize or double-click
   to split evenly. Your proportions survive trips to a renderer or a browser tab.
   Use **⌘⇧O** or **Open in New Window** to see a second worker.
+- The terminal's footer names the worker's branch and, in a worktree, the worktree. Click either to
+  copy it. Brief confirmations, such as a copy or a resume, appear as a toast under the toolbar that
+  fades after four seconds and stays while the pointer is on it.
 - If the terminal has an unsent draft, [Brief shows a warning above Attach and Send](narrow.png)
   in a narrow pane. Return to the terminal to finish or clear the draft.
 - **New Worker** opens the [new worker sheet](new-worker.png). Hover over a floor and click **+** to start there.
