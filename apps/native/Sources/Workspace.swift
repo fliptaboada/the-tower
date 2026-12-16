@@ -104,11 +104,6 @@ actor BoardReader {
   /** A worker started on the sheet: the draft it was open on is deleted. */
   func spawnStarted() async throws { _ = try await awaiting("spawnStarted", []) }
 
-  /** What the page toasts after a start: the worktree it cut, or nothing. */
-  func spawned(_ reply: Data) -> String {
-    read.invokeMethod("spawned", withArguments: [String(decoding: reply, as: UTF8.self)])?.toString() ?? ""
-  }
-
   func follow(_ stream: Events) async throws {
     defer { stream.close() }
     for try await line in stream.lines {
@@ -142,7 +137,10 @@ final class Workspace: NSObject {
   var extensionConfirmation: ExtensionRequest?
   var runningExtension = false
   var command: CommandHost?
+  /** Words to read, such as a tidy's report or an extension's message: a bar that stays until dismissed. */
   var notice: String?
+  /** A few words on what just happened, out of sight otherwise: the toast under the toolbar (`toast(_:)`). */
+  var told: Told?
   var shellID: String?
   var shellFocused = false
   var openingShell = false
@@ -348,7 +346,7 @@ final class Workspace: NSObject {
     guard let tower else { return }
     let base = tower.renderer("page")
     guard hash.hasPrefix("#"), let url = URL(string: hash, relativeTo: base) else {
-      notice = "No view is available for this item."
+      toast("No view is available for this item.")
       return
     }
     rendererLocations[base] = url.absoluteURL
@@ -644,13 +642,15 @@ final class Workspace: NSObject {
     return try await reader.spawn(floor, form)
   }
 
-  /** Sends the exact call the shared form built, then follows the worker in. */
+  /** Toasts `text`, in place of any toast showing; told again, it shows anew. */
+  func toast(_ text: String) { told = Told(text: text) }
+
+  /** Sends the exact call the shared form built, then follows the worker in: its arrival is the confirmation, and its
+   * terminal's footer says where it works. */
   func start(_ request: SpawnSheet.Request) async throws {
     guard let tower, let reader, online else { throw Problem("Reconnect to Tower before starting a worker.") }
     let reply = try await tower.postJSON(request.route, Data(request.body.utf8))
     try selectArriving(reply)
-    let line = await reader.spawned(reply)
-    if !line.isEmpty { notice = line }
     creating = false
     // The worker is on its way: the draft the sheet was open on goes, as the page deletes it.
     do { try await reader.spawnStarted() }
@@ -664,7 +664,7 @@ final class Workspace: NSObject {
   func openDraft(floor: String, id: String, typed: String) async throws -> SpawnSheet.Opened {
     guard let reader, online else { throw Problem("Reconnect to Tower before opening a draft.") }
     let opened = try await reader.openDraft(floor, id, typed: typed)
-    if let kept = opened.kept { notice = kept }
+    if let kept = opened.kept { toast(kept) }
     return opened
   }
 
@@ -672,7 +672,7 @@ final class Workspace: NSObject {
   func keepUnsent(floor: String, text: String) {
     guard let reader else { return }
     Task {
-      do { if let kept = try await reader.keepUnsent(floor, text) { notice = kept } }
+      do { if let kept = try await reader.keepUnsent(floor, text) { toast(kept) } }
       catch { issue = "Your prompt couldn’t be kept as a draft: \(error.localizedDescription)" }
     }
   }

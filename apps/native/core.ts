@@ -13,7 +13,7 @@ import { addedCommandOf, commandOf, isAppCommand, keysLabel, PANES, type Focus, 
 import { actionId, actionWords, addedActions, badgeGlyphOf, drawnEntry, exemptionsOf, glyphOf, hashOf, headRanked, isCommand, lineId, offeredIn, ordered as layoutOrdered, pickView, rankedActions, rankedBadges, rankedLines, shownTabHref, startedUrl, viewsOf, type Layout } from '/lib/layout.js'
 import { loop } from '/lib/machine.js'
 import { changesHandlers, changesPath, noChanges, type ChangesEvent } from '/lib/changes.js'
-import { branchPlaceholder, callsignRefusal, cutLine, cutNameOf, cutWhy, defaultWhere, effortsOn, formFields, joinable, modelNote, promptPlaceholder, spawnCall, spawnDefaults, spawnSummaryHtml, type SpawnForm, type Where } from '/lib/spawn.js'
+import { branchPlaceholder, callsignRefusal, cutNameOf, cutWhy, defaultWhere, effortsOn, formFields, joinable, modelNote, promptPlaceholder, spawnCall, spawnDefaults, spawnSummaryHtml, type SpawnForm, type Where } from '/lib/spawn.js'
 import { SHELL_SCROLLBACK, terminalBytes, termHandlers, termOpening, type TermEffect, type TermEvent } from '/lib/terminal.js'
 import { BRIEF_CHOICES, PREF_GROUPS, PREF_SECTIONS, settingUnset, settingWrite, type OfferedSetting } from '/lib/settings.js'
 import { GENERIC_FACES, PREFS_DEFAULT } from '/lib/viewer.js'
@@ -264,7 +264,7 @@ function windowOf(board: Board, viewer: string, layout: Layout) {
         roots: roots.includes(c.cwd) ? roots.map(path => ({ path, name: repoName(path) })) : [],
         title: (prompt ? plain(prompt) : gist?.text ?? statusName(c)).replace(/\s+/g, ' ').trim().slice(0, 240),
         gist: gist && { kind: gist.kind, text: gist.text.replace(/\s+/g, ' ').trim().slice(0, 400) },
-        worktree: branchLine(c), word: statusWord(c),
+        worktree: branchLine(c), worktreeName: c.worktree?.name ?? '', word: statusWord(c),
         actions: workerActions(c, everyone), offDuty: offDutyVerb(c),
         status: statusName(c), rawStatus: c.status, attention: c.attention, live: c.live, onDuty: c.onDuty, context: c.context,
         enteredAt: c.enteredAt, panels, tabs, widget: widgetOf(board, views, layout, cardSubject(c)),
@@ -465,12 +465,6 @@ function spawnSheet(board: Board, project: string, given: SpawnForm | undefined,
   }
 }
 
-/** The line the page toasts once a worker started in a worktree of its own. */
-const spawned = (reply: string) => {
-  const { cut } = JSON.parse(reply)
-  return cut ? 'Started in ' + cutLine(cut) : ''
-}
-
 /** A floor's drafts as the sheet lists them, newest first, and the draft the sheet is open on, if any. */
 type SheetDrafts = { items: { id: string; title: string }[]; on?: { id: string; title: string } }
 
@@ -566,7 +560,7 @@ export function boardReader(viewer: string) {
     if ('change' in msg && !held) throw new Error('A board change arrived before its snapshot.')
     held = 'board' in msg ? msg.board : changedBoard(held!, msg.change)
     return JSON.stringify(windowOf(held, viewer, layout))
-  }, { spawn, spawned, serve: drafts.serve, forgetDraft: drafts.forget, openDraft: drafts.open, keepUnsent: drafts.keep, spawnStarted: drafts.started })
+  }, { spawn, serve: drafts.serve, forgetDraft: drafts.forget, openDraft: drafts.open, keepUnsent: drafts.keep, spawnStarted: drafts.started })
 }
 
 /** SwiftTerm executes the same ownership, resize, handoff and input effects as the web terminal. */

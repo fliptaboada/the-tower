@@ -174,7 +174,7 @@ final class StatusItem: NSObject, NSPopoverDelegate {
     case .worker(let id):
       space.backToWorkers()
       guard let card = space.board?.worker(id) else {
-        space.notice = "This worker has left the board."
+        space.toast("This worker has left the board.")
         return
       }
       space.select(card)
