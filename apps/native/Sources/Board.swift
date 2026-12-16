@@ -15,6 +15,8 @@ struct Worker: Decodable, Identifiable, Equatable {
   /** Every tab the worker offers, Terminal and Files among them, in the Tower page's layout of `card.panes`:
    * its order first, the hidden ones gone. */
   let tabs: [Panel]
+  /** The tree view under its row in the sidebar (`card.widget`), when one is offered. */
+  let widget: Panel?
   let shown: [Showing]
   let agents: [String]
 

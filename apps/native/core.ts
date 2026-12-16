@@ -215,6 +215,19 @@ const treeModule = (board: Board, cap: string, module: string) => {
 /** The region of a worker's tabs, as the Tower page declares it. */
 const PANES_REGION: Parameters<typeof offeredIn>[1] = { id: 'card.panes', subject: 'card', holds: ['views'], scale: 'pane' }
 
+/** The widget under a worker's row in the sidebar, as the Tower page declares it: offered only to views that ask. */
+const WIDGET_REGION: Parameters<typeof offeredIn>[1] = { id: 'card.widget', subject: 'card', holds: ['views'], scale: 'row', arity: 'one', optIn: true }
+
+/**
+ * The widget on `subject`'s row: the view `card.widget` picks there, as the Tower page's region does, when it is a tree
+ * view, the one kind native draws in a row.
+ */
+const widgetOf = (board: Board, views: ReturnType<typeof viewsOf>, layout: Layout, subject: Subject) => {
+  const offered = offeredIn(views, WIDGET_REGION, layout, [], subject).filter(v => v.tree && v.module)
+  const v = pickView(board, offered, layout['card.widget']?.order, subject)
+  return v?.tree && v.module ? { id: v.id, label: v.words.label, tree: { module: treeModule(board, v.cap, v.module), export: v.tree, cap: v.cap } } : undefined
+}
+
 function windowOf(board: Board, viewer: string, layout: Layout) {
   const dock = board.extensions.find(e => e.provides === 'dock' && e.state === 'started')
   const available = viewsOf(board)
@@ -260,7 +273,8 @@ function windowOf(board: Board, viewer: string, layout: Layout) {
         worktree: branchLine(c), word: statusWord(c),
         actions: workerActions(c, everyone), offDuty: offDutyVerb(c),
         status: statusName(c), rawStatus: c.status, attention: c.attention, live: c.live, onDuty: c.onDuty, context: c.context,
-        enteredAt: c.enteredAt, panels, tabs, askAnswers: !!runtime && !runtime.absent.includes('askAnswers'),
+        enteredAt: c.enteredAt, panels, tabs, widget: widgetOf(board, views, layout, cardSubject(c)),
+        askAnswers: !!runtime && !runtime.absent.includes('askAnswers'),
         // The board already keeps the most recent showing per target, in chronological order.
         shown: c.shown.map(s => ({
           id: collect(shownSubject(c, s)).key, label: shownTitle(s), target: s.target, kind: s.kind,

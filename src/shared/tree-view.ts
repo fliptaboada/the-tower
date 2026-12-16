@@ -100,6 +100,14 @@ const CSS = viewLayer(`:where([data-tree]) {
   & .tv-progress progress { width: 100%; accent-color: var(--accent); }
   & hr { width: 100%; margin: 0; border: 0; border-top: 1px solid var(--line); }
   & .tv-problem { margin: 0; color: var(--broken-text); font-family: var(--mono); font-size: var(--fs-s); white-space: pre-wrap; }
+}
+:where([data-tree][data-scale="row"], [data-tree][data-scale="chip"]) {
+  padding: 0; gap: var(--sp-xs); font-size: var(--fs-s);
+  & .tv-stack { gap: var(--sp-s); } & .tv-stack.tv-l { gap: var(--sp-m); }
+  & .tv-heading { font-size: var(--fs-m); }
+  & .tv-progress { flex: 1; min-width: 4rem; }
+  & button { padding: var(--sp-2xs) var(--sp-m); font-size: var(--fs-s); }
+  & .tv-field { min-width: 0; flex: 1; padding: var(--sp-2xs) var(--sp-s); }
 }`)
 
 /** A part as html, each control carrying its path; a field's id, under `scope`, keeps its focus across a redraw. */
@@ -143,6 +151,7 @@ export const treeMount =
   (host, ctx) => {
     const cap = (host.dataset.view ?? '').split('/')[0]
     host.dataset.tree = ''
+    if (ctx.scale) host.dataset.scale = ctx.scale
     const style = host.ownerDocument.createElement('style')
     style.textContent = CSS
     const body = host.ownerDocument.createElement('div')

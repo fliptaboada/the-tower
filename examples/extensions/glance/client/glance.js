@@ -40,3 +40,22 @@ export const render = (subject, { state }) => {
 }
 
 export const mount = treeMount(render)
+
+/**
+ * The strip under a worker's row in the sidebar (`card.widget`, a row): its context, and a button that asks it where it
+ * stands. A press on the button acts; a press on the rest of the strip selects the worker, as the row does.
+ * @type {import('/lib/view.js').Render}
+ */
+export const strip = (subject) => {
+  const card = /** @type {import('/lib/board.js').Card} */ (subject.value)
+  return {
+    t: 'stack', axis: 'h', children: [
+      card.context === undefined
+        ? { t: 'text', text: 'context not measured', style: 'muted' }
+        : { t: 'progress', value: Math.min(1, card.context / 100), label: `context ${card.context}%` },
+      { t: 'button', label: 'Status?', act: { t: 'call', verb: 'submit', input: { id: card.id, text: 'In two lines: where are you, and what is next?' } } },
+    ],
+  }
+}
+
+export const stripMount = treeMount(strip)

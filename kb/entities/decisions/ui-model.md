@@ -226,6 +226,8 @@ and a framed document's section are the same thing.
   its host, so a press that went down before the board arrived still clicks its control
   ([`rows`](ref:hub/renderers/page/regions.js#rows)). A row region's layout `order` also places its rows:
   the page's `renderer.json` orders `drafts/tray`, `reviews/tray` and `policies/tray` first, its own trays after.
+  `card.widget` is a `row` region on each worker's row, opt-in, through the same `rows`: a press on its controls acts,
+  one on the rest selects the worker as the row does. Tower Native draws a tree view there ([[tree-views]]).
 - *The dialog region*: the tower page's `board.dialog` is a `dialog` region on the board, drawn in a
   `<tower-dialog>` ([[tower-elements]]) over the page: a view declares it by listing `dialog` in its `scales`, and
   display with that view named opens it there ([`display`](ref:hub/renderers/page/page.js#display), through
@@ -339,6 +341,7 @@ flowchart LR
   board --> sign["floor.sign: commands, as icons"]
   board --> fsec["floor.section: badges, verbs, asks, tidy"]
   fsec --> row["card.row: badges, lines"]
+  row --> widget["card.widget: one view of card, row, opt-in"]
   board --> trays["floor.trays: views of collection, row"]
   main --> card["tower/card on card"]
   main --> grid["grid/grid on floor"]
