@@ -178,6 +178,8 @@ final class Workspace: NSObject {
   }
   private(set) var side = Side.left
   private(set) var closedShowings = Set<String>()
+  /** Every showing a board has held since the app connected; `nil` until the first board primes it. */
+  @ObservationIgnored private var seenShowings: Set<String>?
   private var underneath: [Side: String] = [:]
   var sidebar = true
   var sidebarWidth: CGFloat = 312
@@ -270,6 +272,7 @@ final class Workspace: NSObject {
           if let id = shellID, board?.shells.contains(where: { $0.id == id }) == true,
              !next.shells.contains(where: { $0.id == id }) { hideShell() }
           disconnected = nil
+          let fresh = newShowings(in: next)
           board = next
           if store == nil, !next.waiting.isEmpty || !next.adds.isEmpty { store = ViewerStore.at(address.home) }
           if refresh { refreshRenderers() }
@@ -282,6 +285,9 @@ final class Workspace: NSObject {
             if previous?.shown != card.shown { updateShowings(from: previous, to: card) }
             if let primary = self.left, !card.offers(primary.view) || companion.map({ !card.offers($0) }) == true {
               follow(card)
+            }
+            if showingWorkers, let latest = card.shown.first(where: { fresh.contains($0.id) }) {
+              bringForward(latest, of: card)
             }
           }
           if next.active == nil && keyWindow { acted() }
@@ -446,14 +452,37 @@ final class Workspace: NSObject {
     if left?.view == view { focus(.left) }
     else if companion == view { focus(.right) }
     else {
-      let previous = target == .left ? left?.view : companion
-      if worker.showing(view) == nil { underneath[target] = nil }
-      else if let previous, worker.showing(previous) == nil { underneath[target] = previous }
-      if target == .right { companion = view }
-      else { left = Pane(worker.id, view) }
+      place(view, in: target, of: worker)
       focus(target)
     }
     focusToken += 1
+  }
+
+  private func place(_ view: String, in target: Side, of worker: Worker) {
+    let previous = target == .left ? left?.view : companion
+    if worker.showing(view) == nil { underneath[target] = nil }
+    else if let previous, worker.showing(previous) == nil { underneath[target] = previous }
+    if target == .right { companion = view }
+    else { left = Pane(worker.id, view) }
+  }
+
+  /** The showings in `board` no earlier board held. The first board only primes, so connecting opens nothing. */
+  private func newShowings(in board: Board) -> Set<String> {
+    let ids = Set(board.workers.flatMap { $0.shown.map(\.id) })
+    defer { seenShowings = (seenShowings ?? []).union(ids) }
+    guard let seenShowings else { return [] }
+    return ids.subtracting(seenShowings)
+  }
+
+  // The web page displays a showing in its main pane as it arrives, while its worker is
+  // the one open, a file shown again included. Here it takes the pane file tabs open in.
+  // A split keeps the keyboard in the pane it was in: the other pane stays in view.
+  private func bringForward(_ item: Showing, of worker: Worker) {
+    closedShowings.remove(item.id)
+    guard left?.view != item.id, companion != item.id else { return }
+    let target = tabSide
+    place(item.id, in: target, of: worker)
+    if target == side { focusToken += 1 }
   }
 
   func split() {
