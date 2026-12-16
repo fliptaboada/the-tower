@@ -20,17 +20,21 @@ const caller = (tower: Tower) => (verb: string, input: Record<string, unknown>) 
 /** What a tree view shows: its tree, or the problem that kept render from drawing one; `failed`, a call that failed, until the next succeeds. */
 export type TreeDrawn = { tree: TreePart; failed?: string } | { problem: string }
 
+/** A tree view's own state, what its `set` acts wrote: the view's while it is drawn, never stored. */
+export type TreeState = Record<string, unknown>
+
 /** What the viewer did to a part, by its path (`partAt`): pressed a button, typed in a field or pressed Return in it, flipped a toggle. */
 export type TreeEvent = { t: 'press' } | { t: 'type'; text: string } | { t: 'submit' } | { t: 'flip' }
 
 /**
  * Runs `render` (its extension `cap`'s) on each board and on each change of the view's state, telling `drawn` what to
- * show; `event` does what a part's acts say, `call` making the tower's calls.
+ * show; `event` does what a part's acts say, `call` making the tower's calls. The view's state starts as `start` and is
+ * read back with `state`, so a view mounted again (a reload, Back) picks up where it was.
  */
-export function treeRunner(render: Render, cap: string, call: (verb: string, input: Record<string, unknown>) => Promise<unknown>, drawn: (d: TreeDrawn) => void) {
+export function treeRunner(render: Render, cap: string, start: TreeState, call: (verb: string, input: Record<string, unknown>) => Promise<unknown>, drawn: (d: TreeDrawn) => void) {
   let board: Board | undefined
   let subject: Subject | undefined
-  let state: Record<string, unknown> = {}
+  let state = start
   let tree: TreePart | undefined
   let failed: string | undefined
   const draw = () => {
@@ -61,6 +65,7 @@ export function treeRunner(render: Render, cap: string, call: (verb: string, inp
     draw()
   }
   return {
+    state: (): TreeState => state,
     update(next: Board, on: Subject) {
       board = next
       subject = on
@@ -156,7 +161,8 @@ export const treeMount =
     style.textContent = CSS
     const body = host.ownerDocument.createElement('div')
     host.replaceChildren(style, body)
-    const runner = treeRunner(render, cap, caller(ctx.tower), (d) => morph(body, drawnHtml(d, ctx.scope)))
+    // What it kept is its state, as `kept` below answered it when this view was last left here.
+    const runner = treeRunner(render, cap, (ctx.kept as TreeState | undefined) ?? {}, caller(ctx.tower), (d) => morph(body, drawnHtml(d, ctx.scope)))
     const pathOf = (e: Event) => (e.target as HTMLElement).closest<HTMLElement>('[data-path]')?.dataset.path
     const on = (type: string, fn: (e: Event, path: string) => void) =>
       host.addEventListener(type, (e) => {
@@ -168,7 +174,7 @@ export const treeMount =
     on('input', (e, path) => void runner.event(path, { t: 'type', text: (e.target as HTMLInputElement).value }))
     on('keydown', (e, path) => (e as KeyboardEvent).key === 'Enter' && void runner.event(path, { t: 'submit' }))
     runner.update(ctx.board, ctx.subject)
-    return { update: (board, subject) => runner.update(board, subject), close: () => host.replaceChildren() }
+    return { update: (board, subject) => runner.update(board, subject), kept: () => runner.state(), close: () => host.replaceChildren() }
   }
 
 /** A tree a renderer runs for a view on a subject: its module's URL, the export that renders and the extension it is of. */
@@ -197,7 +203,8 @@ export function hostTrees(tower: Tower, drawn: (id: string, d: TreeDrawn | { gon
     async mount(id: string, tree: HostedTree) {
       const exported = ((await import(tree.module)) as Record<string, unknown>)[tree.export]
       if (typeof exported !== 'function') return drawn(id, { problem: `${tree.module} exports no function ${tree.export}` })
-      const runner = treeRunner(exported as Render, tree.cap, caller(tower), (d) => runners.has(id) && drawn(id, d))
+      // Mounted again over a running one (its module reloaded on a restart), it keeps that one's state.
+      const runner = treeRunner(exported as Render, tree.cap, runners.get(id)?.runner.state() ?? {}, caller(tower), (d) => runners.has(id) && drawn(id, d))
       runners.set(id, { runner, subject: tree.subject })
       update(id)
     },
