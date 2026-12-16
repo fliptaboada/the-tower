@@ -16,7 +16,7 @@
     "hub/scripts/build-native.ts", "hub/apps/native/Sources/Workspace.swift#Workspace", "hub/apps/native/Sources/Transport.swift#Tower", "hub/apps/native/Sources/Terminal.swift#TerminalSurface", "hub/apps/native/core.ts#boardReader", "hub/apps/native/core.ts#crewsOn", "hub/apps/native/Sources/Sidebar.swift#Sidebar", "hub/apps/native/Sources/WorkerMenu.swift#WorkerMenu", "hub/apps/native/core.ts#workerActions", "hub/apps/native/Sources/ViewerStore.swift#ViewerStore", "hub/apps/native/core.ts#terminalReader", "hub/src/shared/term-view.ts#termHandlers", "hub/src/shared/termkeys.ts#terminalBytes", "hub/apps/native/Sources/WebPane.swift#WebPane", "hub/apps/native/panel.html",
     "hub/apps/native/core.ts#contributions", "hub/apps/native/Sources/Contributions.swift#ExtensionMenu", "hub/apps/native/Sources/Contributions.swift#HeaderContributions", "hub/apps/native/Sources/CommandHost.swift#CommandHost", "hub/apps/native/command.html", "hub/apps/native/Sources/ShellPane.swift#ShellPane",
     "hub/apps/native/core.ts#floorMenu", "hub/apps/native/Sources/FloorMenu.swift#FloorMenu", "hub/apps/native/core.ts#spawnSheet", "hub/apps/native/Sources/NewWorker.swift#NewWorker", "hub/apps/native/core.ts#sidebarPins", "hub/apps/native/Sources/PinnedSection.swift#PinnedSection", "hub/apps/native/Sources/Settings.swift#SettingsDialogs", "hub/apps/native/core.ts#menuWait", "hub/apps/native/Sources/StatusItem.swift#StatusItem",
-    "hub/apps/native/Sources/Panes.swift#WorkerPanes", "hub/apps/native/Sources/Panes.swift#WindowBar", "hub/apps/native/Sources/Panes.swift#WorkerHeader", "hub/apps/native/Sources/Shown.swift#ShownTabs", "hub/apps/native/Sources/Shown.swift#StripScroller", "hub/apps/native/Sources/Dock.swift#NativeDock", "hub/apps/native/Sources/Dock.swift#DockCorner", "hub/apps/native/Sources/BrowserPane.swift#BrowserBar", "hub/apps/native/Sources/BrowserPane.swift#BrowserHeader", "hub/apps/native/Sources/TabIcons.swift#TabIcons", "hub/apps/native/Sources/WebExtensions.swift#WebExtensions", "hub/apps/native/Sources/BrowserExtensionSettings.swift#BrowserExtensionSettings"]
+    "hub/apps/native/Sources/Panes.swift#WorkerPanes", "hub/apps/native/Sources/Panes.swift#WindowBar", "hub/apps/native/Sources/Panes.swift#WorkerHeader", "hub/apps/native/Sources/Shown.swift#ShownTabs", "hub/apps/native/Sources/Shown.swift#StripScroller", "hub/apps/native/Sources/Dock.swift#NativeDock", "hub/apps/native/Sources/Dock.swift#DockCorner", "hub/apps/native/Sources/BrowserPane.swift#BrowserBar", "hub/apps/native/Sources/BrowserPane.swift#BrowserHeader", "hub/apps/native/Sources/TabIcons.swift#TabIcons", "hub/apps/native/Sources/WebExtensions.swift#WebExtensions", "hub/apps/native/Sources/BrowserExtensionSettings.swift#BrowserExtensionSettings", "hub/apps/native/Sources/Prefs.swift#ViewerPrefs", "hub/apps/native/core.ts#prefsModel", "hub/apps/native/Sources/SettingsTabs.swift#SettingsTab", "hub/apps/native/core.ts#windowOf", "hub/apps/native/Sources/Theme.swift#ThemePalette"]
 }
 ---
 **Problem.** The tower lives in a browser tab, one among many: no Dock icon or window of its own, and it is gone with
@@ -119,9 +119,28 @@ the refusals and the exact call it sends. Swift lays the sheet out and sends tha
 through [the drafts extension's own client](ref:hub/apps/native/core.ts#sheetDrafts), bundled in the
 core, its collection calls and reads carried out by [the reader](ref:hub/apps/native/Sources/Workspace.swift#serve):
 the sheet opens on a kept draft, keeps an unsent prompt in it or a new one, and deletes it once a worker starts.
-[Settings](ref:hub/apps/native/Sources/Settings.swift#SettingsDialogs) gives each window its own
-appearance, text size and visibility controls. The config path and installed extension versions
-and states come from the board. An extension’s details open in the page.
+[Settings](ref:hub/apps/native/Sources/Settings.swift#SettingsDialogs) has the Tower page's settings
+dialog's tabs, then native's own pages (the local tower, browser extensions). [Each tab](ref:hub/apps/native/Sources/SettingsTabs.swift#SettingsTab)
+draws the sections of `tower.prefs` the shared `PREF_GROUPS` puts on it, in `PREF_SECTIONS`' words, with a
+line on where each acts in native, then the settings running extensions offer that tab; Layout adds the
+window's sidebar and dock and the brief's choice (`BRIEF_CHOICES`, kept in the viewer's store), and Alerts
+says the browser's notifications, sounds and tips have no native counterpart.
+The appearance is the viewer's `tower.prefs`, not the window's: the store's page
+reads and writes it through `/tower.js` in the storage the renderers in these windows share, so one
+choice reaches them all ([`ViewerPrefs`](ref:hub/apps/native/Sources/Prefs.swift#ViewerPrefs)). Native
+draws its scheme, the terminal's size and code face, and reduced motion from it; the settings' words,
+choices and ranges come from the shared `PREF_SECTIONS` through [the core](ref:hub/apps/native/core.ts#prefsModel).
+Native draws the Tower page's theme as the page does, the screen's choice while it is offered, else the
+config's: the store's page loads it over the design's sheet in a frame and answers with every colour token
+as computed in each scheme and the viewer's contrast ([[themes]]), and
+[native's colour roles](ref:hub/apps/native/Sources/Theme.swift#ThemePalette) (the sidebar, panels, accent,
+attention, code, terminals and shells) take the theme's tokens in the role the page gives them. With no theme
+drawn they keep native's own look. The config path and installed extension versions
+and states come from the board. A running extension whose schema offers settings to the settings dialog
+(`x-settings`) opens [a native form](ref:hub/apps/native/Sources/ExtensionSettings.swift#ExtensionSettingsForm)
+of them, read from the board's offered settings and written by [the shared edit](ref:hub/apps/native/core.ts#settingEdit)
+(`settingWrite`, `settingUnset`) against the config as read just before, so the config's own check refuses
+a value its schema doesn't take. Any other extension's details open in the page.
 
 The inbox lists the board’s waits by age above the floors. The [viewer’s dismissals](ref:hub/apps/native/Sources/ViewerStore.swift#ViewerStore)
 apply to individual wait keys, including when stepping to the next wait. One WebKit reader for
@@ -166,7 +185,9 @@ or close, so a wheel gesture can send several mouse reports together.
 Each [workspace](ref:hub/apps/native/Sources/Workspace.swift#Workspace) has one worker selection.
 A [split](ref:hub/apps/native/Sources/Panes.swift#WorkerPanes) keeps its proportions as its two views
 follow that selection. Terminal, Brief, Changes, Files and extension views share a switcher in the header
-in a single pane. In a split, one switcher sits over each pane and only changes that pane. A
+in a single pane, laid out by [the core](ref:hub/apps/native/core.ts#windowOf) as the page lays out
+`card.panes` from the same merged layout: its `hidden` taken away, Terminal and Files included, and its
+`order` arranging the core tabs and the extensions' apart, the core first, as the page's `scroll` form does. In a split, one switcher sits over each pane and only changes that pane. A
 view open on the other side is dimmed. The shared file tabs move into the header and indicate
 their destination. File tabs and keyboard shortcuts open beside Terminal or in the focused pane
 if neither pane holds Terminal.

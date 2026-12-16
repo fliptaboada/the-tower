@@ -2,6 +2,7 @@ import type { FitAddon } from '@xterm/addon-fit'
 import type { UnicodeGraphemesAddon } from '@xterm/addon-unicode-graphemes'
 import type { WebLinksAddon } from '@xterm/addon-web-links'
 import type { ILink, Terminal } from '@xterm/xterm'
+import { computedColor } from './computed-color.ts'
 import { ansi, terminalThemeOn, type Ansi } from './design.ts'
 import type { Keys } from './keymap.ts'
 import { loop, timers, type Handlers, type StateEffect, type TimerEffect } from './loop.ts'
@@ -269,28 +270,6 @@ export type TermViewHandle = {
  * key from the app's Edit menu, so nothing would be pasted. Ctrl with Alt is Windows' AltGr, which xterm types.
  */
 const keepTextareaEmpty = (e: KeyboardEvent) => e.metaKey || (e.ctrlKey && !e.altKey) || e.preventDefault()
-
-let pixel: OffscreenCanvasRenderingContext2D | undefined
-
-/**
- * A colour token as the page computes it at `el`, as `#rrggbb`, or `#rrggbbaa` when translucent, the forms xterm.js
- * parses: a probe takes the token as its colour, which the browser resolves whatever CSS wrote it in (a mix, oklch),
- * and a canvas pixel painted in it gives its sRGB.
- */
-const computedColor = (el: HTMLElement, token: string) => {
-  const probe = el.ownerDocument.createElement('i')
-  probe.style.cssText = `display: none; color: var(${token})`
-  el.append(probe)
-  const color = getComputedStyle(probe).color
-  probe.remove()
-  if (!color) throw new Error(`${token} has no colour at a terminal outside the document: recolour it once it is attached`)
-  pixel ??= new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true })!
-  pixel.clearRect(0, 0, 1, 1)
-  pixel.fillStyle = color
-  pixel.fillRect(0, 0, 1, 1)
-  const [r, g, b, a] = pixel.getImageData(0, 0, 1, 1).data
-  return `#${(a < 255 ? [r, g, b, a] : [r, g, b]).map((c) => c.toString(16).padStart(2, '0')).join('')}`
-}
 
 const ansiToken = (name: string) => `--ansi-${name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`
 

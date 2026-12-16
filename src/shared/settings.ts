@@ -38,6 +38,7 @@ import { ICON } from './icons.ts'
 import { GENERIC_FACES, PREFS_DEFAULT, PREF_CHOICES, TERM_SIZES, faceFamily, type Prefs } from './prefs.ts'
 import { type } from './design.ts'
 import { domId } from './dom-id.ts'
+import type { SettingsTab } from './subjects.ts'
 import { choiceHtml, comboboxHtml } from './elements.ts'
 
 /** Notifications as the browser allows them: `default` until it has asked the viewer. */
@@ -128,9 +129,11 @@ export const soundBody = (ring: Ring) =>
 /** How often a wait rings and its sounds, as a section of the popover (`soundBody`). */
 export const soundSection = (ring: Ring) => section('Sound', 'when a worker waits on you, or a policy offers a slot', soundBody(ring))
 
+/** How the brief may draw prompts and answers, the viewer's `brief.markdown`: markdown rendered, or as written. @since 2.89 */
+export const BRIEF_CHOICES: PrefChoice[] = BRIEF_MARKDOWNS.map((m) => ({ value: m, label: BRIEF_MARKDOWN_LABEL[m], means: BRIEF_MARKDOWN_MEANS[m] }))
+
 /** How the brief draws prompts and answers: markdown rendered, or as written. @since 2.47 */
-export const markdownBody = (markdown: BriefMarkdown) =>
-  choiceRow('brief', 'brief-markdown', markdown, BRIEF_MARKDOWNS.map((m) => ({ value: m, label: BRIEF_MARKDOWN_LABEL[m], means: BRIEF_MARKDOWN_MEANS[m] })))
+export const markdownBody = (markdown: BriefMarkdown) => choiceRow('brief', 'brief-markdown', markdown, BRIEF_CHOICES)
 
 /** How the brief draws prompts and answers, as a section of the popover (`markdownBody`). */
 export const markdownSection = (markdown: BriefMarkdown) => section('Brief', 'prompts and answers', markdownBody(markdown))
@@ -204,6 +207,17 @@ export const tipsBody = (on: boolean, dismissed: number) =>
 
 /** Whether tips show, as a section of the popover (`tipsBody`). */
 export const tipsSection = (on: boolean, dismissed: number) => section('Tips', 'what the tower can do, one at a time', tipsBody(on, dismissed))
+
+/**
+ * The settings dialog's sections of `tower.prefs`, in its order: each its title, the tab it is on and its settings
+ * by key, drawn in `PREF_SECTIONS`' order (`prefsBody`). A renderer drawing its own settings groups them so. @since 2.89
+ */
+export const PREF_GROUPS = [
+  { name: 'scheme', title: 'Scheme', tab: 'appearance', keys: ['scheme'] },
+  { name: 'type', title: 'Type', tab: 'appearance', keys: ['ui', 'display', 'mono', 'termSize'] },
+  { name: 'size', title: 'Text size', tab: 'appearance', keys: ['scale'] },
+  { name: 'access', title: 'Motion, contrast and waits', tab: 'access', keys: ['motion', 'contrast', 'waits'] },
+] as const satisfies readonly { name: string; title: string; tab: SettingsTab; keys: readonly PrefSetting['key'][] }[]
 
 /**
  * One choice of a segmented setting: its value, the word on it, what choosing it changes, an icon before the word. A

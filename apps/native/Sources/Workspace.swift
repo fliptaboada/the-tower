@@ -137,7 +137,6 @@ final class Workspace: NSObject {
   @ObservationIgnored private var reader: BoardReader?
   var confirmation: WorkerRequest?
   var settings: SettingsPage?
-  var appearance = WindowAppearance.system
   var floorReview: FloorReview?
   var origins: [String: String] = [:]
   var extensionConfirmation: ExtensionRequest?
@@ -194,10 +193,11 @@ final class Workspace: NSObject {
   var creating = false
   /** Bumped as a draft's title arrives, so an open sheet lists it. */
   var draftTitles = 0
-  var fontSize: CGFloat = 14
   var focusToken = 0
   var reload: [Side: Int] = [:]
   @ObservationIgnored var keys: JSValue?
+  /** Each bound command's chords in words (`keyLabels` in core.ts), for hints and tips. */
+  var keyLabels: [String: String] = [:]
   @ObservationIgnored var rendererLocations: [URL: URL] = [:]
 
   private var opening: String?
@@ -272,7 +272,11 @@ final class Workspace: NSObject {
           let first = board == nil || disconnected != nil
           let refresh = first || board?.extensions != next.extensions
           if board?.keys != next.keys {
-            do { keys = try Core.make("keyReader", arguments: [next.keys]) }
+            do {
+              keys = try Core.make("keyReader", arguments: [next.keys])
+              let labels = try Core.make("keyLabels", arguments: [next.keys]).forProperty("json").toString() ?? "{}"
+              keyLabels = try JSONDecoder().decode([String: String].self, from: Data(labels.utf8))
+            }
             catch { issue = error.localizedDescription }
           }
           let previous = board?.worker(left?.workerID)
@@ -281,7 +285,7 @@ final class Workspace: NSObject {
           disconnected = nil
           let fresh = newShowings(in: next)
           board = next
-          if store == nil, !next.waiting.isEmpty || !next.adds.isEmpty { store = ViewerStore.at(address.home) }
+          if store == nil { store = ViewerStore.at(address.home) }
           if refresh { refreshRenderers() }
           if let created = next.worker(opening) {
             opening = nil

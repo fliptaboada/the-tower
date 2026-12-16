@@ -1,7 +1,7 @@
 import SwiftUI
 
 extension ColorScheme {
-  var rail: Color { Color(rgb: self == .dark ? 0x0b0b0e : 0xd7d9df) }
+  var rail: Color { ThemePalette.shared.color("sunk", self) ?? Color(rgb: self == .dark ? 0x0b0b0e : 0xd7d9df) }
 }
 
 /** Only paint the join. The terminal and WebKit keep their rectangular surfaces and hit targets. */

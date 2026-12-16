@@ -2144,6 +2144,10 @@
     "/lib/keys.js": {
       "runtime": "browser",
       "values": {
+        "APP_GROUP": {
+          "since": "2.87",
+          "stability": "provisional"
+        },
         "COMMANDS": {
           "since": "2.0"
         },
@@ -2174,6 +2178,10 @@
           "since": "2.0",
           "stability": "provisional"
         },
+        "isAppCommand": {
+          "since": "2.87",
+          "stability": "provisional"
+        },
         "keymapSheetHtml": {
           "since": "2.0"
         },
@@ -2200,6 +2208,10 @@
       "types": {
         "BoardPane": {
           "since": "2.0",
+          "stability": "provisional"
+        },
+        "Focus": {
+          "since": "2.87",
           "stability": "provisional"
         },
         "KeyPress": {
@@ -2684,6 +2696,18 @@
     "/lib/settings.js": {
       "runtime": "browser",
       "values": {
+        "BRIEF_CHOICES": {
+          "since": "2.89",
+          "stability": "provisional"
+        },
+        "PREF_GROUPS": {
+          "since": "2.89",
+          "stability": "provisional"
+        },
+        "PREF_SECTIONS": {
+          "since": "2.88",
+          "stability": "provisional"
+        },
         "alertsBody": {
           "since": "2.47",
           "stability": "provisional"
@@ -3367,12 +3391,28 @@
         "DISMISSED_KEY": {
           "since": "2.0"
         },
+        "GENERIC_FACES": {
+          "since": "2.89",
+          "stability": "provisional"
+        },
+        "PREFS_DEFAULT": {
+          "since": "2.88",
+          "stability": "provisional"
+        },
         "VIEWER_DEFAULT": {
           "since": "2.0",
           "stability": "provisional"
         },
         "VIEWER_KEYS": {
           "since": "2.0"
+        },
+        "computedColor": {
+          "since": "2.91",
+          "stability": "provisional"
+        },
+        "computedColors": {
+          "since": "2.91",
+          "stability": "provisional"
         },
         "readViewer": {
           "since": "2.0"
@@ -3392,6 +3432,10 @@
         }
       },
       "types": {
+        "ComputedColors": {
+          "since": "2.91",
+          "stability": "provisional"
+        },
         "DocColumn": {
           "since": "2.53"
         },

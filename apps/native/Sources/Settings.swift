@@ -1,12 +1,41 @@
 import SwiftUI
 
-enum SettingsPage: Hashable { case config, extensions, browser }
+/** The settings' pages: the Tower page's dialog's tabs, by its names (`SETTINGS_TABS`), then native's own. */
+enum SettingsPage: String, Hashable, CaseIterable {
+  case appearance, access, alerts, layout, extensions, tower, browser
+
+  var title: String {
+    switch self {
+    case .appearance: "Appearance"
+    case .access: "Access"
+    case .alerts: "Alerts"
+    case .layout: "Layout"
+    case .extensions: "Extensions"
+    case .tower: "Local Tower"
+    case .browser: "Browser Extensions"
+    }
+  }
+
+  var symbol: String {
+    switch self {
+    case .appearance: "paintpalette"
+    case .access: "accessibility"
+    case .alerts: "bell"
+    case .layout: "rectangle.3.group"
+    case .extensions: "puzzlepiece.extension"
+    case .tower: "building.2"
+    case .browser: "globe"
+    }
+  }
+}
 
 struct InstalledExtension: Decodable, Identifiable, Equatable {
   let id, title, version, provides, hint, hash: String
   let bundled: Bool
   let state: State
   let problems: Int
+  /** What its settings schema offers the settings dialog (`x-settings`), while it runs. */
+  let settings: [OfferedSetting]
 
   enum State: String, Decodable {
     case started, refused, failed, skipped, off, restarting
@@ -41,7 +70,7 @@ struct SidebarFooter: View {
     Divider()
     HStack(spacing: 8) {
       if !space.dockVisible {
-        SymbolButton(name: "rectangle.leftthird.inset.filled", title: "Show dock  ⇧⌘D") {
+        SymbolButton(name: "rectangle.leftthird.inset.filled", title: ["Show dock", space.keyLabels["dock"]].compactMap { $0 }.joined(separator: "  ")) {
           space.dockVisible = true
         }
         Menu { RendererChoices(space: space) } label: {
@@ -65,13 +94,13 @@ struct SidebarFooter: View {
         }
       }.help("Installed extensions, versions and status").layoutPriority(1)
       Spacer(minLength: 0)
-      Button { space.settings = .config } label: {
+      Button { space.settings = .appearance } label: {
         if space.dockVisible || space.sidebarWidth >= 314 {
-          Label("Config", systemImage: "gearshape").fixedSize()
+          Label("Settings", systemImage: "gearshape").fixedSize()
         } else {
           Image(systemName: "gearshape")
         }
-      }.help("Config  ⌘,").accessibilityLabel("Config")
+      }.help(["Settings", space.keyLabels["settings"]].compactMap { $0 }.joined(separator: "  ")).accessibilityLabel("Settings")
     }
     .buttonStyle(FooterStyle()).font(.system(size: 12, weight: .medium))
     .padding(.horizontal, 10).frame(height: 41)
@@ -101,11 +130,14 @@ struct SettingsDialogs: ViewModifier {
 
   func body(content: Content) -> some View {
     content
-      .preferredColorScheme(space.appearance.scheme)
+      .preferredColorScheme(space.prefs.colorScheme)
+      // Motion set to Reduce, or the system's while it is System: changes land without animating.
+      .transaction { if space.prefs.reducesMotion { $0.disablesAnimations = true } }
+      .environment(\.keyLabels, space.keyLabels)
       .sheet(isPresented: Binding(get: { space.settings != nil }, set: { if !$0 { space.settings = nil } }),
              onDismiss: { space.focusToken += 1 }) {
         SettingsPanel(space: space)
-          .preferredColorScheme(space.appearance.scheme)
+          .preferredColorScheme(space.prefs.colorScheme)
       }
       .sheet(item: $space.floorReview) { FloorReviewSheet(space: space, review: $0) }
       .task(id: space.board?.floors.map(\.menu.directories)) {
@@ -118,56 +150,53 @@ struct SettingsDialogs: ViewModifier {
   }
 }
 
-enum WindowAppearance: String, CaseIterable {
-  case system = "System", light = "Light", dark = "Dark"
-  var scheme: ColorScheme? {
-    switch self { case .system: nil; case .light: .light; case .dark: .dark }
-  }
-}
-
 private struct SettingsPanel: View {
   @Bindable var space: Workspace
 
-  var body: some View {
-    VStack(spacing: 0) {
-      HStack {
-        Picker("Settings", selection: Binding(get: { space.settings ?? .config }, set: { space.settings = $0 })) {
-          Text("Config").tag(SettingsPage.config)
-          Text("Tower Extensions").tag(SettingsPage.extensions)
-          if space.webExtensions != nil { Text("Browser Extensions").tag(SettingsPage.browser) }
-        }.labelsHidden().pickerStyle(.segmented).fixedSize()
-        Spacer()
-        Button("Done") { space.settings = nil }.keyboardShortcut(.cancelAction)
-      }.padding(.horizontal, 20).frame(height: 54)
-      Divider()
-      if space.settings == .extensions {
-        ExtensionList(space: space)
-      } else if #available(macOS 15.4, *), space.settings == .browser,
-                let host = space.webExtensions as? WebExtensions {
-        BrowserExtensionSettings(host: host, space: space)
-      } else {
-        config
-      }
-    }
-    .frame(width: 556, height: 437)
+  private var pages: [SettingsPage] {
+    SettingsPage.allCases.filter { $0 != .browser || space.webExtensions != nil }
   }
 
-  private var config: some View {
+  var body: some View {
+    let page = space.settings ?? .appearance
+    HStack(spacing: 0) {
+      List(selection: Binding(get: { page }, set: { space.settings = $0 })) {
+          Section("Settings") {
+            ForEach(pages.filter { ![.tower, .browser].contains($0) }, id: \.self) { item in
+              Label(item.title, systemImage: item.symbol).tag(item)
+            }
+          }
+          Section("Tower Native") {
+            ForEach(pages.filter { [.tower, .browser].contains($0) }, id: \.self) { item in
+              Label(item.title, systemImage: item.symbol).tag(item)
+            }
+          }
+      }
+      .listStyle(.sidebar)
+      .safeAreaInset(edge: .bottom) {
+        Button("Done") { space.settings = nil }.keyboardShortcut(.cancelAction)
+          .padding(12).frame(maxWidth: .infinity, alignment: .trailing)
+      }
+      .frame(width: 190)
+      Divider()
+      Group {
+        switch page {
+        case .extensions: ExtensionList(space: space)
+        case .browser:
+          if #available(macOS 15.4, *), let host = space.webExtensions as? WebExtensions {
+            BrowserExtensionSettings(host: host, space: space)
+          }
+        case .tower: tower
+        default: SettingsTab(space: space, page: page)
+        }
+      }.frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+    .frame(width: 740, height: 520)
+  }
+
+  private var tower: some View {
     let path = space.board?.config ?? Tower.config
     return Form {
-      Section("This window") {
-        Picker("Appearance", selection: $space.appearance) {
-          ForEach(WindowAppearance.allCases, id: \.self) { item in Text(item.rawValue).tag(item) }
-        }.pickerStyle(.segmented)
-        LabeledContent("Terminal text size") {
-          Button("Reset") { space.fontSize = 14 }.disabled(space.fontSize == 14)
-          Stepper(value: $space.fontSize, in: 9...26, step: 1) {
-            Text("\(Int(space.fontSize)) pt").monospacedDigit()
-          }.fixedSize()
-        }
-        Toggle("Worker sidebar", isOn: $space.sidebar)
-        Toggle("Dock", isOn: $space.dockVisible)
-      }
       Section("Local Tower") {
         LabeledContent("Connection") {
           Circle().fill(space.online ? .green : .orange).frame(width: 7, height: 7)
@@ -196,6 +225,8 @@ private struct SettingsPanel: View {
 private struct ExtensionList: View {
   let space: Workspace
   @State private var query = ""
+  /** The extension whose settings are open, by id: it follows the board, so a change written lands in the form. */
+  @State private var editing: String?
 
   private var entries: [InstalledExtension] { space.board?.extensions ?? [] }
   private var results: [InstalledExtension] {
@@ -208,8 +239,16 @@ private struct ExtensionList: View {
   }
 
   var body: some View {
+    if let editing, let item = entries.first(where: { $0.id == editing }), !item.settings.isEmpty {
+      ExtensionSettingsForm(space: space, item: item) { self.editing = nil }
+    } else {
+      list
+    }
+  }
+
+  private var list: some View {
     let filtered = results
-    VStack(spacing: 0) {
+    return VStack(spacing: 0) {
       HStack(spacing: 7) {
         Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
         TextField("Search extensions", text: $query).textFieldStyle(.plain)
@@ -229,7 +268,7 @@ private struct ExtensionList: View {
         ScrollView {
           LazyVStack(spacing: 1) {
             ForEach(filtered) { item in
-              ExtensionRow(space: space, item: item)
+              ExtensionRow(space: space, item: item) { editing = item.id }
             }
           }.padding(9)
         }
@@ -241,10 +280,12 @@ private struct ExtensionList: View {
 private struct ExtensionRow: View {
   let space: Workspace
   let item: InstalledExtension
+  let openSettings: () -> Void
   @State private var hover = false
 
   var body: some View {
     Button {
+      if !item.settings.isEmpty { return openSettings() }
       space.settings = nil
       space.openPage(item.hash)
     } label: {
@@ -265,12 +306,13 @@ private struct ExtensionRow: View {
           Text(item.state.label).font(.callout)
           if item.problems > 0 { Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange) }
         }.frame(width: 112, alignment: .leading)
-        Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+        Image(systemName: item.settings.isEmpty ? "chevron.right" : "slider.horizontal.3")
+          .font(.caption).foregroundStyle(.tertiary).frame(width: 14)
       }
       .padding(.horizontal, 12).frame(height: 48)
       .background(.primary.opacity(hover ? 0.07 : 0), in: RoundedRectangle(cornerRadius: 8))
       .contentShape(Rectangle())
     }.buttonStyle(.plain).onHover { hover = $0 }.help(item.hint)
-      .accessibilityHint("Show full extension details")
+      .accessibilityHint(item.settings.isEmpty ? "Show full extension details" : "Show its settings")
   }
 }

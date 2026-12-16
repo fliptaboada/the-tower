@@ -291,6 +291,7 @@ private struct FilesLinePicker: View {
 private struct FilesWelcome: View {
   let files: WorkerFiles
   @Environment(\.colorScheme) private var scheme
+  @Environment(\.keyLabels) private var keyLabels
 
   var body: some View {
     let recent = !files.recent.isEmpty
@@ -306,7 +307,7 @@ private struct FilesWelcome: View {
             Image(systemName: "magnifyingglass")
             Text("Open a file by name or path")
             Spacer()
-            Text("⌘P").foregroundStyle(scheme.muted)
+            Text(keyLabels["quick-open"] ?? "").foregroundStyle(scheme.muted)
           }.font(.system(size: 13)).padding(.horizontal, 13).frame(height: 38)
             .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 7))
             .modifier(SourceSelection(selected: false))

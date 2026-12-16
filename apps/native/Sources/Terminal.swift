@@ -121,7 +121,8 @@ final class TerminalSurface: NSView, TerminalViewDelegate {
   private var connected = false
   private let key: (NSEvent) -> KeyAction
   private let openLink: (URL, NSEvent.ModifierFlags) -> Void
-  private var pointSize: CGFloat = 14
+  private var font: NSFont = .monospacedSystemFont(ofSize: 13, weight: .regular)
+  private var colors = TerminalColors.native
   private var lastSize = CGSize.zero
   private var focused = false
   private var token: Int?
@@ -149,15 +150,20 @@ final class TerminalSurface: NSView, TerminalViewDelegate {
 
   required init?(coder: NSCoder) { fatalError("init(coder:) is unavailable") }
 
-  func update(fontSize: CGFloat, focused: Bool, token: Int) {
+  func update(font: NSFont, colors: TerminalColors, focused: Bool, token: Int) {
+    if self.colors != colors {
+      self.colors = colors
+      layer?.backgroundColor = colors.background.cgColor
+      if let emulator { paint(emulator) }
+    }
     let focus = focused && (!self.focused || self.token != token)
     if !focused, self.focused, let emulator, window?.firstResponder === emulator {
       window?.makeFirstResponder(nil)
     }
     self.focused = focused
     self.token = token
-    if pointSize != fontSize {
-      pointSize = fontSize
+    if self.font != font {
+      self.font = font
       emulator?.font = font
       event(["type": "font"])
     }
@@ -395,20 +401,20 @@ final class TerminalSurface: NSView, TerminalViewDelegate {
     }
   }
 
-  private var font: NSFont { .monospacedSystemFont(ofSize: pointSize, weight: .regular) }
 
-  private static let palette: [SwiftTerm.Color] = {
-    let colors = try! Core.make("terminalPalette").toArray() as! [String]
-    return colors.map { SwiftTerm.Color.parse($0)! }
-  }()
+  /** Paints the terminal in this surface's colours: native's own or the drawn theme's. */
+  private func paint(_ view: RuntimeView) {
+    view.installColors(colors.ansi)
+    view.nativeBackgroundColor = colors.background
+    view.nativeForegroundColor = colors.foreground
+    layer?.backgroundColor = colors.background.cgColor
+  }
 
   private func open(cols: Int, rows: Int, data: String) {
     emulator?.terminalDelegate = nil
     emulator?.removeFromSuperview()
     let view = RuntimeView(frame: bounds, font: font, options: TerminalOptions(cols: cols, rows: rows, scrollback: topic.history))
-    view.installColors(Self.palette)
-    view.nativeBackgroundColor = enamel
-    view.nativeForegroundColor = NSColor(srgbRed: 0.87, green: 0.89, blue: 0.94, alpha: 1)
+    paint(view)
     view.caretColor = .systemTeal
     view.selectedTextBackgroundColor = NSColor.systemBlue.withAlphaComponent(0.45)
     view.caretViewTracksFocus = true
@@ -478,7 +484,8 @@ final class TerminalSurface: NSView, TerminalViewDelegate {
 struct TerminalPane: NSViewRepresentable {
   let tower: Tower
   let topic: TerminalTopic
-  let fontSize: CGFloat
+  let font: NSFont
+  var colors: TerminalColors
   let focused: Bool
   let token: Int
   let key: (NSEvent) -> KeyAction
@@ -492,7 +499,7 @@ struct TerminalPane: NSViewRepresentable {
   }
 
   func updateNSView(_ surface: TerminalSurface, context: Context) {
-    surface.update(fontSize: fontSize, focused: focused, token: token)
+    surface.update(font: font, colors: colors, focused: focused, token: token)
   }
 
   static func dismantleNSView(_ surface: TerminalSurface, coordinator: ()) { surface.close() }

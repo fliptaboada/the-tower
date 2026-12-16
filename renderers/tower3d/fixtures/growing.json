@@ -89,6 +89,87 @@
           "cancel-pick": [
             "Escape"
           ],
+          "dock": [
+            "Shift+Meta+D"
+          ],
+          "workers": [
+            "Ctrl+0"
+          ],
+          "dock-1": [
+            "Ctrl+1"
+          ],
+          "dock-2": [
+            "Ctrl+2"
+          ],
+          "dock-3": [
+            "Ctrl+3"
+          ],
+          "dock-4": [
+            "Ctrl+4"
+          ],
+          "dock-5": [
+            "Ctrl+5"
+          ],
+          "dock-6": [
+            "Ctrl+6"
+          ],
+          "dock-7": [
+            "Ctrl+7"
+          ],
+          "dock-8": [
+            "Ctrl+8"
+          ],
+          "dock-9": [
+            "Ctrl+9"
+          ],
+          "next-tab": [
+            "Ctrl+Tab"
+          ],
+          "prev-tab": [
+            "Ctrl+Shift+Tab"
+          ],
+          "new-tab": [
+            "Meta+T"
+          ],
+          "address": [
+            "Meta+L"
+          ],
+          "reload": [
+            "Meta+R"
+          ],
+          "close": [
+            "Meta+W"
+          ],
+          "back": [
+            "Meta+BracketLeft"
+          ],
+          "forward": [
+            "Meta+BracketRight"
+          ],
+          "split": [
+            "Meta+Backslash"
+          ],
+          "quick-open": [
+            "Meta+P"
+          ],
+          "new-window": [
+            "Shift+Meta+O"
+          ],
+          "latest-shown": [
+            "Ctrl+Shift+5"
+          ],
+          "files": [
+            "Ctrl+Shift+6"
+          ],
+          "text-larger": [
+            "Meta+Equal"
+          ],
+          "text-smaller": [
+            "Meta+Minus"
+          ],
+          "text-actual": [
+            "Meta+0"
+          ],
           "reviews/thread": [
             "Ctrl+Shift+4"
           ]
@@ -747,6 +828,87 @@
           ],
           "cancel-pick": [
             "Escape"
+          ],
+          "dock": [
+            "Shift+Meta+D"
+          ],
+          "workers": [
+            "Ctrl+0"
+          ],
+          "dock-1": [
+            "Ctrl+1"
+          ],
+          "dock-2": [
+            "Ctrl+2"
+          ],
+          "dock-3": [
+            "Ctrl+3"
+          ],
+          "dock-4": [
+            "Ctrl+4"
+          ],
+          "dock-5": [
+            "Ctrl+5"
+          ],
+          "dock-6": [
+            "Ctrl+6"
+          ],
+          "dock-7": [
+            "Ctrl+7"
+          ],
+          "dock-8": [
+            "Ctrl+8"
+          ],
+          "dock-9": [
+            "Ctrl+9"
+          ],
+          "next-tab": [
+            "Ctrl+Tab"
+          ],
+          "prev-tab": [
+            "Ctrl+Shift+Tab"
+          ],
+          "new-tab": [
+            "Meta+T"
+          ],
+          "address": [
+            "Meta+L"
+          ],
+          "reload": [
+            "Meta+R"
+          ],
+          "close": [
+            "Meta+W"
+          ],
+          "back": [
+            "Meta+BracketLeft"
+          ],
+          "forward": [
+            "Meta+BracketRight"
+          ],
+          "split": [
+            "Meta+Backslash"
+          ],
+          "quick-open": [
+            "Meta+P"
+          ],
+          "new-window": [
+            "Shift+Meta+O"
+          ],
+          "latest-shown": [
+            "Ctrl+Shift+5"
+          ],
+          "files": [
+            "Ctrl+Shift+6"
+          ],
+          "text-larger": [
+            "Meta+Equal"
+          ],
+          "text-smaller": [
+            "Meta+Minus"
+          ],
+          "text-actual": [
+            "Meta+0"
           ],
           "reviews/thread": [
             "Ctrl+Shift+4"
@@ -1484,6 +1646,87 @@
           ],
           "cancel-pick": [
             "Escape"
+          ],
+          "dock": [
+            "Shift+Meta+D"
+          ],
+          "workers": [
+            "Ctrl+0"
+          ],
+          "dock-1": [
+            "Ctrl+1"
+          ],
+          "dock-2": [
+            "Ctrl+2"
+          ],
+          "dock-3": [
+            "Ctrl+3"
+          ],
+          "dock-4": [
+            "Ctrl+4"
+          ],
+          "dock-5": [
+            "Ctrl+5"
+          ],
+          "dock-6": [
+            "Ctrl+6"
+          ],
+          "dock-7": [
+            "Ctrl+7"
+          ],
+          "dock-8": [
+            "Ctrl+8"
+          ],
+          "dock-9": [
+            "Ctrl+9"
+          ],
+          "next-tab": [
+            "Ctrl+Tab"
+          ],
+          "prev-tab": [
+            "Ctrl+Shift+Tab"
+          ],
+          "new-tab": [
+            "Meta+T"
+          ],
+          "address": [
+            "Meta+L"
+          ],
+          "reload": [
+            "Meta+R"
+          ],
+          "close": [
+            "Meta+W"
+          ],
+          "back": [
+            "Meta+BracketLeft"
+          ],
+          "forward": [
+            "Meta+BracketRight"
+          ],
+          "split": [
+            "Meta+Backslash"
+          ],
+          "quick-open": [
+            "Meta+P"
+          ],
+          "new-window": [
+            "Shift+Meta+O"
+          ],
+          "latest-shown": [
+            "Ctrl+Shift+5"
+          ],
+          "files": [
+            "Ctrl+Shift+6"
+          ],
+          "text-larger": [
+            "Meta+Equal"
+          ],
+          "text-smaller": [
+            "Meta+Minus"
+          ],
+          "text-actual": [
+            "Meta+0"
           ],
           "reviews/thread": [
             "Ctrl+Shift+4"
@@ -2377,6 +2620,87 @@
           ],
           "cancel-pick": [
             "Escape"
+          ],
+          "dock": [
+            "Shift+Meta+D"
+          ],
+          "workers": [
+            "Ctrl+0"
+          ],
+          "dock-1": [
+            "Ctrl+1"
+          ],
+          "dock-2": [
+            "Ctrl+2"
+          ],
+          "dock-3": [
+            "Ctrl+3"
+          ],
+          "dock-4": [
+            "Ctrl+4"
+          ],
+          "dock-5": [
+            "Ctrl+5"
+          ],
+          "dock-6": [
+            "Ctrl+6"
+          ],
+          "dock-7": [
+            "Ctrl+7"
+          ],
+          "dock-8": [
+            "Ctrl+8"
+          ],
+          "dock-9": [
+            "Ctrl+9"
+          ],
+          "next-tab": [
+            "Ctrl+Tab"
+          ],
+          "prev-tab": [
+            "Ctrl+Shift+Tab"
+          ],
+          "new-tab": [
+            "Meta+T"
+          ],
+          "address": [
+            "Meta+L"
+          ],
+          "reload": [
+            "Meta+R"
+          ],
+          "close": [
+            "Meta+W"
+          ],
+          "back": [
+            "Meta+BracketLeft"
+          ],
+          "forward": [
+            "Meta+BracketRight"
+          ],
+          "split": [
+            "Meta+Backslash"
+          ],
+          "quick-open": [
+            "Meta+P"
+          ],
+          "new-window": [
+            "Shift+Meta+O"
+          ],
+          "latest-shown": [
+            "Ctrl+Shift+5"
+          ],
+          "files": [
+            "Ctrl+Shift+6"
+          ],
+          "text-larger": [
+            "Meta+Equal"
+          ],
+          "text-smaller": [
+            "Meta+Minus"
+          ],
+          "text-actual": [
+            "Meta+0"
           ],
           "reviews/thread": [
             "Ctrl+Shift+4"
@@ -3271,6 +3595,87 @@
           ],
           "cancel-pick": [
             "Escape"
+          ],
+          "dock": [
+            "Shift+Meta+D"
+          ],
+          "workers": [
+            "Ctrl+0"
+          ],
+          "dock-1": [
+            "Ctrl+1"
+          ],
+          "dock-2": [
+            "Ctrl+2"
+          ],
+          "dock-3": [
+            "Ctrl+3"
+          ],
+          "dock-4": [
+            "Ctrl+4"
+          ],
+          "dock-5": [
+            "Ctrl+5"
+          ],
+          "dock-6": [
+            "Ctrl+6"
+          ],
+          "dock-7": [
+            "Ctrl+7"
+          ],
+          "dock-8": [
+            "Ctrl+8"
+          ],
+          "dock-9": [
+            "Ctrl+9"
+          ],
+          "next-tab": [
+            "Ctrl+Tab"
+          ],
+          "prev-tab": [
+            "Ctrl+Shift+Tab"
+          ],
+          "new-tab": [
+            "Meta+T"
+          ],
+          "address": [
+            "Meta+L"
+          ],
+          "reload": [
+            "Meta+R"
+          ],
+          "close": [
+            "Meta+W"
+          ],
+          "back": [
+            "Meta+BracketLeft"
+          ],
+          "forward": [
+            "Meta+BracketRight"
+          ],
+          "split": [
+            "Meta+Backslash"
+          ],
+          "quick-open": [
+            "Meta+P"
+          ],
+          "new-window": [
+            "Shift+Meta+O"
+          ],
+          "latest-shown": [
+            "Ctrl+Shift+5"
+          ],
+          "files": [
+            "Ctrl+Shift+6"
+          ],
+          "text-larger": [
+            "Meta+Equal"
+          ],
+          "text-smaller": [
+            "Meta+Minus"
+          ],
+          "text-actual": [
+            "Meta+0"
           ],
           "reviews/thread": [
             "Ctrl+Shift+4"

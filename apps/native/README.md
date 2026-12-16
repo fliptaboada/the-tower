@@ -19,7 +19,7 @@ if needed. Closing the app leaves workers running.
   Drag the sidebar edge to resize it, or double-click the edge to reset its width.
 - **Waiting on you** lists the oldest waits first. Click **×** to dismiss one. The worker keeps
   running and its next wait appears automatically. To undo, choose **Restore to Waiting on You**
-  from the worker’s **…** menu. **⌘⇧]** skips dismissed waits. Tower Native windows and the
+  from the worker’s **…** menu. **⌥J** goes to the next wait and skips dismissed ones. Tower Native windows and the
   renderers inside them share dismissals for this Tower. Other browsers keep their own preferences.
 - Right-click any card or use **…** for its views, files, folder and available actions. **Send home**
   asks you to confirm the worker and any running crew members it will stop. **Let go** moves a
@@ -29,9 +29,10 @@ if needed. Closing the app leaves workers running.
   a hire on a different floor, or expand **gone home** to read completed work. **⌥↑** and **⌥↓** step
   through workers on duty. The preview uses the default crew order by first start. A custom order
   saved in a separate browser stays in that browser.
-- Choose **Terminal** (⌘1), **Brief** (⌘2), **Changes** (⌘3) or **Files** (⌘5) in the toolbar.
+- Choose **Terminal** (⌃⇧1), **Brief** (⌃⇧2), **Changes** (⌃⇧3) or **Files** (⌃⇧6) in the toolbar.
   Extensions appear beside them as space permits. The arrow lists the remaining worker views.
-  Narrow windows use icons for the core views.
+  Narrow windows use icons for the core views. The tabs follow the Tower page's layout of a
+  worker's tabs (`card.panes` in the config): its order, and the tabs it hides.
 - **⌘ + backslash** opens two views of one worker, initially [Terminal and Brief](preview.png) when available.
   Each pane has its own switcher. A dimmed choice is open on the other side. The accent line
   marks the focused pane. **⌃Tab** moves focus. View shortcuts and shared file tabs open beside
@@ -42,7 +43,7 @@ if needed. Closing the app leaves workers running.
   Use **⌘⇧O** or **Open in New Window** to see a second worker.
 - If the terminal has an unsent draft, [Brief shows a warning above Attach and Send](narrow.png)
   in a narrow pane. Return to the terminal to finish or clear the draft.
-- **⌘⇧N** opens the [new worker sheet](new-worker.png). Hover over a floor and click **+** to start there.
+- **New Worker** opens the [new worker sheet](new-worker.png). Hover over a floor and click **+** to start there.
   It offers what the Tower page’s form does: the first prompt (drop files or **Attach…** to add their
   paths), a new worktree with its name, branch and base, an existing worktree or a main checkout, the
   callsign, runtime, command, model, effort and any extension’s fields. The line above **Start Worker**
@@ -85,17 +86,52 @@ until you quit.
 
 ![Two sandbox requests in the Mac menu bar](inbox.png)
 
-## Config and installed extensions
+## Settings and installed extensions
 
 The buttons at the bottom of the sidebar stay in place as you scroll. Both are also in the app menu.
-[**Config**](config.png) (**⌘,**) adjusts this window’s appearance, terminal text size, sidebar and dock.
-**Reveal** locates this Tower’s config in Finder. **Edit** opens the file in your configured editor.
+**Settings** has the Tower page's settings tabs, with the same sections and words:
+
+- **Appearance**: the scheme, the faces of text, headings and code, the terminal's size and the
+  text size. **Access**: motion, contrast and waits. Each section says where it acts in Tower Native.
+- **Alerts**: notifications, sounds and tips are the Tower page's in a browser, so this tab holds
+  only what extensions offer it.
+- **Layout**: the sidebar and dock of this window, and how the brief draws prompts and answers.
+- Every tab ends with the settings running extensions offer it, kept in the config.
+
+The appearance and the brief's choice are yours, not the window's: Tower Native keeps them in the
+same record as the Tower page and the renderers open in its windows (`tower.prefs` and the viewer's
+store), so a change in one reaches the others at once. A separate browser keeps its own. Your code
+face draws the terminal when this Mac has it, and Motion set to Reduce, or the system's while it is
+System, stops native's animations. The scheme command flips light and dark as on the Tower page.
+
+Tower Native draws the Tower page's theme too: the one picked in the config (`renderers.page.theme`),
+or the one chosen on this screen in the Tower page's Theme dialog while an extension still offers it.
+The sidebar, panels, accent, worker colours, code views, terminals and shells take the theme's colours
+in both schemes and in more contrast, as its pages compute them. With no theme picked, Tower Native
+keeps its own look.
+
+**Local Tower** shows the connection and the config file. **Reveal** locates it in Finder. **Edit**
+opens it in your configured editor.
 
 **Extensions** shows installed versions, source and running status. Search by name, identifier,
 version or status, or type `local` or `bundled`. Click an entry for its details in the Tower page.
 **⌘[** returns to the workers.
 
+An entry with a sliders icon has settings: click it for a native form of the ones its extension
+offers the Tower page's settings dialog. A switch or menu saves at once; a field saves on Return or
+when you leave it, and an empty field takes the setting out of the config. A value the extension's
+schema refuses shows its reason under the field. **Details** opens the Tower page instead.
+
 ![Installed extensions filtered to local entries](installed.png)
+
+## Keys
+
+Tower Native answers the Tower page's keymap, with the `keys` in the config, so a chord you rebind
+there changes in both, the menus' shortcuts included. Its own keys (the dock, browser tabs, the
+split, Quick Open, text size and the rest) are commands in that keymap too, so you can rebind or
+unbind them the same way: `docs/config.md` lists each with its default. The Tower page's keys win
+where the two once differed: the worker tabs are **⌃⇧1** to **⌃⇧3**, the next wait is **⌥J**, and
+Settings and New Worker have no chord until you give them one, such as `"settings": "Meta+Comma"`.
 
 ## Extension actions and badges
 
@@ -182,7 +218,7 @@ A native diff preview stops at 12,000 rows or one million units. To use another 
 
 - A worker’s files and links appear as tabs above the workspace, newest first. In a split, the tabs
   move into the header. The half-filled rectangle shows which pane will open a file. Click a title to
-  open it. **⌘4** opens the latest one. The paperclip on any worker card jumps straight to
+  open it. **⌃⇧5** opens the latest one. The paperclip on any worker card jumps straight to
   that worker’s latest file. You can also click a file inside Brief.
 - **⌥-click** a file tab or choose **Open Beside** from its context menu to start a split.
   With a split open, right-click a file to choose **Open on Left** or **Open on Right**.
@@ -243,8 +279,8 @@ own app data. Tower.app keeps its own open tabs and its browser automation socke
 
 ### Browser extensions
 
-On macOS 15.4 or later, use the puzzle piece on a browser tab or **Config → Browser Extensions**.
-**Tower Extensions** manages Tower’s own extensions separately.
+On macOS 15.4 or later, use the puzzle piece on a browser tab or **Settings → Browser Extensions**.
+**Settings → Extensions** manages Tower’s own extensions separately.
 
 - **Chrome Web Store** opens the store in a tab. On an extension’s detail page, choose **Add to
   Tower** beside the address. Google may still suggest switching to Chrome. Use Tower’s toolbar
@@ -308,8 +344,8 @@ npm run -s sandbox -- run 'apps/native/out/Tower Native.app/Contents/MacOS/Tower
 npm run -s sandbox -- down
 ```
 
-Start a sandbox worker with **⌘⇧N**, split its terminal, open a global renderer and return to the split.
-Show a file from that worker, open it with **⌘4** and close it with **⌘W**. Try a second worker and
+Start a sandbox worker with **New Worker**, split its terminal, open a global renderer and return to the split.
+Show a file from that worker, open it with **⌃⇧5** and close it with **⌘W**. Try a second worker and
 verify both panes switch together. Open two local pages in different browser tabs, switch between
 them, then return to the same split with **⌃0**. Drag the window narrower and wider in one motion.
 Try each pane’s switcher. Dismiss and restore a wait and confirm the worker stays on duty.
@@ -336,4 +372,4 @@ Each web panel host keeps visited web views and four recent shown files mounted 
 reload or close the pane. A file closed or opened on the other side leaves that pane’s cache.
 A worker view appears when the preview supplies the kit members it requires. Views that rely on
 other page features can be used in the **page** renderer. A link to another Tower subject can open
-in the browser. A split, selection and font size belong to the window.
+in the browser. A split and selection belong to the window.

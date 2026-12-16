@@ -3,13 +3,14 @@ import SwiftUI
 // One surface for the diff and the editor. Keep the outlines and the two sets
 // of controls at the same scale when the views are placed next to each other.
 extension ColorScheme {
-  var codeCanvas: Color { Color(rgb: self == .dark ? 0x17191e : 0xffffff) }
-  var codeBar: Color { Color(rgb: self == .dark ? 0x1d1f24 : 0xf7f8fa) }
-  var codeTree: Color { Color(rgb: self == .dark ? 0x191b20 : 0xeff1f5) }
-  var codeRule: Color { Color.primary.opacity(self == .dark ? 0.085 : 0.12) }
-  var addedInk: Color { Color(rgb: self == .dark ? 0x72dba2 : 0x137648) }
-  var deletedInk: Color { Color(rgb: self == .dark ? 0xff918c : 0xb63136) }
-  var modifiedInk: Color { Color(rgb: self == .dark ? 0xf3bc70 : 0x905309) }
+  private var theme: ThemePalette { .shared }
+  var codeCanvas: Color { theme.color("panel", self) ?? Color(rgb: self == .dark ? 0x17191e : 0xffffff) }
+  var codeBar: Color { theme.color("panel2", self) ?? Color(rgb: self == .dark ? 0x1d1f24 : 0xf7f8fa) }
+  var codeTree: Color { theme.color("sunk", self) ?? Color(rgb: self == .dark ? 0x191b20 : 0xeff1f5) }
+  var codeRule: Color { theme.color("line", self) ?? Color.primary.opacity(self == .dark ? 0.085 : 0.12) }
+  var addedInk: Color { theme.color("added", self) ?? Color(rgb: self == .dark ? 0x72dba2 : 0x137648) }
+  var deletedInk: Color { theme.color("removed", self) ?? Color(rgb: self == .dark ? 0xff918c : 0xb63136) }
+  var modifiedInk: Color { theme.color("workingText", self) ?? Color(rgb: self == .dark ? 0xf3bc70 : 0x905309) }
   func markInk(_ mark: String) -> Color {
     switch mark {
     case "A", "U": addedInk

@@ -22,7 +22,7 @@ private struct TowerCommands: Commands {
   @Binding var space: Workspace?
   var body: some Commands {
     CommandGroup(replacing: .appSettings) {
-      Button("Config…") { space?.settings = .config }.keyboardShortcut(",").disabled(space == nil)
+      Button("Settings…") { space?.settings = .appearance }.keyboardShortcut(space?.shortcut("settings")).disabled(space == nil)
       Button("Extensions…") { space?.settings = .extensions }.disabled(space == nil)
       if #available(macOS 15.4, *) {
         Button("Browser Extensions…") { space?.settings = .browser }.disabled(space == nil)
@@ -39,18 +39,18 @@ private struct FileActions: View {
   @Environment(\.openWindow) private var openWindow
 
   var body: some View {
-    Button("New Browser Tab") { space?.browser.open(nil) }.keyboardShortcut("t")
-    Button("Open Location…") { space?.focusAddress() }.keyboardShortcut("l")
+    Button("New Browser Tab") { space?.browser.open(nil) }.keyboardShortcut(space?.shortcut("new-tab"))
+    Button("Open Location…") { space?.focusAddress() }.keyboardShortcut(space?.shortcut("address"))
     Button("New Worker…") { space?.creating = true }
-      .keyboardShortcut("n", modifiers: [.command, .shift]).disabled(space?.online != true || space?.showingWorkers != true)
+      .keyboardShortcut(space?.shortcut("spawn")).disabled(space?.online != true || space?.showingWorkers != true)
     Button("Open Pane in New Window") { if let pane = space?.pane { openWindow(value: pane) } }
-      .keyboardShortcut("o", modifiers: [.command, .shift]).disabled(space?.pane == nil)
+      .keyboardShortcut(space?.shortcut("new-window")).disabled(space?.pane == nil)
     Button("Quick Open File…") { space?.quickOpenFile() }
-      .keyboardShortcut("p").disabled(space?.worker?.offers(explorer) != true)
+      .keyboardShortcut(space?.shortcut("quick-open")).disabled(space?.worker?.offers(explorer) != true)
     if let files = space?.currentFiles, let document = files.selected {
       Divider()
       Button("Save File") { files.save() }.keyboardShortcut("s").disabled(!document.isDirty)
-      Button("Close File") { files.close(document) }.keyboardShortcut("w")
+      Button("Close File") { files.close(document) }.keyboardShortcut(space?.shortcut("close"))
     }
   }
 }
@@ -60,52 +60,52 @@ private struct ViewActions: View {
 
   var body: some View {
     Button(space?.dockVisible == true ? "Hide Dock" : "Show Dock") { space?.dockVisible.toggle() }
-      .keyboardShortcut("d", modifiers: [.command, .shift])
+      .keyboardShortcut(space?.shortcut("dock"))
     if let space, let tab = space.foregroundTab, let page = space.browser.tabs[tab.id] {
-      Button("Back") { page.go("back") }.keyboardShortcut("[").disabled(!tab.canGoBack)
-      Button("Forward") { page.go("forward") }.keyboardShortcut("]").disabled(!tab.canGoForward)
-      Button("Next Browser Tab") { space.cycleTab(1) }.keyboardShortcut(.tab, modifiers: .control)
-      Button("Previous Browser Tab") { space.cycleTab(-1) }.keyboardShortcut(.tab, modifiers: [.control, .shift])
-      Button("Close Browser Tab") { _ = space.browser.close(tab.id) }.keyboardShortcut("w")
+      Button("Back") { page.go("back") }.keyboardShortcut(space.shortcut("back")).disabled(!tab.canGoBack)
+      Button("Forward") { page.go("forward") }.keyboardShortcut(space.shortcut("forward")).disabled(!tab.canGoForward)
+      Button("Next Browser Tab") { space.cycleTab(1) }.keyboardShortcut(space.shortcut("next-tab"))
+      Button("Previous Browser Tab") { space.cycleTab(-1) }.keyboardShortcut(space.shortcut("prev-tab"))
+      Button("Close Browser Tab") { _ = space.browser.close(tab.id) }.keyboardShortcut(space.shortcut("close"))
     } else if space?.renderer != nil {
-      Button("Back to Workers") { space?.backToWorkers() }.keyboardShortcut("[")
+      Button("Back to Workers") { space?.backToWorkers() }.keyboardShortcut(space?.shortcut("back"))
     } else {
       Button(space?.sidebar == true ? "Hide Sidebar" : "Show Sidebar") { space?.sidebar.toggle() }
-        .keyboardShortcut("s", modifiers: [.command, .control])
+        .keyboardShortcut(space?.shortcut("sidebar"))
       Button("Search Workers") { space?.sidebar = true; space?.search = true }
-        .keyboardShortcut("k")
+        .keyboardShortcut(space?.shortcut("palette"))
       Button("Next Waiting Worker") { space?.nextWait() }
-        .keyboardShortcut("]", modifiers: [.command, .shift]).disabled(space?.waiting.isEmpty != false)
+        .keyboardShortcut(space?.shortcut("next-waiting")).disabled(space?.waiting.isEmpty != false)
       Divider()
-      Button("Terminal") { space?.tab(terminal) }.keyboardShortcut("1").disabled(space?.worker == nil)
-      Button("Brief") { space?.tab(brief) }.keyboardShortcut("2")
+      Button("Terminal") { space?.tab(terminal) }.keyboardShortcut(space?.shortcut("pane-terminal")).disabled(space?.worker == nil)
+      Button("Brief") { space?.tab(brief) }.keyboardShortcut(space?.shortcut("pane-brief"))
         .disabled(space?.worker?.panels.contains { $0.id == brief } != true)
-      Button("Changes") { space?.tab(changes) }.keyboardShortcut("3")
+      Button("Changes") { space?.tab(changes) }.keyboardShortcut(space?.shortcut("pane-changes"))
         .disabled(space?.worker?.panels.contains { $0.id == changes } != true)
       Button("Latest Shown File") {
         if let card = space?.worker { space?.openLatest(card) }
-      }.keyboardShortcut("4").disabled(space?.worker?.shown.isEmpty != false)
-      Button("Files") { space?.tab(explorer) }.keyboardShortcut("5")
+      }.keyboardShortcut(space?.shortcut("latest-shown")).disabled(space?.worker?.shown.isEmpty != false)
+      Button("Files") { space?.tab(explorer) }.keyboardShortcut(space?.shortcut("files"))
         .disabled(space?.worker?.offers(explorer) != true)
       if let item = space?.currentShowing {
-        Button("Close Shown Tab") { space?.closeShowing(item) }.keyboardShortcut("w")
+        Button("Close Shown Tab") { space?.closeShowing(item) }.keyboardShortcut(space?.shortcut("close"))
       } else if let page = space?.paneTab {
-        Button("Back") { page.go("back") }.keyboardShortcut("[").disabled(!page.web.canGoBack)
-        Button("Forward") { page.go("forward") }.keyboardShortcut("]").disabled(!page.web.canGoForward)
-        Button("Close Browser Tab") { _ = space?.browser.close(page.id) }.keyboardShortcut("w")
+        Button("Back") { page.go("back") }.keyboardShortcut(space?.shortcut("back")).disabled(!page.web.canGoBack)
+        Button("Forward") { page.go("forward") }.keyboardShortcut(space?.shortcut("forward")).disabled(!page.web.canGoForward)
+        Button("Close Browser Tab") { _ = space?.browser.close(page.id) }.keyboardShortcut(space?.shortcut("close"))
         Button("Move Tab to Dock") { space?.moveToDock(page.id) }
       }
       Button(space?.right == nil ? "Split View" : "Close Split View") { space?.split() }
-        .keyboardShortcut("\\").disabled(space?.canSplit != true)
+        .keyboardShortcut(space?.shortcut("split")).disabled(space?.canSplit != true)
       Button("Focus Other Pane") { space?.focusOtherPane() }
-        .keyboardShortcut(.tab, modifiers: [.control]).disabled(space?.right == nil)
+        .keyboardShortcut(space?.shortcut("next-tab")).disabled(space?.right == nil)
       Divider()
-      Button("Larger Text") { if let space { space.fontSize = min(26, space.fontSize + 1) } }.keyboardShortcut("=")
-      Button("Smaller Text") { if let space { space.fontSize = max(9, space.fontSize - 1) } }.keyboardShortcut("-")
-      Button("Actual Size") { space?.fontSize = 14 }.keyboardShortcut("0")
+      Button("Larger Text") { space?.stepTermSize(1) }.keyboardShortcut(space?.shortcut("text-larger"))
+      Button("Smaller Text") { space?.stepTermSize(-1) }.keyboardShortcut(space?.shortcut("text-smaller"))
+      Button("Actual Size") { space?.stepTermSize(0) }.keyboardShortcut(space?.shortcut("text-actual"))
     }
     Divider()
-    Button("Reload") { space?.reloadCurrent() }.keyboardShortcut("r")
+    Button("Reload") { space?.reloadCurrent() }.keyboardShortcut(space?.shortcut("reload"))
     if let space { Menu("Renderer") { RendererChoices(space: space) } }
   }
 }
@@ -114,13 +114,13 @@ private struct DockActions: View {
   @Binding var space: Workspace?
 
   var body: some View {
-    Button("Workers") { space?.backToWorkers() }.keyboardShortcut("0", modifiers: .control)
+    Button("Workers") { space?.backToWorkers() }.keyboardShortcut(space?.shortcut("workers"))
     Divider()
     if let space {
       ForEach(Array(space.destinations.enumerated()), id: \.element.id) { index, item in
         let title = item.label(on: space.board)
         if index < 9 {
-          Button(title) { space.visit(item) }.keyboardShortcut(KeyEquivalent(Character(String(index + 1))), modifiers: .control)
+          Button(title) { space.visit(item) }.keyboardShortcut(space.shortcut("dock-\(index + 1)"))
         } else {
           Button(title) { space.visit(item) }
         }
@@ -180,6 +180,10 @@ private struct WorkspaceView: View {
     .task(id: space.store?.layout) {
       if let layout = space.store?.layout { await space.applyLayout(layout) }
     }
+    .task(id: space.board?.pageThemes) {
+      guard let themes = space.board?.pageThemes, let store = space.store else { return }
+      do { try await store.followTheme(themes) } catch { space.issue = error.localizedDescription }
+    }
     .onAppear { StatusItem.shared.track(space, openWindow: openWindow) }
     .onChange(of: space.online) { _, online in
       if online { StatusItem.shared.ready(space) }
@@ -231,7 +235,7 @@ private struct WorkspaceView: View {
              !card.shown.isEmpty || !space.workerTabs(card).isEmpty {
             ShownTabs(space: space, card: card).id(card.id)
               .padding(.leading, 16).padding(.trailing, 9)
-              .background(Color(nsColor: .windowBackgroundColor), ignoresSafeAreaEdges: [])
+              .background(scheme.surface, ignoresSafeAreaEdges: [])
               .overlay(alignment: .bottom) { Divider() }
           }
           feedback

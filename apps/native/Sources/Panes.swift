@@ -113,8 +113,8 @@ private struct WorkerSwitcher: View {
   private var iconsOnly: Bool { available < 286 || (split && width < 360) }
 
   var body: some View {
-    let core = card.views.filter { [terminal, brief, changes, explorer].contains($0.id) }
-    let extra = card.panels.filter { ![brief, changes, gallery].contains($0.id) }
+    let coreIDs = [terminal, brief, changes, explorer]
+    let extra = card.views.filter { !coreIDs.contains($0.id) && $0.id != gallery }
     let count = available >= 610 ? 2 : available >= 494 ? 1 : 0
     // Keep the core targets in place. Give an active extension the last available slot.
     var pinned = Array(extra.prefix(count))
@@ -123,7 +123,9 @@ private struct WorkerSwitcher: View {
     }
     let overflow = extra.filter { !pinned.contains($0) }
     return HStack(spacing: 2) {
-      ForEach(core + pinned) { item in segment(item) }
+      // As the Tower page draws them: the core tabs first and always in sight, then an extension's while
+      // it has room, the layout's order arranging each group apart.
+      ForEach(card.views.filter { coreIDs.contains($0.id) } + pinned) { item in segment(item) }
       if !overflow.isEmpty || (split && (!card.shown.isEmpty || !space.workerTabs(card).isEmpty)) { more(overflow) }
     }
     .font(.system(size: 12, weight: .medium))
@@ -187,7 +189,8 @@ private struct WorkerSwitcher: View {
   private func segment(_ item: Worker.Panel) -> some View {
     let on = selected == item.id
     let elsewhere = peer == item.id
-    let shortcut = [terminal: "  ⌘1", brief: "  ⌘2", changes: "  ⌘3", explorer: "  ⌘5"][item.id] ?? ""
+    let command = [terminal: "pane-terminal", brief: "pane-brief", changes: "pane-changes", explorer: "files"][item.id] ?? item.id
+    let shortcut = space.keyLabels[command].map { "  \($0)" } ?? ""
     let edited = item.id == explorer && space.editors.edited(card)
     let hint = elsewhere ? "Already open on the \(side == .left ? "right" : "left")"
       : split ? "Show \(item.label) on the \(name)" : item.label + shortcut
@@ -202,7 +205,7 @@ private struct WorkerSwitcher: View {
       .padding(.horizontal, iconsOnly ? 7 : 9).frame(height: 26)
       .background { highlight(on, over: hovered == item.id && !elsewhere) }
       .overlay(alignment: .topTrailing) {
-        if edited { Circle().fill(Color.accentColor).frame(width: 5, height: 5).padding(3) }
+        if edited { Circle().fill(scheme.selection).frame(width: 5, height: 5).padding(3) }
       }
       .contentShape(Rectangle())
     }
@@ -216,7 +219,7 @@ private struct WorkerSwitcher: View {
 
   private func highlight(_ selected: Bool, over: Bool) -> some View {
     let active = split && space.side == side
-    let fill = active ? Color.accentColor.opacity(scheme == .dark ? 0.32 : 0.16)
+    let fill = active ? scheme.selection.opacity(scheme == .dark ? 0.32 : 0.16)
       : scheme == .dark ? Color(rgb: 0x48484f) : .white
     return RoundedRectangle(cornerRadius: 6)
       .fill(selected ? fill : .primary.opacity(over ? 0.08 : 0))
@@ -227,13 +230,14 @@ private struct WorkerSwitcher: View {
 private struct WorkerControls: View {
   let space: Workspace
   @Environment(\.openWindow) private var openWindow
+  @Environment(\.colorScheme) private var scheme
 
   var body: some View {
     HStack(spacing: 5) {
       SymbolButton(name: space.right == nil ? "rectangle.split.2x1" : "rectangle.split.2x1.fill",
                    title: space.right == nil ? "Split this worker’s views  ⌘\\" : "Close right pane  ⌘\\",
                    enabled: space.canSplit, action: space.split)
-        .foregroundStyle(space.right == nil ? Color.primary : .accentColor)
+        .foregroundStyle(space.right == nil ? Color.primary : scheme.selection)
       SymbolButton(name: "arrow.up.right.square", title: "Open pane in a new window  ⇧⌘O",
                    enabled: space.pane != nil && space.paneTab == nil) {
         if let pane = space.pane { openWindow(value: pane) }
@@ -254,9 +258,9 @@ private struct WorkerControls: View {
           }
         }
         Divider()
-        Button("Larger Text") { space.fontSize = min(space.fontSize + 1, 26) }
-        Button("Smaller Text") { space.fontSize = max(space.fontSize - 1, 9) }
-        Button("Reset Text Size") { space.fontSize = 14 }
+        Button("Larger Text") { space.stepTermSize(1) }
+        Button("Smaller Text") { space.stepTermSize(-1) }
+        Button("Reset Text Size") { space.stepTermSize(0) }
         if let card = space.worker {
           ExtensionMenu(space: space, key: card.subject, title: card.callsign)
           WorkerActions(space: space, card: card)
@@ -392,6 +396,7 @@ private struct PaneView: View {
   let tower: Tower
   let pane: Pane
   let side: Side
+  @Environment(\.colorScheme) private var scheme
   @State private var openedPanel = false
   @State private var mode = TerminalStatus(text: "Connecting…")
   private var card: Worker? { space.board?.worker(pane.workerID) }
@@ -414,9 +419,9 @@ private struct PaneView: View {
           .frame(maxHeight: .infinity)
         }
         .frame(height: 40)
-        .background(Color(nsColor: .windowBackgroundColor), ignoresSafeAreaEdges: [])
+        .background(scheme.surface, ignoresSafeAreaEdges: [])
         .overlay(alignment: .bottom) {
-          if space.side == side { Color.accentColor.frame(height: 2) } else { Divider() }
+          if space.side == side { scheme.selection.frame(height: 2) } else { Divider() }
         }
       }
       surface
@@ -467,8 +472,8 @@ private struct PaneView: View {
 
   private func terminalView(_ card: Worker) -> some View {
     VStack(spacing: 0) {
-      TerminalPane(tower: tower, topic: .worker(card.id), fontSize: space.fontSize,
-                   focused: focused, token: space.focusToken,
+      TerminalPane(tower: tower, topic: .worker(card.id), font: space.prefs.terminalFont(size: space.fontSize),
+                   colors: .of(scheme), focused: focused, token: space.focusToken,
                    key: space.handle,
                    status: { mode = $0 }, select: { space.focus(side) },
                    openLink: { url, modifiers in space.openLink(url, modifiers: modifiers, from: card.id) },
@@ -494,10 +499,10 @@ private struct PaneView: View {
         }
       }
       .font(.system(size: 11, weight: .regular, design: .monospaced))
-      .foregroundStyle(Color(red: 0.68, green: 0.73, blue: 0.81))
+      .foregroundStyle(scheme.terminalNote)
       .padding(.horizontal, 16).frame(height: 32).background(.white.opacity(0.04)).help(mode.text)
     }
-    .background(Color(nsColor: enamel), ignoresSafeAreaEdges: [])
+    .background(scheme.terminalSurface, ignoresSafeAreaEdges: [])
   }
 
   private func web(active: Bool) -> some View {

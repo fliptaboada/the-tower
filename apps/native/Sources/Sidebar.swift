@@ -12,13 +12,22 @@ extension Color {
   }
 }
 
+// Native's colour roles: its own look, or the drawn theme's tokens in the role the page gives them.
 extension ColorScheme {
-  var sidebarBackdrop: Color { Color(rgb: self == .dark ? 0x161618 : 0xe6e6eb) }
-  var panel: Color { Color(rgb: self == .dark ? 0x222225 : 0xffffff) }
-  var muted: Color { Color(rgb: self == .dark ? 0xb8b8bf : 0x48484f) }
-  var accentWash: Color { Color(rgb: self == .dark ? 0x1d3150 : 0xe3edfb) }
-  var link: Color { Color(rgb: self == .dark ? 0x8bbfff : 0x064ea6) }
-  var accent: Color { Color(rgb: self == .dark ? 0x4c9bff : 0x0a62d0) }
+  private var theme: ThemePalette { .shared }
+  var sidebarBackdrop: Color { theme.color("wall", self) ?? Color(rgb: self == .dark ? 0x161618 : 0xe6e6eb) }
+  var panel: Color { theme.color("panel", self) ?? Color(rgb: self == .dark ? 0x222225 : 0xffffff) }
+  var muted: Color { theme.color("muted", self) ?? Color(rgb: self == .dark ? 0xb8b8bf : 0x48484f) }
+  var accentWash: Color { theme.mix("accent", 0.16, over: "panel", self) ?? Color(rgb: self == .dark ? 0x1d3150 : 0xe3edfb) }
+  var link: Color { theme.color("accent", self) ?? Color(rgb: self == .dark ? 0x8bbfff : 0x064ea6) }
+  var accent: Color { theme.color("accent", self) ?? Color(rgb: self == .dark ? 0x4c9bff : 0x0a62d0) }
+  /** What marks the current choice in a control: the system's accent in native's own look. */
+  var selection: Color { theme.color("accent", self) ?? .accentColor }
+  /** Behind a pane's content. */
+  var surface: Color { theme.color("panel", self) ?? Color(nsColor: .windowBackgroundColor) }
+  /** Behind a terminal, and what is written there beside it. */
+  var terminalSurface: Color { theme.color("enamel", self) ?? Color(nsColor: enamel) }
+  var terminalNote: Color { theme.color("termFg", self)?.opacity(0.75) ?? Color(red: 0.68, green: 0.73, blue: 0.81) }
 }
 
 extension Color {
@@ -32,6 +41,8 @@ extension Color {
 private extension Worker {
   func tint(_ scheme: ColorScheme) -> Color {
     let dark = scheme == .dark
+    if ["working", "needs", "ready", "broken"].contains(attention),
+       let themed = ThemePalette.shared.color("\(attention)Text", scheme) { return themed }
     switch attention {
     case "working": return Color(rgb: dark ? 0xffb340 : 0x874b00)
     case "needs": return Color(rgb: dark ? 0xff817b : 0xb11710)
@@ -41,8 +52,10 @@ private extension Worker {
     }
   }
 
-  var lamp: Color {
-    switch attention {
+  func lamp(_ scheme: ColorScheme) -> Color {
+    if ["working", "needs", "ready", "broken"].contains(attention),
+       let themed = ThemePalette.shared.color(attention, scheme) { return themed }
+    return switch attention {
     case "working": Color(rgb: 0xffa926)
     case "needs": Color(rgb: 0xff5a52)
     case "ready": Color(rgb: 0x32d74b)
@@ -54,8 +67,9 @@ private extension Worker {
 
 struct Lamp: View {
   let card: Worker
+  @Environment(\.colorScheme) private var scheme
   var body: some View {
-    Circle().fill(card.lamp).frame(width: 8, height: 8)
+    Circle().fill(card.lamp(scheme)).frame(width: 8, height: 8)
       .help(card.status).accessibilityLabel(card.status)
   }
 }
@@ -287,7 +301,7 @@ struct Sidebar: View {
           }
           .onExitCommand { space.query = ""; space.search = false }
         if space.query.isEmpty {
-          Text("⌘K").font(.caption).foregroundStyle(.secondary)
+          Text(space.keyLabels["palette"] ?? "").font(.caption).foregroundStyle(.secondary)
         } else {
           Button { space.query = "" } label: { Image(systemName: "xmark.circle.fill") }.buttonStyle(.plain)
         }
@@ -328,7 +342,7 @@ struct Sidebar: View {
           Text("\(waiting.count)").font(.system(size: 11, weight: .bold))
             .padding(.horizontal, 5).frame(minWidth: 18, minHeight: 17)
             .foregroundStyle(Color(rgb: 0x111113))
-            .background((waiting.first { $0.attention == "needs" } ?? waiting.first)?.lamp ?? .clear, in: Capsule())
+            .background((waiting.first { $0.attention == "needs" } ?? waiting.first)?.lamp(scheme) ?? .clear, in: Capsule())
           if space.inbox, waiting.count > trayLimit {
             Image(systemName: "arrow.up.arrow.down").font(.caption2).foregroundStyle(.secondary)
               .help("Scroll to see all \(waiting.count) waits")
@@ -570,7 +584,7 @@ private struct WorkerRow: View {
     return ZStack {
       if raised { shape.fill(.black.opacity(dark ? 0.32 : 0.07)).offset(y: 1) }
       shape.fill(selected ? scheme.accentWash : raised ? scheme.panel : .clear)
-      if raised && tinted && !selected { shape.fill(card.lamp.opacity(dark ? 0.1 : 0.12)) }
+      if raised && tinted && !selected { shape.fill(card.lamp(scheme).opacity(dark ? 0.1 : 0.12)) }
       if hover { shape.fill(Color.primary.opacity(dark ? 0.052 : 0.035)) }
       shape.strokeBorder(border, lineWidth: selected ? 1 : 0.5)
     }

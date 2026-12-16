@@ -6,8 +6,8 @@
   "in": "tower",
   "status": "accepted",
   "date": "2026-11-23",
-  "reviewed": "2026-12-14",
-  "refs": ["hub/src/views/settings.ts#mount", "hub/src/renderers.ts#themesOf", "hub/src/renderers.ts#themeSheet", "hub/src/renderers.ts#themeUrls", "hub/src/renderers.ts#themeFile", "hub/src/renderers.ts#themesPicking", "hub/src/renderers.ts#pickedThemeUrls", "hub/src/shared/shelf-page.ts#ThemeApi", "hub/src/shared/design.ts#frameLook", "hub/src/views/themes.ts", "hub/renderers/page/theme-sample.js", "hub/renderers/page/sidebar.js#workerRowHtml", "hub/renderers/page/sidebar.js#floorPlateHtml", "hub/src/bridge/extensions.ts#offeredThemes", "hub/src/shared/model.ts#RendererConfig", "hub/src/tower/http.ts#preloaded", "hub/src/tower/http.ts#withThemes", "hub/src/tower/http.ts#withThemesOf", "hub/renderers/doc/renderer.json", "hub/test/server.test.ts", "hub/src/tower/http.ts#themesCss", "hub/src/tower/http.ts#themeServed", "hub/src/tower/publisher.ts", "hub/src/bridge/board.ts#Board", "hub/src/bridge/board.ts#BoardTheme", "hub/src/tower/tower.js", "hub/renderers/page/page.js#recolourTerminals", "hub/renderers/tower3d/src/term.ts", "hub/src/config-check.ts#themeProblems", "hub/examples/extensions/harbor/harbor.css", "hub/extensions/themes/extension.json"],
+  "reviewed": "2026-12-16",
+  "refs": ["hub/src/views/settings.ts#mount", "hub/src/shared/computed-color.ts#computedColors", "hub/src/renderers.ts#themesOf", "hub/src/renderers.ts#themeSheet", "hub/src/renderers.ts#themeUrls", "hub/src/renderers.ts#themeFile", "hub/src/renderers.ts#themesPicking", "hub/src/renderers.ts#pickedThemeUrls", "hub/src/shared/shelf-page.ts#ThemeApi", "hub/src/shared/design.ts#frameLook", "hub/src/views/themes.ts", "hub/renderers/page/theme-sample.js", "hub/renderers/page/sidebar.js#workerRowHtml", "hub/renderers/page/sidebar.js#floorPlateHtml", "hub/src/bridge/extensions.ts#offeredThemes", "hub/src/shared/model.ts#RendererConfig", "hub/src/tower/http.ts#preloaded", "hub/src/tower/http.ts#withThemes", "hub/src/tower/http.ts#withThemesOf", "hub/renderers/doc/renderer.json", "hub/test/server.test.ts", "hub/src/tower/http.ts#themesCss", "hub/src/tower/http.ts#themeServed", "hub/src/tower/publisher.ts", "hub/src/bridge/board.ts#Board", "hub/src/bridge/board.ts#BoardTheme", "hub/src/tower/tower.js", "hub/renderers/page/page.js#recolourTerminals", "hub/renderers/tower3d/src/term.ts", "hub/src/config-check.ts#themeProblems", "hub/examples/extensions/harbor/harbor.css", "hub/extensions/themes/extension.json"],
   "links": [
     { "to": "cascade-layers", "verb": "loads into", "carries": "each theme in a layer of its own inside theme" },
     { "to": "design-system", "verb": "sets", "carries": "the palette and the character tokens" },
@@ -83,6 +83,12 @@ touches, the same for the user's config and for an extension that ships a look.
   a link page, Tower 3D's documents) links the design's tokens and the renderer's themes as this screen draws them
   ([`frameLook`](ref:hub/src/shared/design.ts#frameLook)), and is drawn again on `onThemes`. A shown html page is its
   author's and loads only what it links.
+- *Renderers that read no CSS.* A theme stays a stylesheet: a renderer that draws natively loads the design's sheet
+  and a renderer's themes in a document of its own, and reads every colour token as that document computes it, in
+  each scheme ([`computedColors`](ref:hub/src/shared/computed-color.ts#computedColors), the way the page's terminal
+  reads its colours). So any theme, mixes and all, reaches it, with nothing for a theme to declare twice. Tower
+  Native draws the page's themes this way ([[macos-app]]): the screen's choice while it is offered, else the
+  config's; with none picked it keeps its own look, as the page keeps its own.
 
 Only tokens are promised to a theme. The page's classes and state classes and the elements' `data-slot` parts are
 reached at best effort and may change in any release (`docs/extending/renderers.md`, "Write a theme"). The example,

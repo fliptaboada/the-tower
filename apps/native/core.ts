@@ -9,12 +9,14 @@ import { extensionsInOrder } from '/lib/extensions-panel.js'
 import type { BoardMsg, ChangeMsg } from '/lib/client.js'
 import { terminalTheme } from '/lib/design.js'
 import { checkoutDirs, mediaTypeOf, repoName } from '/lib/files.js'
-import { addedCommandOf, commandOf, PANES, type KeyPress, type Keys } from '/lib/keys.js'
-import { actionId, actionWords, addedActions, badgeGlyphOf, drawnEntry, exemptionsOf, glyphOf, hashOf, headRanked, isCommand, lineId, offeredIn, pickView, rankedActions, rankedBadges, rankedLines, shownTabHref, viewsOf, type Layout } from '/lib/layout.js'
+import { addedCommandOf, commandOf, isAppCommand, keysLabel, PANES, type Focus, type KeyPress, type Keys } from '/lib/keys.js'
+import { actionId, actionWords, addedActions, badgeGlyphOf, drawnEntry, exemptionsOf, glyphOf, hashOf, headRanked, isCommand, lineId, offeredIn, ordered as layoutOrdered, pickView, rankedActions, rankedBadges, rankedLines, shownTabHref, viewsOf, type Layout } from '/lib/layout.js'
 import { loop } from '/lib/machine.js'
 import { changesHandlers, changesPath, noChanges, type ChangesEvent } from '/lib/changes.js'
 import { branchPlaceholder, callsignRefusal, cutLine, cutNameOf, cutWhy, defaultWhere, effortsOn, formFields, joinable, modelNote, promptPlaceholder, spawnCall, spawnDefaults, spawnSummaryHtml, type SpawnForm, type Where } from '/lib/spawn.js'
 import { SHELL_SCROLLBACK, terminalBytes, termHandlers, termOpening, type TermEffect, type TermEvent } from '/lib/terminal.js'
+import { BRIEF_CHOICES, PREF_GROUPS, PREF_SECTIONS, settingUnset, settingWrite, type OfferedSetting } from '/lib/settings.js'
+import { GENERIC_FACES, PREFS_DEFAULT } from '/lib/viewer.js'
 import { ICON } from '/lib/view.js'
 import { modelName, plain } from '/lib/words.js'
 import type { Pin, ShownPin } from '../../extensions/pins/pins.ts'
@@ -190,6 +192,9 @@ function menuWait({ id, key, since, call, asked }: Board['waiting'][number]) {
   return wait
 }
 
+/** The region of a worker's tabs, as the Tower page declares it. */
+const PANES_REGION: Parameters<typeof offeredIn>[1] = { id: 'card.panes', subject: 'card', holds: ['views'], scale: 'pane' }
+
 function windowOf(board: Board, viewer: string, layout: Layout) {
   const dock = board.extensions.find(e => e.provides === 'dock' && e.state === 'started')
   const available = viewsOf(board)
@@ -206,7 +211,8 @@ function windowOf(board: Board, viewer: string, layout: Layout) {
     collect(floorSubject(f))
     const { rows, ordered } = crewsOn(f.cards, everyone, everywhere)
     const cards = ordered.map(c => {
-      const offered = offeredIn(views, { id: 'card.panes', subject: 'card', holds: ['views'], scale: 'pane' }, {},
+      // The worker's tabs as the Tower page lays them out (`card.panes`): hidden ones gone, the layout's order first.
+      const offered = offeredIn(views, PANES_REGION, layout,
         ['region', 'run', 'display', 'go', 'bus', 'toast', 'notice', 'confirm', 'href', 'now'], collect(cardSubject(c)))
       const panels = offered
         .filter(v => (v.id !== 'tower/brief' || can(c, 'brief')) && (v.id !== 'tower/shown' || c.shown.length > 0))
@@ -214,6 +220,10 @@ function windowOf(board: Board, viewer: string, layout: Layout) {
       const prompt = current(c)?.prompt
       const gist = gistOf(c)
       const roots = checkoutDirs(f, c.checkout)
+      const files = roots.includes(c.cwd) ? [{ id: 'tower/files', label: 'Files' }] : []
+      const core = panels.filter(p => p.id === 'tower/brief' || p.id === 'tower/changes')
+      const tabs = layoutOrdered([{ id: 'tower/terminal', label: 'Terminal' }, ...core, ...files, ...panels.filter(p => !core.includes(p))],
+        layout['card.panes']?.order).filter(t => !layout['card.panes']?.hidden?.includes(t.id))
       // Older sessions can outlive their runtime's entry in the current config.
       const runtime = board.runtimes[c.runtime]
       return {
@@ -225,7 +235,7 @@ function windowOf(board: Board, viewer: string, layout: Layout) {
         worktree: branchLine(c), word: statusWord(c),
         actions: workerActions(c, everyone), offDuty: offDutyVerb(c),
         status: statusName(c), rawStatus: c.status, attention: c.attention, live: c.live, onDuty: c.onDuty, context: c.context,
-        enteredAt: c.enteredAt, panels, askAnswers: !!runtime && !runtime.absent.includes('askAnswers'),
+        enteredAt: c.enteredAt, panels, tabs, askAnswers: !!runtime && !runtime.absent.includes('askAnswers'),
         // The board already keeps the most recent showing per target, in chronological order.
         shown: c.shown.map(s => ({
           id: collect(shownSubject(c, s)).key, label: shownTitle(s), target: s.target, kind: s.kind,
@@ -244,11 +254,19 @@ function windowOf(board: Board, viewer: string, layout: Layout) {
     askKeys: board.asks.map(a => a.key),
     pins: sidebarPins(board, available),
     active: board.viewers.active, selected: board.viewers.selected?.[viewer],
+    // The Tower page's themes, which native draws as the page does: JSON the store page takes as it is, so a change to
+    // any of it (an offer, the config's pick, its tweak sheets) is one change of this string.
+    pageThemes: JSON.stringify({
+      offered: (board.offeredThemes.page ?? []).map(t => t.id),
+      picked: board.offeredThemes.page?.find(t => t.picked)?.id ?? null,
+      sheets: board.themes.page ?? [],
+    }),
     config: board.config,
     extensions: extensionsInOrder(board.extensions).map(e => ({
       id: e.id, title: e.title, version: e.version, bundled: e.bundled, state: e.state,
       provides: e.provides, hint: extensionTitle(e), problems: e.problems.filter(p => p.level !== 'info').length,
       hash: hashOf({ view: 'tower/extensions', subject: 'board', args: [e.id] }),
+      settings: e.state === 'started' ? (e.offeredSettings ?? []).map(s => offeredSetting(s, (e.settings ?? {}) as Record<string, unknown>)) : [],
     })),
     titles: Object.fromEntries(board.extensions.map(e => [e.provides, e.title])),
     dock: dock && { id: dock.id, settings: dock.settings },
@@ -256,6 +274,28 @@ function windowOf(board: Board, viewer: string, layout: Layout) {
     problem: !board.hostUp ? 'Host offline. Run tower up in a terminal.' : undefined,
   }
 }
+
+/** A setting the settings dialog draws (`x-settings`), as SwiftUI draws it: a toggle, a choice, or a text or number
+ * field. Values cross as JSON text, so Swift compares and writes them without knowing their types. */
+function offeredSetting(s: OfferedSetting, values: Record<string, unknown>) {
+  const kind = s.type === 'boolean' ? 'toggle' : s.choices ? 'choice' : s.type === 'string' ? 'text' : 'number'
+  return {
+    key: s.key, tab: s.tab, title: s.title, description: s.description, required: s.required, kind,
+    choices: s.choices?.map(c => ({ value: JSON.stringify(c.value), label: c.label, tip: c.tip })) ?? [],
+    value: values[s.key] === undefined ? undefined : JSON.stringify(values[s.key]),
+  }
+}
+
+/** The config edit that sets extension `id`'s `key` to `value` (JSON text), or takes it out when `value` is null,
+ * as the config Swift read just now holds it: `settingWrite` and `settingUnset`, as the Tower page's dialog writes.
+ * `{}` when there is nothing to take out. */
+export const settingEdit = (config: string, id: string, key: string, value: string | null) =>
+  value === null ? settingUnset(JSON.parse(config), id, key) ?? {} : settingWrite(JSON.parse(config), id, key, JSON.parse(value))
+
+/** The viewer's appearance as the Tower page's settings describe and group it, where it starts, and the brief's choices, as JSON for Swift to
+ * decode: the same sections, choices, words and ranges. */
+export const prefsModel = () =>
+  ({ json: JSON.stringify({ defaults: PREFS_DEFAULT, sections: PREF_SECTIONS, groups: PREF_GROUPS, brief: BRIEF_CHOICES, generic: GENERIC_FACES }) })
 
 export const terminalPalette = () => {
   const colors = terminalTheme('dark')
@@ -269,13 +309,20 @@ export const terminalPalette = () => {
 /** Load the library's symbols once, separately from board traffic. */
 export const glyphs = () => ICON
 
+/** The command a key press runs where focus is (`board.keys`, the config's overrides in it), as the page matches
+ * them: the keymap's, then an extension's. A pane's command comes back as its view; a terminal's editing command
+ * as the bytes it types; `app`, whether it is the Mac app's own, which it runs over a renderer's page too. */
 export function keyReader(keys: Keys) {
-  return (event: KeyPress) => {
-    const id = commandOf(keys, event, 'terminal') ?? addedCommandOf(keys, event, 'terminal')
+  return (event: KeyPress, focus: Focus) => {
+    const id = commandOf(keys, event, focus) ?? addedCommandOf(keys, event, focus)
     if (!id) return {}
-    return { command: PANES.find(p => p.command === id)?.view ?? id, bytes: terminalBytes(id) }
+    return { command: PANES.find(p => p.command === id)?.view ?? id, bytes: terminalBytes(id), app: isAppCommand(id) }
   }
 }
+
+/** Each bound command's chords in words, as the page's tips name them (`⌃⇧1`, `⌥J · N`), for a hint to show. */
+export const keyLabels = (keys: Keys) =>
+  ({ json: JSON.stringify(Object.fromEntries(Object.keys(keys).map(id => [id, keysLabel(keys, id)]).filter(([, label]) => label))) })
 
 /** A fact of the form's summary as text runs, the names the page sets in bold marked so. */
 const factRuns = (html: string) =>

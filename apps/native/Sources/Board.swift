@@ -12,6 +12,9 @@ struct Worker: Decodable, Identifiable, Equatable {
   let enteredAt: Double
   let roots: [Root]
   let panels: [Panel]
+  /** Every tab the worker offers, Terminal and Files among them, in the Tower page's layout of `card.panes`:
+   * its order first, the hidden ones gone. */
+  let tabs: [Panel]
   let shown: [Showing]
   let agents: [String]
 
@@ -40,12 +43,7 @@ struct Worker: Decodable, Identifiable, Equatable {
   }
 
   var initialView: String { live || !panels.contains(where: { $0.id == brief }) ? terminal : brief }
-  var views: [Panel] {
-    var items = [Panel(id: terminal, label: "Terminal")]
-    items += panels.filter { $0.id == brief || $0.id == changes }
-    if !roots.isEmpty { items.append(Panel(id: explorer, label: "Files")) }
-    return items + panels.filter { $0.id != brief && $0.id != changes }
-  }
+  var views: [Panel] { tabs }
 
   func showing(_ view: String?) -> Showing? { shown.first { $0.id == view } }
   func offers(_ view: String) -> Bool {
@@ -109,6 +107,8 @@ struct Board: Decodable, Equatable {
   let keys: [String: [String]]
   let runtimes: [Runtime]
   let active, selected: String?
+  /** The Tower page's themes as JSON (offered, picked, sheets), handed to the store page as it is. */
+  let pageThemes: String
   let config: String
   let extensions: [InstalledExtension]
   let titles: [String: String]
