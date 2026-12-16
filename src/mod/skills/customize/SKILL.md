@@ -1,7 +1,7 @@
 ---
 name: customize
 allowed-tools: Bash(tower *), Bash(realpath *), Bash(mkdir *), Read, Write, Edit
-description: Change what the tower's window shows or how it is arranged, when the user asks for it in their own words, such as "make my main view look like a trello board", "put the drafts beside the terminal", "hide the sidebar", "show each worker's context under its row" or "a dashboard of my floors". Covers writing a view as the user's own extension and arranging the window with a layout file, for the tower page and Tower Native alike. Not for changing the tower's own code: that is a change to its repository.
+description: Change what the tower's window shows or how it is arranged, when the user asks for it in their own words, such as "make my main view look like a trello board", "put the drafts beside the terminal", "hide the sidebar", "show each worker's context under its row" or "a dashboard of my floors". Covers writing a view as the user's own extension and arranging the window with a layout file, for the tower page and Tower Native alike. Not for changing the tower's own code, which is a change to its repository.
 ---
 
 # Changing the tower's window
