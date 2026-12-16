@@ -102,6 +102,12 @@ collection. `tower/tray` draws any collection; an extension draws its own collec
 `/lib/view.js` is `tower/tray`'s shape, for an extension's tray with its own icon, titles and actions. A tray draws its
 button, and its unfolded part in an element of class `tray-open`; one with nothing to show draws nothing.
 
+**Widgets.** `card.widget` is a small view under a worker's row in the sidebar, at `row` scale, one per row. It is
+opt-in: a view lands there only when it names the region in `optsInto`, and `card.widget`'s `order` picks one when
+several do. Its controls take their own presses, and a press on the rest of it selects the worker, as its row does. Tower
+Native draws a tree view's widget with its own controls, on pinned and ordinary rows alike; it draws no other kind
+there. Glance's `strip` is one: a worker's context and a button that asks where it stands.
+
 **Hosting views.** `viewHost` in `/lib/view.js` mounts views, the page's and a sibling renderer's alike; its JSDoc says
 what the renderer owes it (each board to `update`, `visible`, `close`, the element and its look):
 

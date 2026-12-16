@@ -172,22 +172,52 @@ struct TreeView: View {
 
   var body: some View {
     ScrollView {
-      Group {
-        switch host.drawn[id] {
-        case .tree(let tree, let failed)?:
-          VStack(alignment: .leading, spacing: 10) {
-            if let failed { Text(failed).foregroundStyle(.red).font(.callout.monospaced()) }
-            TreePartView(part: tree, path: "", emit: { path, e in host.event(id, path, e) })
-          }
-        case .problem(let problem)?:
-          Text("This view’s render failed: \(problem)").foregroundStyle(.red).font(.callout.monospaced()).textSelection(.enabled)
-        case .gone?: Text("This worker left the board.").foregroundStyle(.secondary)
-        case nil: ProgressView().controlSize(.small)
-        }
-      }
-      .frame(maxWidth: .infinity, alignment: .leading)
-      .padding(18)
+      TreeContent(host: host, id: id, source: source, subject: subject, spacing: 10, loading: true)
+        .padding(18)
     }
+  }
+}
+
+/** A tree view in a row (`card.widget`): small controls, no scroll and nothing while it loads, so the row doesn't jump.
+ * A press on a control acts; one on its text or gaps reaches the row around it. */
+struct TreeRow: View {
+  let host: TreeHost
+  let id: String
+  let source: TreeSource
+  let subject: String
+
+  var body: some View {
+    TreeContent(host: host, id: id, source: source, subject: subject, spacing: 4, loading: false)
+      .font(.system(size: 11))
+      .controlSize(.small)
+  }
+}
+
+/** What a tree view shows, mounted while it is on screen: its tree, a failed call above it, or why it can't draw. */
+private struct TreeContent: View {
+  let host: TreeHost
+  let id: String
+  let source: TreeSource
+  let subject: String
+  let spacing: CGFloat
+  let loading: Bool
+
+  var body: some View {
+    Group {
+      switch host.drawn[id] {
+      case .tree(let tree, let failed)?:
+        VStack(alignment: .leading, spacing: spacing) {
+          if let failed { Text(failed).foregroundStyle(.red).font(.callout.monospaced()).lineLimit(3) }
+          TreePartView(part: tree, path: "", emit: { path, e in host.event(id, path, e) })
+        }
+      case .problem(let problem)?:
+        Text("This view’s render failed: \(problem)").foregroundStyle(.red).font(.callout.monospaced()).textSelection(.enabled)
+      case .gone?: Text("This worker left the board.").foregroundStyle(.secondary)
+      // Something stays on screen while it loads, else nothing is there to run the mount below.
+      case nil: if loading { ProgressView().controlSize(.small) } else { Color.clear.frame(height: 0) }
+      }
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
     .task(id: "\(id) \(source.module) \(subject)") { host.mount(id, source, subject: subject) }
     .onDisappear { host.close(id) }
   }
