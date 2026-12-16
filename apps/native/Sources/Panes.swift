@@ -70,14 +70,16 @@ struct WorkerHeader: View {
 
   var body: some View {
     let edge = space.sidebar ? space.sidebarWidth + space.dockWidth : (width < 830 ? 172 : 270)
-    let room = width - edge
+    let actions = space.worker?.quickActions ?? []
+    // Reserve each action's icon and gap before deciding how many view tabs can show.
+    let room = width - edge - CGFloat(actions.count) * 32
     HStack(spacing: 0) {
       if edge > 240, let board = space.board {
         WorkerSummary(space: space, board: board, compact: edge < 342)
           .frame(width: edge - 172, alignment: .trailing).padding(.trailing, 12)
       }
       Divider().frame(height: 24)
-      WorkerHeading(space: space)
+      WorkerHeading(space: space, actions: actions)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 15)
       if let card = space.worker {
@@ -243,7 +245,7 @@ private struct WorkerControls: View {
         if let pane = space.pane { openWindow(value: pane) }
       }
       Menu {
-        if let card = space.worker { WaitAction(space: space, card: card) }
+        if let card = space.worker { WorkerActions(space: space, card: card) }
         if space.worker?.offers(changes) == true {
           Toggle("Use Web Changes for Reviews", isOn: Bindable(space).webChanges)
         }
@@ -263,7 +265,6 @@ private struct WorkerControls: View {
         Button("Reset Text Size") { space.stepTermSize(0) }
         if let card = space.worker {
           ExtensionMenu(space: space, key: card.subject, title: card.callsign)
-          WorkerActions(space: space, card: card)
         }
       } label: {
         Image(systemName: "ellipsis").font(.system(size: 14, weight: .medium))
@@ -311,15 +312,23 @@ private struct WorkerSummary: View {
 
 private struct WorkerHeading: View {
   let space: Workspace
+  let actions: [Worker.Action]
 
   var body: some View {
     if let card = space.worker {
       let extras = space.board?.adds[card.subject]
       GeometryReader { box in
-        HStack(spacing: 10) {
-          summary(card, extras: extras).frame(maxWidth: .infinity, alignment: .leading)
-          if let extras, !extras.header.isEmpty {
-            HeaderContributions(space: space, card: card, extras: extras, width: min(box.size.width - 205, box.size.width * 0.50))
+        HStack(spacing: 5) {
+          GeometryReader { remaining in
+            HStack(spacing: 10) {
+              summary(card, extras: extras).frame(maxWidth: .infinity, alignment: .leading)
+              if let extras, !extras.header.isEmpty {
+                HeaderContributions(space: space, card: card, extras: extras, width: remaining.size.width)
+              }
+            }.frame(height: remaining.size.height)
+          }
+          if !actions.isEmpty {
+            WorkerHeaderActions(space: space, card: card, actions: actions, width: box.size.width)
           }
         }.frame(height: box.size.height)
       }.frame(height: 38)

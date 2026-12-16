@@ -7,7 +7,7 @@ struct WorkerMenu: View {
   @Environment(\.openWindow) private var openWindow
 
   var body: some View {
-    WaitAction(space: space, card: card)
+    WorkerActions(space: space, card: card)
     Menu("Open View") {
       ForEach(card.views) { panel in
         Button(panel.label) { space.select(card); space.tab(panel.id) }
@@ -30,7 +30,6 @@ struct WorkerMenu: View {
     Button("Copy Path") { copy(card.cwd) }
     if !card.branch.isEmpty { Button("Copy Branch") { copy(card.branch) } }
     ExtensionMenu(space: space, key: card.subject, title: card.callsign)
-    WorkerActions(space: space, card: card)
   }
 
   private func copy(_ text: String) {
@@ -39,7 +38,8 @@ struct WorkerMenu: View {
   }
 }
 
-struct WaitAction: View {
+/** The card menu and the header's More menu put worker actions ahead of navigation and extensions. */
+struct WorkerActions: View {
   let space: Workspace
   let card: Worker
 
@@ -53,22 +53,16 @@ struct WaitAction: View {
       .help("This only changes the inbox. \(card.callsign) stays on duty.")
       Divider()
     }
-  }
-}
-
-struct WorkerActions: View {
-  let space: Workspace
-  let card: Worker
-
-  var body: some View {
     if !card.actions.isEmpty {
-      Divider()
       ForEach(card.actions) { action in
-        Button(action.label + (action.ask == nil ? "" : "…"), role: action.ask == nil ? nil : .destructive) {
+        Button(role: action.ask == nil ? nil : .destructive) {
           space.request(action, on: card)
+        } label: {
+          Label(action.buttonTitle, systemImage: action.symbol)
         }
-        .help(action.hint).disabled(!space.canManageWorkers)
+        .help(action.buttonHelp).disabled(!space.canManageWorkers)
       }
+      Divider()
     }
   }
 }

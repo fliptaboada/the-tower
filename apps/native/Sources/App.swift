@@ -202,15 +202,7 @@ private struct WorkspaceView: View {
       space.webExtensions?.close()
       space.closeBrowser()
     }
-    .alert(space.confirmation?.title ?? "", isPresented: Binding(
-      get: { space.confirmation != nil },
-      set: { if !$0 { space.confirmation = nil } }
-    ), presenting: space.confirmation) { request in
-      Button("Cancel", role: .cancel) {}.keyboardShortcut(.defaultAction)
-      Button(request.action.label, role: .destructive) { space.run(request) }
-    } message: { request in
-      Text(request.detail)
-    }
+    .modifier(WorkerConfirmationDialog(space: space))
     .modifier(ExtensionDialogs(space: space))
     .modifier(SettingsDialogs(space: space))
     .sheet(isPresented: $space.creating, onDismiss: { space.newWorkerFloor = nil }) {

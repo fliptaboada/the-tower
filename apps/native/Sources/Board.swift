@@ -36,11 +36,23 @@ struct Worker: Decodable, Identifiable, Equatable {
   struct Action: Decodable, Equatable, Identifiable {
     let id, label, hint: String
     let ask: String?
+    let confirm: Confirm?
     let calls: [Call]
 
     struct Call: Decodable, Equatable {
       let route: String
       let body: [String: String]
+    }
+
+    /** The shared ask laid out: its question, what going ahead means, and each worker it takes off duty. */
+    struct Confirm: Decodable, Equatable {
+      let question, means: String
+      let crew: [Member]
+
+      struct Member: Decodable, Equatable, Identifiable {
+        let id, callsign, status: String
+        let working, target: Bool
+      }
     }
   }
 

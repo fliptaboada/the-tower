@@ -14,6 +14,7 @@
     "hub/apps/native/core.ts#changesReader", "hub/apps/native/source.ts#diff", "hub/apps/native/Sources/SourcePaint.swift", "hub/apps/native/Sources/FilesTree.swift#FilesTree", "hub/apps/native/Sources/FilesQuickOpen.swift#FileIndex", "hub/apps/native/Sources/FilesArticle.swift#FilesArticle", "hub/apps/native/Sources/FilesPicture.swift#FilesPicture",
     "hub/apps/native/Sources/SourceEditors.swift#SourceEditors", "hub/apps/native/Sources/FilesPane.swift#FilesPane", "hub/apps/native/Sources/FilesModel.swift#WorkerFiles", "hub/apps/native/Sources/FilesDisk.swift#FilesDisk", "hub/apps/native/Sources/FilesGutter.swift#FilesGutter",
     "hub/scripts/build-native.ts", "hub/apps/native/Sources/Workspace.swift#Workspace", "hub/apps/native/Sources/Transport.swift#Tower", "hub/apps/native/Sources/Terminal.swift#TerminalSurface", "hub/apps/native/core.ts#boardReader", "hub/apps/native/core.ts#crewsOn", "hub/apps/native/Sources/Sidebar.swift#Sidebar", "hub/apps/native/Sources/WorkerMenu.swift#WorkerMenu", "hub/apps/native/core.ts#workerActions", "hub/apps/native/Sources/ViewerStore.swift#ViewerStore", "hub/apps/native/core.ts#terminalReader", "hub/src/shared/term-view.ts#termHandlers", "hub/src/shared/termkeys.ts#terminalBytes", "hub/apps/native/Sources/WebPane.swift#WebPane", "hub/apps/native/panel.html",
+    "hub/apps/native/Sources/Sidebar.swift#SidebarCards", "hub/apps/native/Sources/WorkerLifecycle.swift#WorkerFloat", "hub/apps/native/Sources/WorkerLifecycle.swift#WorkerHeaderActions", "hub/apps/native/Sources/WorkerConfirmation.swift#WorkerConfirmationDialog",
     "hub/apps/native/core.ts#contributions", "hub/apps/native/Sources/Contributions.swift#ExtensionMenu", "hub/apps/native/Sources/Contributions.swift#HeaderContributions", "hub/apps/native/Sources/CommandHost.swift#CommandHost", "hub/apps/native/command.html", "hub/apps/native/Sources/ShellPane.swift#ShellPane",
     "hub/apps/native/core.ts#floorMenu", "hub/apps/native/Sources/FloorMenu.swift#FloorMenu", "hub/apps/native/core.ts#spawnSheet", "hub/apps/native/Sources/NewWorker.swift#NewWorker", "hub/apps/native/core.ts#sidebarPins", "hub/apps/native/Sources/PinnedSection.swift#PinnedSection", "hub/apps/native/Sources/Settings.swift#SettingsDialogs", "hub/apps/native/core.ts#menuWait", "hub/apps/native/Sources/StatusItem.swift#StatusItem",
     "hub/apps/native/Sources/Panes.swift#WorkerPanes", "hub/apps/native/Sources/Panes.swift#WindowBar", "hub/apps/native/Sources/Panes.swift#WorkerHeader", "hub/apps/native/Sources/Shown.swift#ShownTabs", "hub/apps/native/Sources/Shown.swift#StripScroller", "hub/apps/native/Sources/Dock.swift#NativeDock", "hub/apps/native/Sources/Dock.swift#DockCorner", "hub/apps/native/Sources/BrowserPane.swift#BrowserBar", "hub/apps/native/Sources/BrowserPane.swift#BrowserHeader", "hub/apps/native/Sources/TabIcons.swift#TabIcons", "hub/apps/native/Sources/WebExtensions.swift#WebExtensions", "hub/apps/native/Sources/BrowserExtensionSettings.swift#BrowserExtensionSettings", "hub/apps/native/Sources/Prefs.swift#ViewerPrefs", "hub/apps/native/core.ts#prefsModel", "hub/apps/native/Sources/SettingsTabs.swift#SettingsTab", "hub/apps/native/core.ts#windowOf", "hub/apps/native/Sources/Theme.swift#ThemePalette", "hub/apps/native/Sources/Trees.swift#TreeHost", "hub/apps/native/Sources/Trees.swift#TreeView"]
@@ -101,17 +102,30 @@ to notify when it launches.
 The [sidebar](ref:hub/apps/native/Sources/Sidebar.swift#Sidebar) follows the page’s floor order and
 uses the [[crews]] tree in first-start order, including links to hires on other floors. Cards show the
 page’s status word and gist in two lines, with a shortcut to the latest showing. The [card menu](ref:hub/apps/native/Sources/WorkerMenu.swift#WorkerMenu)
-acts on the chosen card. [Worker actions](ref:hub/apps/native/core.ts#workerActions) use the calls
+and a stranded card's [float](ref:hub/apps/native/Sources/WorkerLifecycle.swift#WorkerFloat) act on that card even
+when another worker is selected. As in Lobby, Resume and Let go appear immediately over the status and age
+when an unselected resumable card is hovered in any window or gets keyboard focus.
+The card keeps its height and its ⋯ menu. Cards carry no Send home button. The [selected worker’s header](ref:hub/apps/native/Sources/WorkerLifecycle.swift#WorkerHeaderActions)
+offers Resume, Let go and Send home, with the sidebar hidden too, and the menus offer every action. Carry on stays in
+the menus.
+[Worker actions](ref:hub/apps/native/core.ts#workerActions) use the calls
 offered by the board ([[board-verbs]]), including the running crew in the order it must go home.
-Send home and Let go ask for confirmation and check the offer again before acting.
+Send home and Let go [ask for confirmation](ref:hub/apps/native/Sources/WorkerConfirmation.swift#WorkerConfirmationDialog)
+and check the offer again before acting. On a stranded lead, Send home stops its running hires and Let go archives the lead.
 
 Each worker has its own lazy row. Running subagent descriptions share the card with its
-badges and lines. The [floor menu](ref:hub/apps/native/Sources/FloorMenu.swift#FloorMenu) acts
+badges and lines. In both the floor list and Pinned, clicking the command, plain badges or extension
+text selects the worker. Links and buttons handle their own clicks. The [floor menu](ref:hub/apps/native/Sources/FloorMenu.swift#FloorMenu) acts
 on the clicked floor. Its [offers](ref:hub/apps/native/core.ts#floorMenu) include archive and
 collection addresses, shelf entries, repo and worktree directories and the calls to review before
 Tidy or resuming stranded workers. The [pinned list](ref:hub/apps/native/Sources/PinnedSection.swift#PinnedSection)
-reads the [Pins projection](ref:hub/apps/native/core.ts#sidebarPins) from the board. Documents
-follow their latest showing. The app opens archived items through the page.
+reads the [Pins projection](ref:hub/apps/native/core.ts#sidebarPins) from the board. It stays above
+the floors and scrolls independently once it reaches its height limit. A pinned worker on the board is
+drawn by the floors' own [card](ref:hub/apps/native/Sources/Sidebar.swift#SidebarCards), its `card.row`
+contributions, actions and menu included, with the pin's note, age and unpin below it. Documents follow their latest
+showing. The app opens archived items through the page. The worker header combines the Pins action
+and badge into [one toggle](ref:hub/apps/native/Sources/Contributions.swift#HeaderContributions).
+The floor list shows the badge as a pin beside the callsign, keeping the card the same height.
 The [New Worker sheet](ref:hub/apps/native/Sources/NewWorker.swift#NewWorker) offers what the page’s
 form does, read from [the shared form](ref:hub/apps/native/core.ts#spawnSheet) over the held board:
 where it starts, the callsign, runtime, command, model, effort and extensions’ fields, the summary,
