@@ -7,6 +7,8 @@ struct InstalledExtension: Decodable, Identifiable, Equatable {
   let bundled: Bool
   let state: State
   let problems: Int
+  /** What its settings schema offers the settings dialog (`x-settings`), while it runs. */
+  let settings: [OfferedSetting]
 
   enum State: String, Decodable {
     case started, refused, failed, skipped, off, restarting
@@ -196,6 +198,8 @@ private struct SettingsPanel: View {
 private struct ExtensionList: View {
   let space: Workspace
   @State private var query = ""
+  /** The extension whose settings are open, by id: it follows the board, so a change written lands in the form. */
+  @State private var editing: String?
 
   private var entries: [InstalledExtension] { space.board?.extensions ?? [] }
   private var results: [InstalledExtension] {
@@ -208,8 +212,16 @@ private struct ExtensionList: View {
   }
 
   var body: some View {
+    if let editing, let item = entries.first(where: { $0.id == editing }), !item.settings.isEmpty {
+      ExtensionSettingsForm(space: space, item: item) { self.editing = nil }
+    } else {
+      list
+    }
+  }
+
+  private var list: some View {
     let filtered = results
-    VStack(spacing: 0) {
+    return VStack(spacing: 0) {
       HStack(spacing: 7) {
         Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
         TextField("Search extensions", text: $query).textFieldStyle(.plain)
@@ -229,7 +241,7 @@ private struct ExtensionList: View {
         ScrollView {
           LazyVStack(spacing: 1) {
             ForEach(filtered) { item in
-              ExtensionRow(space: space, item: item)
+              ExtensionRow(space: space, item: item) { editing = item.id }
             }
           }.padding(9)
         }
@@ -241,10 +253,12 @@ private struct ExtensionList: View {
 private struct ExtensionRow: View {
   let space: Workspace
   let item: InstalledExtension
+  let openSettings: () -> Void
   @State private var hover = false
 
   var body: some View {
     Button {
+      if !item.settings.isEmpty { return openSettings() }
       space.settings = nil
       space.openPage(item.hash)
     } label: {
@@ -265,12 +279,13 @@ private struct ExtensionRow: View {
           Text(item.state.label).font(.callout)
           if item.problems > 0 { Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange) }
         }.frame(width: 112, alignment: .leading)
-        Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+        Image(systemName: item.settings.isEmpty ? "chevron.right" : "slider.horizontal.3")
+          .font(.caption).foregroundStyle(.tertiary).frame(width: 14)
       }
       .padding(.horizontal, 12).frame(height: 48)
       .background(.primary.opacity(hover ? 0.07 : 0), in: RoundedRectangle(cornerRadius: 8))
       .contentShape(Rectangle())
     }.buttonStyle(.plain).onHover { hover = $0 }.help(item.hint)
-      .accessibilityHint("Show full extension details")
+      .accessibilityHint(item.settings.isEmpty ? "Show full extension details" : "Show its settings")
   }
 }

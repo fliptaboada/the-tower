@@ -121,7 +121,11 @@ core, its collection calls and reads carried out by [the reader](ref:hub/apps/na
 the sheet opens on a kept draft, keeps an unsent prompt in it or a new one, and deletes it once a worker starts.
 [Settings](ref:hub/apps/native/Sources/Settings.swift#SettingsDialogs) gives each window its own
 appearance, text size and visibility controls. The config path and installed extension versions
-and states come from the board. An extension’s details open in the page.
+and states come from the board. A running extension whose schema offers settings to the settings dialog
+(`x-settings`) opens [a native form](ref:hub/apps/native/Sources/ExtensionSettings.swift#ExtensionSettingsForm)
+of them, read from the board's offered settings and written by [the shared edit](ref:hub/apps/native/core.ts#settingEdit)
+(`settingWrite`, `settingUnset`) against the config as read just before, so the config's own check refuses
+a value its schema doesn't take. Any other extension's details open in the page.
 
 The inbox lists the board’s waits by age above the floors. The [viewer’s dismissals](ref:hub/apps/native/Sources/ViewerStore.swift#ViewerStore)
 apply to individual wait keys, including when stepping to the next wait. One WebKit reader for

@@ -15,6 +15,7 @@ import { loop } from '/lib/machine.js'
 import { changesHandlers, changesPath, noChanges, type ChangesEvent } from '/lib/changes.js'
 import { branchPlaceholder, callsignRefusal, cutLine, cutNameOf, cutWhy, defaultWhere, effortsOn, formFields, joinable, modelNote, promptPlaceholder, spawnCall, spawnDefaults, spawnSummaryHtml, type SpawnForm, type Where } from '/lib/spawn.js'
 import { SHELL_SCROLLBACK, terminalBytes, termHandlers, termOpening, type TermEffect, type TermEvent } from '/lib/terminal.js'
+import { settingUnset, settingWrite, type OfferedSetting } from '/lib/settings.js'
 import { ICON } from '/lib/view.js'
 import { modelName, plain } from '/lib/words.js'
 import type { Pin, ShownPin } from '../../extensions/pins/pins.ts'
@@ -249,6 +250,7 @@ function windowOf(board: Board, viewer: string, layout: Layout) {
       id: e.id, title: e.title, version: e.version, bundled: e.bundled, state: e.state,
       provides: e.provides, hint: extensionTitle(e), problems: e.problems.filter(p => p.level !== 'info').length,
       hash: hashOf({ view: 'tower/extensions', subject: 'board', args: [e.id] }),
+      settings: e.state === 'started' ? (e.offeredSettings ?? []).map(s => offeredSetting(s, (e.settings ?? {}) as Record<string, unknown>)) : [],
     })),
     titles: Object.fromEntries(board.extensions.map(e => [e.provides, e.title])),
     dock: dock && { id: dock.id, settings: dock.settings },
@@ -256,6 +258,23 @@ function windowOf(board: Board, viewer: string, layout: Layout) {
     problem: !board.hostUp ? 'Host offline. Run tower up in a terminal.' : undefined,
   }
 }
+
+/** A setting the settings dialog draws (`x-settings`), as SwiftUI draws it: a toggle, a choice, or a text or number
+ * field. Values cross as JSON text, so Swift compares and writes them without knowing their types. */
+function offeredSetting(s: OfferedSetting, values: Record<string, unknown>) {
+  const kind = s.type === 'boolean' ? 'toggle' : s.choices ? 'choice' : s.type === 'string' ? 'text' : 'number'
+  return {
+    key: s.key, tab: s.tab, title: s.title, description: s.description, required: s.required, kind,
+    choices: s.choices?.map(c => ({ value: JSON.stringify(c.value), label: c.label, tip: c.tip })) ?? [],
+    value: values[s.key] === undefined ? undefined : JSON.stringify(values[s.key]),
+  }
+}
+
+/** The config edit that sets extension `id`'s `key` to `value` (JSON text), or takes it out when `value` is null,
+ * as the config Swift read just now holds it: `settingWrite` and `settingUnset`, as the Tower page's dialog writes.
+ * `{}` when there is nothing to take out. */
+export const settingEdit = (config: string, id: string, key: string, value: string | null) =>
+  value === null ? settingUnset(JSON.parse(config), id, key) ?? {} : settingWrite(JSON.parse(config), id, key, JSON.parse(value))
 
 export const terminalPalette = () => {
   const colors = terminalTheme('dark')

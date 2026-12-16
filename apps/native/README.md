@@ -95,6 +95,11 @@ The buttons at the bottom of the sidebar stay in place as you scroll. Both are a
 version or status, or type `local` or `bundled`. Click an entry for its details in the Tower page.
 **⌘[** returns to the workers.
 
+An entry with a sliders icon has settings: click it for a native form of the ones its extension
+offers the Tower page's settings dialog. A switch or menu saves at once; a field saves on Return or
+when you leave it, and an empty field takes the setting out of the config. A value the extension's
+schema refuses shows its reason under the field. **Details** opens the Tower page instead.
+
 ![Installed extensions filtered to local entries](installed.png)
 
 ## Extension actions and badges
