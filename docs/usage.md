@@ -51,8 +51,11 @@ after a change brings it back up. In Tower 3D, `V` looks at the newest thing a w
 > "Hire a worker to fix the flaky date tests, and have it report back to you."
 > "Split this into three pieces and hire a worker for each."
 
-A worker hires others with `tower hire`, each in its own git worktree when the floor cuts worktrees, within the
-floor's `hiring` limits. Hires are listed under the worker that hired them (`tower agents`), report back to it, and
+A worker hires others with `tower hire`, within the floor's `hiring` limits. On floors that create worktrees,
+each hire gets its own by default. To share an existing checkout, use `tower hire cwd <dir>`. The `name`
+and `base` options only apply when creating a worktree.
+
+Hires are listed under the worker that hired them (`tower agents`), report back to it, and
 are sent home with `tower home <CALLSIGN>` when their work is in. Asked for work in another project, a worker hires
 on that floor with `tower hire … floor <id>`: the hire works there and still reports to it. From the tower page, the
 `+` on a floor starts a worker, and a kept draft can start one too. Send home on a worker (⌥W for the selected one,
