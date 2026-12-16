@@ -175,7 +175,8 @@ const endedCall = (asks: readonly Ask[] | undefined, ended: CallInFlight | undef
 }
 
 /**
- * An ask is answered when its runtime says so by its request, or when its call ends (Claude says no more); none
+ * An ask is answered when its runtime says so by its request, or closes the oldest one's dialog, or when its call
+ * ends (Claude says no more); none
  * outlives the turn of the loop that raised it, nor the session. A subagent's turn end ends its calls; the main loop's
  * ends every call but those an ask left standing is about (a background subagent's), as an interrupt can leave a
  * foreground subagent's call with no end. A call's end is its result, failure or abandonment:
@@ -201,6 +202,10 @@ const asksAfter = ({ asks, calls }: SessionState, event: NormalEvent): Pick<Sess
     }
     case 'permission.answered':
       return { asks: without(asks, (ask) => ask.request !== undefined && ask.request === happening.request), calls }
+    case 'ask.closed': {
+      const oldest = asks?.find((ask) => ask.agent === happening.agent)
+      return { asks: without(asks, (ask) => ask === oldest), calls }
+    }
     case 'tool.result':
     case 'tool.failed':
     case 'tool.abandoned': {
