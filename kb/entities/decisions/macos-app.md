@@ -150,7 +150,10 @@ config's: the store's page loads it over the design's sheet in a frame and answe
 as computed in each scheme and the viewer's contrast ([[themes]]), and
 [native's colour roles](ref:hub/apps/native/Sources/Theme.swift#ThemePalette) (the sidebar, panels, accent,
 attention, code, terminals and shells) take the theme's tokens in the role the page gives them. With no theme
-drawn they keep native's own look. The config path and installed extension versions
+picked they take the page's Default, the design's own tokens (`?theme=`), so native and the page look alike; native's
+own look is only what it draws until the store's page has read them. [Appearance](ref:hub/apps/native/Sources/SettingsTabs.swift#ThemeSection)
+offers the Theme dialog's choices: Default or an offered theme on this screen, back to the tower's, or made the
+tower's, through `tower.theme` with the store's page themed as the page (`data-tower-themes-of`). The config path and installed extension versions
 and states come from the board. A running extension whose schema offers settings to the settings dialog
 (`x-settings`) opens [a native form](ref:hub/apps/native/Sources/ExtensionSettings.swift#ExtensionSettingsForm)
 of them, read from the board's offered settings and written by [the shared edit](ref:hub/apps/native/core.ts#settingEdit)

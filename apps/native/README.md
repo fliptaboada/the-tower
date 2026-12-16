@@ -127,7 +127,11 @@ Tower Native draws the Tower page's theme too: the one picked in the config (`re
 or the one chosen on this screen in the Tower page's Theme dialog while an extension still offers it.
 The sidebar, panels, accent, worker colours, code views, terminals and shells take the theme's colours
 in both schemes and in more contrast, as its pages compute them. With no theme picked, Tower Native
-keeps its own look.
+draws the Tower page's Default colours, so the two look alike.
+
+**Settings › Appearance › Theme** offers what the Tower page's Theme dialog does: pick Default or an offered
+theme for this screen, go back to the tower's, or make the drawn one the tower's (the config's
+`renderers.page.theme`). The choice reaches the Tower page and the renderers in Tower Native's windows too.
 
 **Local Tower** shows the connection and the config file. **Reveal** locates it in Finder. **Edit**
 opens it in your configured editor.

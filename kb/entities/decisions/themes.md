@@ -88,7 +88,8 @@ touches, the same for the user's config and for an extension that ships a look.
   each scheme ([`computedColors`](ref:hub/src/shared/computed-color.ts#computedColors), the way the page's terminal
   reads its colours). So any theme, mixes and all, reaches it, with nothing for a theme to declare twice. Tower
   Native draws the page's themes this way ([[macos-app]]): the screen's choice while it is offered, else the
-  config's; with none picked it keeps its own look, as the page keeps its own.
+  config's; with none picked it draws the page's Default, the design's own tokens, as the page does, and its Appearance
+  settings pick among them as the Theme dialog does.
 
 Only tokens are promised to a theme. The page's classes and state classes and the elements' `data-slot` parts are
 reached at best effort and may change in any release (`docs/extending/renderers.md`, "Write a theme"). The example,

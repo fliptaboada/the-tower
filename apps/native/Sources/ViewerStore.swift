@@ -18,6 +18,8 @@ final class ViewerStore: NSObject, WKNavigationDelegate {
   private(set) var prefs: ViewerPrefs?
   /** How the brief draws prompts and answers for this viewer (`brief.markdown`): nil until read. */
   private(set) var briefMarkdown: String?
+  /** The Tower page's theme as this screen has it, for the settings' picker: nil until the page has drawn one. */
+  private(set) var themeChoice: ThemeChoice?
   /** The board's latest `pageThemes`, and whether the page has defined what draws them. */
   @ObservationIgnored private var themes: String?
   @ObservationIgnored private var drawsThemes = false
@@ -35,8 +37,10 @@ final class ViewerStore: NSObject, WKNavigationDelegate {
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
       if let change = message.body as? [String: Bool], change["themes"] == true {
         store?.readyForThemes()
-      } else if let change = message.body as? [String: Any], let theme = change["theme"] {
-        ThemePalette.shared.take(theme as? [String: Any])
+      } else if let change = message.body as? [String: Any], let choice = change["themeChoice"] as? [String: Any] {
+        store?.themeChoice = ThemeChoice(choice)
+      } else if let change = message.body as? [String: Any], let theme = change["theme"] as? [String: Any] {
+        ThemePalette.shared.take(theme)
       } else if let change = message.body as? [String: Any], let prefs = change["prefs"] as? [String: Any] {
         store?.prefs = ViewerPrefs(prefs)
       } else if let json = message.body as? String {
@@ -71,7 +75,7 @@ final class ViewerStore: NSObject, WKNavigationDelegate {
     problem = nil
     drawsThemes = false
     page.loadHTMLString("""
-      <!doctype html><meta charset="utf-8">
+      <!doctype html><html data-tower-themes-of="page"><meta charset="utf-8">
       <script src="/tower.js"></script>
       <script type="module">
         const post = value => webkit.messageHandlers.preferences.postMessage(value)
@@ -82,22 +86,29 @@ final class ViewerStore: NSObject, WKNavigationDelegate {
           tower.prefs.on(prefs => post({ prefs }))
           window.setPrefs = patch => tower.prefs.set(patch)
           // The Tower page's drawn theme, its colours as its pages compute them in each scheme: the screen's choice
-          // (tower.theme's key for the page) while an extension offers it, else the config's. None, native's own look.
+          // (tower.theme's key for the page, this page being themed as the page) while an extension offers it, else
+          // the config's. With none picked, the page's Default: the design's own tokens and the config's tweak sheets.
           const { computedColors } = await import('/lib/viewer.js')
           const screenKey = 'theme:page'
           let themes, screen, drawing = 0
           const heardScreen = kept => { screen = kept && typeof kept === 'object' && 'theme' in kept ? kept.theme : undefined }
           heardScreen(await tower.store.get(screenKey))
+          window.useTheme = pick => tower.theme.use(pick)
+          window.followTheme = () => tower.theme.follow()
+          window.makeTheme = async pick => { await tower.theme.pick(pick); tower.theme.follow() }
           const drawTheme = async () => {
             if (!themes) return
             const turn = ++drawing
-            const drawn = screen === null || (screen !== undefined && themes.offered.includes(screen)) ? screen : themes.picked
-            if (drawn === null) return post({ theme: null })
+            const offers = screen === null || (screen !== undefined && themes.offered.some(t => t.id === screen))
+            const drawn = offers ? screen : themes.picked
+            // What the settings' theme picker shows: whether the screen follows the tower's, the screen's choice, the
+            // tower's and the one drawn, among the page's choices; null is Default.
+            post({ themeChoice: { following: !offers, screen: offers ? screen : null, tower: themes.picked, drawn, offered: themes.offered } })
             const frame = document.createElement('iframe')
             frame.style.cssText = 'position: absolute; width: 0; height: 0; border: 0; visibility: hidden'
             const loaded = new Promise(done => frame.addEventListener('load', done, { once: true }))
             frame.srcdoc = '<!doctype html><link rel="stylesheet" href="/design.css">'
-              + '<link rel="stylesheet" href="/renderers/page/themes.css?theme=' + encodeURIComponent(drawn) + '"><body>'
+              + '<link rel="stylesheet" href="' + tower.theme.sheet(drawn) + '"><body>'
             document.body.append(frame)
             await loaded
             const root = frame.contentDocument.documentElement
@@ -108,7 +119,7 @@ final class ViewerStore: NSObject, WKNavigationDelegate {
             frame.remove()
             if (turn === drawing) post({ theme })
           }
-          window.followTheme = json => { themes = JSON.parse(json); return drawTheme() }
+          window.followThemes = json => { themes = JSON.parse(json); return drawTheme() }
           tower.store.on(async changed => {
             if (changed !== screenKey) return
             heardScreen(await tower.store.get(screenKey))
@@ -230,7 +241,23 @@ final class ViewerStore: NSObject, WKNavigationDelegate {
   }
 
   private func drawTheme(_ themes: String) async throws {
-    _ = try await page.callAsyncJavaScript("return await followTheme(themes)", arguments: ["themes": themes],
+    _ = try await page.callAsyncJavaScript("return await followThemes(themes)", arguments: ["themes": themes],
+                                          in: nil, contentWorld: .page)
+  }
+
+  /** Draws `pick` (nil, Default) on this screen, as the Theme dialog's Use here: every page of this viewer's takes it. */
+  func useTheme(_ pick: String?) async throws {
+    _ = try await page.callAsyncJavaScript("useTheme(pick)", arguments: ["pick": pick ?? NSNull()], in: nil, contentWorld: .page)
+  }
+
+  /** Takes this screen back to the tower's theme. */
+  func followTowerTheme() async throws {
+    _ = try await page.callAsyncJavaScript("followTheme()", arguments: [:], in: nil, contentWorld: .page)
+  }
+
+  /** Makes `pick` (nil, Default) the tower's theme, the config's `renderers.page.theme`, and this screen follow it. */
+  func makeTowerTheme(_ pick: String?) async throws {
+    _ = try await page.callAsyncJavaScript("return await makeTheme(pick)", arguments: ["pick": pick ?? NSNull()],
                                           in: nil, contentWorld: .page)
   }
 

@@ -4,8 +4,8 @@ import Observation
 import SwiftUI
 
 /** The colours of the theme the Tower page draws, as its pages compute them in each scheme (`computedColors`): what
- * native paints its chrome and terminals with while a theme is picked. Nil while the page draws its own look, when
- * native draws its own. */
+ * native paints its chrome and terminals with, the page's Default when no theme is picked. Nil only until the store
+ * page has read them, when native draws its own. */
 @Observable
 final class ThemePalette {
   static let shared = ThemePalette()
@@ -15,24 +15,23 @@ final class ThemePalette {
     let ansi: [NSColor]
   }
 
-  /** The drawn theme's id and its colours in each scheme. */
-  private(set) var drawn: (id: String, light: Colors, dark: Colors)?
+  /** The drawn theme's id (nil, Default) and its colours in each scheme. */
+  private(set) var drawn: (id: String?, light: Colors, dark: Colors)?
 
   /** The order SwiftTerm takes the sixteen in. */
   static let ansiOrder = ["black", "red", "green", "yellow", "blue", "magenta", "cyan", "white",
                           "brightBlack", "brightRed", "brightGreen", "brightYellow", "brightBlue",
                           "brightMagenta", "brightCyan", "brightWhite"]
 
-  /** Takes the store page's word: `{ id, light, dark }`, each scheme's tokens with their `ansi`, or nil for none. */
-  func take(_ theme: [String: Any]?) {
-    guard let theme else { drawn = nil; return }
+  /** Takes the store page's word: `{ id, light, dark }`, each scheme's tokens with their `ansi`, a null id for Default. */
+  func take(_ theme: [String: Any]) {
     func colors(_ scheme: String) -> Colors {
       let all = theme[scheme] as! [String: Any]
       let ansi = all["ansi"] as! [String: String]
       let tokens = all.compactMapValues { ($0 as? String).map(NSColor.init(css:)) }
       return Colors(tokens: tokens, ansi: Self.ansiOrder.map { NSColor(css: ansi[$0]!) })
     }
-    drawn = (theme["id"] as! String, colors("light"), colors("dark"))
+    drawn = (theme["id"] is NSNull ? nil : theme["id"] as! String, colors("light"), colors("dark"))
   }
 
   func colors(_ scheme: ColorScheme) -> Colors? {
@@ -49,6 +48,29 @@ final class ThemePalette {
   func mix(_ token: String, _ fraction: CGFloat, over base: String, _ scheme: ColorScheme) -> SwiftUI.Color? {
     colors(scheme).map { SwiftUI.Color(nsColor: $0.tokens[base]!.blended(withFraction: fraction, of: $0.tokens[token]!)!) }
   }
+}
+
+/** The Tower page's theme as this screen has it, the Theme dialog's choices: each theme an extension offers the page
+ * besides Default, the screen's own choice unless it follows the tower's, the tower's (`renderers.page.theme`) and
+ * the one drawn. A nil pick is Default. */
+struct ThemeChoice: Equatable {
+  struct Offer: Equatable, Hashable { let id: String; let title: String }
+  let offered: [Offer]
+  let following: Bool
+  let screen: String?
+  let tower: String?
+  let drawn: String?
+
+  init(_ word: [String: Any]) {
+    func pick(_ key: String) -> String? { word[key] is NSNull ? nil : (word[key] as! String) }
+    offered = (word["offered"] as! [[String: String]]).map { Offer(id: $0["id"]!, title: $0["title"]!) }
+    following = word["following"] as! Bool
+    screen = pick("screen")
+    tower = pick("tower")
+    drawn = pick("drawn")
+  }
+
+  func title(_ pick: String?) -> String { pick.flatMap { id in offered.first { $0.id == id }?.title ?? id } ?? "Default" }
 }
 
 extension NSColor {

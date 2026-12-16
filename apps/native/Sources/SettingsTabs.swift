@@ -30,6 +30,7 @@ struct SettingsTab: View {
         }
         .disabled(space.store?.prefs == nil)
       }
+      if page == .appearance { ThemeSection(space: space) }
       if page == .alerts { alerts }
       if page == .layout { layout }
       ExtensionTabSettings(space: space, tab: page.rawValue)
@@ -58,6 +59,43 @@ struct SettingsTab: View {
         Text(means).font(.caption).foregroundStyle(.secondary)
       }
     } header: { Text("Brief") }
+  }
+}
+
+/** The Tower page's theme, as its Theme dialog offers it: Default or a theme an extension offers, drawn on this screen
+ * (Use here) or made the tower's, the config's `renderers.page.theme` (Make it the tower's), or the screen taken back
+ * to the tower's. */
+private struct ThemeSection: View {
+  let space: Workspace
+
+  /** A row of the picker: following the tower's, or a pick of this screen's (nil, Default). */
+  private enum Choice: Hashable {
+    case tower, pick(String?)
+    var picked: String? { if case .pick(let id) = self { id } else { nil } }
+  }
+
+  var body: some View {
+    let choice = space.store?.themeChoice
+    Section {
+      if let choice {
+        Picker("This screen", selection: Binding(get: { choice.following ? Choice.tower : .pick(choice.screen) },
+                                                 set: { $0 == .tower ? space.followTowerTheme() : space.useTheme($0.picked) })) {
+          Text("The tower’s (\(choice.title(choice.tower)))").tag(Choice.tower)
+          Divider()
+          Text("Default").tag(Choice.pick(nil))
+          ForEach(choice.offered, id: \.self) { offer in Text(offer.title).tag(Choice.pick(offer.id)) }
+        }
+        LabeledContent("The tower’s") {
+          Text(choice.title(choice.tower))
+          Button("Make \(choice.title(choice.drawn)) the tower’s") { space.makeTowerTheme(choice.drawn) }
+            .disabled(choice.drawn == choice.tower)
+        }
+      } else {
+        LabeledContent("This screen") { Text("Reading…").foregroundStyle(.secondary) }
+      }
+    } header: { Text("Theme") } footer: {
+      Text("Tower Native, the Tower page and the pages in its windows draw this screen’s theme, in both schemes. The tower’s is the config’s, for every screen that follows it.")
+    }
   }
 }
 
@@ -147,6 +185,29 @@ extension PrefValue {
 
 extension Workspace {
   /** How the brief draws prompts and answers, for every page of this viewer's. */
+  /** Draws `pick` (nil, Default) on this screen. */
+  func useTheme(_ pick: String?) { themeOnScreen { try await $0.useTheme(pick) } }
+
+  /** Takes this screen back to the tower's theme. */
+  func followTowerTheme() { themeOnScreen { try await $0.followTowerTheme() } }
+
+  private func themeOnScreen(_ change: @escaping @MainActor (ViewerStore) async throws -> Void) {
+    guard let store else { return }
+    Task {
+      do { try await change(store) }
+      catch { issue = "Couldn’t change this screen’s theme: \(error.localizedDescription)" }
+    }
+  }
+
+  /** Makes `pick` (nil, Default) the tower's theme in the config. */
+  func makeTowerTheme(_ pick: String?) {
+    guard let store else { return }
+    Task {
+      do { try await store.makeTowerTheme(pick) }
+      catch { issue = "The config kept its theme: \(error.localizedDescription). Look again and pick once more." }
+    }
+  }
+
   func setBrief(_ value: String) {
     guard let store else { return }
     Task {
