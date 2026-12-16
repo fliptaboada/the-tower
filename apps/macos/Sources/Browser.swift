@@ -58,11 +58,14 @@ final class BrowserTab: NSObject {
   var view: NSView { web }
   /** Called when its title, address, loading or history changes. */
   var onChange: (() -> Void)?
+  /** The tab whose page opened this one as a new window, so a host can keep the two together. */
+  private(set) var opener: String?
   private var watches: [NSKeyValueObservation] = []
 
-  init(id: String, profile: String, configuration: WKWebViewConfiguration, browser: Browser) {
+  init(id: String, profile: String, configuration: WKWebViewConfiguration, browser: Browser, opener: String? = nil) {
     self.id = id
     self.profile = profile
+    self.opener = opener
     // A tab no box holds (a worker's, read and driven through the socket) lays its page out at a window's size.
     web = WKWebView(frame: NSRect(x: 0, y: 0, width: 1280, height: 800), configuration: configuration)
     web.isInspectable = true
@@ -82,6 +85,8 @@ final class BrowserTab: NSObject {
 
   /** Why its last navigation failed, until the next starts. */
   var failure: String?
+  /** The address that last navigation failed on: a first load that fails leaves the page with none. */
+  var failedURL: URL?
   /** What its pages said to the console and threw uncaught, oldest first, the latest `CONSOLE_KEPT`. */
   var console: [[String: Any]] = []
   static let CONSOLE_KEPT = 500
@@ -99,6 +104,7 @@ final class BrowserTab: NSObject {
   /** Loads `url`: a file with read access to its folder, which WebKit asks for, anything else as a request. */
   func load(_ url: URL) {
     failure = nil
+    failedURL = nil
     if url.isFileURL { web.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent()) } else { web.load(URLRequest(url: url)) }
   }
 
@@ -252,10 +258,10 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDel
 
   /** A new tab, brought into view unless `background`. */
   @discardableResult
-  func open(_ url: URL?, profile: String = "default", background: Bool = false, configuration: WKWebViewConfiguration? = nil) -> BrowserTab {
+  func open(_ url: URL?, profile: String = "default", background: Bool = false, configuration: WKWebViewConfiguration? = nil, opener: String? = nil) -> BrowserTab {
     let id = "t\(next)"
     next += 1
-    let tab = BrowserTab(id: id, profile: profile, configuration: configuration ?? self.configuration(profile: profile), browser: self)
+    let tab = BrowserTab(id: id, profile: profile, configuration: configuration ?? self.configuration(profile: profile), browser: self, opener: opener)
     tab.onChange = { [weak self] in self?.onChange?(nil) }
     tabs[id] = tab
     order.append(id)
@@ -369,8 +375,8 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDel
   /** A page's new window is a new tab on the same configuration, which an OAuth popup needs to talk to its opener. */
   func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
     if handleCommandLink(action) { return nil }
-    let profile = tab(of: webView)?.profile ?? "default"
-    return open(nil, profile: profile, configuration: configuration).web
+    let opener = tab(of: webView)
+    return open(nil, profile: opener?.profile ?? "default", configuration: configuration, opener: opener?.id).web
   }
 
   func webViewDidClose(_ webView: WKWebView) {
@@ -460,8 +466,10 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDel
   private func failed(_ webView: WKWebView, _ error: Error) {
     let e = error as NSError
     if (e.domain == NSURLErrorDomain && e.code == NSURLErrorCancelled) || (e.domain == "WebKitErrorDomain" && e.code == 102) { return }
-    let url = (e.userInfo[NSURLErrorFailingURLErrorKey] as? URL)?.absoluteString
+    let failing = e.userInfo[NSURLErrorFailingURLErrorKey] as? URL
+    let url = failing?.absoluteString
     tab(of: webView)?.failure = url.map { "\($0): \(e.localizedDescription)" } ?? e.localizedDescription
+    tab(of: webView)?.failedURL = failing
     tab(of: webView)?.onChange?()
   }
 

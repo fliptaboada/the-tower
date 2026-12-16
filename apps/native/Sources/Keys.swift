@@ -126,6 +126,14 @@ extension Workspace {
     }
     if code == "BracketLeft", renderer != nil { backToWorkers(); return true }
     guard showingWorkers else { return false }
+    if let page = paneTab {
+      switch code {
+      case "KeyW": _ = browser.close(page.id); return true
+      case "BracketLeft": page.go("back"); return true
+      case "BracketRight": page.go("forward"); return true
+      default: break
+      }
+    }
     // SwiftUI can leave the View menu disabled until it is first opened.
     switch code {
     case "Digit1": tab(terminal)

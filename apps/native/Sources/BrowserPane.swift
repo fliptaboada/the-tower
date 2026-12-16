@@ -1,15 +1,43 @@
 import SwiftUI
 import WebKit
 
-/** WebKit owns each tab's page, history, scroll and forms. Only the page in front needs a view here. */
+/** WebKit owns each tab's page, history, scroll and forms. Only the page in front needs a view here.
+ * A tab moves between the dock and a worker's pane in one update, so each place holds the web view in
+ * a slot of its own and lets go of it only if it still holds it. */
 struct BrowserPage: NSViewRepresentable {
   let page: BrowserTab
 
-  func makeNSView(context: Context) -> WKWebView { page.web }
-  func updateNSView(_ view: WKWebView, context: Context) {}
+  func makeNSView(context: Context) -> NSView {
+    let slot = NSView()
+    hold(in: slot)
+    return slot
+  }
+
+  func updateNSView(_ slot: NSView, context: Context) { hold(in: slot) }
+
+  static func dismantleNSView(_ slot: NSView, coordinator: ()) {
+    slot.subviews.forEach { $0.removeFromSuperview() }
+  }
+
+  private func hold(in slot: NSView) {
+    guard page.web.superview !== slot else { return }
+    slot.subviews.forEach { $0.removeFromSuperview() }
+    page.web.removeFromSuperview()
+    page.web.frame = slot.bounds
+    page.web.autoresizingMask = [.width, .height]
+    slot.addSubview(page.web)
+  }
 }
 
 extension BrowserTab {
+  /** A page that never loaded has nothing to reload: Try Again loads the address that failed. */
+  func retry() {
+    if web.url == nil, let url = failedURL { load(url) } else { go("reload") }
+  }
+
+  /** What the address shows: the page's, else the one that failed to load. */
+  func address(_ info: TabInfo) -> String { info.url.isEmpty ? failedURL?.absoluteString ?? "" : info.url }
+
   /** WebKit can give up focus when a new page arrives. Leave an address being edited alone. */
   func focusIfIdle() {
     DispatchQueue.main.async { [weak web] in
@@ -124,8 +152,8 @@ struct BrowserHeader: View {
 
   var body: some View {
     HStack(spacing: 12) {
-      AddressField(page: page, address: tab.url, token: space.addressToken)
-        .id(tab.id).frame(height: 26).frame(maxWidth: 920)
+      AddressBox(space: space, tab: tab, page: page, token: space.addressToken)
+        .frame(maxWidth: 920)
         .frame(maxWidth: .infinity)
       if #available(macOS 15.4, *), let host = space.webExtensions as? WebExtensions,
          let listing = ChromeListing(tab.url) {
@@ -167,9 +195,14 @@ private struct BrowserControls: View {
          let page = space.browser.tabs[tab.id] {
         BrowserExtensionButton(host: host, page: page) { space.settings = .browser }
       }
+      if let card = space.workerBehind {
+        SymbolButton(name: "arrow.uturn.right.square", title: "Move tab to \(card.callsign)’s tabs") {
+          space.moveToWorker(tab.id, card)
+        }
+      }
       Divider().frame(height: 16)
       Menu {
-        ForEach(space.tabs, id: \.id) { other in
+        ForEach(space.dockTabs, id: \.id) { other in
           Button { space.visit(.tab(other)) } label: {
             if tab.id == other.id { Label(other.label, systemImage: "checkmark") }
             else if let icon = space.tabIcons.icon(other) {
@@ -183,7 +216,7 @@ private struct BrowserControls: View {
       } label: {
         HStack(spacing: 4) {
           Image(systemName: "square.on.square").font(.system(size: 14, weight: .medium))
-          Text("\(space.tabs.count)").monospacedDigit()
+          Text("\(space.dockTabs.count)").monospacedDigit()
           Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold))
         }.frame(height: 27).contentShape(Rectangle())
       }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
@@ -194,8 +227,82 @@ private struct BrowserControls: View {
   }
 }
 
+/** The address as one rounded box: what the page is (its icon, or a lock for HTTPS), the field, and a thin line
+ * that fills as the page loads. The dock tab's title bar and a worker tab's bar share it. */
+struct AddressBox: View {
+  let space: Workspace
+  let tab: TabInfo
+  let page: BrowserTab
+  let token: Int
+  @Environment(\.colorScheme) private var scheme
+
+  var body: some View {
+    HStack(spacing: 7) {
+      site.frame(width: 16, height: 16)
+      AddressField(page: page, address: page.address(tab), token: token).id(tab.id)
+    }
+    .padding(.leading, 9).padding(.trailing, 6)
+    .frame(height: 28)
+    .background(Color.primary.opacity(scheme == .dark ? 0.09 : 0.06), in: RoundedRectangle(cornerRadius: 8))
+    .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(.primary.opacity(0.07)) }
+    .overlay(alignment: .bottomLeading) {
+      if tab.loading { LoadingLine(page: page).padding(.horizontal, 6) }
+    }
+    .contentShape(RoundedRectangle(cornerRadius: 8))
+  }
+
+  @ViewBuilder private var site: some View {
+    if let icon = space.tabIcons.icon(tab) {
+      Image(nsImage: icon).resizable().interpolation(.high).scaledToFit().frame(width: 14, height: 14)
+    } else if page.address(tab).isEmpty {
+      Image(systemName: "magnifyingglass").font(.system(size: 11.5, weight: .medium)).foregroundStyle(.secondary)
+    } else if tab.url.hasPrefix("https:") {
+      Image(systemName: "lock.fill").font(.system(size: 10.5)).foregroundStyle(.secondary)
+        .help("Secure connection")
+    } else if tab.url.hasPrefix("file:") {
+      Image(systemName: "doc").font(.system(size: 11)).foregroundStyle(.secondary)
+    } else {
+      Image(systemName: "globe").font(.system(size: 11.5)).foregroundStyle(.secondary)
+    }
+  }
+}
+
+/** WebKit reports progress without telling anyone: sample it while the page loads. */
+private struct LoadingLine: View {
+  let page: BrowserTab
+
+  var body: some View {
+    TimelineView(.animation(minimumInterval: 1 / 30)) { _ in
+      GeometryReader { box in
+        Capsule().fill(Color.accentColor)
+          .frame(width: max(8, box.size.width * page.web.estimatedProgress), height: 2)
+          .animation(.easeOut(duration: 0.2), value: page.web.estimatedProgress)
+      }
+    }
+    .frame(height: 2).allowsHitTesting(false).accessibilityHidden(true)
+  }
+}
+
+/** Why the page didn't load, above it, with a way to try again. */
+struct LoadFailure: View {
+  let message: String
+  let retry: () -> Void
+
+  var body: some View {
+    HStack(alignment: .firstTextBaseline, spacing: 9) {
+      Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+      Text(message).font(.callout).textSelection(.enabled).lineLimit(3)
+        .frame(maxWidth: .infinity, alignment: .leading)
+      Button("Try Again", action: retry).controlSize(.small)
+    }
+    .padding(.vertical, 8).padding(.horizontal, 12)
+    .background(.orange.opacity(0.08))
+    .overlay(alignment: .bottom) { Divider() }
+  }
+}
+
 /** Never replace an address the user is still typing when an in-flight navigation changes the URL. */
-private struct AddressField: NSViewRepresentable {
+struct AddressField: NSViewRepresentable {
   let page: BrowserTab
   let address: String
   let token: Int
@@ -240,7 +347,11 @@ private struct AddressField: NSViewRepresentable {
     field.placeholderString = "Search or enter URL"
     field.setAccessibilityLabel("Address")
     field.font = .systemFont(ofSize: 13)
-    field.bezelStyle = .roundedBezel
+    // `AddressBox` draws the field's shape, its site icon and its loading line.
+    field.isBezeled = false
+    field.isBordered = false
+    field.drawsBackground = false
+    field.focusRingType = .none
     field.usesSingleLineMode = true
     field.lineBreakMode = .byTruncatingMiddle
     field.isAutomaticTextCompletionEnabled = false

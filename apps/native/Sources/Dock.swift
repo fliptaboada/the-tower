@@ -110,7 +110,7 @@ extension Workspace {
     var items = visible.map(DockItem.renderer)
     var listed = Set<String>()
     for pin in pins where listed.insert(pin.url).inserted { items.append(.pin(pin)) }
-    for tab in tabs where pinByTab[tab.id].map(listed.contains) != true { items.append(.tab(tab)) }
+    for tab in dockTabs where pinByTab[tab.id].map(listed.contains) != true { items.append(.tab(tab)) }
     return items
   }
 
@@ -177,9 +177,12 @@ extension Workspace {
   }
 
   func focusAddress() {
-    if browserID == nil { browser.open(nil) }
+    if browserID == nil && paneTab == nil { browser.open(nil) }
     else { addressToken += 1 }
   }
+
+  /** The worker in the workspace behind a dock tab or renderer: where Move to Worker sends a tab. */
+  var workerBehind: Worker? { board?.worker(left?.workerID) }
 
   func pinTab(_ tab: TabInfo) {
     guard tab.pinnable, pin(for: tab) == nil else { return }
@@ -373,6 +376,7 @@ struct NativeDock: View {
     }
     .padding(.top, 4).padding(.bottom, 10)
     .padding(.trailing, 1).frame(width: space.dockWidth)
+    .modifier(DockDrop(space: space))
   }
 
   private var rule: some View { Divider().frame(width: 26) }
@@ -435,9 +439,37 @@ struct NativeDock: View {
       } else if let tab {
         Button("Pin Tab") { space.pinTab(tab) }.disabled(!tab.pinnable || space.savingPins || space.pin(for: tab) != nil)
       }
+      if let tab, let card = space.workerBehind {
+        Button("Move to \(card.callsign)") { space.moveToWorker(tab.id, card) }
+      }
       if let tab {
         Button("Close Tab") { _ = space.browser.close(tab.id) }
       }
     }
+  }
+}
+
+/** The rail takes a worker's tab dragged from its strip, and says so while one hovers over it. */
+struct DockDrop: ViewModifier {
+  let space: Workspace
+  @State private var over = false
+
+  func body(content: Content) -> some View {
+    content
+      .overlay {
+        if over {
+          RoundedRectangle(cornerRadius: 12).fill(Color.accentColor.opacity(0.12))
+            .strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 2, dash: [5, 3]))
+            .padding(3)
+            .overlay(alignment: .center) {
+              Image(systemName: "rectangle.lefthalf.inset.filled.arrow.left")
+                .font(.system(size: 18, weight: .semibold)).foregroundStyle(Color.accentColor)
+                .padding(8).background(.background, in: Circle())
+            }
+            .allowsHitTesting(false)
+            .accessibilityLabel("Drop to move the tab to the dock")
+        }
+      }
+      .onDrop(of: [browserTabDrag], isTargeted: $over) { space.dropOnDock($0) }
   }
 }

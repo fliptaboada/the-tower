@@ -162,6 +162,11 @@ final class Workspace: NSObject {
   }
   var addressToken = 0
   var pinByTab: [String: String] = [:]
+  /** The worker each browser tab opened from a worker belongs to. A tab with no owner on the board is the dock's. */
+  var browserOwner: [String: String] = [:]
+  /** The worker the tab being opened right now belongs to. */
+  @ObservationIgnored var adopting: String?
+  @ObservationIgnored var knownTabs = Set<String>()
   var savingPins = false
   var windowPins: [TabPin] = []
   var disconnected: String?
@@ -230,6 +235,8 @@ final class Workspace: NSObject {
       let previous = tabs.count
       tabs = browser.list
       if tabs.count < previous { tabIcons.changed(tabs) }
+      adoptNewTabs()
+      leaveClosedWorkerTabs()
       if let show {
         showBrowserTab(show)
       } else if let id = browserID, browser.tabs[id] == nil {
@@ -283,7 +290,7 @@ final class Workspace: NSObject {
             select(first)
           } else if let left, let card = next.worker(left.workerID) {
             if previous?.shown != card.shown { updateShowings(from: previous, to: card) }
-            if let primary = self.left, !card.offers(primary.view) || companion.map({ !card.offers($0) }) == true {
+            if let primary = self.left, !offers(card, primary.view) || companion.map({ !self.offers(card, $0) }) == true {
               follow(card)
             }
             if showingWorkers, let latest = card.shown.first(where: { fresh.contains($0.id) }) {
@@ -355,12 +362,14 @@ final class Workspace: NSObject {
   func reloadCurrent() {
     if let id = browserID { browser.tabs[id]?.go("reload") }
     else if renderer != nil { rendererReload += 1 }
+    else if let page = paneTab { page.go("reload") }
     else if let currentFiles { currentFiles.reload() }
     else { reload[side, default: 0] += 1 }
   }
 
   func showBrowserTab(_ id: String) {
     guard let tab = browser.tabs[id] else { return }
+    if let owner = owner(of: id) { return showWorkerTab(id, of: owner) }
     search = false
     browserID = id
     reportSelection()
@@ -424,8 +433,8 @@ final class Workspace: NSObject {
     underneath.removeAll()
     var primary = card.initialView
     if let old = left, let other = companion {
-      primary = card.offers(old.view) ? old.view : card.companion(to: other) ?? terminal
-      companion = other != primary && card.offers(other) ? other : card.companion(to: primary)
+      primary = offers(card, old.view) ? old.view : card.companion(to: other) ?? terminal
+      companion = other != primary && offers(card, other) ? other : card.companion(to: primary)
       if companion == nil { side = .left }
     }
     left = Pane(card.id, primary)
@@ -445,7 +454,7 @@ final class Workspace: NSObject {
   func tab(_ name: String) { show(name, in: tabSide) }
 
   func show(_ view: String, in target: Side) {
-    guard let worker, worker.offers(view) else { return }
+    guard let worker, offers(worker, view) else { return }
     search = false
     closedShowings.remove(view)
     // A shortcut for a view that's already open moves focus, preserving its state.
@@ -460,8 +469,8 @@ final class Workspace: NSObject {
 
   private func place(_ view: String, in target: Side, of worker: Worker) {
     let previous = target == .left ? left?.view : companion
-    if worker.showing(view) == nil { underneath[target] = nil }
-    else if let previous, worker.showing(previous) == nil { underneath[target] = previous }
+    if !transient(view, of: worker) { underneath[target] = nil }
+    else if let previous, !transient(previous, of: worker) { underneath[target] = previous }
     if target == .right { companion = view }
     else { left = Pane(worker.id, view) }
   }
@@ -482,6 +491,21 @@ final class Workspace: NSObject {
     guard left?.view != item.id, companion != item.id else { return }
     let target = tabSide
     place(item.id, in: target, of: worker)
+    if target == side { focusToken += 1 }
+  }
+
+  /** A worker's browser tab opens in its worker, where its file tabs do, with the same focus rule as a new showing. */
+  func showWorkerTab(_ id: String, of owner: String) {
+    guard let card = board?.worker(owner) else { return }
+    if left?.workerID != owner { select(card) }
+    if !showingWorkers { backToWorkers() }
+    guard let worker else { return }
+    let view = browserView + id
+    search = false
+    if left?.view == view { return focus(.left) }
+    if companion == view { return focus(.right) }
+    let target = tabSide
+    place(view, in: target, of: worker)
     if target == side { focusToken += 1 }
   }
 
@@ -522,13 +546,17 @@ final class Workspace: NSObject {
   }
 
   func closeShowing(_ item: Showing) {
-    guard let worker else { return }
     closedShowings.insert(item.id)
-    guard left?.view == item.id || companion == item.id else { return }
-    let target: Side = left?.view == item.id ? .left : .right
+    leave(item.id)
+  }
+
+  /** Puts the view under `view` back in whichever pane shows it: a file or browser tab closing or moving away. */
+  func leave(_ view: String) {
+    guard let worker, left?.view == view || companion == view else { return }
+    let target: Side = left?.view == view ? .left : .right
     let focused = side
     let other = target == .left ? companion : left?.view
-    if let last = underneath[target], worker.offers(last), last != other {
+    if let last = underneath[target], offers(worker, last), last != other {
       show(last, in: target)
       if focused != target { focus(focused) }
     } else if companion != nil {
@@ -540,7 +568,8 @@ final class Workspace: NSObject {
 
   func openInBrowser(_ item: Showing) {
     guard let tower, let url = URL(string: item.href, relativeTo: tower.home)?.absoluteURL else { return }
-    openLink(url)
+    if let id = worker?.id { openLink(url, modifiers: NSApp.currentEvent?.modifierFlags ?? [], from: id) }
+    else { openLink(url) }
   }
 
   /** SwiftUI controls activate during the mouse event. SwiftTerm supplies its own event. */
@@ -553,6 +582,12 @@ final class Workspace: NSObject {
   func openLink(_ url: URL, modifiers: NSEvent.ModifierFlags) {
     if modifiers.contains(.command) { openExternal(url) }
     else { browser.open(url) }
+  }
+
+  /** A link from inside a worker's views opens as that worker's tab. ⌘ still sends it to the default browser. */
+  func openLink(_ url: URL, modifiers: NSEvent.ModifierFlags, from workerID: String) {
+    if modifiers.contains(.command) { openExternal(url) }
+    else { openWorkerTab(url, for: workerID) }
   }
 
   func openExternal(_ url: URL) {

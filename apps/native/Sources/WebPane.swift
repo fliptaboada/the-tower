@@ -137,7 +137,9 @@ struct WebPane: NSViewRepresentable {
           return
         }
       }
-      space.browser.open(url)
+      // A link in a worker's Brief, shown page or extension view stays with that worker.
+      if case .worker(let pane, _) = page { space.openWorkerTab(url, for: pane.workerID) }
+      else { space.browser.open(url) }
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,

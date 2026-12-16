@@ -89,6 +89,11 @@ private struct ViewActions: View {
         .disabled(space?.worker?.offers(explorer) != true)
       if let item = space?.currentShowing {
         Button("Close Shown Tab") { space?.closeShowing(item) }.keyboardShortcut("w")
+      } else if let page = space?.paneTab {
+        Button("Back") { page.go("back") }.keyboardShortcut("[").disabled(!page.web.canGoBack)
+        Button("Forward") { page.go("forward") }.keyboardShortcut("]").disabled(!page.web.canGoForward)
+        Button("Close Browser Tab") { _ = space?.browser.close(page.id) }.keyboardShortcut("w")
+        Button("Move Tab to Dock") { space?.moveToDock(page.id) }
       }
       Button(space?.right == nil ? "Split View" : "Close Split View") { space?.split() }
         .keyboardShortcut("\\").disabled(space?.canSplit != true)
@@ -222,7 +227,8 @@ private struct WorkspaceView: View {
             .help("Drag to resize the sidebar. Double-click to reset.")
         }
         VStack(spacing: 0) {
-          if space.right == nil, let card = space.board?.worker(space.left?.workerID), !card.shown.isEmpty {
+          if space.right == nil, let card = space.board?.worker(space.left?.workerID),
+             !card.shown.isEmpty || !space.workerTabs(card).isEmpty {
             ShownTabs(space: space, card: card).id(card.id)
               .padding(.leading, 16).padding(.trailing, 9)
               .background(Color(nsColor: .windowBackgroundColor), ignoresSafeAreaEdges: [])
@@ -251,7 +257,7 @@ private struct WorkspaceView: View {
         VStack(spacing: 0) {
           feedback
           if let failure = tab.failure {
-            Text(failure).textSelection(.enabled).foregroundStyle(.red).padding(10)
+            LoadFailure(message: failure) { page.retry() }
           }
           BrowserPage(page: page)
             .onChange(of: tab.loading, initial: true) { _, loading in

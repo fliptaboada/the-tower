@@ -83,10 +83,11 @@ struct WorkerHeader: View {
       if let card = space.worker {
         if space.right == nil {
           WorkerSwitcher(space: space, card: card, side: .left, width: room - 348)
-        } else if !card.shown.isEmpty {
+        } else if !card.shown.isEmpty || !space.workerTabs(card).isEmpty {
+          let count = card.shown.count + space.workerTabs(card).count
           ShownTabs(space: space, card: card, compact: room < 794)
             .id(card.id)
-            .frame(width: max(234, min(room - 325, room * 0.59, 218 + 177 * CGFloat(card.shown.count))))
+            .frame(width: max(234, min(room - 325, room * 0.59, 218 + 177 * CGFloat(count))))
         }
       }
       WorkerControls(space: space).padding(.leading, 12)
@@ -123,7 +124,7 @@ private struct WorkerSwitcher: View {
     let overflow = extra.filter { !pinned.contains($0) }
     return HStack(spacing: 2) {
       ForEach(core + pinned) { item in segment(item) }
-      if !overflow.isEmpty || (split && !card.shown.isEmpty) { more(overflow) }
+      if !overflow.isEmpty || (split && (!card.shown.isEmpty || !space.workerTabs(card).isEmpty)) { more(overflow) }
     }
     .font(.system(size: 12, weight: .medium))
     .padding(3)
@@ -137,7 +138,8 @@ private struct WorkerSwitcher: View {
   private func more(_ overflow: [Worker.Panel]) -> some View {
     let file = card.showing(selected)
     let active = overflow.first { $0.id == selected }
-    let title = file?.label ?? active?.label ?? (split && selected == gallery ? "Shown" : nil)
+    let browsing = space.tabID(selected).flatMap { id in space.tabs.first { $0.id == id } }
+    let title = file?.label ?? browsing?.label ?? active?.label ?? (split && selected == gallery ? "Shown" : nil)
     let help = title ?? (split ? "More views for the \(name) pane" : "More worker views")
     return Menu {
       ForEach(overflow) { panel in
@@ -155,12 +157,23 @@ private struct WorkerSwitcher: View {
           }
         }
       }
+      if split, !space.workerTabs(card).isEmpty {
+        Section("Browser Tabs") {
+          ForEach(space.workerTabs(card), id: \.id) { tab in
+            let view = browserView + tab.id
+            Button { space.show(view, in: side) } label: {
+              Label(tab.label, systemImage: selected == view ? "checkmark" : "globe")
+            }.disabled(view == peer)
+          }
+        }
+      }
     } label: {
       HStack(spacing: 4) {
         if let title {
           if let file { Image(systemName: file.symbol) }
+          else if browsing != nil { Image(systemName: "globe") }
           if width >= 215 { Text(title).lineLimit(1).truncationMode(.middle).frame(maxWidth: split ? 86 : 60) }
-          else if file == nil, let selected { Image(systemName: symbol(selected)) }
+          else if file == nil, browsing == nil, let selected { Image(systemName: symbol(selected)) }
         }
         Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold))
       }
@@ -221,7 +234,8 @@ private struct WorkerControls: View {
                    title: space.right == nil ? "Split this worker’s views  ⌘\\" : "Close right pane  ⌘\\",
                    enabled: space.canSplit, action: space.split)
         .foregroundStyle(space.right == nil ? Color.primary : .accentColor)
-      SymbolButton(name: "arrow.up.right.square", title: "Open pane in a new window  ⇧⌘O", enabled: space.pane != nil) {
+      SymbolButton(name: "arrow.up.right.square", title: "Open pane in a new window  ⇧⌘O",
+                   enabled: space.pane != nil && space.paneTab == nil) {
         if let pane = space.pane { openWindow(value: pane) }
       }
       Menu {
@@ -418,11 +432,15 @@ private struct PaneView: View {
 
   @ViewBuilder private var surface: some View {
     if let card {
-      if card.offers(pane.view) {
+      if space.offers(card, pane.view) {
         let inChanges = pane.view == changes && !space.webChanges
-        let inWeb = pane.view != terminal && pane.view != explorer && !inChanges
+        let tabID = space.tabID(pane.view)
+        let inWeb = pane.view != terminal && pane.view != explorer && !inChanges && tabID == nil
         ZStack {
           if pane.view == terminal { terminalView(card) }
+          if let tabID, let tab = space.tabs.first(where: { $0.id == tabID }), let page = space.browser.tabs[tabID] {
+            WorkerBrowserView(space: space, tab: tab, page: page, focused: focused).id(tabID)
+          }
           if inChanges {
             ChangesPane(tower: tower, card: card, space: space, position: space.editors.review(card.id),
                         reload: space.reload[side] ?? 0)
@@ -453,7 +471,8 @@ private struct PaneView: View {
                    focused: focused, token: space.focusToken,
                    key: space.handle,
                    status: { mode = $0 }, select: { space.focus(side) },
-                   openLink: space.openLink, report: { space.issue = $0 })
+                   openLink: { url, modifiers in space.openLink(url, modifiers: modifiers, from: card.id) },
+                   report: { space.issue = $0 })
         .padding(.horizontal, 15).padding(.vertical, 13)
       HStack(spacing: 8) {
         Image(systemName: "arrow.triangle.branch")

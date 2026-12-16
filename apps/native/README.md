@@ -204,9 +204,20 @@ When the dock is hidden, **Show Dock** and **Renderers** appear below the floors
 ![Lobby filling the workspace beside the native dock](renderer.png)
 
 - Use **+** or **⌘T** to open a browser tab. **⌘L** selects its address. A search goes to DuckDuckGo.
-- Click a web link in the terminal to open it in Tower. **⌘-click** a link in the terminal, a
-  worker view, a renderer or a browser tab to send it to your Mac’s default browser. You can also
-  **⌘-click** a browser tab or pin in the dock. Tower keeps your current view in place.
+- A link you click inside a worker opens as [that worker’s browser tab](worker-tabs.png): links in its
+  terminal, Brief, shown pages and extension views, and new windows its own tabs open. The tab sits
+  in the worker’s strip after its shown files, with a dashed outline, and opens where file tabs open.
+  In a split beside Terminal, the keyboard stays in Terminal. Its bar has back, forward, reload and
+  the address. **+** at the end of the strip opens a blank tab for that worker. An ordinary link inside
+  a page still navigates that tab.
+- **Move to Dock** on the tab’s bar, its strip menu, or dragging the tab onto the dock makes it a dock
+  tab every worker can reach. The page, its history and anything typed stay as they were. The button’s
+  menu offers **Move and Pin to Dock**. From a dock tab, the arrow button or **Move to CALLSIGN** in its
+  dock menu returns it to the worker behind the dock. Links from renderers, the floor menu, extension
+  commands and sidebar badges open as dock tabs. A worker’s tabs go to the dock if it leaves the board.
+- **⌘-click** a link in the terminal, a worker view, a renderer or a browser tab to send it to your
+  Mac’s default browser. You can also **⌘-click** a browser tab or pin in the dock. Tower keeps your
+  current view in place.
 - The outlined marks are browser tabs. Hover briefly for the current title, site and dock shortcut.
   A visited page supplies its own icon when WebKit can read it. An unopened pin shows initials.
   Use **⌃Tab** and **⌃⇧Tab** to cycle through open tabs.

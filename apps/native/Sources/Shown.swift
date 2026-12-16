@@ -77,6 +77,16 @@ struct ShownTabs: View {
             ForEach(visible) { item in
               ShownTab(space: space, card: card, item: item, width: size.size.width).id(item.id)
             }
+            let browsing = space.workerTabs(card)
+            if !browsing.isEmpty {
+              if !visible.isEmpty { Divider().frame(height: 16).padding(.horizontal, 3) }
+              ForEach(browsing, id: \.id) { tab in
+                WorkerBrowserTab(space: space, card: card, tab: tab, width: size.size.width).id(browserView + tab.id)
+              }
+            }
+            SymbolButton(name: "plus", title: "New browser tab for \(card.callsign)") {
+              space.openWorkerTab(nil, for: card.id)
+            }.scaleEffect(0.85)
           }
           .frame(height: 36)
         }
@@ -86,6 +96,9 @@ struct ShownTabs: View {
             if id == fresh { fresh = nil }
             proxy.scrollTo(id)
           }
+        }
+        .onChange(of: space.paneTab?.id) { _, id in
+          if let id { proxy.scrollTo(browserView + id) }
         }
         .onChange(of: size.size.width) { _, _ in
           if let id = space.currentShowing?.id { proxy.scrollTo(id) }
