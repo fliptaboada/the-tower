@@ -161,7 +161,12 @@ extension Workspace {
     switch command {
     case "sidebar": sidebar.toggle()
     case "palette": sidebar = true; search = true
-    case "settings": settings = .config
+    case "settings", "theme": settings = .appearance
+    case "scheme":
+      // The other scheme than the one drawn now, as the Tower page's command does.
+      let dark = prefs.colorScheme.map { $0 == .dark }
+        ?? (NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua)
+      setPrefs(["scheme": dark ? "light" : "dark"])
     case "leave-terminal": window?.makeFirstResponder(nil)
     case "spawn", "spawn-pick":
       guard online, showingWorkers else { return false }

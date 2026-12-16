@@ -22,7 +22,7 @@ private struct TowerCommands: Commands {
   @Binding var space: Workspace?
   var body: some Commands {
     CommandGroup(replacing: .appSettings) {
-      Button("Config…") { space?.settings = .config }.keyboardShortcut(space?.shortcut("settings")).disabled(space == nil)
+      Button("Settings…") { space?.settings = .appearance }.keyboardShortcut(space?.shortcut("settings")).disabled(space == nil)
       Button("Extensions…") { space?.settings = .extensions }.disabled(space == nil)
       if #available(macOS 15.4, *) {
         Button("Browser Extensions…") { space?.settings = .browser }.disabled(space == nil)

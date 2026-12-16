@@ -85,16 +85,26 @@ until you quit.
 
 ![Two sandbox requests in the Mac menu bar](inbox.png)
 
-## Config and installed extensions
+## Settings and installed extensions
 
 The buttons at the bottom of the sidebar stay in place as you scroll. Both are also in the app menu.
-[**Config**](config.png) adjusts the appearance, terminal text size, sidebar and dock. The scheme and
-the terminal’s text size are yours, not the window’s: Tower Native keeps them in the same record as
-the Tower page and the renderers open in its windows (`tower.prefs`), so a change in one reaches
-the others at once. A separate browser keeps its own. Your code face
-from the Tower page’s settings draws the terminal when this Mac has it, and Motion set to Reduce,
-or the system’s while it is System, stops native’s animations.
-**Reveal** locates this Tower’s config in Finder. **Edit** opens the file in your configured editor.
+**Settings** has the Tower page's settings tabs, with the same sections and words:
+
+- **Appearance**: the scheme, the faces of text, headings and code, the terminal's size and the
+  text size. **Access**: motion, contrast and waits. Each section says where it acts in Tower Native.
+- **Alerts**: notifications, sounds and tips are the Tower page's in a browser, so this tab holds
+  only what extensions offer it.
+- **Layout**: the sidebar and dock of this window, and how the brief draws prompts and answers.
+- Every tab ends with the settings running extensions offer it, kept in the config.
+
+The appearance and the brief's choice are yours, not the window's: Tower Native keeps them in the
+same record as the Tower page and the renderers open in its windows (`tower.prefs` and the viewer's
+store), so a change in one reaches the others at once. A separate browser keeps its own. Your code
+face draws the terminal when this Mac has it, and Motion set to Reduce, or the system's while it is
+System, stops native's animations. The scheme command flips light and dark as on the Tower page.
+
+**Local Tower** shows the connection and the config file. **Reveal** locates it in Finder. **Edit**
+opens it in your configured editor.
 
 **Extensions** shows installed versions, source and running status. Search by name, identifier,
 version or status, or type `local` or `bundled`. Click an entry for its details in the Tower page.
@@ -114,7 +124,7 @@ there changes in both, the menus' shortcuts included. Its own keys (the dock, br
 split, Quick Open, text size and the rest) are commands in that keymap too, so you can rebind or
 unbind them the same way: `docs/config.md` lists each with its default. The Tower page's keys win
 where the two once differed: the worker tabs are **⌃⇧1** to **⌃⇧3**, the next wait is **⌥J**, and
-Config and New Worker have no chord until you give them one, such as `"settings": "Meta+Comma"`.
+Settings and New Worker have no chord until you give them one, such as `"settings": "Meta+Comma"`.
 
 ## Extension actions and badges
 
@@ -247,8 +257,8 @@ own app data. Tower.app keeps its own open tabs and its browser automation socke
 
 ### Browser extensions
 
-On macOS 15.4 or later, use the puzzle piece on a browser tab or **Config → Browser Extensions**.
-**Tower Extensions** manages Tower’s own extensions separately.
+On macOS 15.4 or later, use the puzzle piece on a browser tab or **Settings → Browser Extensions**.
+**Settings → Extensions** manages Tower’s own extensions separately.
 
 - **Chrome Web Store** opens the store in a tab. On an extension’s detail page, choose **Add to
   Tower** beside the address. Google may still suggest switching to Chrome. Use Tower’s toolbar

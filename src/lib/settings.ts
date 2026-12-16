@@ -11,6 +11,8 @@ export {
   /** @provisional */ markdownBody,
   markdownSection,
   /** @provisional */ playScore,
+  /** @provisional */ BRIEF_CHOICES,
+  /** @provisional */ PREF_GROUPS,
   /** @provisional */ PREF_SECTIONS,
   /** @provisional */ prefsBody,
   prefSections,

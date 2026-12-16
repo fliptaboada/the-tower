@@ -1,5 +1,6 @@
 /** The library's `/lib/viewer.js`: what a viewer keeps, and their appearance. */
 export {
+  /** @provisional */ GENERIC_FACES,
   /** @provisional */ PREFS_DEFAULT,
   reducedMotion,
 } from '../shared/prefs.ts'

@@ -16,6 +16,8 @@ final class ViewerStore: NSObject, WKNavigationDelegate {
   /** This viewer's appearance, `tower.prefs`, the record the Tower page and every renderer in these
    * windows keep too: nil until the page has read it. */
   private(set) var prefs: ViewerPrefs?
+  /** How the brief draws prompts and answers for this viewer (`brief.markdown`): nil until read. */
+  private(set) var briefMarkdown: String?
 
   static func at(_ home: URL) -> ViewerStore {
     if let shared, shared.home == home { return shared }
@@ -34,6 +36,7 @@ final class ViewerStore: NSObject, WKNavigationDelegate {
         store?.layout = json
       } else if let change = message.body as? [String: String] {
         if let layout = change["diff"] { store?.splitDiff = layout == "split" }
+        if let brief = change["brief"] { store?.briefMarkdown = brief }
         if change["marks"] != nil { store?.reviewRevision += 1 }
       } else if let keys = message.body as? [String] {
         store?.dismissed = Set(keys)
@@ -70,6 +73,11 @@ final class ViewerStore: NSObject, WKNavigationDelegate {
           post({ prefs: tower.prefs.get() })
           tower.prefs.on(prefs => post({ prefs }))
           window.setPrefs = patch => tower.prefs.set(patch)
+          const { readViewer, VIEWER_KEYS } = await import('/lib/viewer.js')
+          const readBrief = async () => post({ brief: (await readViewer(tower.store.get)).briefMarkdown })
+          window.setBrief = value => tower.store.set(VIEWER_KEYS.briefMarkdown, value)
+          tower.store.on(changed => changed === VIEWER_KEYS.briefMarkdown && readBrief())
+          await readBrief()
           const { DISMISSED_KEY: key } = await import('/lib/viewer.js')
           const { dismissing } = await import('/lib/cards.js')
           const read = async () => (await tower.store.get(key)) ?? []
@@ -169,6 +177,11 @@ final class ViewerStore: NSObject, WKNavigationDelegate {
   /** Changes some of this viewer's appearance for every page of theirs, as the Tower page's settings do. */
   func setPrefs(_ patch: [String: Any]) async throws {
     _ = try await page.callAsyncJavaScript("setPrefs(patch)", arguments: ["patch": patch], in: nil, contentWorld: .page)
+  }
+
+  /** How the brief draws prompts and answers, for every page of this viewer's. */
+  func setBrief(_ value: String) async throws {
+    _ = try await page.callAsyncJavaScript("setBrief(value)", arguments: ["value": value], in: nil, contentWorld: .page)
   }
 
   func pin(_ id: String, to region: String, on: Bool) async throws {

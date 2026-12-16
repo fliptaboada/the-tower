@@ -2696,6 +2696,14 @@
     "/lib/settings.js": {
       "runtime": "browser",
       "values": {
+        "BRIEF_CHOICES": {
+          "since": "2.89",
+          "stability": "provisional"
+        },
+        "PREF_GROUPS": {
+          "since": "2.89",
+          "stability": "provisional"
+        },
         "PREF_SECTIONS": {
           "since": "2.88",
           "stability": "provisional"
@@ -3382,6 +3390,10 @@
       "values": {
         "DISMISSED_KEY": {
           "since": "2.0"
+        },
+        "GENERIC_FACES": {
+          "since": "2.89",
+          "stability": "provisional"
         },
         "PREFS_DEFAULT": {
           "since": "2.88",

@@ -15,8 +15,8 @@ import { loop } from '/lib/machine.js'
 import { changesHandlers, changesPath, noChanges, type ChangesEvent } from '/lib/changes.js'
 import { branchPlaceholder, callsignRefusal, cutLine, cutNameOf, cutWhy, defaultWhere, effortsOn, formFields, joinable, modelNote, promptPlaceholder, spawnCall, spawnDefaults, spawnSummaryHtml, type SpawnForm, type Where } from '/lib/spawn.js'
 import { SHELL_SCROLLBACK, terminalBytes, termHandlers, termOpening, type TermEffect, type TermEvent } from '/lib/terminal.js'
-import { PREF_SECTIONS, settingUnset, settingWrite, type OfferedSetting } from '/lib/settings.js'
-import { PREFS_DEFAULT } from '/lib/viewer.js'
+import { BRIEF_CHOICES, PREF_GROUPS, PREF_SECTIONS, settingUnset, settingWrite, type OfferedSetting } from '/lib/settings.js'
+import { GENERIC_FACES, PREFS_DEFAULT } from '/lib/viewer.js'
 import { ICON } from '/lib/view.js'
 import { modelName, plain } from '/lib/words.js'
 import type { Pin, ShownPin } from '../../extensions/pins/pins.ts'
@@ -277,9 +277,10 @@ function offeredSetting(s: OfferedSetting, values: Record<string, unknown>) {
 export const settingEdit = (config: string, id: string, key: string, value: string | null) =>
   value === null ? settingUnset(JSON.parse(config), id, key) ?? {} : settingWrite(JSON.parse(config), id, key, JSON.parse(value))
 
-/** The viewer's appearance as the Tower page's settings describe it, and where it starts, as JSON for Swift to
+/** The viewer's appearance as the Tower page's settings describe and group it, where it starts, and the brief's choices, as JSON for Swift to
  * decode: the same sections, choices, words and ranges. */
-export const prefsModel = () => ({ json: JSON.stringify({ defaults: PREFS_DEFAULT, sections: PREF_SECTIONS }) })
+export const prefsModel = () =>
+  ({ json: JSON.stringify({ defaults: PREFS_DEFAULT, sections: PREF_SECTIONS, groups: PREF_GROUPS, brief: BRIEF_CHOICES, generic: GENERIC_FACES }) })
 
 export const terminalPalette = () => {
   const colors = terminalTheme('dark')

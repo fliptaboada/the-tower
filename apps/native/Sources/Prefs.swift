@@ -101,10 +101,24 @@ struct PrefSection: Decodable, Identifiable {
   var id: String { title }
 }
 
-/** The prefs as the Tower page's settings describe them (`PREF_SECTIONS`) and where each starts (`PREFS_DEFAULT`). */
+/** A section of the settings dialog over `tower.prefs`, `PREF_GROUPS`: its title, its tab and its settings by key. */
+struct PrefGroup: Decodable, Identifiable {
+  let name: String
+  let title: String
+  let tab: String
+  let keys: [String]
+  var id: String { name }
+}
+
+/** The prefs as the Tower page's settings describe them (`PREF_SECTIONS`), group them (`PREF_GROUPS`) and where
+ * each starts (`PREFS_DEFAULT`), with the brief's choices (`BRIEF_CHOICES`). */
 struct PrefsModel: Decodable {
   let defaults: ViewerPrefs
   let sections: [PrefSection]
+  let groups: [PrefGroup]
+  let brief: [PrefChoice]
+  /** The families CSS names by keyword (`GENERIC_FACES`), always there. */
+  let generic: [String]
 
   static let shared: PrefsModel = {
     let made = try! Core.make("prefsModel")

@@ -66,27 +66,55 @@ struct ExtensionSettingsForm: View {
     }
   }
 
-  /** `value` is JSON text, or nil to take the key out of the config. */
   private func write(_ setting: OfferedSetting, _ value: String?) {
-    guard let tower = space.tower else { return }
     why[setting.key] = nil
     Task { @MainActor in
-      do {
-        let config = try await tower.text("config")
-        let edit = try Core.make("settingEdit", arguments: [config, item.id, setting.key, value as Any? ?? NSNull()])
-        // Nothing to take out: the config never held the key.
-        guard edit.hasProperty("verb") else { return }
-        guard let verb = edit.forProperty("verb").toString(),
-              let body = edit.forProperty("body").toDictionary() as? [String: Any] else { throw Problem("Couldn’t read the settings change.") }
-        try await tower.post(verb, body)
-      } catch {
-        why[setting.key] = error.localizedDescription
-      }
+      do { try await space.writeSetting(of: item.id, setting.key, value) }
+      catch { why[setting.key] = error.localizedDescription }
     }
   }
 }
 
-private struct SettingRow: View {
+extension Workspace {
+  /** Writes an extension's setting, `value` JSON text or nil to take the key out of the config, as the Tower
+   * page's settings dialog does: `settingWrite` or `settingUnset` against the config as read just before. */
+  func writeSetting(of id: String, _ key: String, _ value: String?) async throws {
+    guard let tower else { return }
+    let config = try await tower.text("config")
+    let edit = try Core.make("settingEdit", arguments: [config, id, key, value as Any? ?? NSNull()])
+    // Nothing to take out: the config never held the key.
+    guard edit.hasProperty("verb") else { return }
+    guard let verb = edit.forProperty("verb").toString(),
+          let body = edit.forProperty("body").toDictionary() as? [String: Any] else { throw Problem("Couldn’t read the settings change.") }
+    try await tower.post(verb, body)
+  }
+}
+
+/** The settings running extensions offer `tab` (`x-settings`), a section each, as the Tower page's dialog
+ * draws them in that tab. Nothing when none does. */
+struct ExtensionTabSettings: View {
+  let space: Workspace
+  let tab: String
+  @State private var why: [String: String] = [:]
+
+  var body: some View {
+    ForEach((space.board?.extensions ?? []).filter { $0.settings.contains { $0.tab == tab } }) { item in
+      Section {
+        ForEach(item.settings.filter { $0.tab == tab }) { setting in
+          SettingRow(setting: setting, why: why[item.id + "/" + setting.key], disabled: !space.online) { value in
+            why[item.id + "/" + setting.key] = nil
+            Task { @MainActor in
+              do { try await space.writeSetting(of: item.id, setting.key, value) }
+              catch { why[item.id + "/" + setting.key] = error.localizedDescription }
+            }
+          }
+        }
+      } header: { Text(item.title) }
+    }
+  }
+}
+
+struct SettingRow: View {
   let setting: OfferedSetting
   let why: String?
   let disabled: Bool
