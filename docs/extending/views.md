@@ -87,10 +87,14 @@ what the viewer does; Tower Native draws one in a worker's tab with its own cont
 part with no `t` it knows, shows its path and what belongs there in place of the view.
 [`examples/extensions/glance`](../../examples/extensions/glance/) is one to copy.
 
-While you change a tree view, `tower extensions restart <id>` reads its folder again and gives its board entry a new
-`startedAt`. Tower Native puts that in the module's URL, so it imports the module anew and redraws the open tab,
-with no restart of the app; the view's state starts over. Only the module the manifest names is imported anew: a
-module it imports keeps the copy loaded first. The tower page draws the change on its next reload.
+While you change a view, each save in its extension's folder restarts it (or `tower extensions restart <id>`, for a
+bundled one) and gives its board entry a new `startedAt`. Every renderer imports a view's module at an address that
+names it (`startedUrl`, `/lib/layout.js`), so the view host imports the module anew and mounts the open view afresh
+on the next board, with no page reload, and Tower Native redraws its open tab with no restart of the app. A view that
+failed is tried again the same way, so the save that mends it brings it back. What the view hands back from
+`Mounted.kept` it gets as `ctx.kept`, and what it keeps in `ctx.state` stays; anything else starts over, a tree
+view's state among it. Only the module the manifest names is imported anew: a `.ts` one is served bundled with what
+it imports from its folder, so all of that is new, while a `.js` one's own imports keep the copy loaded first.
 
 **The core's views** are modules too, served at `/x/tower/<name>.js`, each an entry of `viewsOf(board)` in
 `/lib/layout.js` (the core's first) with its `module`, `export` and `needs`: a renderer whose kit lends those hosts it

@@ -1,5 +1,5 @@
 import type { Board } from '../bridge/board.ts'
-import { actionId, actionWords, addedActions, commandUrl, glyphHtml, glyphOf, heldActions, isCommand, rankedActions, runVerb, viewGlyphOf } from './adds.ts'
+import { actionId, actionWords, addedActions, commandUrl, glyphHtml, glyphOf, heldActions, isCommand, rankedActions, runVerb, startedOf, startedUrl, viewGlyphOf } from './adds.ts'
 import { esc } from './cards.ts'
 import { toolbarButtonHtml, toolbarHtml } from './elements.ts'
 import type { Action, Added } from './extensions.ts'
@@ -64,15 +64,16 @@ export type Placed = { scale: Scale | undefined; options: Record<string, unknown
 type Asked = { subject: Subject; options: Record<string, unknown>; seen: boolean | undefined; pending: Subject[] }
 
 /**
- * A hosted view's lifecycle: its module importing, its mount called and timed (`with`: the options it was handed),
- * mounted (`done`, the view's own handle, held and never called by a step), failed and saying so where it would draw
- * (`drawn`, the line it drew), or closed by the renderer that mounted it.
+ * A hosted view's lifecycle: its module importing, its mount called and timed (`with`: the options it was handed;
+ * `again`: its extension restarted meanwhile, so it mounts afresh once settled), mounted (`done`, the view's own handle,
+ * held and never called by a step), failed and saying so where it would draw (`drawn`, the line it drew), or closed by
+ * the renderer that mounted it.
  */
 export type HostedView =
   | ({ t: 'importing' } & Asked)
-  | ({ t: 'mounting'; with: Record<string, unknown> } & Asked)
+  | ({ t: 'mounting'; with: Record<string, unknown>; again?: true } & Asked)
   | ({ t: 'mounted'; done: Mounted } & Asked)
-  | { t: 'failed'; drawn: Drawn }
+  | ({ t: 'failed'; drawn: Drawn } & Asked)
   | { t: 'closed' }
 
 /** The one line a view that failed draws where it would: why it failed, or that it is `stale` and the page needs a reload. */
@@ -88,10 +89,13 @@ export type ViewCall =
 /**
  * `open`: the view was mounted, its module yet to import; `imported`: its module arrived; `unlinked`: the module doesn't
  * link against the modules this page holds; `broke`: its import, mount or a call into it threw; `settled`: its mount
- * resolved; `late`: its mount hadn't settled in `MOUNT_MS`. The rest are what the renderer asks of it.
+ * resolved; `late`: its mount hadn't settled in `MOUNT_MS`; `reload`: its extension's running instance changed, so its
+ * module is imported again from its new address (`startedUrl`) and mounted afresh, a failed view too. The rest are
+ * what the renderer asks of it.
  */
 export type HostedEvent =
   | { type: 'open' }
+  | { type: 'reload' }
   | { type: 'imported'; module: Record<string, unknown> }
   | { type: 'unlinked'; why: string }
   | { type: 'broke'; why: string }
@@ -106,12 +110,13 @@ export type HostedEvent =
 /**
  * `import` the view's module; `mount` it in its element; `call` makes `calls` into the mounted view in order, the first
  * that throws ending the rest; `close` ends it; `release` closes what its kit opened (terminals, inner regions, what it
- * published on the bus); `failed` and `stale` draw the one line saying why it isn't there.
+ * published on the bus); `failed` and `stale` draw the one line saying why it isn't there, and `blank` empties it.
  */
 export type HostedEffect =
   | StateEffect<HostedView>
   | TimerEffect<HostedEvent>
   | { type: 'import' }
+  | { type: 'blank' }
   | { type: 'mount'; mount: Mount; subject: Subject; options: Record<string, unknown> }
   | { type: 'call'; done: Mounted; calls: ViewCall[] }
   | { type: 'close'; done: Mounted }
@@ -124,14 +129,17 @@ const state = (s: HostedView): StateEffect<HostedView> => ({ type: 'state', stat
 
 const asked = ({ subject, options, seen, pending }: Asked): Asked => ({ subject, options, seen, pending })
 
-const live = (s: HostedView): s is Extract<HostedView, Asked> => s.t === 'importing' || s.t === 'mounting' || s.t === 'mounted'
+/** A view on its way to being, or being, mounted. */
+type Live = Extract<HostedView, { t: 'importing' | 'mounting' | 'mounted' }>
+
+const live = (s: HostedView): s is Live => s.t === 'importing' || s.t === 'mounting' || s.t === 'mounted'
 
 /** What mounting afresh calls for once the state is `importing`: what was mounted closed, what its kit opened released, its module imported again. */
 const remount = (done: Mounted): HostedEffect[] => [{ type: 'close', done }, { type: 'release' }, { type: 'import' }]
 
 /** Failed: the mount's timer stopped, what was mounted closed and what its kit opened released, then the failure drawn. */
-const fails = (s: HostedView, drawn: Drawn): HostedEffect[] => [
-  state({ t: 'failed', drawn }),
+const fails = (s: Live, drawn: Drawn): HostedEffect[] => [
+  state({ t: 'failed', drawn, ...asked(s) }),
   ...(s.t === 'mounting' ? [{ type: 'timer/cancel' as const, id: 'mount' }] : []),
   ...(s.t === 'mounted' ? [{ type: 'close' as const, done: s.done }] : []),
   { type: 'release' },
@@ -140,11 +148,18 @@ const fails = (s: HostedView, drawn: Drawn): HostedEffect[] => [
 
 /**
  * The steps of a hosted view, `view`'s. A mount that settles once its view failed or closed is closed at once, and a
- * failed view's line drawn again over what the view drew. A view that failed stays failed until closed: it takes no
- * subject, options or `show`.
+ * failed view's line drawn again over what the view drew. A view that failed stays failed until closed or its
+ * extension restarts (`reload`): it takes no subject, options or `show`.
  */
 export const hostedHandlers = (view: View): Handlers<HostedView, HostedEvent, HostedEffect> => ({
   open: (s) => (s.t === 'importing' ? [{ type: 'import' }] : []),
+  reload: (s) => {
+    if (s.t === 'importing') return [{ type: 'import' }]
+    if (s.t === 'mounting') return [state({ ...s, again: true })]
+    if (s.t === 'mounted') return [state({ t: 'importing', ...asked(s) }), ...remount(s.done)]
+    if (s.t === 'failed') return [state({ t: 'importing', ...asked(s) }), { type: 'blank' }, { type: 'import' }]
+    return []
+  },
   imported: (s, { module }) => {
     if (s.t !== 'importing') return []
     const mount = module[view.export as string]
@@ -161,7 +176,7 @@ export const hostedHandlers = (view: View): Handlers<HostedView, HostedEvent, Ho
   settled: (s, { done }) => {
     if (s.t !== 'mounting') return [{ type: 'close', done }, { type: 'release' }, ...(s.t === 'failed' ? [s.drawn] : [])]
     const stopped = { type: 'timer/cancel' as const, id: 'mount' }
-    if (s.options !== s.with && !done.options) return [state({ t: 'importing', ...asked(s) }), stopped, ...remount(done)]
+    if (s.again || (s.options !== s.with && !done.options)) return [state({ t: 'importing', ...asked(s) }), stopped, ...remount(done)]
     const calls: ViewCall[] = [
       ...(s.options !== s.with ? [{ t: 'options' as const, options: s.options }] : []),
       ...(s.seen !== undefined ? [{ t: 'visible' as const, on: s.seen }] : []),
@@ -204,7 +219,9 @@ export type ViewHost = ReturnType<typeof viewHost>
  * module from `/x/<cap>/` by its whole address, lends it the kit, and fills the regions it asks for: one view, one view
  * beside contributions, or what `fills` draws. One that fails says so in one line where it would draw.
  *
- * The host follows nothing. The renderer that mounts hands each board to `update`, tells `visible(false)` a view it
+ * The host follows nothing. The renderer that mounts hands each board to `update`, where a view whose extension
+ * restarted since its module was imported (its `startedAt`) is imported again from its new address and mounted afresh,
+ * with what it keeps of itself (`Mounted.kept`) as `ctx.kept`. It tells `visible(false)` a view it
  * hides and keeps (a view starts seen; a renderer that closes what it hides never calls it), and closes what it mounted:
  * `close` ends the view, its terminals, its inner regions and what it published on the bus. The element stays the
  * renderer's, to empty or remove, with `.view-failed`'s look and the layout a flex view wants from its parent.
@@ -218,9 +235,10 @@ export function viewHost(deps: HostDeps) {
   const importing = new Map<string, Promise<Record<string, unknown>>>()
   let arrived = () => {}
 
-  const urlOf = (view: View) => commandUrl(view.cap, view.module as string)
+  /** Where a view's module is imported from: an address of its extension's running instance, new at each restart. */
+  const urlOf = (view: View) => startedUrl(board(), view.cap, view.module as string)
 
-  /** A view's module, imported once. */
+  /** A view's module, imported once per address. */
   const moduleOf = (view: View) => {
     const url = urlOf(view)
     if (!importing.has(url))
@@ -263,6 +281,22 @@ export function viewHost(deps: HostDeps) {
     const published: string[] = []
     const opened = lent.terminal
     const askedSpawn = lent.spawn
+    /** What it is mounted with as `ctx.kept`: what it was placed with, then what it kept of itself as its extension restarted. */
+    let carried = kept
+    /** When the extension instance its module was last imported from started; the latest import the only one heard. */
+    let from: number | undefined
+    let imports = 0
+    /**
+     * Its extension restarted since its module was imported: what it keeps of itself carried to the mount afresh. A
+     * restart shows once the extension runs again, and the core's views (`tower`) never restart.
+     */
+    const restarted = () => {
+      const now = startedOf(board(), view.cap)
+      if (now === undefined || now === from) return
+      const at = machine.state()
+      if (at.t === 'mounted') carried = at.done.kept?.() ?? carried
+      machine.dispatch({ type: 'reload' })
+    }
 
     const kit: Kit = {
       ...NO_KIT,
@@ -316,16 +350,20 @@ export function viewHost(deps: HostDeps) {
       handlers: hostedHandlers(view),
       execute: {
         ...timers<HostedEvent>(),
-        import: (_, dispatch) =>
+        import: (_, dispatch) => {
+          const at = ++imports
+          from = startedOf(board(), view.cap)
           void moduleOf(view).then(
-            (module) => dispatch({ type: 'imported', module }),
+            (module) => at === imports && dispatch({ type: 'imported', module }),
             // A module that doesn't link (a SyntaxError from its import) is newer than the modules the page holds.
-            (err: Error) => dispatch(err instanceof SyntaxError ? { type: 'unlinked', why: err.message } : { type: 'broke', why: err.message }),
-          ),
+            (err: Error) => at === imports && dispatch(err instanceof SyntaxError ? { type: 'unlinked', why: err.message } : { type: 'broke', why: err.message }),
+          )
+        },
+        blank: () => el.replaceChildren(),
         mount: ({ mount, subject, options }, dispatch) => {
           const broke = (err: Error) => dispatch({ type: 'broke', why: err.message })
           try {
-            const ctx = { tower, board: board(), subject, kit, state: stateOf(view.id), options, scale, scope, ...(args && { args }), ...(kept !== undefined && { kept }) }
+            const ctx = { tower, board: board(), subject, kit, state: stateOf(view.id), options, scale, scope, ...(args && { args }), ...(carried !== undefined && { kept: carried }) }
             Promise.resolve(mount(el, ctx)).then((done) => dispatch({ type: 'settled', done }), broke)
           } catch (err) {
             broke(err as Error)
@@ -359,7 +397,8 @@ export function viewHost(deps: HostDeps) {
     return {
       view,
       el,
-      update: (at: Subject) => machine.dispatch({ type: 'update', subject: at }),
+      /** The board changed: a view whose extension restarted is imported again and mounted afresh, on `at`. */
+      update: (at: Subject) => (restarted(), machine.dispatch({ type: 'update', subject: at })),
       /** A subject below the one it is on; true when it took it, or will once mounted. */
       show(s: Subject): boolean {
         const now = machine.state()
@@ -377,7 +416,7 @@ export function viewHost(deps: HostDeps) {
       /** What it keeps of itself to be found as the viewer left it (`Mounted.kept`); what it was mounted with until it is mounted. */
       kept: (): unknown => {
         const now = machine.state()
-        return now.t === 'mounted' ? now.done.kept?.() : now.t === 'closed' || now.t === 'failed' ? undefined : kept
+        return now.t === 'mounted' ? now.done.kept?.() : now.t === 'closed' || now.t === 'failed' ? undefined : carried
       },
       /** Whether it is mounted and answers `tab()` itself, so `tab` says what the view read rather than nothing yet. */
       tallies: () => {

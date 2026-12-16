@@ -2406,6 +2406,9 @@
         "shownTabHref": {
           "since": "2.54"
         },
+        "startedUrl": {
+          "since": "2.94"
+        },
         "usableConfigLayout": {
           "since": "2.0"
         },

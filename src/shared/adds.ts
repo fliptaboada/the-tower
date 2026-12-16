@@ -131,6 +131,20 @@ export const actionWords = (board: Board, action: Added<Action>): Words => {
 /** Where a client command's module is served. */
 export const commandUrl = (cap: string, module: string) => `/x/${cap}/${module}`
 
+/**
+ * Where a client module of `cap` is imported from: its `commandUrl`, naming when the extension's running instance
+ * started (`startedAt`), so a restart, on request or by a save in its folder, gives the module a new address and an
+ * import of it the new code. Only that module: a `.ts` one is served bundled with what it imports from its folder, a
+ * `.js` one's own imports keep the copy loaded first. @since 2.95
+ */
+export const startedUrl = (board: Board, cap: string, module: string) => {
+  const started = startedOf(board, cap)
+  return started === undefined ? commandUrl(cap, module) : `${commandUrl(cap, module)}?started=${started}`
+}
+
+/** When the running instance of the extension providing `cap` started; none while none runs, and for the core's `tower`. */
+export const startedOf = (board: Board, cap: string): number | undefined => board.extensions.find((e) => e.provides === cap && e.state === 'started')?.startedAt
+
 /** A command's glyph: one of the core's icons by name (`icons.ts`), or an SVG its extension serves at `href`. @since 1.130 */
 export type Glyph = { t: 'core'; name: keyof typeof ICON } | { t: 'svg'; href: string }
 
