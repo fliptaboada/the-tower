@@ -189,6 +189,8 @@ final class Workspace: NSObject {
   var focusToken = 0
   var reload: [Side: Int] = [:]
   @ObservationIgnored var keys: JSValue?
+  /** Each bound command's chords in words (`keyLabels` in core.ts), for hints and tips. */
+  var keyLabels: [String: String] = [:]
   @ObservationIgnored var rendererLocations: [URL: URL] = [:]
 
   private var opening: String?
@@ -261,7 +263,11 @@ final class Workspace: NSObject {
           let first = board == nil || disconnected != nil
           let refresh = first || board?.extensions != next.extensions
           if board?.keys != next.keys {
-            do { keys = try Core.make("keyReader", arguments: [next.keys]) }
+            do {
+              keys = try Core.make("keyReader", arguments: [next.keys])
+              let labels = try Core.make("keyLabels", arguments: [next.keys]).forProperty("json").toString() ?? "{}"
+              keyLabels = try JSONDecoder().decode([String: String].self, from: Data(labels.utf8))
+            }
             catch { issue = error.localizedDescription }
           }
           let previous = board?.worker(left?.workerID)

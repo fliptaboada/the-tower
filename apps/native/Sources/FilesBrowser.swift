@@ -8,6 +8,7 @@ struct FilesBrowser<RootLabel: View>: View {
   let edit: (String) -> Void
   @ViewBuilder let rootLabel: () -> RootLabel
   @Environment(\.colorScheme) private var scheme
+  @Environment(\.keyLabels) private var keyLabels
   @FocusState private var focused: Bool
   @State private var pendingReveal: String?
 
@@ -31,7 +32,7 @@ struct FilesBrowser<RootLabel: View>: View {
           Image(systemName: "magnifyingglass")
           Text("Quick Open").lineLimit(1)
           Spacer(minLength: 2)
-          Text("⌘P").font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
+          Text(keyLabels["quick-open"] ?? "").font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
         }.font(.system(size: 12)).foregroundStyle(scheme.muted).padding(.horizontal, 8)
           .frame(height: 25).background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 5))
           .modifier(SourceSelection(selected: false))

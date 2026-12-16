@@ -174,7 +174,8 @@ private struct WorkerSwitcher: View {
   private func segment(_ item: Worker.Panel) -> some View {
     let on = selected == item.id
     let elsewhere = peer == item.id
-    let shortcut = [terminal: "  ⌘1", brief: "  ⌘2", changes: "  ⌘3", explorer: "  ⌘5"][item.id] ?? ""
+    let command = [terminal: "pane-terminal", brief: "pane-brief", changes: "pane-changes", explorer: "files"][item.id] ?? item.id
+    let shortcut = space.keyLabels[command].map { "  \($0)" } ?? ""
     let edited = item.id == explorer && space.editors.edited(card)
     let hint = elsewhere ? "Already open on the \(side == .left ? "right" : "left")"
       : split ? "Show \(item.label) on the \(name)" : item.label + shortcut

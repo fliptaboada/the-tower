@@ -303,3 +303,8 @@ struct WindowShortcuts: NSViewRepresentable {
     monitor.openWindow = openWindow
   }
 }
+
+extension EnvironmentValues {
+  /** Each bound command's chords in words, as `Workspace.keyLabels` holds them, for a hint drawn beside a control. */
+  @Entry var keyLabels: [String: String] = [:]
+}

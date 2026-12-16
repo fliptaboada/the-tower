@@ -287,7 +287,7 @@ struct Sidebar: View {
           }
           .onExitCommand { space.query = ""; space.search = false }
         if space.query.isEmpty {
-          Text("⌘K").font(.caption).foregroundStyle(.secondary)
+          Text(space.keyLabels["palette"] ?? "").font(.caption).foregroundStyle(.secondary)
         } else {
           Button { space.query = "" } label: { Image(systemName: "xmark.circle.fill") }.buttonStyle(.plain)
         }

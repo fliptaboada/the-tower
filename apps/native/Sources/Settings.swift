@@ -106,6 +106,7 @@ struct SettingsDialogs: ViewModifier {
       .preferredColorScheme(space.prefs.colorScheme)
       // Motion set to Reduce, or the system's while it is System: changes land without animating.
       .transaction { if space.prefs.reducesMotion { $0.disablesAnimations = true } }
+      .environment(\.keyLabels, space.keyLabels)
       .sheet(isPresented: Binding(get: { space.settings != nil }, set: { if !$0 { space.settings = nil } }),
              onDismiss: { space.focusToken += 1 }) {
         SettingsPanel(space: space)

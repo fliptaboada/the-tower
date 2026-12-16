@@ -9,7 +9,7 @@ import { extensionsInOrder } from '/lib/extensions-panel.js'
 import type { BoardMsg, ChangeMsg } from '/lib/client.js'
 import { terminalTheme } from '/lib/design.js'
 import { checkoutDirs, mediaTypeOf, repoName } from '/lib/files.js'
-import { addedCommandOf, commandOf, isAppCommand, PANES, type Focus, type KeyPress, type Keys } from '/lib/keys.js'
+import { addedCommandOf, commandOf, isAppCommand, keysLabel, PANES, type Focus, type KeyPress, type Keys } from '/lib/keys.js'
 import { actionId, actionWords, addedActions, badgeGlyphOf, drawnEntry, exemptionsOf, glyphOf, hashOf, headRanked, isCommand, lineId, offeredIn, pickView, rankedActions, rankedBadges, rankedLines, shownTabHref, viewsOf, type Layout } from '/lib/layout.js'
 import { loop } from '/lib/machine.js'
 import { changesHandlers, changesPath, noChanges, type ChangesEvent } from '/lib/changes.js'
@@ -303,6 +303,10 @@ export function keyReader(keys: Keys) {
     return { command: PANES.find(p => p.command === id)?.view ?? id, bytes: terminalBytes(id), app: isAppCommand(id) }
   }
 }
+
+/** Each bound command's chords in words, as the page's tips name them (`⌃⇧1`, `⌥J · N`), for a hint to show. */
+export const keyLabels = (keys: Keys) =>
+  ({ json: JSON.stringify(Object.fromEntries(Object.keys(keys).map(id => [id, keysLabel(keys, id)]).filter(([, label]) => label))) })
 
 /** A fact of the form's summary as text runs, the names the page sets in bold marked so. */
 const factRuns = (html: string) =>
