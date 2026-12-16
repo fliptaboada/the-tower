@@ -451,6 +451,7 @@
       "views.*.scales",
       "views.*.shows",
       "views.*.tab",
+      "views.*.tree",
       "views.*.words",
       "views.*.words.destructive",
       "views.*.words.hint",
@@ -2256,6 +2257,10 @@
           "since": "2.0",
           "stability": "provisional"
         },
+        "commandUrl": {
+          "since": "2.92",
+          "stability": "provisional"
+        },
         "declaredLayout": {
           "since": "2.0"
         },
@@ -3194,6 +3199,10 @@
         "highlightLines": {
           "since": "2.0"
         },
+        "hostTrees": {
+          "since": "2.92",
+          "stability": "provisional"
+        },
         "itemFile": {
           "since": "2.0"
         },
@@ -3284,6 +3293,14 @@
         "settledHtml": {
           "since": "2.0"
         },
+        "treeMount": {
+          "since": "2.92",
+          "stability": "provisional"
+        },
+        "treeOf": {
+          "since": "2.92",
+          "stability": "provisional"
+        },
         "typeAtCaret": {
           "since": "2.79"
         },
@@ -3304,6 +3321,14 @@
         }
       },
       "types": {
+        "Act": {
+          "since": "2.92",
+          "stability": "provisional"
+        },
+        "Acts": {
+          "since": "2.92",
+          "stability": "provisional"
+        },
         "Bus": {
           "since": "2.0",
           "stability": "provisional"
@@ -3319,6 +3344,10 @@
         },
         "Hosted": {
           "since": "2.0"
+        },
+        "HostedTree": {
+          "since": "2.92",
+          "stability": "provisional"
         },
         "IconName": {
           "since": "2.20"
@@ -3364,11 +3393,35 @@
           "since": "2.0",
           "stability": "provisional"
         },
+        "Render": {
+          "since": "2.92",
+          "stability": "provisional"
+        },
         "Tab": {
           "since": "2.0"
         },
         "TabWords": {
           "since": "2.0"
+        },
+        "Tone": {
+          "since": "2.92",
+          "stability": "provisional"
+        },
+        "TreeCtx": {
+          "since": "2.92",
+          "stability": "provisional"
+        },
+        "TreeDrawn": {
+          "since": "2.92",
+          "stability": "provisional"
+        },
+        "TreeEvent": {
+          "since": "2.92",
+          "stability": "provisional"
+        },
+        "TreePart": {
+          "since": "2.92",
+          "stability": "provisional"
         },
         "Upload": {
           "since": "2.79"

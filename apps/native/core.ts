@@ -10,7 +10,7 @@ import type { BoardMsg, ChangeMsg } from '/lib/client.js'
 import { terminalTheme } from '/lib/design.js'
 import { checkoutDirs, mediaTypeOf, repoName } from '/lib/files.js'
 import { addedCommandOf, commandOf, isAppCommand, keysLabel, PANES, type Focus, type KeyPress, type Keys } from '/lib/keys.js'
-import { actionId, actionWords, addedActions, badgeGlyphOf, drawnEntry, exemptionsOf, glyphOf, hashOf, headRanked, isCommand, lineId, offeredIn, ordered as layoutOrdered, pickView, rankedActions, rankedBadges, rankedLines, shownTabHref, viewsOf, type Layout } from '/lib/layout.js'
+import { actionId, actionWords, addedActions, commandUrl, badgeGlyphOf, drawnEntry, exemptionsOf, glyphOf, hashOf, headRanked, isCommand, lineId, offeredIn, ordered as layoutOrdered, pickView, rankedActions, rankedBadges, rankedLines, shownTabHref, viewsOf, type Layout } from '/lib/layout.js'
 import { loop } from '/lib/machine.js'
 import { changesHandlers, changesPath, noChanges, type ChangesEvent } from '/lib/changes.js'
 import { branchPlaceholder, callsignRefusal, cutLine, cutNameOf, cutWhy, defaultWhere, effortsOn, formFields, joinable, modelNote, promptPlaceholder, spawnCall, spawnDefaults, spawnSummaryHtml, type SpawnForm, type Where } from '/lib/spawn.js'
@@ -216,7 +216,11 @@ function windowOf(board: Board, viewer: string, layout: Layout) {
         ['region', 'run', 'display', 'go', 'bus', 'toast', 'notice', 'confirm', 'href', 'now'], collect(cardSubject(c)))
       const panels = offered
         .filter(v => (v.id !== 'tower/brief' || can(c, 'brief')) && (v.id !== 'tower/shown' || c.shown.length > 0))
-        .map(v => ({ id: v.id, label: v.words.label }))
+        .map(v => ({
+          id: v.id, label: v.words.label,
+          // A tree view (`tree`), which native draws itself from the tree its module renders.
+          tree: v.tree && v.module ? { module: commandUrl(v.cap, v.module), export: v.tree, cap: v.cap } : undefined,
+        }))
       const prompt = current(c)?.prompt
       const gist = gistOf(c)
       const roots = checkoutDirs(f, c.checkout)
