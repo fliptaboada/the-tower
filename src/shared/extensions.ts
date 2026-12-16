@@ -153,6 +153,12 @@ export type ExtensionView = {
   title: string
   bundled: boolean
   state: ExtensionState
+  /**
+   * When the instance running now started, while it is `started`: a restart reads its folder again, so a renderer that
+   * imports its client modules imports them anew once this changes (Tower Native's tree views put it in the module's
+   * URL). @since 2.93
+   */
+  startedAt?: number
   off?: string[]
   /** Its settings as they stand on the system, its schema's defaults filled in, when it declares a schema: what every view and renderer reads with `settingsOf`. @since 1.154 */
   settings?: unknown

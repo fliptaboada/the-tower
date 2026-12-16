@@ -2980,6 +2980,10 @@
         "state": {
           "$ref": "#/definitions/ExtensionState"
         },
+        "startedAt": {
+          "type": "number",
+          "description": "When the instance running now started, while it is `started`: a restart reads its folder again, so a renderer that imports its client modules imports them anew once this changes (Tower Native's tree views put it in the module's URL)."
+        },
         "off": {
           "type": "array",
           "items": {

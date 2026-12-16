@@ -1336,6 +1336,7 @@ export const registry = (
       title: a.manifest.title,
       bundled: a.bundled,
       state,
+      ...(state === 'started' && { startedAt: outcome.at }),
       ...(a.off.length && { off: a.off }),
       ...(a.schema && { settings: a.settings }),
       ...(Object.keys(a.floorSettings).length && { floorSettings: a.floorSettings }),

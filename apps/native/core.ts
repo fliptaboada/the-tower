@@ -192,6 +192,12 @@ function menuWait({ id, key, since, call, asked }: Board['waiting'][number]) {
   return wait
 }
 
+/** A tree view's module URL, naming when the extension providing `cap` last started: a restart imports it anew. */
+const treeModule = (board: Board, cap: string, module: string) => {
+  const started = board.extensions.find(e => e.provides === cap && e.state === 'started')?.startedAt
+  return started === undefined ? commandUrl(cap, module) : `${commandUrl(cap, module)}?started=${started}`
+}
+
 /** The region of a worker's tabs, as the Tower page declares it. */
 const PANES_REGION: Parameters<typeof offeredIn>[1] = { id: 'card.panes', subject: 'card', holds: ['views'], scale: 'pane' }
 
@@ -218,8 +224,9 @@ function windowOf(board: Board, viewer: string, layout: Layout) {
         .filter(v => (v.id !== 'tower/brief' || can(c, 'brief')) && (v.id !== 'tower/shown' || c.shown.length > 0))
         .map(v => ({
           id: v.id, label: v.words.label,
-          // A tree view (`tree`), which native draws itself from the tree its module renders.
-          tree: v.tree && v.module ? { module: commandUrl(v.cap, v.module), export: v.tree, cap: v.cap } : undefined,
+          // A tree view (`tree`), which native draws itself from the tree its module renders. Its URL names when its
+          // extension last started, so a restart (its folder read again) imports the module anew and redraws it.
+          tree: v.tree && v.module ? { module: treeModule(board, v.cap, v.module), export: v.tree, cap: v.cap } : undefined,
         }))
       const prompt = current(c)?.prompt
       const gist = gistOf(c)

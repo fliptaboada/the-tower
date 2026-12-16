@@ -7,7 +7,7 @@
   "status": "accepted",
   "date": "2026-12-16",
   "reviewed": "2026-12-16",
-  "refs": ["hub/src/shared/tree.ts#TreePart", "hub/src/shared/tree.ts#Act", "hub/src/shared/tree.ts#treeOf", "hub/src/shared/tree.ts#partAt", "hub/src/shared/tree-view.ts#treeRunner", "hub/src/shared/tree-view.ts#treeMount", "hub/src/shared/tree-view.ts#hostTrees", "hub/src/shared/tree-view.ts#partHtml", "hub/src/shared/extensions.ts#ExtensionViewEntry", "hub/src/lib/view.ts", "hub/apps/native/core.ts", "hub/apps/native/Sources/Trees.swift#TreeHost", "hub/apps/native/Sources/Trees.swift#TreeView", "hub/apps/native/Sources/Panes.swift", "hub/examples/extensions/glance/client/glance.js", "hub/docs/extending/views.md"],
+  "refs": ["hub/src/shared/tree.ts#TreePart", "hub/src/shared/tree.ts#Act", "hub/src/shared/tree.ts#treeOf", "hub/src/shared/tree.ts#partAt", "hub/src/shared/tree-view.ts#treeRunner", "hub/src/shared/tree-view.ts#treeMount", "hub/src/shared/tree-view.ts#hostTrees", "hub/src/shared/tree-view.ts#partHtml", "hub/src/shared/extensions.ts#ExtensionViewEntry", "hub/src/shared/extensions.ts#ExtensionView", "hub/src/bridge/extensions.ts#registry", "hub/apps/native/core.ts#treeModule", "hub/src/lib/view.ts", "hub/apps/native/core.ts", "hub/apps/native/Sources/Trees.swift#TreeHost", "hub/apps/native/Sources/Trees.swift#TreeView", "hub/apps/native/Sources/Panes.swift", "hub/examples/extensions/glance/client/glance.js", "hub/docs/extending/views.md"],
   "links": [
     { "to": "extensions", "verb": "extends", "carries": "views.<v>.tree, a render export beside the Mount" },
     { "to": "macos-app", "verb": "drawn by", "carries": "a worker tab's tree, with SwiftUI controls" },
@@ -40,6 +40,10 @@ needs a second JavaScript host, and only plain trees and plain events cross betw
   origin running [`hostTrees`](ref:hub/src/shared/tree-view.ts#hostTrees). The core gives a worker's tab its tree's
   source (`/x/<cap>/<module>` and the render export). [`TreeView`](ref:hub/apps/native/Sources/Trees.swift#TreeView)
   draws it with SwiftUI controls and the theme's tones.
+- *Reloading.* A page imports a module once. The board says when each extension's running instance started
+  (`startedAt`, from its start's [outcome](ref:hub/src/bridge/extensions.ts#registry)), and a restart reads its
+  folder again, so [the module's URL](ref:hub/apps/native/core.ts#treeModule) names it: `tower extensions restart`
+  re-imports the module and redraws an open tab, with no app restart.
 
 **Consequences.** A view that needs more than the vocabulary stays a Mount, drawn in a web view where a renderer has
 no DOM. The next slice opens a region, the sidebar's card, to tree views, so the default card can be an extension.
