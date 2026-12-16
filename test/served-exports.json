@@ -2426,24 +2426,6 @@
         "viewsOf": {
           "since": "2.0"
         },
-        "winClose": {
-          "since": "2.96"
-        },
-        "winNodeAt": {
-          "since": "2.96"
-        },
-        "winPlace": {
-          "since": "2.96"
-        },
-        "winResize": {
-          "since": "2.96"
-        },
-        "winSplit": {
-          "since": "2.96"
-        },
-        "winSwap": {
-          "since": "2.96"
-        },
         "windowLayoutOf": {
           "since": "2.96"
         },
@@ -2504,9 +2486,6 @@
           "stability": "provisional"
         },
         "ViewLeaf": {
-          "since": "2.96"
-        },
-        "WinEdge": {
           "since": "2.96"
         },
         "WinLeaf": {
