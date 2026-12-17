@@ -6,7 +6,7 @@
   "in": "tower",
   "status": "accepted",
   "date": "2026-12-16",
-  "reviewed": "2026-12-16",
+  "reviewed": "2026-12-17",
   "refs": ["hub/src/shared/tree.ts#TreePart", "hub/src/shared/tree.ts#Act", "hub/src/shared/tree.ts#treeOf", "hub/src/shared/tree.ts#partAt", "hub/src/shared/tree-view.ts#treeRunner", "hub/src/shared/tree-view.ts#treeMount", "hub/src/shared/tree-view.ts#hostTrees", "hub/src/shared/tree-view.ts#partHtml", "hub/src/shared/extensions.ts#ExtensionViewEntry", "hub/src/shared/extensions.ts#ExtensionView", "hub/src/bridge/extensions.ts#registry", "hub/src/shared/adds.ts#startedUrl", "hub/src/shared/view-host.ts#viewHost", "hub/apps/native/core.ts#widgetOf", "hub/apps/native/Sources/Trees.swift#TreeRow", "hub/apps/native/Sources/Sidebar.swift", "hub/src/lib/view.ts", "hub/apps/native/core.ts", "hub/apps/native/Sources/Trees.swift#TreeHost", "hub/apps/native/Sources/Trees.swift#TreeView", "hub/apps/native/Sources/Panes.swift", "hub/examples/extensions/glance/client/glance.js", "hub/docs/extending/views.md"],
   "links": [
     { "to": "extensions", "verb": "extends", "carries": "views.<v>.tree, a render export beside the Mount" },

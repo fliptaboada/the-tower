@@ -135,7 +135,8 @@ and a framed document's section are the same thing.
   [`hostedHandlers`](ref:hub/src/shared/view-host.ts#hostedHandlers)): importing, mounting under a timer, mounted,
   failed or closed. What the renderer asks before the mount settles (`show`, `visible`, new options) is handed to the
   view once it has; a mount that settles after its view failed or closed is closed at once; a failed view takes nothing
-  more until closed.
+  more until closed, or until its extension restarts: a restart imports every view of it again from the address of its
+  new instance ([`startedUrl`](ref:hub/src/shared/adds.ts#startedUrl)) and mounts it afresh, a failed one too.
 - *Viewer subjects* are what a renderer page holds and the board never carries: their kinds are `file`, `lines`,
   `said`, `section`, `passage` and `settings`, a tab of the settings dialog ([`ViewerKind`](ref:hub/src/shared/extensions.ts#ViewerKind)); views, commands and
   regions may be on one, and no fold may. A command's limits (`limits:<command>`, or `limits` alone in a single-command
