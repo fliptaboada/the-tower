@@ -188,11 +188,13 @@ private struct WorkspaceView: View {
     .onAppear { StatusItem.shared.track(space, openWindow: openWindow) }
     .onChange(of: space.online) { _, online in
       if online { StatusItem.shared.ready(space) }
+      if online, active == .key { lendTrees() }
     }
     .onChange(of: active, initial: true) { _, value in
       if value == .key {
         current = space
         StatusItem.shared.track(space, openWindow: openWindow)
+        lendTrees()
       }
       space.activate(value == .key)
     }
@@ -209,6 +211,12 @@ private struct WorkspaceView: View {
     .sheet(isPresented: $space.creating, onDismiss: { space.newWorkerFloor = nil }) {
       if let board = space.board { NewWorker(space: space, board: board) }
     }
+  }
+
+  /** The window in front shows what a tree view's press asks to display: the tree host is one for every window. */
+  private func lendTrees() {
+    guard let tower = space.tower else { return }
+    TreeHost.at(tower.home).display = { [weak space] key in space?.display(key) }
   }
 
   private var stage: some View {

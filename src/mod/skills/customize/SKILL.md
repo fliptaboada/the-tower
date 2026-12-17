@@ -73,11 +73,14 @@ import { treeMount, type Render } from '/lib/view.js'
 const COLUMNS = ['needs', 'working', 'ready', 'quiet', 'broken'] as const
 
 export const render: Render = (_subject, { board }) => ({
-  t: 'stack', axis: 'h', gap: 'l', children: COLUMNS.map((column) => ({
+  // `align: 'start'` lines the columns up at the top; a row centres them otherwise.
+  t: 'stack', axis: 'h', gap: 'l', align: 'start', children: COLUMNS.map((column) => ({
     t: 'stack', gap: 's', children: [
       { t: 'text', text: ATTENTION_NAME[column], style: 'heading' },
+      // Each card a box that opens its worker when pressed.
       ...cardsOf(board).filter((c) => c.attention === column).map((c) => ({
-        t: 'stack', gap: 's', children: [{ t: 'text', text: c.callsign }, { t: 'text', text: statusWord(c), style: 'muted' }],
+        t: 'box', act: { t: 'display', subject: `card:${c.id}` },
+        children: [{ t: 'text', text: c.callsign }, { t: 'text', text: statusWord(c), style: 'muted' }],
       })),
     ],
   })),
@@ -85,10 +88,11 @@ export const render: Render = (_subject, { board }) => ({
 export const mount = treeMount(render)
 ```
 
-The parts are `stack` (`axis` `v` or `h`, `gap` `s`, `m` or `l`), `text` (`style` `body`, `heading`, `muted`, `mono`),
-`badge` (`tone`), `button` (`act`), `field`, `toggle`, `progress` and `divider`. A press is data too: `{ t: 'set', key,
-value }` sets the view's own state, `{ t: 'call', verb, input }` calls a verb of the tower's API (`tower api` lists
-them). A card (`cardsOf(board)`) carries `id`, `callsign`, `project`, `attention` (`needs`, `working`, `ready`, `quiet`, `broken`), `status`, `cwd`, `worktree` and `context`; the board's full shape is `tower api board`; `/lib/board.js` and `/lib/cards.js` read it as the tower page does
+The parts are `stack` (`axis` `v` or `h`, `gap` `s`, `m` or `l`, `align` `start`, `center` or `end`), `box` (a framed
+panel, pressable with an `act`), `text` (`style` `body`, `heading`, `muted`, `mono`), `badge` (`tone`), `button`
+(`act`), `field`, `toggle`, `progress` and `divider`. A press is data too: `{ t: 'set', key, value }` sets the view's
+own state, `{ t: 'call', verb, input }` calls a verb of the tower's API (`tower api` lists them), and `{ t: 'display',
+subject }` shows a subject by key as the renderer does, `card:<id>` opening that worker. A card (`cardsOf(board)`) carries `id`, `callsign`, `project`, `attention` (`needs`, `working`, `ready`, `quiet`, `broken`), `status`, `cwd`, `worktree` and `context`; the board's full shape is `tower api board`; `/lib/board.js` and `/lib/cards.js` read it as the tower page does
 (`tower types` prints their JSDoc). Read `docs/extending/views.md` in the tower's checkout (`realpath $(which tower)`
 is `<checkout>/src/mod/bin/tower`) for anything this leaves out, and `examples/extensions/glance` there for a working
 tree view.
