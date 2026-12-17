@@ -1,4 +1,4 @@
-/** The library's `/lib/layout.js`: regions, contributions ranked and fitted, views picked, locations and display, and window layouts. */
+/** The library's `/lib/layout.js`: regions, contributions ranked and fitted, views picked, locations and display. */
 export {
   actionId,
   actionWords,
@@ -89,5 +89,3 @@ export type {
   /** @provisional */ Region,
   /** @provisional */ Scale,
 } from '../shared/regions.ts'
-export { leavesOf, windowLayoutOf } from '../shared/window-layout.ts'
-export type { PartLeaf, ViewLeaf, WindowLayout, WinLeaf, WinNode, WinPath } from '../shared/window-layout.ts'

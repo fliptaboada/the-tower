@@ -188,13 +188,11 @@ private struct WorkspaceView: View {
     .onAppear { StatusItem.shared.track(space, openWindow: openWindow) }
     .onChange(of: space.online) { _, online in
       if online { StatusItem.shared.ready(space) }
-      if online, active == .key { lendTrees() }
     }
     .onChange(of: active, initial: true) { _, value in
       if value == .key {
         current = space
         StatusItem.shared.track(space, openWindow: openWindow)
-        lendTrees()
       }
       space.activate(value == .key)
     }
@@ -213,41 +211,34 @@ private struct WorkspaceView: View {
     }
   }
 
-  /** The window in front shows what a tree view's press asks to display: the tree host is one for every window. */
-  private func lendTrees() {
-    guard let tower = space.tower else { return }
-    TreeHost.at(tower.home).display = { [weak space] key in space?.display(key) }
-  }
-
   private var stage: some View {
     let browsing = space.browserID != nil
     let workers = space.showingWorkers
     return ZStack {
       // Keep the worker tree mounted so a renderer round trip preserves the PTY, split and composer.
-      VStack(spacing: 0) {
-        if let problem = space.windowLayout.problem {
-          LayoutProblem(problem: problem, showing: space.windowLayout.drawn?.title)
+      HStack(spacing: 0) {
+        if space.sidebar {
+          Sidebar(space: space).frame(width: space.sidebarWidth)
+          ResizeHandle(width: space.sidebarWidth, reset: 312) { space.sidebarWidth = min(440, max(268, $0)) }
+            .frame(width: 7).padding(.horizontal, -3).zIndex(1)
+            .help("Drag to resize the sidebar. Double-click to reset.")
         }
-        if let drawn = space.windowLayout.drawn, let tower = space.tower {
-          // The window as its layout draws it (WindowLayout.swift): the sidebar and the main column are its parts.
-          LayoutFrame(space: space, tower: tower, node: drawn.root, sidebar: { Sidebar(space: space) }, main: { mainColumn })
-            .onPreferenceChange(LayoutSidebarEdge.self) { edge in
-              if space.windowLayout.sidebarEdge != edge { space.windowLayout.sidebarEdge = edge }
-            }
-        } else {
-          HStack(spacing: 0) {
-            if space.sidebar {
-              Sidebar(space: space).frame(width: space.sidebarWidth)
-              ResizeHandle(width: space.sidebarWidth, reset: 312) { space.sidebarWidth = min(440, max(268, $0)) }
-                .frame(width: 7).padding(.horizontal, -3).zIndex(1)
-                .help("Drag to resize the sidebar. Double-click to reset.")
-            }
-            mainColumn.frame(minWidth: 590)
+        VStack(spacing: 0) {
+          if space.right == nil, let card = space.board?.worker(space.left?.workerID),
+             !card.shown.isEmpty || !space.workerTabs(card).isEmpty {
+            ShownTabs(space: space, card: card).id(card.id)
+              .padding(.leading, 16).padding(.trailing, 9)
+              .background(scheme.surface, ignoresSafeAreaEdges: [])
+              .overlay(alignment: .bottom) { Divider() }
           }
-        }
-      }
-      .task(id: LayoutWatch(named: space.board?.windowLayout, board: space.board, worker: space.worker?.id)) {
-        await space.followWindowLayout()
+          feedback
+          content
+          if let id = space.shellID, let tower = space.tower, let board = space.board,
+             let shell = board.shells.first(where: { $0.id == id }) {
+            ShellPane(space: space, tower: tower, shell: shell, history: board.shellHistory)
+              .id(id)
+          }
+        }.frame(minWidth: 590, maxWidth: .infinity, maxHeight: .infinity)
       }
       .opacity(workers ? 1 : 0).allowsHitTesting(workers).accessibilityHidden(!workers)
       if let name = space.renderer, let tower = space.tower {
@@ -276,26 +267,6 @@ private struct WorkspaceView: View {
         .id(tab.id).background(.background, ignoresSafeAreaEdges: [])
       }
     }
-  }
-
-  /** The worker's column: its shown tabs, what's wrong, its panes, and the open shell under them. */
-  private var mainColumn: some View {
-    VStack(spacing: 0) {
-      if space.right == nil, let card = space.board?.worker(space.left?.workerID),
-         !card.shown.isEmpty || !space.workerTabs(card).isEmpty {
-        ShownTabs(space: space, card: card).id(card.id)
-          .padding(.leading, 16).padding(.trailing, 9)
-          .background(scheme.surface, ignoresSafeAreaEdges: [])
-          .overlay(alignment: .bottom) { Divider() }
-      }
-      feedback
-      content
-      if let id = space.shellID, let tower = space.tower, let board = space.board,
-         let shell = board.shells.first(where: { $0.id == id }) {
-        ShellPane(space: space, tower: tower, shell: shell, history: board.shellHistory)
-          .id(id)
-      }
-    }.frame(maxWidth: .infinity, maxHeight: .infinity)
   }
 
   @ViewBuilder private var feedback: some View {

@@ -206,16 +206,6 @@ Workers read the same numbers from the API (`GET /stats`). The rate limits in th
 Claude's turns and from the **quota probe**, a bundled extension that reads your account's usage while no worker's turn
 reports it. `tower x quota limits` says how much is used, `tower x quota probes` how the probe stands and when it reads next, and `tower x quota read-now` reads now.
 
-## Window layouts
-
-Ask a worker to change your window, in your own words: "make my main view look like a trello board", "put the
-selected worker's Changes beside its terminal", "drop the sidebar". It writes a view of yours when the request needs
-something new, and a layout that arranges the window: rows, columns and tabs of panes, each the sidebar, the main pane,
-or a view on a worker, a floor, the whole board or the worker you select. The tower page and Tower Native each show the
-layout the `layouts` extension's setting names for them, and redraw on every save. A layout is a JSON file in the
-tower-wide `layouts` collection; one that doesn't check out leaves the window on the last good one, with the problem
-said. The bundled `layouts` extension's README describes the format.
-
 ## Tower 3D
 
 A first-person tower with the tower page's full feature set: a floor per project, a desk per worker with its live

@@ -72,11 +72,14 @@ final class CommandHost: NSObject, WKNavigationDelegate, Identifiable {
     case "page": showPage(data["hash"])
     case "display":
       guard let key = data["key"], let board = space.board else { return }
-      if let view = data["view"], !view.isEmpty, let worker = board.workers.first(where: { $0.subject == key }) {
-        if !worker.offers(view) { return showPage(data["hash"]) }
+      if let worker = board.workers.first(where: { $0.subject == key }) {
+        if let view = data["view"], !view.isEmpty, !worker.offers(view) { return showPage(data["hash"]) }
         space.select(worker)
-        space.tab(view)
-      } else { space.display(key) }
+        if let view = data["view"], !view.isEmpty { space.tab(view) }
+      } else if let parent = board.workers.first(where: { $0.showing(key) != nil }) {
+        space.select(parent)
+        space.tab(key)
+      } else { space.issue = "This item has left the board." }
     case "shell":
       if let worker = space.board?.workers.first(where: { $0.subject == data["key"] }) {
         space.showShell(for: worker)

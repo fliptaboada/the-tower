@@ -69,10 +69,7 @@ struct WorkerHeader: View {
   let width: CGFloat
 
   var body: some View {
-    // Under a layout, the sidebar it draws at the window's left, if any, sets where the worker's heading starts.
-    let bare: CGFloat = width < 830 ? 172 : 270
-    let edge = space.windowLayout.drawn != nil ? max(172, space.windowLayout.sidebarEdge ?? bare)
-      : space.sidebar ? space.sidebarWidth + space.dockWidth : bare
+    let edge = space.sidebar ? space.sidebarWidth + space.dockWidth : (width < 830 ? 172 : 270)
     let actions = space.worker?.quickActions ?? []
     // Reserve each action's icon and gap before deciding how many view tabs can show.
     let room = width - edge - CGFloat(actions.count) * 32
@@ -452,16 +449,11 @@ private struct PaneView: View {
       if space.offers(card, pane.view) {
         let inChanges = pane.view == changes && !space.webChanges
         let tabID = space.tabID(pane.view)
-        let tree = card.panels.first { $0.id == pane.view }?.tree
-        let inWeb = pane.view != terminal && pane.view != explorer && !inChanges && tabID == nil && tree == nil
+        let inWeb = pane.view != terminal && pane.view != explorer && !inChanges && tabID == nil
         ZStack {
           if pane.view == terminal { terminalView(card) }
           if let tabID, let tab = space.tabs.first(where: { $0.id == tabID }), let page = space.browser.tabs[tabID] {
             WorkerBrowserView(space: space, tab: tab, page: page, focused: focused).id(tabID)
-          }
-          if let tree {
-            TreeView(host: TreeHost.at(tower.home), id: "\(side)/\(card.id)/\(pane.view)", source: tree, subject: "card:\(card.id)")
-              .background(scheme.panel)
           }
           if inChanges {
             ChangesPane(tower: tower, card: card, space: space, position: space.editors.review(card.id),

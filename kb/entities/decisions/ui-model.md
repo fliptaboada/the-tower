@@ -238,9 +238,7 @@ and a framed document's section are the same thing.
   (`tray:collection:<f>/<c>`, the strip's `strip:board`), and the region mounts in it a host kept by the collection's
   key through redraws, closed when the collection leaves the board or its pick changes; a morph keeps the slot with
   its host, so a press that went down before the board arrived still clicks its control
-  ([`rows`](ref:hub/renderers/page/regions.js#rows)). `card.widget` is a `row` region on each worker's row, opt-in,
-  through the same `rows`: a press on its controls acts, one on the rest selects the worker as the row does. Tower
-  Native draws a tree view there ([[tree-views]]). The same need in any renderer, a region inside html drawn again
+  ([`rows`](ref:hub/renderers/page/regions.js#rows)). The same need in any renderer, a region inside html drawn again
   and again, is the view host's `slots` ([`viewHost`](ref:hub/src/shared/view-host.ts#viewHost)): `slotHtml` in the html,
   `place` after. `limits.foot`, every view on a command's limits, stands on it twice: under each command's limits on the
   page at `row`, and at the end of the limits in Tower 3D's HUD at `chip`
@@ -360,7 +358,6 @@ flowchart LR
   board --> sign["floor.sign: commands, as icons"]
   board --> fsec["floor.section: badges, verbs, asks, tidy"]
   fsec --> row["card.row: badges, lines"]
-  row --> widget["card.widget: one view of card, row, opt-in"]
   board --> trays["floor.trays: views of collection, row"]
   board --> foot["limits.foot: every view of a command's limits, row"]
   main --> card["tower/card on card"]

@@ -983,51 +983,6 @@ export function regions(deps) {
   }
 
   /**
-   * The views a window layout puts in its panes: each pane's host mounted by `hostOf` under the pane's key, the one
-   * its leaf names, else the one picked for its subject at pane scale, and kept mounted while the key and what it
-   * shows stay; `keep` closes every other.
-   */
-  function panes() {
-    /** @type {Map<string, { shows: string, el: HTMLElement, hosted: Hosted | undefined }>} */
-    const held = new Map()
-    /** @type {Region} */
-    const pane = { id: 'window.pane', subject: 'board', holds: ['views'], scale: 'pane' }
-    /** @param {string} key */
-    const drop = (key) => {
-      held.get(key)?.hosted?.close()
-      held.delete(key)
-    }
-    return {
-      /**
-       * The host of the pane `key` showing `subject`, by the view `view` names, else the one picked there.
-       * @param {string} key @param {Subject} subject @param {string | undefined} view
-       */
-      hostOf(key, subject, view) {
-        const offered = offeredIn(views(), pane, {}, deps.kit, subject)
-        const picked = view === undefined ? pickView(board(), offered, undefined, subject) : offered.find((v) => v.id === view)
-        const shows = `${subject.key} ${picked?.id ?? view ?? ''}`
-        const was = held.get(key)
-        if (was && was.shows === shows) return (was.hosted?.update(subject), was.el)
-        drop(key)
-        const el = Object.assign(document.createElement('div'), { className: 'win-view' })
-        el.dataset.subject = subject.key
-        if (!picked?.module) {
-          hosting.failed(el, 'window.pane', view === undefined ? `nothing here draws ${subject.key}` : `${view} draws nothing on ${subject.key} here: is its extension on, and the view's id right?`)
-          held.set(key, { shows, el, hosted: undefined })
-          return el
-        }
-        const hosted = hosting.mountView(picked, el, subject, { scale: 'pane', options: {} })
-        held.set(key, { shows, el, hosted })
-        return el
-      },
-      /** Closes every pane's host but those of `keys`. @param {Set<string>} keys */
-      keep(keys) {
-        for (const key of [...held.keys()]) if (!keys.has(key)) drop(key)
-      },
-    }
-  }
-
-  /**
    * A region of arity `all` the page draws as a stack of sections (`board.sections`): every view it offers on the board
    * (`sectionViews`), each under a heading with its label and its tab's tally, folded to the heading where the layout's
    * `folded` names it. Each view is mounted once, in a host of its own, and kept while it is offered, folded or not, so
@@ -1240,7 +1195,6 @@ export function regions(deps) {
     onPick: (fn) => void (pickMain = fn),
     tabsAt,
     rows,
-    panes,
     slots: hosting.slots,
     sections,
     entries,

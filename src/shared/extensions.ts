@@ -70,7 +70,7 @@ export const RESERVED = [
  * policy that tidies, a fold that kills), arrives at an API major. A view that draws, and sends only on the user's
  * press, doesn't act: it arrives at a minor.
  */
-export const BUNDLED = ['reviews', 'policies', 'quota', 'drafts', 'autotidy', 'floors', 'guides', 'pins', 'themes', 'chat', 'inbox', 'layouts', 'phone', 'tower3d'] as const
+export const BUNDLED = ['reviews', 'policies', 'quota', 'drafts', 'autotidy', 'floors', 'guides', 'pins', 'themes', 'chat', 'inbox', 'phone', 'tower3d'] as const
 
 
 /** Every problem an extension can have, by what it is. */
@@ -155,8 +155,7 @@ export type ExtensionView = {
   state: ExtensionState
   /**
    * When the instance running now started, while it is `started`: a restart reads its folder again, so a renderer that
-   * imports its client modules imports them anew once this changes (Tower Native's tree views put it in the module's
-   * URL). @since 2.93
+   * imports its client modules imports them anew once this changes. @since 2.93
    */
   startedAt?: number
   off?: string[]
@@ -242,8 +241,6 @@ export type ExtensionViewEntry = {
   tab?: string
   /** The opt-in regions it asks to be offered in (`Region.optIn`): `board.nav`, the tower page's sidebar entries. @since 2.35 */
   optsInto?: string[]
-  /** The export of its module that renders it as a tree of parts (`/lib/view.js`'s Render), for a renderer that draws trees itself. @since 2.92 */
-  tree?: string
   /** The regions it asks to be left out of, hidden there under every layout (`declaredLayout`): `floor.section`. @since 2.84 */
   optsOut?: string[]
 }
@@ -1044,13 +1041,6 @@ const View = z.strictObject({
       .min(1)
       .optional()
       .describe("The opt-in regions it asks to be offered in, by id: a region a renderer declares opt-in offers only the views that name it here, as the tower page's board.nav, the sidebar's entries, does."),
-  ),
-  tree: sinceAt('2.92')(
-    z
-      .string()
-      .min(1)
-      .optional()
-      .describe("An export of its module, render(subject, { board, state, settings }) returning a tree of parts (/lib/view.js's TreePart): a renderer that draws trees itself, as Tower Native does, draws the view natively from it, while `export` (treeMount(render)) draws it in a page."),
   ),
   optsOut: OptsOut,
 })

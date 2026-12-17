@@ -67,37 +67,12 @@ A view whose module doesn't load, lacks its export, throws or hasn't mounted in 
 of class `view-failed`, whose look is the renderer's, and the page goes on. What it threw is reported to the page (`reportError`, since 2.88), so the console has its stack:
 an error in a renderer's own fill, called by the view, is drawn under the view's name, and the stack says whose it is.
 
-**Tree views** draw in every renderer, a native one included. The module exports `render(subject, { board, state,
-settings })`, which returns a tree of parts as plain data (`TreePart` in `/lib/view.js`): `stack` (lined up across by
-`align`), `box` (a framed panel, pressable when it has acts), `text`, `badge`, `button`, `field`, `toggle`, `progress`
-and `divider`, each tagged by `t`. What a press does is data too: an act `{ t: 'set', key, value }` sets the view's own
-state and draws it again, `{ t: 'call', verb, input }` calls a verb of the API, and `{ t: 'display', subject }` shows a
-subject by its key as the renderer's `display` does (`card:<id>` opens that worker). A part takes one act or a list, done in order; a call that fails stops the rest and shows above the tree. A field
-keeps what is typed in the state at its `name` and acts on Return. The manifest names render in `tree`, and the Mount
-in `export` is `treeMount(render)`:
-
-```js
-import { treeMount } from '/lib/view.js'
-export const render = (subject, { state }) => ({ t: 'stack', children: [
-  { t: 'text', text: subject.value.callsign, style: 'heading' },
-  { t: 'button', label: 'Hello', act: { t: 'call', verb: 'submit', input: { id: subject.value.id, text: 'hello' } } },
-] })
-export const mount = treeMount(render)
-```
-
-The tower page mounts `export` and draws the tree with the tower's components. A renderer that draws trees itself
-imports the module in a page at the tower's origin, runs it with `hostTrees`, draws each tree it is told, hands back
-what the viewer does and shows the subjects a `display` act names; Tower Native draws one in a worker's tab with its own controls. A tree that isn't one, such as a
-part with no `t` it knows, shows its path and what belongs there in place of the view.
-[`examples/extensions/glance`](../../examples/extensions/glance/) is one to copy.
-
 While you change a view, each save in its extension's folder restarts it (or `tower extensions restart <id>`, for a
 bundled one) and gives its board entry a new `startedAt`. Every renderer imports a view's module at an address that
 names it (`startedUrl`, `/lib/layout.js`), so the view host imports the module anew and mounts the open view afresh
 on the next board, with no page reload, and Tower Native redraws its open tab with no restart of the app. A view that
 failed is tried again the same way, so the save that mends it brings it back. What the view hands back from
-`Mounted.kept` it gets as `ctx.kept`, and what it keeps in `ctx.state` stays; anything else starts over. A tree
-view keeps its state, what was typed in a field or a toggle's side, through both. Only the module the manifest
+`Mounted.kept` it gets as `ctx.kept`, and what it keeps in `ctx.state` stays; anything else starts over. Only the module the manifest
 names is imported anew: a `.ts` one is served bundled with what it imports from its folder, so all of that is new,
 while a `.js` one's own imports keep the copy loaded first.
 
@@ -111,12 +86,6 @@ collection. `tower/tray` draws any collection; an extension draws its own collec
 `collection.<id>` at `row`, picked over `tower/tray` with no layout line (`pickView`, below). `mountKeptTray` of
 `/lib/view.js` is `tower/tray`'s shape, for an extension's tray with its own icon, titles and actions. A tray draws its
 button, and its unfolded part in an element of class `tray-open`; one with nothing to show draws nothing.
-
-**Widgets.** `card.widget` is a small view under a worker's row in the sidebar, at `row` scale, one per row. It is
-opt-in: a view lands there only when it names the region in `optsInto`, and `card.widget`'s `order` picks one when
-several do. Its controls take their own presses, and a press on the rest of it selects the worker, as its row does. Tower
-Native draws a tree view's widget with its own controls, on pinned and ordinary rows alike; it draws no other kind
-there. Glance's `strip` is one: a worker's context and a button that asks where it stands.
 
 **Hosting views.** `viewHost` in `/lib/view.js` mounts views, the page's and a sibling renderer's alike; its JSDoc says
 what the renderer owes it (each board to `update`, `visible`, `close`, the element and its look):
