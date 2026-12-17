@@ -2,11 +2,11 @@
 {
   "type": "decision",
   "name": "Tree views: a view as a tree of parts every renderer draws with its own controls",
-  "summary": "A view's module may export render(subject, { board, state, settings }), which returns a tree of tagged plain parts (stack, text, badge, button, field, toggle, progress, divider) whose presses are acts, data too: set the view's own state, or call a verb. The manifest names it in views.<v>.tree. The tower page mounts treeMount(render), drawing the tree with the tower's components; a renderer that draws trees itself runs the module in a page at the tower's origin with hostTrees and is told each tree, as Tower Native does in a worker's tab with SwiftUI. Checking the tree (treeOf) fails at the part that isn't one, naming its path.",
+  "summary": "A view's module may export render(subject, { board, state, settings }), which returns a tree of tagged plain parts (stack, box, text, badge, button, field, toggle, progress, divider) whose presses are acts, data too: set the view's own state, call a verb, or display a subject by key. The manifest names it in views.<v>.tree. The tower page mounts treeMount(render), drawing the tree with the tower's components; a renderer that draws trees itself runs the module in a page at the tower's origin with hostTrees and is told each tree, as Tower Native does in a worker's tab with SwiftUI. Checking the tree (treeOf) fails at the part that isn't one, naming its path.",
   "in": "tower",
   "status": "accepted",
   "date": "2026-12-16",
-  "reviewed": "2026-12-16",
+  "reviewed": "2026-12-17",
   "refs": ["hub/src/shared/tree.ts#TreePart", "hub/src/shared/tree.ts#Act", "hub/src/shared/tree.ts#treeOf", "hub/src/shared/tree.ts#partAt", "hub/src/shared/tree-view.ts#treeRunner", "hub/src/shared/tree-view.ts#treeMount", "hub/src/shared/tree-view.ts#hostTrees", "hub/src/shared/tree-view.ts#partHtml", "hub/src/shared/extensions.ts#ExtensionViewEntry", "hub/src/shared/extensions.ts#ExtensionView", "hub/src/bridge/extensions.ts#registry", "hub/src/shared/adds.ts#startedUrl", "hub/src/shared/view-host.ts#viewHost", "hub/apps/native/core.ts#widgetOf", "hub/apps/native/Sources/Trees.swift#TreeRow", "hub/apps/native/Sources/Sidebar.swift", "hub/src/lib/view.ts", "hub/apps/native/core.ts", "hub/apps/native/Sources/Trees.swift#TreeHost", "hub/apps/native/Sources/Trees.swift#TreeView", "hub/apps/native/Sources/Panes.swift", "hub/examples/extensions/glance/client/glance.js", "hub/docs/extending/views.md"],
   "links": [
     { "to": "extensions", "verb": "extends", "carries": "views.<v>.tree, a render export beside the Mount" },
@@ -29,7 +29,11 @@ needs a second JavaScript host, and only plain trees and plain events cross betw
 - *The contract.* `TreePart` and `Act` in [`tree.ts`](ref:hub/src/shared/tree.ts#TreePart) are tagged plain data. A part
   addressed by path (`0.2`, [`partAt`](ref:hub/src/shared/tree.ts#partAt)) is how a renderer names what was pressed.
   [`treeOf`](ref:hub/src/shared/tree.ts#treeOf) checks what render returned and fails at the first part that isn't
-  one, naming its path and what belongs there. The vocabulary grows by addition.
+  one, naming its path and what belongs there. The vocabulary grows by addition: a stack's `align` and the `box`, a
+  framed panel pressable when it has acts, came with the first board a worker wrote ([[window-layouts]]).
+- *Display.* An act may `display` a subject by key, a card opening its worker. It is the renderer's to do: treeMount
+  hands it to the kit's `display`; hostTrees tells the renderer, and native selects the worker
+  ([`Workspace.display`](ref:hub/apps/native/Sources/Workspace.swift#display)) in the window in front.
 - *The runner.* [`treeRunner`](ref:hub/src/shared/tree-view.ts#treeRunner) renders on each board and each change of
   the view's state, does the acts in order (a failed call stops the rest and shows above the tree), and keeps the
   state only while it runs: view state, never stored. It starts from a state it is handed and reads it back, so a

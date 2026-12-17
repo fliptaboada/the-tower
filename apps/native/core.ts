@@ -2,7 +2,7 @@
  * Runs in JavaScriptCore. Reuse the same reducers as Tower's other renderers without a DOM.
  * Only the fields painted by the native window cross into Swift, never whole board snapshots or patches.
  */
-import { callOf, can, cardSubject, cardsOf, changedBoard, crewFoldsOf, crewTreeIn, floorSubject, goneHome, goneHomeLine, hiresBy, sentHome, shownSubject, type Board, type Card, type Subject } from '/lib/board.js'
+import { callOf, can, cardSubject, cardsOf, changedBoard, crewFoldsOf, crewTreeIn, floorSubject, goneHome, goneHomeLine, hiresBy, sentHome, settingsOf, shownSubject, subjectAt, type Board, type Card, type Subject } from '/lib/board.js'
 import { shownFrom } from '/lib/brief.js'
 import { addedTidyOf, branchLine, current, extensionTitle, gistOf, letGoAsk, offDutyVerb, pastCount, resumeAllAsk, sendHomeAsk, shownTitle, statusName, statusWord, strandedOf, tidiedLine, tidyRows, verbHint, verbLabel, worktreeBranch, WORKTREE_STATE_NAME } from '/lib/cards.js'
 import { extensionsInOrder } from '/lib/extensions-panel.js'
@@ -10,7 +10,7 @@ import type { BoardMsg, ChangeMsg } from '/lib/client.js'
 import { terminalTheme } from '/lib/design.js'
 import { checkoutDirs, mediaTypeOf, repoName } from '/lib/files.js'
 import { addedCommandOf, commandOf, isAppCommand, keysLabel, PANES, type Focus, type KeyPress, type Keys } from '/lib/keys.js'
-import { actionId, actionWords, addedActions, badgeGlyphOf, drawnEntry, exemptionsOf, glyphOf, hashOf, headRanked, isCommand, lineId, offeredIn, ordered as layoutOrdered, pickView, rankedActions, rankedBadges, rankedLines, shownTabHref, startedUrl, viewsOf, type Layout } from '/lib/layout.js'
+import { actionId, actionWords, addedActions, badgeGlyphOf, drawnEntry, exemptionsOf, glyphOf, hashOf, headRanked, isCommand, lineId, offeredIn, ordered as layoutOrdered, pickView, rankedActions, rankedBadges, rankedLines, shownTabHref, startedUrl, viewsOf, windowLayoutOf, type Layout, type WinLeaf, type WinNode } from '/lib/layout.js'
 import { loop } from '/lib/machine.js'
 import { changesHandlers, changesPath, noChanges, type ChangesEvent } from '/lib/changes.js'
 import { branchPlaceholder, callsignRefusal, cutNameOf, cutWhy, defaultWhere, effortsOn, formFields, joinable, modelNote, promptPlaceholder, spawnCall, spawnDefaults, spawnSummaryHtml, type SpawnForm, type Where } from '/lib/spawn.js'
@@ -222,6 +222,64 @@ const widgetOf = (board: Board, views: ReturnType<typeof viewsOf>, layout: Layou
   return v?.tree && v.module ? { id: v.id, label: v.words.label, tree: { module: startedUrl(board, v.cap, v.module), export: v.tree, cap: v.cap } } : undefined
 }
 
+/** A window layout's view pane, as the Tower page offers it: any view on the pane's subject at pane scale. */
+const LAYOUT_PANE: Parameters<typeof offeredIn>[1] = { id: 'window.pane', subject: 'board', holds: ['views'], scale: 'pane' }
+
+/** The kit native gives a view, as the worker tabs' region offers it. */
+const NATIVE_KIT: Parameters<typeof offeredIn>[3] = ['region', 'run', 'display', 'go', 'bus', 'toast', 'notice', 'confirm', 'href', 'now']
+
+/** A worker's views native draws only in its main pane: one terminal and one editor per worker. */
+const MAIN_ONLY = ['tower/terminal', 'tower/files']
+
+/**
+ * The layout the layouts extension's `native` setting names (decision `window-layouts`), with when its file last
+ * changed, so Swift reads it again on each save; `modifiedAt` null when the collection holds no such item.
+ */
+function layoutNamed(board: Board) {
+  const id = (settingsOf(board, 'layouts') as Record<string, unknown> | undefined)?.native
+  if (typeof id !== 'string' || !id.trim()) return undefined
+  const item = board.collections.find(c => c.id === 'layouts')?.items.find(i => i.id === id)
+  return { id, modifiedAt: item?.modifiedAt ?? null }
+}
+
+/**
+ * A pane of the layout as native draws it: a part of the window; a tree view on a subject, which native draws itself;
+ * a worker's view the Tower page draws, in a web pane; or why it shows nothing.
+ */
+function drawnLeaf(board: Board, layout: Layout, leaf: WinLeaf, selected: string | null) {
+  if (leaf.t === 'part') return leaf
+  const key = leaf.of === 'selected' ? (selected ? `card:${selected}` : undefined) : leaf.of
+  if (!key) return { t: 'view', label: 'The selected worker', why: 'Select a worker to show it here.' }
+  const subject = subjectAt(board, key)
+  if (!subject) return { t: 'view', label: key, why: `Nothing on the board is ${key}: a worker gone home, or a key misspelled.` }
+  const offered = offeredIn(viewsOf(board), LAYOUT_PANE, layout, NATIVE_KIT, subject)
+  const v = leaf.view ? offered.find(o => o.id === leaf.view) : pickView(board, offered, undefined, subject)
+  if (!v) return { t: 'view', label: leaf.view ?? key, why: leaf.view ? `${key} offers no view ${leaf.view}.` : `No view draws ${key} in a pane.` }
+  const card = subject.kind === 'card' ? (subject.value as Card) : undefined
+  const label = card ? `${v.words.label} · ${card.callsign}` : v.words.label
+  if (v.tree && v.module) return { t: 'view', label, subject: key, tree: { module: startedUrl(board, v.cap, v.module), export: v.tree, cap: v.cap } }
+  if (card && MAIN_ONLY.includes(v.id)) return { t: 'view', label, why: `Tower Native shows ${card.callsign}'s ${v.words.label.toLowerCase()} in the main pane.` }
+  if (card) return { t: 'view', label, worker: card.id, view: v.id }
+  return { t: 'view', label, why: `${v.words.label} is drawn by the Tower page only: Tower Native draws tree views here.` }
+}
+
+function drawnNode(board: Board, layout: Layout, node: WinNode, selected: string | null): unknown {
+  if (node.t === 'part' || node.t === 'view') return drawnLeaf(board, layout, node, selected)
+  if (node.t === 'stack') return { t: 'stack', open: node.open ?? 0, children: node.children.map(c => drawnLeaf(board, layout, c, selected)) }
+  return { t: node.t, sizes: node.sizes ?? node.children.map(() => 1), children: node.children.map(c => drawnNode(board, layout, c, selected)) }
+}
+
+/** A layout's file as native draws it, checked as every renderer checks it, or what is wrong with it. */
+function drawnLayout(board: Board, layout: Layout, id: string, text: string, selected: string | null) {
+  let checked: ReturnType<typeof windowLayoutOf>
+  try {
+    checked = windowLayoutOf(JSON.parse(text))
+  } catch (e) {
+    return { problem: `The layout ${id}: ${(e as Error).message}` }
+  }
+  return { title: checked.title, root: drawnNode(board, layout, checked.root, selected) }
+}
+
 function windowOf(board: Board, viewer: string, layout: Layout) {
   const dock = board.extensions.find(e => e.provides === 'dock' && e.state === 'started')
   const available = viewsOf(board)
@@ -295,6 +353,7 @@ function windowOf(board: Board, viewer: string, layout: Layout) {
       sheets: board.themes.page ?? [],
     }),
     config: board.config,
+    windowLayout: layoutNamed(board),
     extensions: extensionsInOrder(board.extensions).map(e => ({
       id: e.id, title: e.title, version: e.version, bundled: e.bundled, state: e.state,
       provides: e.provides, hint: extensionTitle(e), problems: e.problems.filter(p => p.level !== 'info').length,
@@ -548,6 +607,9 @@ export function boardReader(viewer: string) {
   /** The new-worker sheet reads the snapshot this connection holds: `form` is JSON, or null as it opens. */
   const spawn = (project: string, form: string | null) =>
     JSON.stringify(held ? spawnSheet(held, project, form === null ? undefined : JSON.parse(form), drafts.of) : { gone: 'Waiting for the board.' })
+  /** The layout file `id` holds, `text`, as native draws it on the board this connection holds, `selected` the worker the window shows. */
+  const windowLayout = (id: string, text: string, selected: string | null) =>
+    JSON.stringify(held ? drawnLayout(held, layout, id, text, selected) : { problem: 'Waiting for the board.' })
   return Object.assign((line: string | null, settings: string) => {
     if (line === null) {
       layout = JSON.parse(settings)
@@ -560,7 +622,7 @@ export function boardReader(viewer: string) {
     if ('change' in msg && !held) throw new Error('A board change arrived before its snapshot.')
     held = 'board' in msg ? msg.board : changedBoard(held!, msg.change)
     return JSON.stringify(windowOf(held, viewer, layout))
-  }, { spawn, serve: drafts.serve, forgetDraft: drafts.forget, openDraft: drafts.open, keepUnsent: drafts.keep, spawnStarted: drafts.started })
+  }, { spawn, windowLayout, serve: drafts.serve, forgetDraft: drafts.forget, openDraft: drafts.open, keepUnsent: drafts.keep, spawnStarted: drafts.started })
 }
 
 /** SwiftTerm executes the same ownership, resize, handoff and input effects as the web terminal. */
