@@ -35,7 +35,7 @@ export type ComputedColors = Record<ColorToken | 'termFg', string> & { ansi: Ans
 
 /**
  * Every colour token as the page computes it at `el`, whatever theme it loads and scheme and contrast it is in: what a
- * renderer that draws natively paints with, so a theme written as CSS recolours it too. @since 2.91
+ * renderer that draws natively paints with, so a theme written as CSS recolours it too. @since 2.90
  */
 export const computedColors = (el: HTMLElement): ComputedColors => ({
   ...(Object.fromEntries([...PALETTE_COLORS, 'termFg'].map((k) => [k, computedColor(el, variable(k))])) as Record<ColorToken | 'termFg', string>),
