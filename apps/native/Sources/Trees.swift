@@ -9,7 +9,8 @@ struct TreeSource: Decodable, Hashable {
 
 /** A part of a tree, as `/lib/view.js`'s Part describes it. */
 indirect enum TreePart: Decodable, Equatable {
-  case stack(axis: String?, gap: String?, children: [TreePart])
+  case stack(axis: String?, gap: String?, align: String?, children: [TreePart])
+  case box(children: [TreePart], pressable: Bool)
   case text(String, style: String?)
   case badge(String, tone: String?)
   case button(label: String, primary: Bool, disabled: Bool)
@@ -19,7 +20,7 @@ indirect enum TreePart: Decodable, Equatable {
   case divider
 
   private enum Key: String, CodingKey {
-    case t, axis, gap, children, text, style, tone, label, primary, disabled, name, value, placeholder, on
+    case t, axis, gap, align, act, children, text, style, tone, label, primary, disabled, name, value, placeholder, on
   }
 
   init(from decoder: Decoder) throws {
@@ -27,7 +28,8 @@ indirect enum TreePart: Decodable, Equatable {
     switch try c.decode(String.self, forKey: .t) {
     case "stack":
       self = .stack(axis: try c.decodeIfPresent(String.self, forKey: .axis), gap: try c.decodeIfPresent(String.self, forKey: .gap),
-                    children: try c.decode([TreePart].self, forKey: .children))
+                    align: try c.decodeIfPresent(String.self, forKey: .align), children: try c.decode([TreePart].self, forKey: .children))
+    case "box": self = .box(children: try c.decode([TreePart].self, forKey: .children), pressable: c.contains(.act))
     case "text": self = .text(try c.decode(String.self, forKey: .text), style: try c.decodeIfPresent(String.self, forKey: .style))
     case "badge": self = .badge(try c.decode(String.self, forKey: .text), tone: try c.decodeIfPresent(String.self, forKey: .tone))
     case "button":
@@ -61,6 +63,8 @@ final class TreeHost: NSObject {
   @ObservationIgnored private var ready = false
   @ObservationIgnored private var mounted: [String: (TreeSource, String)] = [:]
   private(set) var drawn: [String: TreeDrawn] = [:]
+  /** Shows a subject a press asked for (a `display` act), by key: the window that draws the trees sets it. */
+  @ObservationIgnored var display: (String) -> Void = { _ in }
 
   static func at(_ home: URL) -> TreeHost {
     if let shared, shared.home == home { return shared }
@@ -97,7 +101,7 @@ final class TreeHost: NSObject {
       <script type="module">
         const post = value => webkit.messageHandlers.trees.postMessage(JSON.stringify(value))
         const { hostTrees } = await import('/lib/view.js')
-        const trees = hostTrees(tower, (id, drawn) => post({ id, drawn }))
+        const trees = hostTrees(tower, (id, drawn) => post({ id, drawn }), subject => post({ display: subject }))
         window.treeMount = (id, tree) => trees.mount(id, tree)
         window.treeEvent = (id, path, event) => trees.event(id, path, event)
         window.treeClose = id => trees.close(id)
@@ -108,6 +112,7 @@ final class TreeHost: NSObject {
 
   private struct Heard: Decodable {
     let ready: Bool?
+    let display: String?
     let id: String?
     let drawn: Drawn?
     struct Drawn: Decodable {
@@ -124,6 +129,7 @@ final class TreeHost: NSObject {
       for (id, (source, subject)) in mounted { send(id, source, subject) }
       return
     }
+    if let key = message.display { return display(key) }
     guard let id = message.id, let d = message.drawn, mounted[id] != nil else { return }
     if let tree = d.tree { drawn[id] = .tree(tree, failed: d.failed) }
     else if let problem = d.problem { drawn[id] = .problem(problem) }
@@ -233,16 +239,20 @@ private struct TreePartView: View {
 
   var body: some View {
     switch part {
-    case .stack(let axis, let gap, let children):
+    case .stack(let axis, let gap, let align, let children):
       let space: CGFloat = gap == "s" ? 4 : gap == "l" ? 18 : 10
       if axis == "h" {
-        HStack(alignment: .center, spacing: space) {
+        HStack(alignment: align == "start" ? .top : align == "end" ? .bottom : .center, spacing: space) {
           ForEach(Array(children.enumerated()), id: \.offset) { n, c in TreePartView(part: c, path: child(n), emit: emit) }
         }
       } else {
-        VStack(alignment: .leading, spacing: space) {
+        VStack(alignment: align == "center" ? .center : align == "end" ? .trailing : .leading, spacing: space) {
           ForEach(Array(children.enumerated()), id: \.offset) { n, c in TreePartView(part: c, path: child(n), emit: emit) }
         }
+      }
+    case .box(let children, let pressable):
+      TreeBox(pressable: pressable, press: { emit(path, ["t": "press"]) }) {
+        ForEach(Array(children.enumerated()), id: \.offset) { n, c in TreePartView(part: c, path: child(n), emit: emit) }
       }
     case .text(let text, let style):
       switch style {
@@ -286,6 +296,36 @@ private struct TreePartView: View {
     case "ready": Color(rgb: 0x3d8b57)
     case "broken": Color(rgb: 0x9b2a22)
     default: Color.primary.opacity(0.1)
+    }
+  }
+}
+
+/** A framed panel holding its parts down; with acts, a press on it (not on a control inside) acts. */
+private struct TreeBox<Content: View>: View {
+  let pressable: Bool
+  let press: () -> Void
+  @ViewBuilder let content: () -> Content
+  @State private var hovered = false
+  @Environment(\.colorScheme) private var scheme
+
+  var body: some View {
+    let fill = ThemePalette.shared.color("panel2", scheme) ?? Color.primary.opacity(0.05)
+    let box = VStack(alignment: .leading, spacing: 4, content: content)
+      .padding(10)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .background(fill, in: RoundedRectangle(cornerRadius: 8))
+      .overlay {
+        RoundedRectangle(cornerRadius: 8).strokeBorder(.primary.opacity(pressable && hovered ? 0.22 : 0.09))
+      }
+    if pressable {
+      box.contentShape(RoundedRectangle(cornerRadius: 8))
+        .onTapGesture(perform: press)
+        .onHover { hovered = $0 }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { press() }
+    } else {
+      box
     }
   }
 }

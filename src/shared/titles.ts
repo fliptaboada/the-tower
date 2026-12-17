@@ -11,20 +11,34 @@ type Floor = { id: string; collections: FloorCollection[] }
 
 const TEXT_TITLE = /\.(md|markdown|txt)$/i
 const HTML_TITLE = /\.html?$/i
+const JSON_TITLE = /\.json$/i
+
+/** A JSON item's top-level `title`, when it is an object holding one as text (a window layout). */
+const jsonTitle = (text: string): string | undefined => {
+  try {
+    const value: unknown = JSON.parse(text)
+    const title = typeof value === 'object' && value !== null && 'title' in value ? value.title : undefined
+    return typeof title === 'string' && title.trim() ? title.trim() : undefined
+  } catch {
+    return undefined
+  }
+}
 
 /** Whether an item's type names itself in its text. */
-export const titled = (id: string) => TEXT_TITLE.test(id) || HTML_TITLE.test(id)
+export const titled = (id: string) => TEXT_TITLE.test(id) || HTML_TITLE.test(id) || JSON_TITLE.test(id)
 
 /** The title of a markdown or plain text: its first line with words on it, a heading's marks left out. */
 export const titleLine = (text: string): string | undefined => text.split('\n').map((l) => l.replace(/^#+\s*/, '').trim()).find(Boolean)
 
-/** A markdown or text item's first line, an html item's `<title>`: what the user would call it. */
+/** A markdown or text item's first line, an html item's `<title>`, a JSON item's `title`: what the user would call it. */
 export const titleIn = (id: string, text: string): string | undefined =>
   TEXT_TITLE.test(id)
     ? titleLine(text)
     : HTML_TITLE.test(id)
       ? text.match(/<title>([^<]*)<\/title>/i)?.[1]?.trim()
-      : undefined
+      : JSON_TITLE.test(id)
+        ? jsonTitle(text)
+        : undefined
 
 /**
  * Each of a collection's items' titles as of its `modifiedAt`, its text read again when that changes: the board

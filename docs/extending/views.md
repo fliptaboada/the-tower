@@ -68,10 +68,11 @@ of class `view-failed`, whose look is the renderer's, and the page goes on. What
 an error in a renderer's own fill, called by the view, is drawn under the view's name, and the stack says whose it is.
 
 **Tree views** draw in every renderer, a native one included. The module exports `render(subject, { board, state,
-settings })`, which returns a tree of parts as plain data (`TreePart` in `/lib/view.js`): `stack`, `text`, `badge`,
-`button`, `field`, `toggle`, `progress` and `divider`, each tagged by `t`. What a press does is data too: an act `{ t:
-'set', key, value }` sets the view's own state and draws it again, and `{ t: 'call', verb, input }` calls a verb of the
-API. A part takes one act or a list, done in order; a call that fails stops the rest and shows above the tree. A field
+settings })`, which returns a tree of parts as plain data (`TreePart` in `/lib/view.js`): `stack` (lined up across by
+`align`), `box` (a framed panel, pressable when it has acts), `text`, `badge`, `button`, `field`, `toggle`, `progress`
+and `divider`, each tagged by `t`. What a press does is data too: an act `{ t: 'set', key, value }` sets the view's own
+state and draws it again, `{ t: 'call', verb, input }` calls a verb of the API, and `{ t: 'display', subject }` shows a
+subject by its key as the renderer's `display` does (`card:<id>` opens that worker). A part takes one act or a list, done in order; a call that fails stops the rest and shows above the tree. A field
 keeps what is typed in the state at its `name` and acts on Return. The manifest names render in `tree`, and the Mount
 in `export` is `treeMount(render)`:
 
@@ -85,8 +86,8 @@ export const mount = treeMount(render)
 ```
 
 The tower page mounts `export` and draws the tree with the tower's components. A renderer that draws trees itself
-imports the module in a page at the tower's origin, runs it with `hostTrees`, draws each tree it is told and hands back
-what the viewer does; Tower Native draws one in a worker's tab with its own controls. A tree that isn't one, such as a
+imports the module in a page at the tower's origin, runs it with `hostTrees`, draws each tree it is told, hands back
+what the viewer does and shows the subjects a `display` act names; Tower Native draws one in a worker's tab with its own controls. A tree that isn't one, such as a
 part with no `t` it knows, shows its path and what belongs there in place of the view.
 [`examples/extensions/glance`](../../examples/extensions/glance/) is one to copy.
 

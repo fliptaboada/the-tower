@@ -6,7 +6,7 @@ sentence of its JSDoc, which `tower types` writes into the declarations whole.
 <!-- names: written by `npm run served:update` from the JSDoc of each name -->
 | Name | Module | What it is |
 |---|---|---|
-| `Act` | `/lib/view.js` | What a press does: `set` the view's own state at `key` to `value`, which draws it again (a field sets its text there as it is typed); `call` a verb of the tower's API with its input, as `tower.call` does. |
+| `Act` | `/lib/view.js` | What a press does: `set` the view's own state at `key` to `value`, which draws it again (a field sets its text there as it is typed); `call` a verb of the tower's API with its input, as `tower.call` does; `display` a subject by its key (`card:<id>` a worker), as the renderer's `display` shows it, the worker opened (@since 2.97). |
 | `Action` | `/lib/extension.js` | What an extension offers to do on a subject: one of its verbs with its call, or a command a renderer runs. |
 | `actionId` | `/lib/layout.js` | The id an action is pinned, hidden and seen by (decision `region-overflow`): a command's `<cap>/<command>`, a verb's own qualified name. |
 | `actionRegion` | `/lib/layout.js` | A region of what extensions add on `subject`, in the `wrap` form: the actions `of.holds` takes, in the layout's order (`drawnActions`), drawn as buttons (`addedButtonHtml`) and redrawn on each `update`: into the element the view marked to hold them (`data-holds="actions"`) when `el` has one, the rest of `el` being the view's own, else into `el`, which then holds nothing else. |
@@ -307,7 +307,7 @@ sentence of its JSDoc, which `tower types` writes into the declarations whole.
 | `Hosted` | `/lib/view.js` | A view as `mountView` mounted it, for its renderer to update, hide and close. |
 | `HostedTree` | `/lib/view.js` | A tree a renderer runs for a view on a subject: its module's URL, the export that renders and the extension it is of. |
 | `hostState` | `/lib/cards.js` | How the host stands: up, up on older code, or down. |
-| `hostTrees` | `/lib/view.js` | Runs tree views on the board this page follows, for a renderer that draws them itself: `mount` one under an id, `event` on one, `close` it; `drawn` is told each one's tree, a problem that kept it from drawing, or `gone` once its subject left the board. |
+| `hostTrees` | `/lib/view.js` | Runs tree views on the board this page follows, for a renderer that draws them itself: `mount` one under an id, `event` on one, `close` it; `drawn` is told each one's tree, a problem that kept it from drawing, or `gone` once its subject left the board; `display`, a subject a press asked the renderer to show, by key. |
 | `hours` | `/lib/stats.js` | Hours in words: `1.5 h`. |
 | `ICON` | `/lib/view.js` | The icons every renderer draws for the same things, as inline SVG in `currentColor`. |
 | `IconName` | `/lib/view.js` | The name of one of `ICON`'s icons. |
@@ -746,7 +746,7 @@ sentence of its JSDoc, which `tower types` writes into the declarations whole.
 | `tipsBody` | `/lib/settings.js` | Whether tips show, and the tips dismissed for good brought back. |
 | `tipsOf` | `/lib/capabilities.js` | Capabilities and patterns as one list, a pattern after every three capabilities, those `dismissed` (by `tipKey`) left out. |
 | `tipsSection` | `/lib/settings.js` | Whether tips show, as a section of the popover (`tipsBody`). |
-| `titleIn` | `/lib/words.js` | A markdown or text item's first line, an html item's `<title>`: what the user would call it. |
+| `titleIn` | `/lib/words.js` | A markdown or text item's first line, an html item's `<title>`, a JSON item's `title`: what the user would call it. |
 | `toaster` | `/lib/chrome.js` | Turns `stack`, an empty element of the page, into its toasts, answering the function that shows one. |
 | `toastsCss` | `/lib/chrome.js` | The stack's look, from the design's tokens. |
 | `Tone` | `/lib/view.js` | A part's colour, the board's attention by name: `neutral` the quiet one. |
@@ -761,7 +761,7 @@ sentence of its JSDoc, which `tower types` writes into the declarations whole.
 | `traysInOrder` | `/lib/view.js` | A floor's collections as its trays are laid out: by `order`, the lowest first, those with none after, as the board lists them. |
 | `TreeCtx` | `/lib/view.js` | What render is handed besides its subject: the board, the view's own state, and its extension's settings. |
 | `TreeDrawn` | `/lib/view.js` | What a tree view shows: its tree, or the problem that kept render from drawing one; `failed`, a call that failed, until the next succeeds. |
-| `TreeEvent` | `/lib/view.js` | What the viewer did to a part, by its path (`partAt`): pressed a button, typed in a field or pressed Return in it, flipped a toggle. |
+| `TreeEvent` | `/lib/view.js` | What the viewer did to a part, by its path (`partAt`): pressed a button or a box, typed in a field or pressed Return in it, flipped a toggle. |
 | `treeMount` | `/lib/view.js` | A tree view's Mount, for its module to export beside render: `export const mount = treeMount(render)`. |
 | `treeOf` | `/lib/view.js` | `part` as a tree the renderers draw, checked: what render returned that isn't one fails here, naming where in the tree (`tree.children[2].act`) and what belongs there, so a mistake shows in place of the view and not in a renderer. |
 | `TreePart` | `/lib/view.js` | A part of a tree. |
@@ -817,18 +817,11 @@ sentence of its JSDoc, which `tower types` writes into the declarations whole.
 | `whereLineOf` | `/lib/cards.js` | Where a worker works, short: its floor, then its branch in a worktree or its folder off the hub, and `pairLineOf`. |
 | `whereParts` | `/lib/cards.js` | Where a worker works, as the parts `whereLineOf` joins: its floor, then its branch in a worktree (`branch`, which holds `branchLine`) or its folder off the hub (`text`), and `pairLineOf`. |
 | `whyNot` | `/lib/cards.js` | Why a verb can't run now because a daemon it needs is down, as a sentence: a renderer draws the verb disabled with it in place of leaving it out. |
-| `winClose` | `/lib/layout.js` | `root` without the node at `path`: its room goes to its neighbours, and a row, column or stack left with one child becomes that child. |
 | `WindowLayout` | `/lib/layout.js` | A window layout as its file holds it: its `title`, and the tree of the window. |
 | `windowLayoutOf` | `/lib/layout.js` | A window layout's file, checked: a `title` and a `root` node. |
-| `WinEdge` | `/lib/layout.js` | Where a pane goes beside another: an edge, `center` meaning in its place, the two swapped. |
 | `WinLeaf` | `/lib/layout.js` | A pane: what a split's or a stack's child holds. |
 | `WinNode` | `/lib/layout.js` | A node of a window layout: a `row` (side by side) or a `column` (one over the other), its room shared by `sizes`, a weight for each child (even when left out); a `stack`, its panes as tabs, `open` the one shown; or a pane. |
-| `winNodeAt` | `/lib/layout.js` | The node at `path`, or undefined when there is none. |
 | `WinPath` | `/lib/layout.js` | A node's place in the tree: the index of each child from the root, `''` the root, `0.2` the root's first child's third. |
-| `winPlace` | `/lib/layout.js` | `root` with the pane at `from` moved beside the node at `to`, on `edge`, or in its place, the two swapped, on `center`: how a pane dropped on another lands. |
-| `winResize` | `/lib/layout.js` | `root` with the row or column at `path` sharing its room by `sizes`, one positive weight for each child. |
-| `winSplit` | `/lib/layout.js` | `root` with `leaf` placed beside the node at `path`, on `edge`, taking half its room: into its row or column when it runs that way, else the two become a new one. |
-| `winSwap` | `/lib/layout.js` | `root` with the panes at `a` and `b` in each other's place. |
 | `wireAttach` | `/lib/view.js` | Runs the attach button `attachHtml` drew in `root`: the files picked go up through `upload`, its status saying so while they go, and each batch's paths to `take` as it is through. |
 | `wirePrefs` | `/lib/settings.js` | Every setting `prefSections` draws in `el`: a choice on its `valuechange`, a face on its combobox's `valuechange` as Enter or a pick chooses, never as its box is emptied (Enter on the empty box is the shipped face), a field once its text differs from what it held when it took focus or last set its pref, on Enter, on leaving it and on `change` (a size's steppers). |
 | `wireSpawn` | `/lib/spawn.js` | Runs the new-worker form in a modal `dialog` (`spawnIn`), Esc as Cancel. |

@@ -208,12 +208,13 @@ reports it. `tower x quota limits` says how much is used, `tower x quota probes`
 
 ## Window layouts
 
-The tower page can show its window as a layout: rows, columns and tabs of panes, each the sidebar, the main pane, or a
-view on a worker, a floor or the worker you select. **Window layout** in the palette lists them and makes one the
-page's; the page's own window is one choice among them. Each layout is a JSON file in the tower-wide `layouts`
-collection, so you or a worker can edit one in place or keep a new one, and every page redraws on save. A file that
-doesn't check out leaves the page on the last good one, with the problem said. The bundled `layouts` extension's
-README describes the format.
+Ask a worker to change your window, in your own words: "make my main view look like a trello board", "put the
+selected worker's Changes beside its terminal", "drop the sidebar". It writes a view of yours when the request needs
+something new, and a layout that arranges the window: rows, columns and tabs of panes, each the sidebar, the main pane,
+or a view on a worker, a floor, the whole board or the worker you select. The tower page and Tower Native each show the
+layout the `layouts` extension's setting names for them, and redraw on every save. A layout is a JSON file in the
+tower-wide `layouts` collection; one that doesn't check out leaves the window on the last good one, with the problem
+said. The bundled `layouts` extension's README describes the format.
 
 ## Tower 3D
 

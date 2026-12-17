@@ -89,22 +89,5 @@ export type {
   /** @provisional */ Region,
   /** @provisional */ Scale,
 } from '../shared/regions.ts'
-export {
-  leavesOf,
-  windowLayoutOf,
-  winClose,
-  winNodeAt,
-  winPlace,
-  winResize,
-  winSplit,
-  winSwap,
-} from '../shared/window-layout.ts'
-export type {
-  PartLeaf,
-  ViewLeaf,
-  WindowLayout,
-  WinEdge,
-  WinLeaf,
-  WinNode,
-  WinPath,
-} from '../shared/window-layout.ts'
+export { leavesOf, windowLayoutOf } from '../shared/window-layout.ts'
+export type { PartLeaf, ViewLeaf, WindowLayout, WinLeaf, WinNode, WinPath } from '../shared/window-layout.ts'

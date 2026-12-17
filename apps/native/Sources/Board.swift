@@ -131,7 +131,14 @@ struct Board: Decodable, Equatable {
   let extensions: [InstalledExtension]
   let titles: [String: String]
   let dock: DockPreferences?
+  /** The layout the layouts extension names for native, and when its file last changed (nil: no such item). */
+  let windowLayout: NamedLayout?
   let problem: String?
+
+  struct NamedLayout: Decodable, Equatable {
+    let id: String
+    let modifiedAt: Double?
+  }
 
   struct Wait: Decodable, Equatable {
     let id, key: String

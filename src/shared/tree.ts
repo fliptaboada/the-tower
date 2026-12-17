@@ -12,22 +12,30 @@ export type Tone = 'neutral' | 'needs' | 'offered' | 'working' | 'ready' | 'brok
 
 /**
  * What a press does: `set` the view's own state at `key` to `value`, which draws it again (a field sets its text there
- * as it is typed); `call` a verb of the tower's API with its input, as `tower.call` does. A part takes one or a list,
- * done in order, a failed call stopping the rest.
+ * as it is typed); `call` a verb of the tower's API with its input, as `tower.call` does; `display` a subject by its
+ * key (`card:<id>` a worker), as the renderer's `display` shows it, the worker opened (@since 2.97). A part takes one
+ * or a list, done in order, a failed call stopping the rest.
  */
-export type Act = { t: 'set'; key: string; value: unknown } | { t: 'call'; verb: string; input: Record<string, unknown> }
+export type Act =
+  | { t: 'set'; key: string; value: unknown }
+  | { t: 'call'; verb: string; input: Record<string, unknown> }
+  | { t: 'display'; subject: string }
 
 /** What a press on a tree part does: one act, or several in order. */
 export type Acts = Act | Act[]
 
 /**
- * A part of a tree. `stack` lays its children out down (`v`) or across (`h`); `text` in a `style`; `badge` a short word
+ * A part of a tree. `stack` lays its children out down (`v`) or across (`h`), lined up across that by `align`
+ * (`start` the top of a row or the left of a column; a row centres them and a column starts them unless told); `box` a
+ * framed panel holding its children down, which acts when pressed when it has acts (a card that opens its worker)
+ * (`align` and `box` @since 2.97); `text` in a `style`; `badge` a short word
  * in a tone; `button` acts when pressed; `field` is a line of text kept in the view's state at `name` (its `value` what
  * render read there), acting on Return; `toggle` shows `on` and acts when flipped (its acts set what it reads); `progress`
  * a share done, 0 to 1; `divider` a rule.
  */
 export type TreePart =
-  | { t: 'stack'; axis?: 'v' | 'h'; gap?: 's' | 'm' | 'l'; children: TreePart[] }
+  | { t: 'stack'; axis?: 'v' | 'h'; gap?: 's' | 'm' | 'l'; align?: 'start' | 'center' | 'end'; children: TreePart[] }
+  | { t: 'box'; children: TreePart[]; act?: Acts }
   | { t: 'text'; text: string; style?: 'body' | 'heading' | 'muted' | 'mono' }
   | { t: 'badge'; text: string; tone?: Tone }
   | { t: 'button'; label: string; act: Acts; primary?: boolean; disabled?: boolean }
@@ -62,7 +70,8 @@ const actsAt = (acts: unknown, at: string): Acts => {
       if (typeof input !== 'object' || input === null || Array.isArray(input)) fail(`${here}.input`, 'an object')
       return { t: 'call', verb: text(a.verb, `${here}.verb`), input: input as Record<string, unknown> }
     }
-    return fail(here, "an act: { t: 'set', key, value } or { t: 'call', verb, input }")
+    if (a?.t === 'display') return { t: 'display', subject: text(a.subject, `${here}.subject`) }
+    return fail(here, "an act: { t: 'set', key, value }, { t: 'call', verb, input } or { t: 'display', subject }")
   }
   return Array.isArray(acts) ? acts.map((a, n) => one(a, `${at}[${n}]`)) : one(acts, at)
 }
@@ -80,7 +89,15 @@ export function treeOf(part: unknown, at = 'tree'): TreePart {
         t: 'stack',
         axis: oneOf(p.axis, ['v', 'h'] as const, `${at}.axis`),
         gap: oneOf(p.gap, ['s', 'm', 'l'] as const, `${at}.gap`),
+        align: oneOf(p.align, ['start', 'center', 'end'] as const, `${at}.align`),
         children: (p.children as unknown[]).map((c, n) => treeOf(c, `${at}.children[${n}]`)),
+      }
+    case 'box':
+      if (!Array.isArray(p.children)) fail(`${at}.children`, 'a list of parts')
+      return {
+        t: 'box',
+        children: (p.children as unknown[]).map((c, n) => treeOf(c, `${at}.children[${n}]`)),
+        act: p.act === undefined ? undefined : actsAt(p.act, `${at}.act`),
       }
     case 'text':
       return { t: 'text', text: text(p.text, `${at}.text`), style: oneOf(p.style, ['body', 'heading', 'muted', 'mono'] as const, `${at}.style`) }
@@ -103,13 +120,13 @@ export function treeOf(part: unknown, at = 'tree'): TreePart {
     case 'divider':
       return { t: 'divider' }
     default:
-      return fail(at, 'a part: stack, text, badge, button, field, toggle, progress or divider, by its t')
+      return fail(at, 'a part: stack, box, text, badge, button, field, toggle, progress or divider, by its t')
   }
 }
 
 /** The parts by the path a renderer addresses them with, `0.2.1` the second child of the third child of the root's first. */
 export const partAt = (tree: TreePart, path: string): TreePart | undefined =>
-  path === '' ? tree : path.split('.').map(Number).reduce<TreePart | undefined>((p, n) => (p?.t === 'stack' ? p.children[n] : undefined), tree)
+  path === '' ? tree : path.split('.').map(Number).reduce<TreePart | undefined>((p, n) => (p?.t === 'stack' || p?.t === 'box' ? p.children[n] : undefined), tree)
 
 /** The acts as a list, in order. */
 export const actList = (acts: Acts): Act[] => (Array.isArray(acts) ? acts : [acts])
