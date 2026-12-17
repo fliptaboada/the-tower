@@ -97,8 +97,7 @@ Resume, and goes home only when no archive holds it or the read fails, which a t
 **The page names no extension.** What an extension draws arrives as its views, commands and adds, and what the page
 once did for drafts is asked for in general: the new-worker form opens on any text and says what it was started from,
 unsent words go to whoever keeps them ([[extensions]]), and collections ask for the palette and their tray's place
-([[collections]]). The fork's window layouts are the exception: the page reads the layouts extension's `page` setting
-and the `layouts` collection to draw its window ([[window-layouts]]).
+([[collections]]).
 
 **A worker's head** ([`tower/card`](ref:hub/src/views/card.ts#mount)) never crops what identifies the worker: its
 density follows its own width through a container query, so a grid cell and a narrow window look alike. Its parts

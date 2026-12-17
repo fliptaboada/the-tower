@@ -1,4 +1,4 @@
-/** The library's `/lib/view.js`: a view's types and chrome, the host that mounts views, the clipboard, panels drawn and kept, controls pressed, files and items, picking a floor, attaching files to a field, icons, highlighted code, and tree views. */
+/** The library's `/lib/view.js`: a view's types and chrome, the host that mounts views, the clipboard, panels drawn and kept, controls pressed, files and items, picking a floor, attaching files to a field, icons, highlighted code. */
 export {
   copyTelling,
   copyText,
@@ -126,23 +126,3 @@ export type {
   View,
   /** @provisional */ ViewCtx,
 } from '../shared/views.ts'
-export {
-  /** @provisional */ treeOf,
-} from '../shared/tree.ts'
-export type {
-  /** @provisional */ Act,
-  /** @provisional */ Acts,
-  /** @provisional */ TreePart,
-  /** @provisional */ Render,
-  /** @provisional */ Tone,
-  /** @provisional */ TreeCtx,
-} from '../shared/tree.ts'
-export {
-  /** @provisional */ hostTrees,
-  /** @provisional */ treeMount,
-} from '../shared/tree-view.ts'
-export type {
-  /** @provisional */ HostedTree,
-  /** @provisional */ TreeDrawn,
-  /** @provisional */ TreeEvent,
-} from '../shared/tree-view.ts'

@@ -146,7 +146,7 @@ extension can't be enters the core, in the order [[renderer-is-disposable]] give
   the old core; `tower extensions restart` still restarts one. A save that breaks the extension is its problem on the
   board, as any start's is, and the save that mends it restarts it again. An extension that writes into its own folder
   restarts itself, so what it writes belongs in its store, a collection or a dot file. The new start gives the board entry a new
-  `startedAt`, which every renderer's client modules are imported under ([[tree-views]]), so an open view redraws
+  `startedAt`, which the view host uses in each module URL, so an open view redraws
   with the new code. Node never evicts a
   module, so each start imports its server module under `?v=<hash>`, and a resolve hook carries that version to every
   module it imports inside its folder, `node_modules` aside ([`importFresh`](ref:hub/src/fresh-imports.ts#importFresh)):

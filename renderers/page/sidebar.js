@@ -22,8 +22,8 @@ import { actionsHtml, asksHtml, badgeHtml, badgesHtml, drawCount, iconButtonsHtm
 /**
  * What a worker's row draws beside its card: its callsign, whether it is the one selected and whether it calls the
  * viewer, what extensions add to it (`by` on its callsign, `lines`, `badges`, `note`), its branch line (drawn on a
- * worktree), its subagents and its verbs; `widget`, the slot of the view `card.widget` picks for it, or nothing.
- * @typedef {{ callsign: string, selected: boolean, calls: boolean, adds: { by: string, lines: string, badges: string, note: string }, branch: string, satellites: string, act: string, widget: string }} RowParts
+ * worktree), its subagents and its verbs.
+ * @typedef {{ callsign: string, selected: boolean, calls: boolean, adds: { by: string, lines: string, badges: string, note: string }, branch: string, satellites: string, act: string }} RowParts
  */
 
 /** What the sidebar foot's fold button says: what unfolding it shows. */
@@ -42,7 +42,6 @@ export const workerRowHtml = (c, p) => {
     ${p.adds.lines}
     <div class="line">${lineOf(c)}</div>
     ${p.adds.badges}
-    ${p.widget}
     ${p.satellites}
     ${p.act}
     ${p.adds.note}`)}</div>`
@@ -82,7 +81,6 @@ export const floorPlateHtml = (f, { n, open, style, sign, body }) => `<section c
  *   opensHtml: (subject: Subject) => string,
  *   holdsOf: (region: string) => Hold[],
  *   regionLayout: (region: string) => { region: Region | undefined, entry: LayoutEntry | undefined },
- *   widgetHtml: (c: Card) => string,
  * }} SidebarDeps
  */
 
@@ -93,7 +91,7 @@ export const floorPlateHtml = (f, { n, open, style, sign, body }) => `<section c
  * @param {SidebarDeps} deps
  */
 export async function sidebar(deps) {
-  const { render, selected, callsign, heldWhy, heldHtml, letGoHtml, unresumableHtml, board, pageNow, floorOf, paint, viewer, keepViewer, findCard, at, trayRowsHtml, limitsFootHtml, heed, withKeys, opensHtml, holdsOf, regionLayout, widgetHtml } = deps
+  const { render, selected, callsign, heldWhy, heldHtml, letGoHtml, unresumableHtml, board, pageNow, floorOf, paint, viewer, keepViewer, findCard, at, trayRowsHtml, limitsFootHtml, heed, withKeys, opensHtml, holdsOf, regionLayout } = deps
   /** The web page of each project directory's origin remote. @type {Record<string, string>} */
   let origins = {}
 
@@ -201,7 +199,6 @@ export async function sidebar(deps) {
       adds: rowAdds(c),
       branch: [branchLine(c), pairLineOf(c.hiredBy && c.hiredBy.callsign === over?.callsign ? { ...c, hiredBy: undefined } : c, undefined)].filter(Boolean).join(' · '),
       satellites: satellitesHtml(c),
-      widget: widgetHtml(c),
       act: can(c, 'resume') && onScreen('card.row-verbs') ? `<div class="act resumes">${heldWhy('resume') ? heldHtml('resume', verbLabel('card', 'resume').toLowerCase(), `${ICON.resume} ${verbLabel('card', 'resume').toLowerCase()}`) : `<button data-resume="${esc(JSON.stringify(callOf(c, 'resume')))}" data-tip="${esc(verbHint('card', 'resume', c))}">${ICON.resume} ${verbLabel('card', 'resume').toLowerCase()}</button>`}${letGoHtml(c, verbLabel('card', 'let-go').toLowerCase())}</div>` : c.unresumable ? `<div class="act">${unresumableHtml(c.unresumable)}</div>` : '',
     })
 

@@ -3033,7 +3033,7 @@
         },
         "startedAt": {
           "type": "number",
-          "description": "When the instance running now started, while it is `started`: a restart reads its folder again, so a renderer that imports its client modules imports them anew once this changes (Tower Native's tree views put it in the module's URL)."
+          "description": "When the instance running now started, while it is `started`: a restart reads its folder again, so a renderer that imports its client modules imports them anew once this changes."
         },
         "off": {
           "type": "array",
@@ -3711,10 +3711,6 @@
             "type": "string"
           },
           "description": "The opt-in regions it asks to be offered in (`Region.optIn`): `board.nav`, the tower page's sidebar entries."
-        },
-        "tree": {
-          "type": "string",
-          "description": "The export of its module that renders it as a tree of parts (`/lib/view.js`'s Render), for a renderer that draws trees itself."
         },
         "optsOut": {
           "type": "array",

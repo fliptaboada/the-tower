@@ -1,4 +1,0 @@
-{
-  "title": "Default",
-  "root": { "t": "row", "sizes": [1, 3], "children": [{ "t": "part", "id": "sidebar" }, { "t": "part", "id": "main" }] }
-}

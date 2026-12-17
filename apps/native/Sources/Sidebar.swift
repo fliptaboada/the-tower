@@ -568,12 +568,6 @@ struct WorkerRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
       }
-      // An extension's widget (`card.widget`), drawn natively. Its text and gaps fall through to the card's select tap;
-      // its controls take their own clicks. Pinned and ordinary cards of one worker each keep their own.
-      if !compact, let tree = card.widget?.tree, let home = space.tower?.home {
-        TreeRow(host: TreeHost.at(home), id: "\(pin == nil ? "row" : "pin")/\(card.id)", source: tree, subject: "card:\(card.id)")
-          .padding(.leading, 22).padding(.trailing, 9).padding(.bottom, 7)
-      }
       if !compact, !card.agents.isEmpty {
         Button(action: select.run) {
           VStack(alignment: .leading, spacing: 5) {

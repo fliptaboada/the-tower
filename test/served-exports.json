@@ -457,7 +457,6 @@
       "views.*.scales",
       "views.*.shows",
       "views.*.tab",
-      "views.*.tree",
       "views.*.words",
       "views.*.words.destructive",
       "views.*.words.hint",
@@ -532,7 +531,6 @@
       "bundled.floors",
       "bundled.guides",
       "bundled.inbox",
-      "bundled.layouts",
       "bundled.phone",
       "bundled.pins",
       "bundled.policies",
@@ -2376,9 +2374,6 @@
           "since": "2.47",
           "stability": "provisional"
         },
-        "leavesOf": {
-          "since": "2.90"
-        },
         "lineId": {
           "since": "2.0",
           "stability": "provisional"
@@ -2481,9 +2476,6 @@
         "viewsOf": {
           "since": "2.0"
         },
-        "windowLayoutOf": {
-          "since": "2.90"
-        },
         "withFolded": {
           "since": "2.47",
           "stability": "provisional"
@@ -2526,9 +2518,6 @@
           "since": "2.0",
           "stability": "provisional"
         },
-        "PartLeaf": {
-          "since": "2.90"
-        },
         "Ranked": {
           "since": "2.0"
         },
@@ -2539,21 +2528,6 @@
         "Scale": {
           "since": "2.0",
           "stability": "provisional"
-        },
-        "ViewLeaf": {
-          "since": "2.90"
-        },
-        "WinLeaf": {
-          "since": "2.90"
-        },
-        "WinNode": {
-          "since": "2.90"
-        },
-        "WinPath": {
-          "since": "2.90"
-        },
-        "WindowLayout": {
-          "since": "2.90"
         }
       }
     },
@@ -3307,10 +3281,6 @@
         "highlightLines": {
           "since": "2.0"
         },
-        "hostTrees": {
-          "since": "2.90",
-          "stability": "provisional"
-        },
         "itemFile": {
           "since": "2.0"
         },
@@ -3407,14 +3377,6 @@
         "traysInOrder": {
           "since": "2.85"
         },
-        "treeMount": {
-          "since": "2.90",
-          "stability": "provisional"
-        },
-        "treeOf": {
-          "since": "2.90",
-          "stability": "provisional"
-        },
         "typeAtCaret": {
           "since": "2.79"
         },
@@ -3438,14 +3400,6 @@
         }
       },
       "types": {
-        "Act": {
-          "since": "2.90",
-          "stability": "provisional"
-        },
-        "Acts": {
-          "since": "2.90",
-          "stability": "provisional"
-        },
         "Bus": {
           "since": "2.0",
           "stability": "provisional"
@@ -3461,10 +3415,6 @@
         },
         "Hosted": {
           "since": "2.0"
-        },
-        "HostedTree": {
-          "since": "2.90",
-          "stability": "provisional"
         },
         "IconName": {
           "since": "2.20"
@@ -3510,35 +3460,11 @@
           "since": "2.0",
           "stability": "provisional"
         },
-        "Render": {
-          "since": "2.90",
-          "stability": "provisional"
-        },
         "Tab": {
           "since": "2.0"
         },
         "TabWords": {
           "since": "2.0"
-        },
-        "Tone": {
-          "since": "2.90",
-          "stability": "provisional"
-        },
-        "TreeCtx": {
-          "since": "2.90",
-          "stability": "provisional"
-        },
-        "TreeDrawn": {
-          "since": "2.90",
-          "stability": "provisional"
-        },
-        "TreeEvent": {
-          "since": "2.90",
-          "stability": "provisional"
-        },
-        "TreePart": {
-          "since": "2.90",
-          "stability": "provisional"
         },
         "Upload": {
           "since": "2.79"
