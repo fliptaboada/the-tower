@@ -2,6 +2,8 @@
 export {
   modeText,
   mountTermView,
+  sessionIo,
+  shellIo,
   /** @provisional */ termHandlers,
   /** @provisional */ termOpening,
 } from '../shared/term-view.ts'
@@ -25,6 +27,8 @@ export type {
   /** @provisional */ TermView,
   TermViewHandle,
   TermViewIo,
+  TowerIo,
+  Xterm,
 } from '../shared/term-view.ts'
 export type {
   /** @provisional */ TermFont,

@@ -7,7 +7,7 @@
   "status": "accepted",
   "date": "2026-10-27",
   "reviewed": "2026-12-16",
-  "refs": ["hub/src/subscribe.ts#subscribe", "hub/src/system.ts#watchSystem", "hub/src/repo-watch.ts#watchRepos", "hub/src/file-versions.ts#fileVersions", "hub/src/tower/extension-watch.ts#watchFolders", "hub/package.json"]
+  "refs": ["hub/src/subscribe.ts#subscribe", "hub/src/system.ts#watchSystem", "hub/src/repo-watch.ts#watchRepos", "hub/src/file-versions.ts#fileVersions", "hub/package.json", "hub/src/tower/extension-watch.ts#watchFolders"]
 }
 ---
 **Context.** On macOS Node's recursive `fs.watch` goes through libuv's FSEvents backend, which keeps one

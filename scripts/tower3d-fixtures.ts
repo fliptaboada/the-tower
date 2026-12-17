@@ -1,6 +1,6 @@
 /**
  * Tower 3D's fixture boards (`?board=<name>`) as data: the states the renderer draws, with no host behind them and none
- * of the real system's text, built with the bridge's own functions and written to `renderers/tower3d/fixtures/`, which
+ * of the real system's text, built with the bridge's own functions and written to `extensions/tower3d/renderer/fixtures/`, which
  * the page fetches only when opened on a fixture. A test fails when the committed files differ from what this writes,
  * so a change to what the bridge derives (a card's verbs, its life, the seats) regenerates them.
  *
@@ -32,8 +32,8 @@ import { threadMarks } from '../extensions/reviews/client/anchors.ts'
 import type { CardPart, FloorPart, NoteCall } from '../extensions/reviews/threads.ts'
 import type { ProbeStatus } from '../extensions/quota/client/quota.ts'
 import type { QuotaPart } from '../extensions/quota/status.ts'
-import { GAMES } from '../renderers/tower3d/src/games.ts'
-import type { FixtureFile } from '../renderers/tower3d/src/fixture-file.ts'
+import { GAMES } from '../extensions/tower3d/renderer/src/games.ts'
+import type { FixtureFile } from '../extensions/tower3d/renderer/src/fixture-file.ts'
 
 
 const MIN = 60_000
@@ -184,24 +184,24 @@ const reviewsCollection = (project: string, threads: Record<string, string>, now
 }]
 
 /**
- * The reviews extension as a fixture board shows it, started: its own subject kinds, its views, the regions they declare
+ * A bundled extension as a fixture board shows it, started: its own subject kinds, its views, the regions they declare
  * and their layout, read from its manifest, so the views offered on a fixture are those a tower offers. It adds nothing else here: the
- * fixtures write its parts and marks themselves (`withThreads`).
+ * fixtures write its parts and marks themselves (`withThreads`, `x.quota`).
  */
-const REVIEWS_ON_BOARD: Board['extensions'][number] = (() => {
-  const manifest = JSON.parse(readFileSync(path.join(import.meta.dirname, '../extensions/reviews/extension.json'), 'utf8')) as {
+const startedOnBoard = (id: string): Board['extensions'][number] => {
+  const manifest = JSON.parse(readFileSync(path.join(import.meta.dirname, `../extensions/${id}/extension.json`), 'utf8')) as {
     title: string; version: string; views: Record<string, Omit<Board['extensions'][number]['views'][number], 'id'>>
-    subjects: Record<string, Omit<Board['extensions'][number]['subjects'][number], 'kind'>>
+    subjects?: Record<string, Omit<Board['extensions'][number]['subjects'][number], 'kind'>>
     regions?: Record<string, Board['extensions'][number]['regions'][number] & { layout?: unknown }>
   }
   return {
-    id: REVIEWS, provides: REVIEWS, version: manifest.version, title: manifest.title, bundled: true, state: 'started', problems: [],
+    id, provides: id, version: manifest.version, title: manifest.title, bundled: true, state: 'started', problems: [],
     verbs: [], reads: [], facts: [], commands: [], slots: [],
-    subjects: Object.entries(manifest.subjects).map(([kind, { in: within, list }]) => ({ kind: `${REVIEWS}.${kind}`, in: within, list })),
-    views: Object.entries(manifest.views).map(([name, view]) => ({ id: `${REVIEWS}/${name}`, ...view })),
-    regions: Object.entries(manifest.regions ?? {}).map(([id, { layout: _, ...region }]) => ({ ...region, id })),
+    subjects: Object.entries(manifest.subjects ?? {}).map(([kind, { in: within, list }]) => ({ kind: `${id}.${kind}`, in: within, list })),
+    views: Object.entries(manifest.views).map(([name, view]) => ({ id: `${id}/${name}`, ...view })),
+    regions: Object.entries(manifest.regions ?? {}).map(([region, { layout: _, ...declared }]) => ({ ...declared, id: region })),
   }
-})()
+}
 
 /**
  * A floor's threads as the reviews extension folds them, each card's reviews part with what of its checkout's thread
@@ -297,7 +297,7 @@ function boardOf(floors: FloorFacts[], now: number, extra: Partial<Pick<CommandL
     archiveAt: archiveAtOf(seated, seated.filter((c) => !kept(c))),
     limits: [{ rateLimits: extra.rateLimits ?? [], rateLimitsAt: extra.rateLimitsAt, ...(extra.extraUsage && { extraUsage: extra.extraUsage }) }],
     ...(extra.quota && { x: { quota: { ...extra.quota, commands: [extra.quota] } satisfies QuotaPart } }),
-    extensions: [REVIEWS_ON_BOARD],
+    extensions: [startedOnBoard(REVIEWS), ...(extra.quota ? [startedOnBoard('quota')] : [])],
     viewers: {},
     themes: {},
     offeredThemes: {},
@@ -781,7 +781,7 @@ const FIXTURES: Record<string, { at: string; boards: (now: number) => Built[] }>
 /** The zone the fixtures are built in: the bridge reads a day in local time, so another zone would write other files. */
 export const FIXTURE_ZONE = 'UTC'
 
-export const FIXTURES_DIR = path.join(import.meta.dirname, '..', 'renderers', 'tower3d', 'fixtures')
+export const FIXTURES_DIR = path.join(import.meta.dirname, '..', 'extensions', 'tower3d', 'renderer', 'fixtures')
 
 function fixtureFile({ at, boards }: (typeof FIXTURES)[string]): FixtureFile {
   const built = boards(Date.parse(at))

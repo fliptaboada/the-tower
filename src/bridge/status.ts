@@ -2,7 +2,9 @@ import type { AskKind, Happening, NormalEvent } from './events.ts'
 import { blockedBy, type BlockedKind } from './blocked.ts'
 
 /**
- * `blocked`: held before it starts by one of Claude's screens (`blocked.ts`) until the user answers it. `watching`: the
+ * What a worker does now.
+ *
+ * `blocked`: held before it starts by one of Claude's screens until the user answers it. `watching`: the
  * main loop's turn ended while something it started can start its next turn without the user (a background task, a
  * `/loop`, a cron); `done`: it ended with nothing but the user to wake it. `failed`: the main loop's last turn ended in
  * an API error or a refusal, with no answer to review.
@@ -18,12 +20,13 @@ type Unblocked = Exclude<Status, 'blocked'>
 type Compaction = { trigger: 'auto' } | { trigger: 'manual'; resumes?: 'watching' }
 
 /**
- * What the session waits on the user to answer, in the order the runtime raised them: a runtime can ask about several
- * calls at once and shows them one after another (opencode). `call`: the tool call it asks about. `request`: the
+ * What the session waits on the user to answer, in the order the runtime shows them: a runtime can ask about several
+ * calls at once and shows them one after another (opencode). `queued`: its call returned at once and the loop goes on
+ * while the question waits (Codex), so an ask that stops the loop comes before it. `call`: the tool call it asks about. `request`: the
  * runtime's own id for it, which its answer names. `agent`: the subagent whose loop asked. `since`: seconds into the
  * session.
  */
-export type Ask = { kind: AskKind; since: number; call?: string; request?: string; agent?: string; as?: string }
+export type Ask = { kind: AskKind; since: number; queued?: true; call?: string; request?: string; agent?: string; as?: string }
 
 /**
  * A tool call in flight: its tool and the input it was called with, which is what an ask about it asks, the subagent
@@ -36,7 +39,7 @@ export type CallInFlight = { call: string; tool: string; input: Record<string, u
  * `since` is when the session entered `status`, in seconds since its start. `blocked`: the screen a `blocked` session
  * shows, which has started nothing to compact. `asks`: what it waits on the user to answer, none when absent.
  * `calls`: the tool calls in flight whose permission check is to come or said the user will be asked, until each
- * ends: Claude's `PermissionRequest` names no call, only its tool and input, which name the call. `loop`: while its asks hold it
+ * ends, and those a queued ask is about, until it is answered: Claude's `PermissionRequest` names no call, only its tool and input, which name the call. `loop`: while its asks hold it
  * `needs_input`, the status its loops are in beneath them, which it goes back to once they are answered.
  */
 export type SessionState =
@@ -167,6 +170,12 @@ const tied = (asks: readonly Ask[] | undefined, calls: readonly CallInFlight[] |
   })
 }
 
+/** A queued ask stands behind those that stop the loop, which the runtime shows over it. */
+const withAsk = (asks: readonly Ask[] | undefined, ask: Ask): readonly Ask[] => {
+  const all = [...(asks ?? []), ask]
+  return [...all.filter((a) => !a.queued), ...all.filter((a) => a.queued)]
+}
+
 /** A call ended: its ask ends, or, when an ask alike in flight left it untied, one untied ask alike in its place. */
 const endedCall = (asks: readonly Ask[] | undefined, ended: CallInFlight | undefined, call: string): readonly Ask[] | undefined => {
   if (asks?.some((ask) => ask.call === call)) return without(asks, (ask) => ask.call === call)
@@ -175,8 +184,9 @@ const endedCall = (asks: readonly Ask[] | undefined, ended: CallInFlight | undef
 }
 
 /**
- * An ask is answered when its runtime says so by its request, or closes the oldest one's dialog, or when its call
- * ends (Claude says no more); none
+ * An ask is answered when its runtime says so by its request, or closes the dialog of the oldest of its loop's asks
+ * that shows one, or when its call ends (Claude says no more), unless it is queued: it draws no dialog of its own, and
+ * its call's result says only that it was asked. None
  * outlives the turn of the loop that raised it, nor the session. A subagent's turn end ends its calls; the main loop's
  * ends every call but those an ask left standing is about (a background subagent's), as an interrupt can leave a
  * foreground subagent's call with no end. A call's end is its result, failure or abandonment:
@@ -195,20 +205,25 @@ const asksAfter = ({ asks, calls }: SessionState, event: NormalEvent): Pick<Sess
       return { asks, calls: left?.length ? left : undefined }
     }
     case 'permission.requested': {
-      const { kind, agent, request, call, asked } = happening
+      const { kind, agent, queued, request, call, asked } = happening
       const as = call === undefined && asked ? identityOf(asked.tool, asked.input) : undefined
-      const ask: Ask = { kind, since: event[0], ...(call !== undefined && { call }), ...(request !== undefined && { request }), ...(agent !== undefined && { agent }), ...(as !== undefined && { as }) }
-      return { asks: tied([...(asks ?? []), ask], calls), calls }
+      const ask: Ask = { kind, since: event[0], ...(queued && { queued }), ...(call !== undefined && { call }), ...(request !== undefined && { request }), ...(agent !== undefined && { agent }), ...(as !== undefined && { as }) }
+      return { asks: tied(withAsk(asks, ask), calls), calls }
     }
-    case 'permission.answered':
-      return { asks: without(asks, (ask) => ask.request !== undefined && ask.request === happening.request), calls }
+    case 'permission.answered': {
+      const answered = (ask: Ask) => ask.request !== undefined && ask.request === happening.request
+      const queued = asks?.find((ask) => ask.queued && answered(ask))
+      const left = queued ? calls?.filter((c) => c.call !== queued.call) : calls
+      return { asks: without(asks, answered), calls: left?.length ? left : undefined }
+    }
     case 'ask.closed': {
-      const oldest = asks?.find((ask) => ask.agent === happening.agent)
+      const oldest = asks?.find((ask) => !ask.queued && ask.agent === happening.agent)
       return { asks: without(asks, (ask) => ask === oldest), calls }
     }
     case 'tool.result':
     case 'tool.failed':
     case 'tool.abandoned': {
+      if (happening.t === 'tool.result' && asks?.some((ask) => ask.queued && ask.call === happening.id)) return { asks, calls }
       const ended = calls?.find((c) => c.call === happening.id)
       const left = calls?.filter((c) => c.call !== happening.id)
       const kept = left?.length ? left : undefined

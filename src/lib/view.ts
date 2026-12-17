@@ -65,6 +65,7 @@ export {
   openItemOf,
   pressTrayHtml,
   /** @provisional */ readsText,
+  traysInOrder,
 } from '../shared/items.ts'
 export {
   failedHtml,
@@ -75,6 +76,7 @@ export {
   keepingFocus,
   /** @provisional */ keepShownTabs,
   /** @provisional */ morphPanel,
+  writeSince,
 } from '../shared/panel-kit.ts'
 export {
   panelsCss,
@@ -95,6 +97,7 @@ export {
   paintOnce,
   rendererLayer,
   viewCss,
+  sayAnswering,
   viewLayer,
 } from '../shared/view-parts.ts'
 export {

@@ -238,6 +238,7 @@
       ".note",
       ".num",
       ".offered",
+      ".opened-on",
       ".page",
       ".pick",
       ".picks",
@@ -295,7 +296,9 @@
       "collections.*.doors.read",
       "collections.*.doors.read.none",
       "collections.*.label",
+      "collections.*.order",
       "collections.*.owned",
+      "collections.*.palette",
       "collections.*.scope",
       "commands",
       "commands.*.accepts",
@@ -307,6 +310,7 @@
       "commands.*.keys",
       "commands.*.module",
       "commands.*.on",
+      "commands.*.optsOut",
       "commands.*.words",
       "commands.*.words.destructive",
       "commands.*.words.hint",
@@ -370,6 +374,7 @@
       "regions.*.subject",
       "renderers",
       "renderers.*.entry",
+      "renderers.*.listed",
       "renderers.*.root",
       "renderers.*.settings",
       "requires",
@@ -447,6 +452,7 @@
       "views.*.on",
       "views.*.options",
       "views.*.optsInto",
+      "views.*.optsOut",
       "views.*.regions",
       "views.*.scales",
       "views.*.shows",
@@ -527,14 +533,17 @@
       "bundled.guides",
       "bundled.inbox",
       "bundled.layouts",
+      "bundled.phone",
       "bundled.pins",
       "bundled.policies",
       "bundled.quota",
       "bundled.reviews",
       "bundled.themes",
+      "bundled.tower3d",
       "hook.tower/discard.done",
       "hook.tower/discard.record",
       "hook.tower/spawn.gate",
+      "hook.tower/spawn.unsent",
       "hook.tower/tidy.apply",
       "kind.tower/rate-limits",
       "problem.cli",
@@ -637,6 +646,40 @@
     ]
   },
   "library": {
+    "/lib/answer.js": {
+      "runtime": "browser",
+      "values": {
+        "answerCss": {
+          "since": "2.90"
+        },
+        "answerIn": {
+          "since": "2.90"
+        },
+        "answerKind": {
+          "since": "2.90"
+        },
+        "refusalSaid": {
+          "since": "2.90"
+        }
+      },
+      "types": {
+        "Answer": {
+          "since": "2.90"
+        },
+        "AnswerForm": {
+          "since": "2.90"
+        },
+        "AnswerIo": {
+          "since": "2.90"
+        },
+        "AnswerKind": {
+          "since": "2.90"
+        },
+        "Answering": {
+          "since": "2.90"
+        }
+      }
+    },
     "/lib/attend.js": {
       "runtime": "browser",
       "values": {
@@ -762,6 +805,10 @@
         "limitsOf": {
           "since": "2.0"
         },
+        "limitsSubject": {
+          "since": "2.84",
+          "stability": "provisional"
+        },
         "linesAt": {
           "since": "2.0",
           "stability": "provisional"
@@ -835,11 +882,11 @@
           "since": "2.0"
         },
         "webAt": {
-          "since": "2.77",
+          "since": "2.90",
           "stability": "provisional"
         },
         "webSubject": {
-          "since": "2.77",
+          "since": "2.90",
           "stability": "provisional"
         },
         "workerIn": {
@@ -975,7 +1022,7 @@
           "since": "2.0"
         },
         "WebPage": {
-          "since": "2.77",
+          "since": "2.90",
           "stability": "provisional"
         },
         "Writes": {
@@ -1095,39 +1142,39 @@
       "runtime": "browser",
       "values": {
         "BROWSER_TAB_CSS": {
-          "since": "2.76"
+          "since": "2.90"
         },
         "browserBridge": {
-          "since": "2.76"
+          "since": "2.90"
         },
         "browserTabs": {
-          "since": "2.77"
+          "since": "2.90"
         },
         "claimTab": {
-          "since": "2.77"
+          "since": "2.90"
         },
         "mountBrowserTab": {
-          "since": "2.76"
+          "since": "2.90"
         },
         "tabName": {
-          "since": "2.76"
+          "since": "2.90"
         }
       },
       "types": {
         "BrowserBridge": {
-          "since": "2.76"
+          "since": "2.90"
         },
         "BrowserNews": {
-          "since": "2.76"
+          "since": "2.90"
         },
         "BrowserTabHandle": {
-          "since": "2.76"
+          "since": "2.90"
         },
         "TabSource": {
-          "since": "2.76"
+          "since": "2.90"
         },
         "WebTab": {
-          "since": "2.76"
+          "since": "2.90"
         }
       }
     },
@@ -1272,6 +1319,9 @@
         "askTransitions": {
           "since": "2.0",
           "stability": "provisional"
+        },
+        "asksYou": {
+          "since": "2.90"
         },
         "attentionOrder": {
           "since": "2.0"
@@ -1616,7 +1666,7 @@
           "since": "2.0"
         },
         "fileRows": {
-          "since": "2.86",
+          "since": "2.90",
           "stability": "provisional"
         },
         "isFolded": {
@@ -1650,7 +1700,7 @@
           "since": "2.0"
         },
         "splitRows": {
-          "since": "2.86",
+          "since": "2.90",
           "stability": "provisional"
         },
         "spotSelector": {
@@ -1660,7 +1710,7 @@
           "since": "2.0"
         },
         "wordRanges": {
-          "since": "2.86",
+          "since": "2.90",
           "stability": "provisional"
         }
       },
@@ -1676,7 +1726,7 @@
           "since": "2.0"
         },
         "CharRange": {
-          "since": "2.86",
+          "since": "2.90",
           "stability": "provisional"
         },
         "DiffFile": {
@@ -1693,11 +1743,11 @@
           "since": "2.0"
         },
         "Row": {
-          "since": "2.86",
+          "since": "2.90",
           "stability": "provisional"
         },
         "SplitRow": {
-          "since": "2.86",
+          "since": "2.90",
           "stability": "provisional"
         }
       }
@@ -1760,11 +1810,11 @@
           "stability": "provisional"
         },
         "BoardMsg": {
-          "since": "2.84",
+          "since": "2.90",
           "stability": "provisional"
         },
         "ChangeMsg": {
-          "since": "2.84",
+          "since": "2.90",
           "stability": "provisional"
         },
         "FromPage": {
@@ -2147,7 +2197,7 @@
       "runtime": "browser",
       "values": {
         "APP_GROUP": {
-          "since": "2.87",
+          "since": "2.90",
           "stability": "provisional"
         },
         "COMMANDS": {
@@ -2181,7 +2231,7 @@
           "stability": "provisional"
         },
         "isAppCommand": {
-          "since": "2.87",
+          "since": "2.90",
           "stability": "provisional"
         },
         "keymapSheetHtml": {
@@ -2213,7 +2263,7 @@
           "stability": "provisional"
         },
         "Focus": {
-          "since": "2.87",
+          "since": "2.90",
           "stability": "provisional"
         },
         "KeyPress": {
@@ -2259,7 +2309,7 @@
           "stability": "provisional"
         },
         "commandUrl": {
-          "since": "2.92",
+          "since": "2.90",
           "stability": "provisional"
         },
         "declaredLayout": {
@@ -2298,6 +2348,9 @@
           "since": "2.0",
           "stability": "provisional"
         },
+        "heldIn": {
+          "since": "2.88"
+        },
         "isCommand": {
           "since": "2.0",
           "stability": "provisional"
@@ -2324,7 +2377,7 @@
           "stability": "provisional"
         },
         "leavesOf": {
-          "since": "2.96"
+          "since": "2.90"
         },
         "lineId": {
           "since": "2.0",
@@ -2380,8 +2433,10 @@
           "since": "2.0"
         },
         "regionsOf": {
-          "since": "2.47",
-          "stability": "provisional"
+          "since": "2.47"
+        },
+        "runActionOn": {
+          "since": "2.89"
         },
         "runCommandWith": {
           "since": "2.0",
@@ -2411,7 +2466,7 @@
           "since": "2.54"
         },
         "startedUrl": {
-          "since": "2.94"
+          "since": "2.90"
         },
         "usableConfigLayout": {
           "since": "2.0"
@@ -2427,7 +2482,7 @@
           "since": "2.0"
         },
         "windowLayoutOf": {
-          "since": "2.96"
+          "since": "2.90"
         },
         "withFolded": {
           "since": "2.47",
@@ -2472,7 +2527,7 @@
           "stability": "provisional"
         },
         "PartLeaf": {
-          "since": "2.96"
+          "since": "2.90"
         },
         "Ranked": {
           "since": "2.0"
@@ -2486,19 +2541,19 @@
           "stability": "provisional"
         },
         "ViewLeaf": {
-          "since": "2.96"
+          "since": "2.90"
         },
         "WinLeaf": {
-          "since": "2.96"
+          "since": "2.90"
         },
         "WinNode": {
-          "since": "2.96"
+          "since": "2.90"
         },
         "WinPath": {
-          "since": "2.96"
+          "since": "2.90"
         },
         "WindowLayout": {
-          "since": "2.96"
+          "since": "2.90"
         }
       }
     },
@@ -2713,6 +2768,10 @@
           "since": "2.16",
           "stability": "provisional"
         },
+        "PaletteContext": {
+          "since": "2.88",
+          "stability": "provisional"
+        },
         "PaletteGroup": {
           "since": "2.0",
           "stability": "provisional"
@@ -2730,15 +2789,15 @@
       "runtime": "browser",
       "values": {
         "BRIEF_CHOICES": {
-          "since": "2.89",
+          "since": "2.90",
           "stability": "provisional"
         },
         "PREF_GROUPS": {
-          "since": "2.89",
+          "since": "2.90",
           "stability": "provisional"
         },
         "PREF_SECTIONS": {
-          "since": "2.88",
+          "since": "2.90",
           "stability": "provisional"
         },
         "alertsBody": {
@@ -2894,11 +2953,11 @@
       "runtime": "browser",
       "values": {
         "branchPlaceholder": {
-          "since": "2.85",
+          "since": "2.90",
           "stability": "provisional"
         },
         "callsignRefusal": {
-          "since": "2.85",
+          "since": "2.90",
           "stability": "provisional"
         },
         "closedIn": {
@@ -2909,11 +2968,11 @@
           "stability": "provisional"
         },
         "cutNameOf": {
-          "since": "2.85",
+          "since": "2.90",
           "stability": "provisional"
         },
         "cutWhy": {
-          "since": "2.85",
+          "since": "2.90",
           "stability": "provisional"
         },
         "defaultWhere": {
@@ -2921,11 +2980,11 @@
           "stability": "provisional"
         },
         "effortsOn": {
-          "since": "2.85",
+          "since": "2.90",
           "stability": "provisional"
         },
         "formFields": {
-          "since": "2.85",
+          "since": "2.90",
           "stability": "provisional"
         },
         "hireBlocked": {
@@ -2933,15 +2992,15 @@
           "stability": "provisional"
         },
         "joinable": {
-          "since": "2.85",
+          "since": "2.90",
           "stability": "provisional"
         },
         "modelNote": {
-          "since": "2.85",
+          "since": "2.90",
           "stability": "provisional"
         },
         "promptPlaceholder": {
-          "since": "2.85",
+          "since": "2.90",
           "stability": "provisional"
         },
         "shellPlaces": {
@@ -2958,9 +3017,15 @@
         "spawnIn": {
           "since": "2.79"
         },
+        "spawnSource": {
+          "since": "2.85"
+        },
         "spawnSummaryHtml": {
-          "since": "2.85",
+          "since": "2.90",
           "stability": "provisional"
+        },
+        "startedFrom": {
+          "since": "2.85"
         },
         "wireSpawn": {
           "since": "2.0"
@@ -2968,7 +3033,7 @@
       },
       "types": {
         "FormField": {
-          "since": "2.85",
+          "since": "2.90",
           "stability": "provisional"
         },
         "ShellPlace": {
@@ -2986,12 +3051,15 @@
         "SpawnShell": {
           "since": "2.79"
         },
+        "SpawnSource": {
+          "since": "2.85"
+        },
         "Spawning": {
           "since": "2.0",
           "stability": "provisional"
         },
         "Where": {
-          "since": "2.85",
+          "since": "2.90",
           "stability": "provisional"
         }
       }
@@ -3053,16 +3121,22 @@
         "mountTermView": {
           "since": "2.0"
         },
+        "sessionIo": {
+          "since": "2.88"
+        },
+        "shellIo": {
+          "since": "2.88"
+        },
         "termHandlers": {
-          "since": "2.84",
+          "since": "2.90",
           "stability": "provisional"
         },
         "termOpening": {
-          "since": "2.84",
+          "since": "2.90",
           "stability": "provisional"
         },
         "terminalBytes": {
-          "since": "2.84",
+          "since": "2.90",
           "stability": "provisional"
         },
         "terminalFont": {
@@ -3079,11 +3153,11 @@
           "stability": "provisional"
         },
         "TermEffect": {
-          "since": "2.84",
+          "since": "2.90",
           "stability": "provisional"
         },
         "TermEvent": {
-          "since": "2.84",
+          "since": "2.90",
           "stability": "provisional"
         },
         "TermFont": {
@@ -3103,6 +3177,12 @@
         },
         "TermViewIo": {
           "since": "2.0"
+        },
+        "TowerIo": {
+          "since": "2.88"
+        },
+        "Xterm": {
+          "since": "2.89"
         }
       }
     },
@@ -3228,7 +3308,7 @@
           "since": "2.0"
         },
         "hostTrees": {
-          "since": "2.92",
+          "since": "2.90",
           "stability": "provisional"
         },
         "itemFile": {
@@ -3318,15 +3398,21 @@
         "rowsMatching": {
           "since": "2.71"
         },
+        "sayAnswering": {
+          "since": "2.90"
+        },
         "settledHtml": {
           "since": "2.0"
         },
+        "traysInOrder": {
+          "since": "2.85"
+        },
         "treeMount": {
-          "since": "2.92",
+          "since": "2.90",
           "stability": "provisional"
         },
         "treeOf": {
-          "since": "2.92",
+          "since": "2.90",
           "stability": "provisional"
         },
         "typeAtCaret": {
@@ -3346,15 +3432,18 @@
         },
         "withIcons": {
           "since": "2.0"
+        },
+        "writeSince": {
+          "since": "2.89"
         }
       },
       "types": {
         "Act": {
-          "since": "2.92",
+          "since": "2.90",
           "stability": "provisional"
         },
         "Acts": {
-          "since": "2.92",
+          "since": "2.90",
           "stability": "provisional"
         },
         "Bus": {
@@ -3374,7 +3463,7 @@
           "since": "2.0"
         },
         "HostedTree": {
-          "since": "2.92",
+          "since": "2.90",
           "stability": "provisional"
         },
         "IconName": {
@@ -3422,7 +3511,7 @@
           "stability": "provisional"
         },
         "Render": {
-          "since": "2.92",
+          "since": "2.90",
           "stability": "provisional"
         },
         "Tab": {
@@ -3432,23 +3521,23 @@
           "since": "2.0"
         },
         "Tone": {
-          "since": "2.92",
+          "since": "2.90",
           "stability": "provisional"
         },
         "TreeCtx": {
-          "since": "2.92",
+          "since": "2.90",
           "stability": "provisional"
         },
         "TreeDrawn": {
-          "since": "2.92",
+          "since": "2.90",
           "stability": "provisional"
         },
         "TreeEvent": {
-          "since": "2.92",
+          "since": "2.90",
           "stability": "provisional"
         },
         "TreePart": {
-          "since": "2.92",
+          "since": "2.90",
           "stability": "provisional"
         },
         "Upload": {
@@ -3473,11 +3562,11 @@
           "since": "2.0"
         },
         "GENERIC_FACES": {
-          "since": "2.89",
+          "since": "2.90",
           "stability": "provisional"
         },
         "PREFS_DEFAULT": {
-          "since": "2.88",
+          "since": "2.90",
           "stability": "provisional"
         },
         "VIEWER_DEFAULT": {
@@ -3488,11 +3577,11 @@
           "since": "2.0"
         },
         "computedColor": {
-          "since": "2.91",
+          "since": "2.90",
           "stability": "provisional"
         },
         "computedColors": {
-          "since": "2.91",
+          "since": "2.90",
           "stability": "provisional"
         },
         "readViewer": {
@@ -3514,7 +3603,7 @@
       },
       "types": {
         "ComputedColors": {
-          "since": "2.91",
+          "since": "2.90",
           "stability": "provisional"
         },
         "DocColumn": {

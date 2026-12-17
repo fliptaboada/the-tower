@@ -79,7 +79,7 @@ its floor's preferred one.
 | `user.name` | The name the user's review notes are signed with: text with no `·`, no line break and no space at either end. | `user` |
 | `editor` | How the tower opens things in the user's editor, three argv templates: `window` opens `{dir}` in a new window, `open` opens `{path}` (a file or folder), `goto` opens `{path}` at `{line}`. Set all three or none. | VS Code's `code` |
 | `callsigns` | The names workers are called by, the same on every floor: each an upper case letter, then upper case letters and digits, none twice. A list replaces the tower's names; `{"names": [...], "mode": "add"}` adds yours to them, a name already among them taken once (`mode` is `"replace"` when left out). Read when a worker starts: a change names new workers only. | the tower's list |
-| `renderers` | Renderers served at `/r/<name>/`, by name: `root`, the absolute directory of its built files; `entry`, its page in it (`index.html` unless set); `settings`, its own configuration, passed through unread; `theme`, the id (`<provides>/<name>`) of a theme an accepted extension offers it, which its pages load after their own (unset: the renderer's own look; `tower config check` names an id nothing offers); `themes`, the absolute paths of stylesheets its pages load after that theme, each outweighing the renderer's rules whatever its selectors weigh (see [docs/extending/renderers.md](extending/renderers.md#write-a-theme)); `layout`, the default arrangement of its regions, by region id (`order`, `hidden`, `open`, `options`; and for what extensions contribute, `pinned` and `unpinned` ids, an `overflow` form among the region's `overflows`, the budgets `lines`, `badges`, `actions` and `views`, and `onScreen`; for a region of arity `all`, `folded`), over its own `renderer.json`'s and under the viewer's, each view's `options` checked against its manifest's and the rest against the regions that read them (see [docs/extending/regions.md](extending/regions.md#when-a-region-is-full)). A new name adds a renderer; `page`, `week`, `tower3d`, `doc`, `phone` or the name of a renderer an extension contributes overrides its fields, so `settings` alone sets an extension's renderer's (an entry with no `root` over nothing serves nothing, and `tower config check` warns of it). | the built-ins and the extensions' |
+| `renderers` | Renderers served at `/r/<name>/`, by name: `root`, the absolute directory of its built files; `entry`, its page in it (`index.html` unless set); `settings`, its own configuration, passed through unread; `theme`, the id (`<provides>/<name>`) of a theme an accepted extension offers it, which its pages load after their own (unset: the renderer's own look; `tower config check` names an id nothing offers); `themes`, the absolute paths of stylesheets its pages load after that theme, each outweighing the renderer's rules whatever its selectors weigh (see [docs/extending/renderers.md](extending/renderers.md#write-a-theme)); `layout`, the default arrangement of its regions, by region id (`order`, `hidden`, `open`, `options`; and for what extensions contribute, `pinned` and `unpinned` ids, an `overflow` form among the region's `overflows`, the budgets `lines`, `badges`, `actions` and `views`, and `onScreen`; for a region of arity `all`, `folded`), over its own `renderer.json`'s and under the viewer's, each view's `options` checked against its manifest's and the rest against the regions that read them (see [docs/extending/regions.md](extending/regions.md#when-a-region-is-full)). A new name adds a renderer; `page`, `week`, `doc` or the name of a renderer an extension contributes overrides its fields, so `settings` alone sets an extension's renderer's (an entry with no `root` over nothing serves nothing, and `tower config check` warns of it). | the built-ins and the extensions' |
 | `renderer` | The renderer `/` opens, by name. | `page` |
 | `worktrees` | How the tower cuts worktrees: see [Worktrees](#worktrees). A project's own win per key. | |
 | `hiring` | How far `tower hire` goes: see [Hiring](#hiring). A project's own win per key. | |
@@ -144,7 +144,7 @@ Each project is a floor. Its sessions start in the hub; the repos are the other 
 
 `runtimes` holds what serves one runtime's own harness, keyed by the runtime, at the top level and in each project.
 The tower runs `claude`, whose entry is required, and `opencode` (v2, tested on 2.2.5 to 2.4.5) and `codex` (the Codex
-CLI, tested on 0.174.0), whose entries turn them on: a spawn of a runtime the config leaves out is refused. `env` stays at the top level, since it reaches every session.
+CLI, tested on 0.174.0 to 0.177.3), whose entries turn them on: a spawn of a runtime the config leaves out is refused. `env` stays at the top level, since it reaches every session.
 
 | Key | Takes | Unset |
 |---|---|---|
@@ -208,7 +208,7 @@ it was an extension.
 
 `"extensions": { "quota": { "off": true } }` turns it off: the limits then refresh only during sessions' turns. How it
 stands (its last read, why it failed, when it reads next) is the board's `x.quota`, the default command's with every
-command's in `commands`, drawn under the limits in both renderers (Tower 3D draws the default command's), in `tower x quota probes` and in `tower doctor` (its check, `quota/reading`); its latest reads are at
+command's in `commands`, drawn under the limits in both renderers by the extension's view `quota/probe` (Tower 3D draws the default command's), in `tower x quota probes` and in `tower doctor` (its check, `quota/reading`); its latest reads are at
 `GET /quota/reads`. A press of "read now" in either renderer, `tower x quota read-now` or
 `POST /quota/read-now` reads at once, each command at most once a minute: `{ "command": "work" }` reads one, and left
 out it reads every command in turn. The old spelling, `"probes": { "quota": { "off": true } }`, is refused since
@@ -290,7 +290,9 @@ the config's on every floor where the extension is on, and `projects.<p>.capabil
 
 A collection is a kind of file a floor keeps in the system root, `collections/<project>/<collection>/<item>`, declared
 by id with a `label` (the name it is shown by) and an optional `description` (what it is for, in a sentence or two,
-shown to the user and the workers wherever it is listed). Workers add items with `tower keep <collection>` and see their counts and latest items with `tower kept`, and every item of one with `tower kept <collection>`, and delete items with `tower unkeep <tag>...` only when the user said to, for those items. The bundled
+shown to the user and the workers wherever it is listed). `"palette": true` lists its items in the palette (⌘K) by
+title, as drafts' are. `order`, a number, sorts its tray among the floor's in the sidebar: the lowest first, those with
+none after; drafts, reviews and policies are 1, 2 and 3, and your layout of `floor.trays` outweighs it. Workers add items with `tower keep <collection>` and see their counts and latest items with `tower kept`, and every item of one with `tower kept <collection>`, and delete items with `tower unkeep <tag>...` only when the user said to, for those items. The bundled
 extensions declare three. `reviews`, one review thread per checkout, written only through `tower x reviews note`, is
 declared by the bundled reviews extension, owned, on every floor where its capability is on: a `reviews` entry here
 overrides its `label` and `description`, and a floor with `capabilities.reviews.off` keeps the collection only where a config entry declares it, as a plain one. `tower init` writes no entry, so a first config has the collection only where the capability is on.
@@ -299,7 +301,7 @@ what a policy holds), is declared by the bundled policies extension, on every fl
 `policies` entry here overrides its `label` and `description`, and a floor with `capabilities.policies.off`, where nothing
 runs on a schedule, keeps the collection only where a config entry declares it, as a plain one. `drafts`, prompts
 waiting to start a worker or be sent to one, is declared by the bundled drafts extension, on every floor where its
-capability is on: a `drafts` entry here overrides its `label` and `description`, and a floor with
+capability is on: a `drafts` entry here overrides its `label`, `description`, `palette` and `order`, and a floor with
 `capabilities.drafts.off` keeps the collection only where a config entry declares it, as a plain one. A floor keeping `games` shows each item as an arcade cabinet in
 Tower 3D. An extension may also declare a tower-wide collection, kept for every floor alike under
 `collections/_tower/<collection>/` (which is why `_tower` is never a floor's id): a config entry of the same id, for
@@ -364,7 +366,7 @@ Modifiers match exactly: `Alt+J` doesn't fire on ⌥⇧J. Where a chord fires is
 | `settings` (the settings dialog, the palette's Settings…) | global | none |
 | `theme` (the settings dialog at Appearance, the palette's Theme…) | global | none |
 | `help` (the `?` sheet) | global | `?` |
-| `spawn` (the new-worker form on the floor in focus, or on the draft in focus) | global | none |
+| `spawn` (the new-worker form on the floor in focus, or on the text of the kept item, document or answer in focus) | global | none |
 | `send-home` (send the selected worker home with every worker under it that runs, or let it go when it is stranded, asked first) | global | `Alt+W` |
 | `spawn-pick` (the floors, picked by typing a name, then the new-worker form on the one picked) | global | none |
 | `pane-terminal`, `pane-brief`, `pane-changes` | global | `Ctrl+Shift+1` … `Ctrl+Shift+3` |

@@ -21,7 +21,9 @@ What the schema leaves to say:
 - `on`: `item.*` is every collection's item and `collection.<id>` one collection alone (the drafts editor is on
   `item.drafts` and on `collection.drafts`, a new draft); a collection's view draws a `+` for a view on it alone.
 - `options`: `tower config check` holds the config's layout to its schema.
-- `regions`: one id has one meaning: two extensions declaring it with other fields are both refused. A declared
+- `regions`: a view that asks the kit for a region names it in its own `regions`, a renderer's region included (a worker
+  view of yours and `card.panes`), and the manifest's `regions` declares it: a view that doesn't is offered inside itself
+  where it fits. One id has one meaning: two extensions declaring it with other fields are both refused. A declared
   region's default `layout` (`order`, `hidden`, each view's `options`) is the bottom layer, under the renderer's
   `renderer.json`, the config's and the viewer's (`layoutOf` and `declaredLayout` in `/lib/layout.js`). Pins, the form
   and budgets are the user's: a manifest naming them is refused. An extension lays out only its own regions: a layout
@@ -62,7 +64,8 @@ location leaves or its subject leaves the board. The rules a view keeps:
   inside it. What it keeps in the viewer's record (a dismissal) goes through `tower.store.set`.
 
 A view whose module doesn't load, lacks its export, throws or hasn't mounted in 10 s is one line where it would draw,
-and the page goes on.
+of class `view-failed`, whose look is the renderer's, and the page goes on. What it threw is reported to the page (`reportError`, since 2.88), so the console has its stack:
+an error in a renderer's own fill, called by the view, is drawn under the view's name, and the stack says whose it is.
 
 **Tree views** draw in every renderer, a native one included. The module exports `render(subject, { board, state,
 settings })`, which returns a tree of parts as plain data (`TreePart` in `/lib/view.js`): `stack` (lined up across by
@@ -100,7 +103,8 @@ while a `.js` one's own imports keep the copy loaded first.
 
 **The core's views** are modules too, served at `/x/tower/<name>.js`, each an entry of `viewsOf(board)` in
 `/lib/layout.js` (the core's first) with its `module`, `export` and `needs`: a renderer whose kit lends those hosts it
-as it hosts any extension's.
+as it hosts any extension's. A view is never offered in a region it declares itself (`regions`), so a worker's tabs
+don't list the worker view (since 2.88).
 
 **Trays.** A floor's collections are drawn in `floor.trays`, a region on the collection at `row` scale, once per
 collection. `tower/tray` draws any collection; an extension draws its own collection's tray with a view on
@@ -118,8 +122,9 @@ there. Glance's `strip` is one: a worker's context and a button that asks where 
 what the renderer owes it (each board to `update`, `visible`, `close`, the element and its look):
 
 ```js
+const me = await tower.renderer()            // your renderer.json, and what the config says of it
 const host = viewHost({
-  tower, board: () => latest, views: () => viewsOf(latest), layout: () => layoutNow, declared: () => myRegions,
+  tower, board: () => latest, views: () => viewsOf(latest), layout: () => layoutNow, declared: () => regionsOf(latest, me),
   kit: ['region', 'toast'],                  // your renderer.json's kit: a view needing more isn't offered
   lent: { toast },                           // the kit members you have; one left out throws naming itself if called
   fills: { contributions: drawMyContributions }, // the regions you draw your way; `tabs` if you declare a tabs region
@@ -128,9 +133,70 @@ const hosted = host.mountView(view, el, subject, { scale: 'pane', options: {} })
 const region = host.region(el, 'lines.acts', subject, {})                        // the one the layout picks
 ```
 
+`regionsOf` of `/lib/layout.js` is your regions and those extensions declare for their own views. A view that asks for a
+region not among them has nothing drawn there, and goes on.
+
+A view mounted inside html your renderer writes again must not be written over. `host.slots(id)` (since 2.84) places a
+region there, once per subject:
+
+```js
+const feet = host.slots('limits.foot')
+morph(panel, board.limits.map((l) => limitsHtml(l) + feet.slotHtml(limitsSubject(l))).join('')) // on each draw
+feet.place(panel, board.limits.map(limitsSubject))                                              // on each board
+```
+
+`slotHtml` is the region's place in your html, which `morph` of `/lib/morph.js` leaves whole, and nothing while the
+region offers no view; `place` mounts each subject's region in its place, updates those already there and closes those
+whose place is gone.
+
+**Times.** A view draws how long ago something was as an empty `<span data-since="<ms>">`, for your renderer to fill:
+`writeSince(root, now)` of `/lib/view.js` (since 2.89) does, after each draw of yours and every second. `now` is your clock,
+so it can stand still while the board is stale:
+
+```js
+let staleAt
+const tick = () => writeSince(document, staleAt ?? Date.now())
+tower.onBoardError(() => void (staleAt ??= Date.now()))
+tower.subscribe((board) => { staleAt = undefined; draw(board); tick() })
+setInterval(tick, 1000)
+```
+
+A view may redraw between your ticks, and its times come back on the next.
+
 Modules are imported by their whole address, so a host works in a classic script framed at an opaque origin.
 `ask(text, verb)` in `/lib/chrome.js` is a confirm dialog for any renderer (lend it as `confirm: ask`), and `asking()`
 says whether it waits, so your keys stand back.
+
+**Where a view's element stands.** A view at `pane` scale wants an element of a set height that is a flex column, in a
+parent with `position: relative`: `tower/terminal` fills the nearest positioned parent, and the whole page where there
+is none. The place a worker view marks for its tabs' views (`data-holds="views"`) is positioned, so a tab's element
+fills it:
+
+```css
+.main { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; } /* the main pane's view */
+.tab-body { position: absolute; inset: 0; display: flex; flex-direction: column; }           /* a tab's, in that place */
+.tab-body[hidden] { display: none; }
+```
+
+**What the core's views ask of `run` and `display`.** A view gets no answer it can draw when your kit does nothing, so
+its button looks dead. Answer each of these:
+
+| Call | Made by | What it asks |
+|---|---|---|
+| `run('pane-terminal', card)` | the worker view's "Open terminal", while the worker waits on an answer and its tab shown isn't where it is answered | open the worker's terminal, the tab of `tower/terminal` |
+| `run('spawn', on)` | the skyline, on a floor; the drafts editor, on a draft | open your new-worker form on `on.project`, filled from `on` (`spawnSource`) |
+| `run('<cap>/<name>', on)` | any view | run an extension's action: `runActionOn(board, name, on, kit)` of `/lib/layout.js` (since 2.89) finds it, confirms a destructive one and runs it |
+| `display('board')` | the worker view's ✕, with no `view` | show whatever your page shows with no worker open |
+| `display(subject)` | any view | show the subject; one below a worker, hand to the worker view's `show` |
+| `display(subject, { view })` | the Brief's composer, with `tower/terminal`; the worker view's "Open Brief", with `tower/brief`; Stats, a collection's, an item's and a shelf entry's own ways on; extensions' trays and commands | show it in that view, whatever the subject: for a worker, open that view's tab; on the board, that view in place of your page with no worker open |
+
+`spawn` and `pane-terminal` are commands of the tower's keymap, the only two its views run.
+
+**A tab's words.** `host.tabWords(view, subject)` of your `viewHost` (since 2.88) says what the
+tab of a view not mounted yet says: its words, `undefined` for no tab there now, or `'waiting'` until its module has
+arrived. `host.onArrival(fn)` tells when to ask again, as a module arrives or breaks importing, and answers with what stops it. One that breaks, or whose
+`tab` throws, has a tab with nothing to say, so one broken view never holds the others back. Once mounted, the view says
+its own: `tab()` of what `mountView` returned.
 
 **The worker view.** `tower/card` on a card draws its head and declares `card.panes`, its tabs. A tabs region's tabs are
 (view, subject) pairs: the views on the card in the layout's `order`, then one per thing the worker showed, by the view
@@ -146,13 +212,30 @@ the app holds it: the tower page lists the app's tabs claimed `web:<card>/` (`br
 the app's (spike). The core's `tower/shown` is offered in `card.panes` too;
 the page's own layout hides it, and naming it in `card.panes`' `order` shows it again.
 
+**Answering a wait.** While its worker waits on a permission, a question, a plan or the trust screen, the Brief holds
+the form that answers it in its composer's place, with nothing for your renderer to write (since 2.90). The worker view
+draws its ask bar, with "Open Brief" and "Open terminal", only while the tab shown is not one that answers: a view of
+yours where the worker is answered says so with `sayAnswering(host, on)` of `/lib/view.js`, as it mounts, as its
+`visible` is told, and false as it closes. To draw the form elsewhere, `answerIn(el, { tower, terminal })` of
+`/lib/answer.js` runs it in an element of yours: `follow(card, wait)` it on every board, with the worker's entry of
+`board.waiting`, and style it with `answerCss` and `markdownCss`. `answerKind(card, wait)` is `undefined` where only the
+terminal answers.
+
 **Picked lines.** Lines picked in a worker's Changes are a `lines` subject (`linesSubject` in `/lib/board.js`), held
 only by the page that picked them. The Changes ask the kit for `lines.acts`, a region of commands and one view at `row`:
 a command `on: ["lines"]` runs on them, and a view `on: ["lines"]` is drawn there (`reviews/composer`). A view done with
 the lines dispatches a bubbling `done` event on its host, and the Changes let the pick go. Lines can be picked while
 the worker's checkout is live and something is offered on them. The viewer kinds (`lines`, `file`, `said`, `section`,
 `subsection`, `passage`, `settings`) are ones a view, a command or a region may be on; a fold on one is refused, since
-the board never carries the subject to fold.
+the board never carries the subject to fold. A command's `limits` take no fold either: the board carries them, with no
+place for an extension's part.
+
+**Under a command's limits.** A `limits` subject (`limitsSubject(entry)` in `/lib/board.js`, since 2.84) is one entry of
+`board.limits`: a command's rate limits, when they were read and its extra usage, `command` absent in a single-command
+system. The tower page draws `limits.foot` under each, at `row`, and Tower 3D at the end of its HUD's limits, the default
+command's, at `chip`; both draw every view offered. A view there that says how long ago or how soon words it again from
+`kit.now` on a timer of its own, since the board doesn't move with the clock, and clears the timer in `close`.
+[`extensions/quota`](../../extensions/quota/)'s `probe` is one to copy: a line and its "read now", at both scales.
 
 **The composer region.** At the foot of a worker's Brief the page asks the kit for `card.composer`, a region holding one
 view `on: ["card"]` at `row` scale: what writes to the worker. With none offered, or the layout hiding it, the Brief
@@ -182,6 +265,13 @@ offers a `list` view nowhere. An extension's own regions are `one` or `tabs`.
 offers each as "Open <label>". The view's `tab` export is the entry's tally. Its layout's `order`, `hidden`, `pinned`,
 `views` and `overflow` arrange it. A renderer of your own lists the entries with `placedEntries(placing, region)`, and
 `offeredIn` already applies `optIn`.
+
+**Leaving a region.** `optsOut` (since 2.84) on a view or a command names the regions it is not offered in though they
+would draw it, where its extension already has a way in: the policies view is on a floor, which its tray opens, so it
+names `floor.section` and the floor draws no second button for it. It hides that view or command alone, in every
+renderer with a region of that id, at the bottom of the layout (`declaredLayout`): a user whose layout names it in that
+region's `order` has it drawn, and so does a pin where the region pins what it is (a command in `board.sign`; not a view
+in `floor.section`, which `tower config check` refuses). The palette still offers it.
 
 **The settings dialog.** `tower/settings` is a core view in `board.dialog`, a tab per region it declares
 (`settings.appearance`, `settings.access`, `settings.alerts`, `settings.layout`, `settings.extensions`), each of arity
@@ -332,8 +422,8 @@ fact leaves the item kept and unannounced. `GET /extensions` lists each `chains`
 answer in fold order, `{cap, ok: true, answer}` or `{cap, ok: false, code, message}`, and the raising verb does what
 the hook's `failure` (`refuses` or `reported`) says with a failed one. An extension answers a hook by listing it in
 `answers` with `answers[<name>](payload, ctx)`; one that throws, answers off the schema or hasn't settled by the hook's
-deadline (10 s for `tower/spawn.gate`, 30 s for every other) is a failed answer and a `hook` problem, and what it
-answers later is ignored. The core's hooks (`tower/spawn.gate`, `tower/tidy.apply`, `tower/discard.record`,
+deadline (10 s for `tower/spawn.gate` and `tower/spawn.unsent`, 30 s for every other) is a failed answer and a `hook` problem, and what it
+answers later is ignored. The core's hooks (`tower/spawn.gate`, `tower/spawn.unsent`, `tower/tidy.apply`, `tower/discard.record`,
 `tower/discard.done`) are listed at `/schema` under `hooks`, each with its payload, answer, `description`, `combine`,
 `required`, `absent`, `field` and `deadline`. On a floor where no running extension answers a core hook with `absent`
 words, the core shows them as a badge on the floor (`cap: 'tower'`): with reviews off, "Discards refused" and
@@ -355,6 +445,17 @@ export default (ctx) => ({
   answers: { 'tower/spawn.gate': () => ((ctx.board().today.budget?.percentUsed ?? 0) > 95 ? { code: 'refused', message: 'the week is 95% spent' } : {}) },
 })
 ```
+
+**Started from, and unsent words** (since 2.85). A spawn may say what its prompt came from, `startedFrom: {subject,
+modifiedAt?}`: the key of a kept item, an answer, a document, and the version its text was read at. It is on the
+worker's card, through resumes, so a board trigger can act on what its extension owns. Wait for the worker to take the
+prompt (a conversation of its card has one), and act only while your item is at that version: one edited since holds
+words no worker has. Read it from `next` alone, and a worker that started while the tower was down counts on its return.
+
+`tower/spawn.unsent` is raised with the words of a new-worker form that closed without starting a worker, `{project,
+text, startedFrom?}`. An extension that offers to keep them answers where it put them, `{note?, item?}`, the note said
+to the user; `{}` keeps nothing. Every answerer is asked, so two that keep words both do. The bundled drafts extension
+does both.
 
 **Flows.** `tower flows` lists every core verb with the stages open to extensions, and `tower flows <verb> [--floor
 <project>]` prints its stages in order with who takes part there now: `open` (a hook, or a launch contributor),

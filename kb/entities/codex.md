@@ -4,8 +4,8 @@
   "name": "Codex",
   "summary": "The Codex CLI's TUI, the tower's third runtime: one session per worker in a real PTY, configured by -c overrides alone and read through hooks the tower declares and trusts per session.",
   "in": "tower",
-  "reviewed": "2026-12-16",
-  "refs": ["hub/src/shared/codex.ts#CODEX_TESTED", "hub/src/shared/launch-codex.ts", "hub/src/shared/launch-codex.ts#codexHookHash", "hub/src/codex.ts#codexModelsFact", "hub/src/shared/launch-codex.ts#skillsBlock", "hub/src/bridge/runtimes/codex.ts#normalizeCodex", "hub/src/bridge/runtimes/codex.ts#STATE", "hub/src/bridge/runtimes/codex-lines.ts#statedLine", "hub/src/bridge/runtimes/codex-asks.ts#codexAsks", "hub/src/bridge/board.ts#DECLARED", "hub/src/config-check.ts#codexPlugins", "hub/scripts/runtime-check.codex.scenarios.ts", "hub/test/codex.test.ts"],
+  "reviewed": "2026-12-17",
+  "refs": ["hub/src/shared/codex.ts#CODEX_TESTED", "hub/src/shared/launch-codex.ts", "hub/src/shared/launch-codex.ts#codexHookHash", "hub/src/codex.ts#codexModelsFact", "hub/src/shared/launch-codex.ts#skillsBlock", "hub/src/bridge/runtimes/codex.ts#normalizeCodex", "hub/src/bridge/runtimes/codex.ts#STATE", "hub/src/bridge/runtimes/codex-lines.ts#statedLine", "hub/src/bridge/runtimes/codex-asks.ts#codexAsks", "hub/src/bridge/runtimes/codex-asks.ts#readCodexDialog", "hub/src/bridge/status.ts#Ask", "hub/src/bridge/board.ts#DECLARED", "hub/src/config-check.ts#codexPlugins", "hub/scripts/runtime-check.codex.scenarios.ts", "hub/test/codex.test.ts"],
   "links": [
     { "to": "host-daemon", "verb": "posts to", "carries": "every hook event Codex raises, by the same curl command Claude's hooks use, on the hooks socket" }
   ]
@@ -60,9 +60,9 @@ the core composes the flag; the config's `argv` may ([[extensions]]).
 [[runtime-normalizers]]). Codex raises no hook before its first prompt: a session spawned without one has no
 conversation, and is read as at its prompt once its screen draws the empty composer (`composer.drawn`, read only
 while it boots). A positional prompt starts the conversation as Codex boots. Its `session_id` is its thread id, the
-conversation a resume continues. `UserPromptSubmit` opens a turn; a sampling `PostModelRequest` is a step, with its
-model and tokens (a compaction's request is the compaction's, and one an interrupt cuts short, `status: cancelled`
-with null usage, counts nothing); `Stop` ends the turn with its final answer;
+conversation a resume continues. `UserPromptSubmit` opens a turn. A sampling `PostModelRequest` gives the step and
+its model even when `token_usage` is null. That step leaves token totals and the last context reading unchanged.
+A compaction's request belongs to the compaction. `Stop` ends the turn with its final answer.
 `Interrupt` (Esc, or a denied permission) ends it idle, and the calls it cut off read abandoned in the Brief.
 `PreCompact` and `PostCompact` bound a compaction, manual or
 automatic. The models a spawn can name are those `codex debug models` lists, logged as a fact as each session starts
@@ -89,12 +89,25 @@ the ask is keyed by the call's tool and input, tied to the call in flight with t
 sandbox deciding as it runs); a denial ends the turn. A question is the
 question tool's own call (`request_user_input`), its dialog up while the call runs. Codex shows one dialog at a time
 and writes `state=blocked` once it shows, after the hook that asks, and another state only once it closes: that
-other state answers the oldest ask (`ask.closed`) as the user answers it, not as the allowed call ends, which can
-take minutes or never be reported. The call's `PostToolUse` answers it too, for an escape cut in two. Both are answered by keys
+other state answers the oldest ask that shows a dialog (`ask.closed`) as the user answers it, not as the allowed call
+ends, which can take minutes or never be reported. The call's `PostToolUse` answers it too, for an escape cut in two.
+A queued question draws no dialog, so no state ends its ask. Both are answered by keys
 ([`codexAsks`](ref:hub/src/bridge/runtimes/codex-asks.ts#codexAsks), [[ask-by-keys]]): a permission's "Yes, proceed"
 or its "No", never its "don't ask again", which writes a rule into the user's own Codex config and stays the
 terminal's; a denial takes no reason. A question's own answer is its notes on the "None of the above" Codex adds to
 every question; several questions are answered one after another, the last sending them all with no review.
+
+**Its queued questions.** Codex's other question tool, `request_user_input_async`, is the only one it lists to the
+model up front (seen on 0.177.4): its call returns at once, its questions wait in a line under the composer while the
+worker goes on, and Codex drops those left as the turn ends. The brief sends workers to the one that waits, or to end
+their turn with the question. One queued all the same is an ask: the worker waits on the user (`needs_input`) while
+its loop works beneath. Codex answers each question on its own, so each is read as a call of its own,
+`<call>-<index>`, and its ask is `queued` ([`Ask`](ref:hub/src/bridge/status.ts#Ask)): it outlives its call's result,
+until the prompt Codex submits as the reply names it, which is read as the answer and not as a prompt, or until the
+turn ends. An ask that stops the loop (a permission) comes before it. Answering opens the line by a key
+([`readCodexDialog`](ref:hub/src/bridge/runtimes/codex-asks.ts#readCodexDialog)). Known limits: a question skipped in
+the terminal raises no hook, so it reads as asked until the turn ends; one with no suggested answers, or scrolled, is
+answered in the terminal.
 
 **What it can't offer** ([`DECLARED`](ref:hub/src/bridge/board.ts#DECLARED)): no `watching` status; no rate limits; no messages between workers; no callsign in its TUI; no slash commands in the log (a worker starts on a skill by a sentence naming it); a model list that may
 miss the user's own providers (`modelList`); the commentary between tool calls, only the final

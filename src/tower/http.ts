@@ -63,7 +63,7 @@
  *                       core view or client reaches, transpiled alone with its imports as URLs, and each npm package one
  *                       imports, bundled as one module; every page gets one instance of each (src/tower/served.ts). At
  *                       `<url>.<hash>.js`, the text a renderer page's import map named, cached as immutable
- *   POST /spawn {project, cwd? | cut: {name?, branch?, base? | from}, model?, effort?, prompt?, by?, hire?} | /resume {id, conversation, prompt?} | /keys {id, data, by?}
+ *   POST /spawn {project, cwd? | cut: {name?, branch?, base? | from}, model?, effort?, prompt?, startedFrom?, by?, hire?} | /spawn/unsent {project, text, startedFrom?} | /resume {id, conversation, prompt?} | /keys {id, data, by?}
  *        | /resize {id, cols, rows} | /kill {id, by?}   relayed to the host; a `cut` first cuts (or forks) a worktree in every dir of the project
  *   POST /worktree/recut {project, name} | /worktree/prune {project, name} | /worktree/remove {project, name}
  *        | /worktree/discard {project, name, author, held}
@@ -106,10 +106,10 @@ import { platform } from '../platform.ts'
 import { thumbnailOf } from '../thumbnails.ts'
 import { itemPath, itemsIn, itemText, itemVersion } from '../collections.ts'
 import { readLanded } from '../landed.ts'
-import { originUrl } from '../machine.ts'
+import { originUrl, REPO } from '../machine.ts'
 import { fontFile, packageDir } from '../packages.ts'
 import { readPatterns } from '../patterns.ts'
-import { declaredOf, defaultRenderer, layoutReachOf, pickedThemeUrls, rendererFile, renderersOf, themeFile, themesOf, themesPicking, themeSheet, themeUrls, withLayoutProblems, type Themes } from '../renderers.ts'
+import { declaredOf, defaultName, defaultRenderer, layoutReachOf, pickedThemeUrls, rendererFile, renderersOf, themeFile, themesOf, themesPicking, themeSheet, themeUrls, withLayoutProblems, type Themes } from '../renderers.ts'
 import { CLI_REGIONS } from '../shared/regions.ts'
 import { API_VERSION, apiError, ApiError as ApiErrorSchema, CALLER_HEADERS, ERROR_STATUS, HOOK_DEADLINE, HOOKS, isApiError, ITEM_ID, QUERIES, refusal, TRANSPORT, VERBS, VIEWER_ID, VIEWER_RENDERER, type ApiError, type ErrorCode, type Query, type RouteInput } from '../shared/api.ts'
 import { FLOWS } from '../shared/flows.ts'
@@ -121,7 +121,7 @@ import { jobsNow } from '../bridge/jobs.ts'
 import type { JobStream } from '../shared/jobs.ts'
 import { designCss, fonts } from '../shared/design.ts'
 import { MANIFEST_SCHEMA, qualifiedOf, tooDeep, type Caller, type Deprecated } from '../shared/extensions.ts'
-import { bundledClient, clientSource } from '../extensions.ts'
+import { bundledClient, clientSource, isBundledDir } from '../extensions.ts'
 import { fileVersions } from '../file-versions.ts'
 import { placedOn } from '../bridge/board.ts'
 import { briefConfig, callsignsOf, ConfigError, outsideProject, projectDirs, sessionDirs, shelfItem, towerHosts, worktreeName, type Config, type Project, type LogEvent, type Renderer, type SessionLog, type ShelfEntry } from '../shared/model.ts'
@@ -137,7 +137,7 @@ import { landingOf, WorktreeError } from '../worktrees.ts'
 import { errorOf, OK, type Answer } from './answers.ts'
 import { DispatchResource } from './dispatch.ts'
 import { collectionItems, collectionOn, contributedTo, floorShelf } from '../bridge/stores.ts'
-import { contributedRenderers, offeredThemes } from '../bridge/extensions.ts'
+import { contributedRenderers, heldRenderers, offeredThemes } from '../bridge/extensions.ts'
 import type { ExtensionsResource } from './extensions.ts'
 import type { PublisherResource } from './publisher.ts'
 import type { ScreensResource } from './screens.ts'
@@ -636,7 +636,7 @@ export const httpServer = defineResource({
 
     /** `/`: the configured renderer, at its own URL, so its files resolve below its root. */
     const home = (res: http.ServerResponse, query: string) =>
-      withConfig(res, (config) => res.writeHead(302, { location: `/r/${defaultRenderer(config, renderersOf(config, contributedRenderers(extensions.accepted()))).name}/${query}`, ...FRESH }).end())
+      withConfig(res, (config) => res.writeHead(302, { location: `/r/${defaultRenderer(config, renderersOf(config, contributedRenderers(extensions.accepted())), heldRenderers(extensions.refused())).name}/${query}`, ...FRESH }).end())
 
     /** A declared renderer: trusted like the tower page, at the tower's origin, so `/tower.js` calls the routes directly. */
     const rendered = (req: http.IncomingMessage, res: http.ServerResponse, name: string, file: string | undefined, query: string) =>
@@ -644,11 +644,14 @@ export const httpServer = defineResource({
         const renderers = renderersOf(config, contributedRenderers(extensions.accepted()))
         const renderer = renderers.find((r) => r.name === name)
         const built = renderers.filter((r) => r.available).map((r) => `<a href="/r/${esc(r.name)}/">${esc(r.name)}</a>`).join(', ')
+        const held = heldRenderers(extensions.refused())
+        if (!renderer && Object.hasOwn(held, name)) return htmlPage(res, ERROR_STATUS.unavailable, problemPage(`The renderer "${name}" isn't served`, held[name].why.replace(/^./, (c) => c.toUpperCase()), `What to do: ${esc(held[name].fix)}. Then reload this page, or open one that is built: ${built}.`))
         if (!renderer) return htmlPage(res, ERROR_STATUS.not_found, problemPage(`No renderer "${name}"`, `The renderers are ${renderers.map((r) => r.name).join(', ')}`, `Declare it in <code>renderers</code> in <code>${esc(paths.config)}</code>, or open one that is built: ${built}.`))
         if (file === undefined) return res.writeHead(302, { location: `/r/${name}/${query}`, ...FRESH }).end()
         if (!renderer.available) {
           const entry = path.join(renderer.root, renderer.entry)
-          return htmlPage(res, ERROR_STATUS.unavailable, problemPage(`${name} isn't built`, `${entry} doesn't exist`, `Build the renderer into its root and reload this page, or open one that is built: ${built}.`))
+          const how = isBundledDir(renderer.root) ? `Run <code>npm run build</code> in <code>${esc(REPO)}</code>` : 'Build the renderer into its root'
+          return htmlPage(res, ERROR_STATUS.unavailable, problemPage(`${name} isn't built`, `${entry} doesn't exist`, `${how} and reload this page, or open one that is built: ${built}.`))
         }
         const full = rendererFile(renderer, file || renderer.entry)
         if (!full || !statSync(full, { throwIfNoEntry: false })?.isFile()) return fail(res, 'not_found', `The renderer "${name}" serves no "${file}"`)
@@ -784,12 +787,12 @@ export const httpServer = defineResource({
       return sendBody(req, res, 200, { 'content-type': 'text/javascript', ...FRESH, ...ANY_ORIGIN }, await clientModule(source))
     }
 
-    /** Every renderer, and the one `/` opens. */
+    /** Every renderer, and the name of the one `/` opens, which says so itself when nothing serves that name. */
     function renderersRead(): ReadReply {
       const config = readConfig()
       const renderers = renderersOf(config, contributedRenderers(extensions.accepted()))
       const reach = layoutReachOf(extensions.accepted().map((a) => a.manifest))
-      return json({ default: defaultRenderer(config, renderers).name, renderers: withLayoutProblems(renderers, reach) } satisfies Reads['renderers'])
+      return json({ default: defaultName(config), renderers: withLayoutProblems(renderers, reach) } satisfies Reads['renderers'])
     }
 
     /** An `html` or `item` entry's page run as a renderer of its own: at the tower's origin, so `/tower.js` calls the routes directly. */

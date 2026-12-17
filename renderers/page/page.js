@@ -1,15 +1,15 @@
 import { attending, attendNext, watchedIn } from '/lib/attend.js'
-import { boardSubject, callOf, can, cardSubject, noLongerOffered, offeredCall, parentOf, projectOfKey, runVerb, sentHome, shownSubject, subjectAt } from '/lib/board.js'
+import { boardSubject, callOf, can, cardSubject, limitsSubject, noLongerOffered, offeredCall, parentOf, projectOfKey, runVerb, sentHome, shownSubject, subjectAt } from '/lib/board.js'
 import { briefCss } from '/lib/brief.js'
 import { CAPABILITIES } from '/lib/capabilities.js'
-import { addedTidyOf, ATTENTION_MEANS, ATTENTION_NAME, attentionOrder, boardErrorTitle, untestedHtml, discardAsk, discardedLine, DISMISS_TITLE, heededAsks, heededWaits, heldActions, HOST_ATTENTION, HOST_MEANS, HOST_NAME, hostState, isAsk, keptLine, killShellAsk, letGoAsk, letGoneLine, loudest, neighboursIn, nextAttended, offDutyVerb, ON_DUTY_MEANS, reapAsk, resumeAllAsk, resumeStranded, sendHomeAsk, shownKey, SOUNDS, strandedOf, tidiedLine, tidyAllAsk, verbLabel, WAITING_MEANS, WAITING_NAME, WORKTREE_ASK, WORKTREE_DONE, WORKTREE_VERB_NAME } from '/lib/cards.js'
+import { addedTidyOf, ATTENTION_MEANS, ATTENTION_NAME, attentionOrder, boardErrorTitle, untestedHtml, discardAsk, discardedLine, DISMISS_TITLE, heededAsks, heededWaits, heldActions, HOST_ATTENTION, HOST_MEANS, HOST_NAME, hostState, isAsk, keptLine, killShellAsk, letGoAsk, letGoneLine, loudest, neighboursIn, nextAttended, offDutyVerb, ON_DUTY_MEANS, reapAsk, rendererUrl, resumeAllAsk, resumeStranded, sendHomeAsk, shownKey, SOUNDS, strandedOf, tidiedLine, tidyAllAsk, verbLabel, WAITING_MEANS, WAITING_NAME, WORKTREE_ASK, WORKTREE_DONE, WORKTREE_VERB_NAME } from '/lib/cards.js'
 import { ask, asking, closePopoversOnFramePress, toastsCss, watchTips } from '/lib/chrome.js'
 import { addedCommandOf, commandOf, COMMANDS, DEFAULT_KEYS, frameCommandOf, isAddedId, MOVE_COMMAND, PANES, panesOf, typedInto } from '/lib/keys.js'
-import { actionId, actionWords, addedActions, busOf, declaredLayout, displayed, offeredIn, drawnEntry, isOnScreen, exemptionsOf, fill, headRanked, isCommand, isFresh, layoutKey, layoutOf, lineId, offeredIds, openable, overflowOf, rankedActions, rankedBadges, rankedLines, runCommandWith, usableConfigLayout, viewOn, viewsOf, withFolded, withOnScreen } from '/lib/layout.js'
+import { actionId, actionWords, addedActions, busOf, declaredLayout, displayed, heldIn, offeredIn, drawnEntry, isOnScreen, exemptionsOf, fill, headRanked, isCommand, isFresh, layoutKey, layoutOf, lineId, offeredIds, openable, overflowOf, rankedActions, rankedBadges, rankedLines, regionsOf, runCommandWith, usableConfigLayout, viewOn, viewsOf, withFolded, withOnScreen } from '/lib/layout.js'
 import { loop, timers } from '/lib/machine.js'
 import { markdownCss } from '/lib/markdown.js'
 import { settingsCss } from '/lib/settings.js'
-import { wireSpawn } from '/lib/spawn.js'
+import { spawnSource, wireSpawn } from '/lib/spawn.js'
 import '/lib-ui/combobox.js'
 import '/lib-ui/dialog.js'
 import '/lib-ui/split.js'
@@ -17,13 +17,12 @@ import '/lib-ui/popover.js'
 import '/lib-ui/collapsible.js'
 import '/lib-ui/choice.js'
 import { loadTerminalFont } from '/lib/terminal.js'
-import { ICON, pressOf, componentsLayer, copyTelling, fileButtonsHtml, fileCall, itemsCss, morphPanel, panelsCss, pressing, pressingAs } from '/lib/view.js'
+import { ICON, pressOf, componentsLayer, copyTelling, fileButtonsHtml, fileCall, itemPath, itemsCss, keptTitles, morphPanel, panelsCss, pressing, pressingAs, traysInOrder, writeSince } from '/lib/view.js'
 import { readViewer, seenMarker, seenOf, VIEWER_KEYS } from '/lib/viewer.js'
-import { ago, esc, plural } from '/lib/words.js'
+import { esc, plural } from '/lib/words.js'
 import { domId } from '/lib/morph.js'
 import { subjectButtonHtml } from '/lib/elements.js'
 import { menuPins, subjectMenu as menuOf } from '/lib/palette.js'
-import { probedLines } from './clients.js'
 import { HOME, SKYLINE, cardIdOf, floorOfView, hashOf, isHome, located, mainClass, mainViewOf, sameRoom, viewOf } from './view.js'
 import { regions } from './regions.js'
 import { dialogs } from './dialogs.js'
@@ -34,14 +33,12 @@ import { shells } from './shells.js'
 import { tipStrip } from './tip.js'
 import { screen } from './screen.js'
 import { alerting } from './alerts.js'
-import { draft } from './draft.js'
 import { placedKey, subjectMenus } from './subject-menus.js'
 import { archive } from './archive.js'
 import { EXTENSIONS_VIEW, extensionsEntry } from './extensions-entry.js'
 import { boardKit } from './board.js'
 import { windowLayout } from './window.js'
 import { onDuty, $, signHtml, sightAnchorOf, holdRow, announce, toast, notice, closableNotice, told } from './kit.js'
-import { DRAFTS, draftsOf, keepUnsent, titleOf } from './clients.js'
 import { palette } from './palette.js'
 import { asksHtml, badgeHtml, drawCount, regionActionHtml, tuckableBadgeHtml } from './added.js'
 import { gapBeside, isCut, lineWidth, roomOf } from './fit.js'
@@ -57,13 +54,11 @@ import { gapBeside, isCut, lineWidth, roomOf } from './fit.js'
  * @import { HeadItem, KitMember, Layout, Overflow, Ranked, Region } from '/lib/layout.js'
  * @import { Executors, Handlers, Loop, StateEffect, TimerEffect } from '/lib/machine.js'
  * @import { MenuLine, MenuPick, Opened, Openable, Pick, SubjectMenu } from '/lib/palette.js'
- * @import { SpawnEvent, Spawning } from '/lib/spawn.js'
+ * @import { SpawnEvent, Spawning, SpawnSource } from '/lib/spawn.js'
  * @import { Press, CommandKit, Placing } from '/lib/view.js'
  * @import { Viewer } from '/lib/viewer.js'
  * @import { AsideGroup, AsideLine, Beside, Pinning } from './subject-menus.js'
- * @import { ReadAnswer } from '../../extensions/quota/client/quota.ts'
  * @import { MainView } from './view.js'
- * @import { Draft } from '../../extensions/drafts/client/drafts.ts'
  */
 
 document.head.append(Object.assign(document.createElement('style'), { textContent: componentsLayer(panelsCss + settingsCss + itemsCss + briefCss + markdownCss + toastsCss) }))
@@ -130,6 +125,7 @@ function render() {
   paintKeys()
   morphPanel($('board-sign'), boardSignHtml())
   paintLimits()
+  limitsFoot.place($('limits'), board().limits.map(limitsSubject))
   const floors = $('floors')
   // The selected worker's row stays where a move or a click left it while in sight, so a move key's target stays in view.
   const anchor = sightAnchorOf(floors, selected())
@@ -152,11 +148,7 @@ function render() {
 function tick() {
   paintTip()
   paintLimits()
-  // Written only where the words changed: a text written, even the same, has the page laid out again.
-  for (const el of document.querySelectorAll('[data-since]')) {
-    const since = ago(pageNow() - Number(/** @type {HTMLElement} */ (el).dataset.since))
-    if (el.textContent !== since) el.textContent = since
-  }
+  writeSince(document, pageNow())
 }
 
 /**
@@ -385,7 +377,8 @@ const openShelf = (project, n) => {
 
 let redrawPalette = () => {}
 
-const { draftIo, draftTitle, pruneDraftTitles, openDraft, sentOf, spawnOn, deleteSent } = draft({ render: () => (render(), redrawPalette()), board, goTo: (location) => goTo(location), openSpawn: (project, sent) => openSpawn(project, sent) })
+/** The titles of kept items, as the palette lists them. */
+const itemTitles = keptTitles((project, collection, id) => tower.text(itemPath(project, collection, id)), () => redrawPalette())
 
 const { showLanding, showKeys } = dialogs({ board })
 
@@ -412,7 +405,7 @@ $('scheme-flip').addEventListener('click', flipScheme)
 $('settings-open').innerHTML = ICON.settings
 $('settings-open').addEventListener('click', () => display('board', { view: 'tower/settings' }))
 
-/** The floor in view: the selected worker's, the open shelf's, archive's or draft's, else the top floor. */
+/** The floor in view: the selected worker's, the open shelf's, archive's or kept item's, else the top floor. */
 const floorInView = () => floorOfView(view(), (id) => findCard(id)?.project) ?? floorsTopDown()[0]?.id
 
 const { showMode, termFont, applyTermFont, leaveTerminal } = screen({ board, refont: () => (mainRegion.refont(), refontShell()) })
@@ -451,7 +444,7 @@ function noticeShown(all) {
   shownPrimed = true
 }
 
-const { origins, wireCrewGrips, toggleSection, toggleCrewFold, forgetFold, toggleFloor, floorHtml, boardSignHtml, paintLimits, railHtml, paintKeys, closeDrawer, toggleSide } = await sidebar({ render, selected, callsign, heldWhy, heldHtml, letGoHtml, unresumableHtml, board, pageNow, floorOf, paint, viewer, keepViewer, findCard, at, trayRowsHtml: (f) => trayRowsHtml(f), heed, withKeys, opensHtml: (subject) => opensHtml(subject), holdsOf: (region) => placing().regions.find((r) => r.id === region)?.holds ?? [], regionLayout: (region) => { const p = placing(); return { region: p.regions.find((r) => r.id === region), entry: p.layout[region] } }, widgetHtml: (c) => widgetHtml(c) })
+const { origins, wireCrewGrips, toggleSection, toggleCrewFold, forgetFold, toggleFloor, floorHtml, boardSignHtml, paintLimits, railHtml, paintKeys, closeDrawer, toggleSide } = await sidebar({ render, selected, callsign, heldWhy, heldHtml, letGoHtml, unresumableHtml, board, pageNow, floorOf, paint, viewer, keepViewer, findCard, at, trayRowsHtml: (f) => trayRowsHtml(f), heed, withKeys, opensHtml: (subject) => opensHtml(subject), holdsOf: (region) => placing().regions.find((r) => r.id === region)?.holds ?? [], regionLayout: (region) => { const p = placing(); return { region: p.regions.find((r) => r.id === region), entry: p.layout[region] } }, widgetHtml: (c) => widgetHtml(c), limitsFootHtml: (limits) => limitsFoot.slotHtml(limitsSubject(limits)) })
 watchCalls(/** @type {HTMLElement} */ (document.querySelector('.side')))
 wireCrewGrips($('floors'))
 
@@ -481,9 +474,11 @@ function doPick(does, press) {
     const to = does.target
     if (to.t === 'worker') return moveTo(to.id)
     if (to.t === 'floor') return goToFloor(to.project)
-    if (to.t === 'draft') return void openDraft(to.project, to.id)
-    const entry = /** @type {Floor} */ (floorOf(to.project)).shelf?.[to.n]
-    return entry && 'link' in entry ? void window.open(entry.link, '_blank', 'noreferrer') : openShelf(to.project, to.n)
+    if (to.t === 'shelf') {
+      const entry = /** @type {Floor} */ (floorOf(to.project)).shelf?.[to.n]
+      return entry && 'link' in entry ? void window.open(entry.link, '_blank', 'noreferrer') : openShelf(to.project, to.n)
+    }
+    return to.t === 'item' ? display(to.subject) : undefined
   }
   if (does.subject === 'floor') {
     const f = /** @type {Floor} */ (floorOf(does.project))
@@ -614,7 +609,7 @@ function learnPick(id) {
   toast(capability.text.replace(/`/g, ''), action)
 }
 
-const { openPalette, openSpawnPick, redraw, showPatterns } = await palette({ board, selected, draftTitle, heed, pick: (does, row) => doPick(does, pressOf(row)), opens: () => opensHere() })
+const { openPalette, openSpawnPick, redraw, showPatterns } = await palette({ board, selected, itemTitle: itemTitles.title, heed, pick: (does, row) => doPick(does, pressOf(row)), opens: () => opensHere() })
 redrawPalette = redraw
 
 /** This renderer's name, from the path it is served at: `/r/<name>/`. */
@@ -653,7 +648,7 @@ const DIALOG = /** @type {Region} */ ((declared.regions ?? []).find((r) => r.id 
 const placing = () => ({
   board: board(),
   views: viewsOf(board()),
-  regions: [...(declared.regions ?? []), ...board().extensions.filter((e) => e.state === 'started').flatMap((e) => e.regions)],
+  regions: regionsOf(board(), declared),
   layout: layout(),
   kit: KIT,
   main: MAIN,
@@ -826,9 +821,6 @@ const commandKit = {
   confirm: (text, verb) => ask(text, verb),
   run: async (command, on) => (isAddedId(command) ? runAddedId(command, on ?? focusedSubject()) : command === 'spawn' ? spawnIn(on ?? focusedSubject()) : run(command, { repeat: false })),
 }
-
-/** The slot of `el` marked to hold `name` (`data-holds`), in the view `el` is in. @param {HTMLElement} el @param {string} name */
-const slotIn = (el, name) => /** @type {HTMLElement | undefined} */ ([...el.querySelectorAll(`[data-holds~="${name}"]`)].find((s) => s.closest('[data-view]') === el.closest('[data-view]')))
 
 /** Dismiss, beside a worker's status while it waits on you and you heed it. @param {string} key */
 function dismissHtml(key) {
@@ -1034,7 +1026,7 @@ function kitRegion(el, id, subject, options) {
   /** Whether the view's own controls here (`data-tuck`) are on screen: the region naming them, where there is one (`OWN_BUTTONS`). */
   const ownOnScreen = () => !(id in OWN_BUTTONS) || isOnScreen(layout()[OWN_BUTTONS[/** @type {keyof typeof OWN_BUTTONS} */ (id)]])
   const holds = declaredRegion()?.holds ?? []
-  const slots = { badges: slotIn(el, 'badges'), lines: slotIn(el, 'lines'), actions: slotIn(el, 'actions') }
+  const slots = { badges: heldIn(el, 'badges'), lines: heldIn(el, 'lines'), actions: heldIn(el, 'actions') }
   /** Where the region is drawn, its actions' ids' place: inside a mounted view, its mount's scope first (`data-scope`), since a view can be mounted twice at once. */
   const scope = /** @type {HTMLElement | null} */ (el.closest('[data-scope]'))?.dataset.scope
   const place = scope ? `${scope}/${id}` : id
@@ -1476,6 +1468,8 @@ const widgetHtml = (c) => {
   const subject = cardSubject(c)
   return cardWidgets.draws(subject) ? `<div class="widget">${cardWidgets.slotHtml(subject)}</div>` : ''
 }
+/** What extensions draw under each command's limits (`limits.foot`), placed in the limits' paint. */
+const limitsFoot = mainRegion.slots('limits.foot')
 
 /** The dialog over the page (`board.dialog`): a view display asks for there, the page going on behind it. */
 const boardDialog = mainRegion.dialog('board.dialog', $('toasts'))
@@ -1610,10 +1604,10 @@ resized.observe(navRow)
 // A section's view says its tally changed.
 $('sections').addEventListener('tab', () => paintSections())
 
-/** Where each of a floor's collections goes in its row of trays, in the order the region places them. @param {Floor} f */
+/** Where each of a floor's collections goes in its row of trays: as they ask to be sorted, under the order the viewer's layout gives. @param {Floor} f */
 const trayRowsHtml = (f) =>
   !isOnScreen(layout()['floor.trays']) ? '' : floorTrays
-    .ordered(f.collections.map((c) => /** @type {Subject} */ (subjectAt(board(), `collection:${f.id}/${c.id}`))))
+    .ordered(traysInOrder(f.collections).map((c) => /** @type {Subject} */ (subjectAt(board(), `collection:${f.id}/${c.id}`))))
     .map(floorTrays.slotHtml)
     .join('')
 
@@ -1623,45 +1617,44 @@ mainRegion.onPick((key, pane) => {
 })
 
 /**
- * Where the new-worker form opens for `on`: the floor it is or is of, and the draft when it is one, deleted once a
- * worker starts on it; nothing for a subject of no floor on the board.
- * @param {Subject} on @returns {{ project: string, draft?: string } | undefined}
+ * What the new-worker form opens on for `on`: the floor it is or is of, and its text when it has one to prompt with.
+ * Nothing for a subject of no floor on the board, or whose text can't be read, which is said in a toast.
+ * @param {Subject} on @returns {Promise<{ project: string, from?: SpawnSource } | undefined>}
  */
-const spawnTarget = (on) =>
-  on.project === undefined || !floorOf(on.project) ? undefined : { project: on.project, ...(on.kind === `item.${DRAFTS}` && { draft: /** @type {{ id: string }} */ (on.value).id }) }
+async function spawnTarget(on) {
+  if (on.project === undefined || !floorOf(on.project)) return undefined
+  try {
+    return { project: on.project, from: await spawnSource(tower, board(), on) }
+  } catch (err) {
+    return void toast(/** @type {Error} */ (err).message)
+  }
+}
 
 /**
- * The new-worker form on `on`, the page going to the worker it starts. Answers whether it opened.
+ * The new-worker form on `on`, the page going to the worker it starts. Answers whether `on` is of a floor it opens on.
  * @param {Subject} on
  */
 function spawnIn(on) {
-  const at = spawnTarget(on)
-  if (!at) return false
-  if (at.draft !== undefined) return (void spawnOn(at.project, at.draft), true)
-  return (openSpawn(at.project), true)
+  if (on.project === undefined || !floorOf(on.project)) return false
+  void spawnTarget(on).then((at) => at && openSpawn(at.project, at.from))
+  return true
 }
 
 /**
  * The new-worker form on `on` for the view asking (`kit.spawn`), which keeps its place while `open` says it is still
  * mounted: the id of the worker it starts, which the page awaits as it arrives without going to it; nothing once the
  * form closes without one, or the view closed first (the page then goes to the worker, as for any other start), or
- * when the form doesn't open (a subject of no floor, a draft gone). A form already open is brought back, as
+ * when the form doesn't open (a subject of no floor, one that is gone). A form already open is brought back, as
  * `run('spawn')` does, and answers its first asker, not this one.
  * @param {Subject} on @param {() => boolean} open @returns {Promise<string | undefined>}
  */
 async function spawnFor(on, open) {
-  const at = spawnTarget(on)
+  const at = await spawnTarget(on)
   if (!at) return undefined
-  /** @type {{ d: Draft, text: string } | undefined} */
-  let sent
-  if (at.draft !== undefined) {
-    sent = await sentOf(at.project, at.draft)
-    if (!sent) return undefined
-  }
-  if (spawning.state().t !== 'closed') return void openSpawn(at.project, sent)
+  if (spawning.state().t !== 'closed') return void openSpawn(at.project, at.from)
   return new Promise((resolve) => {
     asker = { resolve, open }
-    openSpawn(at.project, sent)
+    openSpawn(at.project, at.from)
   })
 }
 
@@ -1820,10 +1813,9 @@ const answering = () => {
 }
 
 /**
- * The new-worker dialog (`wireSpawn`), opened on a floor, or on the draft open in the editor: a prompt it closes on is
- * kept in that draft, which is deleted once a worker starts on it. The worker it starts goes on screen, unless a view
- * opened it with `kit.spawn`, which it answers instead.
- * @type {Loop<Spawning<Draft>, SpawnEvent<Draft>>}
+ * The new-worker dialog (`wireSpawn`), opened on a floor, or on what has text to prompt with. The worker it starts goes
+ * on screen, unless a view opened it with `kit.spawn`, which it answers instead.
+ * @type {Loop<Spawning<never>, SpawnEvent<never>>}
  */
 const spawning = wireSpawn(/** @type {HTMLDialogElement} */ ($('spawn')), {
   board,
@@ -1832,25 +1824,21 @@ const spawning = wireSpawn(/** @type {HTMLDialogElement} */ ($('spawn')), {
     const top = floorsTopDown()
     return signHtml(top.length - top.indexOf(f), f.name)
   },
-  drafts: { draftsOf, keepUnsent, titleOf },
-  draftIo,
-  held: async (d) => d,
-  kept: () => {},
+  unsent: (words) => tower.call('spawn/unsent', words),
   shown: () => {},
-  started: async (id, d) => {
+  started: (id) => {
     const by = answering()
     page.dispatch({ type: 'started', id })
     if (by?.open()) by.resolve(id)
     else (by?.resolve(undefined), goArriving(id))
-    if (d) await deleteSent(d)
   },
   dismissed: () => answering()?.resolve(undefined),
   toast,
   upload: (name, data) => tower.call('upload', { name, data }).then((r) => r.path),
 })
 
-/** @param {string} project @param {{ d: Draft, text: string }} [sent] */
-const openSpawn = (project, sent) => spawning.dispatch({ type: 'open', project, on: sent?.d, text: sent?.text ?? '' })
+/** @param {string} project @param {SpawnSource} [from] */
+const openSpawn = (project, from) => spawning.dispatch({ type: 'open', project, on: undefined, text: from?.text ?? '', from })
 
 /** @param {Press} press @param {Call<'resume'>} call */
 async function resume(press, call) {
@@ -1963,11 +1951,6 @@ document.addEventListener('click', async (e) => {
     const name = /** @type {string} */ (wtName)
     if (WORKTREE_ASK[verb] && !(await ask(WORKTREE_ASK[verb](name), WORKTREE_VERB_NAME[verb].replace(/^./, (l) => l.toUpperCase())))) return
     return told(pressing(wtCall, () => tower.run(JSON.parse(/** @type {string} */ (wtCall.dataset.wtCall))))).then((r) => r && toast(`${WORKTREE_DONE[verb]} ${name}${keptLine(r)}`))
-  }
-  const probeRun = target.closest('[data-probe-run]')
-  if (probeRun) {
-    const { probeCommand } = /** @type {HTMLElement} */ (probeRun).dataset
-    return told(pressing(probeRun, () => runVerb({ verb: 'quota/read-now', call: probeCommand === undefined ? {} : { command: probeCommand } }))).then((r) => r && toast(probedLines(/** @type {ReadAnswer} */ (r))))
   }
   const tidyCall = target.closest('[data-tidy-call]')
   if (tidyCall) return (await ask(/** @type {string} */ (tidyCall.dataset.tidyAsk), 'Tidy')) && told(pressing(tidyCall, () => tower.run(/** @type {Call<'tidy'>} */ (JSON.parse(/** @type {string} */ (tidyCall.dataset.tidyCall)))))).then((r) => r && toast(tidiedLine(r)))
@@ -2224,7 +2207,7 @@ if (tower.served.version) {
 
 /**
  * While the tower serves other code than this page loaded with (`tower.stale()`), a notice offers to reload the page,
- * never reloading it alone: a draft in progress would be lost. Its × hides it until the tower serves other code again.
+ * never reloading it alone: text being written would be lost. Its × hides it until the tower serves other code again.
  * @type {{ shown?: import('/lib/chrome.js').Notice, hiddenFor?: string }}
  */
 const staleNotice = {}
@@ -2247,7 +2230,7 @@ tower.subscribe(async (next) => {
   showBoardError()
   noticeShown(cards())
   freshArchives()
-  pruneDraftTitles(board().floors)
+  itemTitles.prune(board().floors)
   const arriving = viewing('arriving')
   if (arriving && findCard(arriving.id)) return select(arriving.id)
   const wanted = first && location.hash.slice(1)
@@ -2319,11 +2302,17 @@ setInterval(tick, 1000)
 
 /** A phone's screen: narrow, and touched rather than pointed at. */
 const PHONE_SCREEN = '(max-width: 600px) and (pointer: coarse)'
-/** The viewer closed the phone view's offer on this screen: it isn't offered again here. */
+/** The viewer closed the offer of a renderer made for a phone on this screen: none is offered again here. */
 const PHONE_OFFER_KEY = 'phone.offer'
+/**
+ * The renderer made for a phone that the page offers: the last listed of those available. The tower lists its own
+ * first, then the extensions', then the config's, so one the user added comes before one that ships.
+ */
+const forPhone = renderers.renderers.findLast((r) => r.madeFor === 'phone' && r.available)
 
-/** On a phone's screen, offers once the phone renderer, which is made for it, while the tower serves it. */
-if (matchMedia(PHONE_SCREEN).matches && renderers.renderers.some((r) => r.name === 'phone' && r.available) && !(await tower.store.get(PHONE_OFFER_KEY)))
-  closableNotice('On a phone, the phone view fits better.', { label: 'Open the phone view', run: () => location.assign('/r/phone/') }, () =>
+/** On a phone's screen, offers once the renderer made for one. */
+if (forPhone && matchMedia(PHONE_SCREEN).matches && !(await tower.store.get(PHONE_OFFER_KEY))) {
+  closableNotice(`Made for a phone: ${forPhone.title ?? forPhone.name}.`, { label: 'Open it', run: () => location.assign(rendererUrl(forPhone.name)) }, () =>
     tower.store.set(PHONE_OFFER_KEY, 'closed'),
   )
+}

@@ -6,7 +6,7 @@
   "in": "tower",
   "status": "accepted",
   "date": "2026-10-05",
-  "reviewed": "2026-12-16",
+  "reviewed": "2026-12-17",
   "refs": [
     "hub/src/directory.ts#keepContent",
     "hub/src/directory.ts#keepArgs",
@@ -27,7 +27,7 @@
     "hub/extensions/drafts/client/drafts.ts#follow",
     "hub/src/mod/skills/handbook/SKILL.md",
     "hub/renderers/page/index.html", "hub/renderers/page/page.js",
-    "hub/renderers/tower3d/src/ui.ts#draftHeadHtml"
+    "hub/extensions/tower3d/renderer/src/ui.ts#draftHeadHtml"
   ]
 }
 ---

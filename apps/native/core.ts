@@ -2,7 +2,7 @@
  * Runs in JavaScriptCore. Reuse the same reducers as Tower's other renderers without a DOM.
  * Only the fields painted by the native window cross into Swift, never whole board snapshots or patches.
  */
-import { callOf, can, cardSubject, cardsOf, changedBoard, crewFoldsOf, crewTreeIn, floorSubject, goneHome, goneHomeLine, hiresBy, sentHome, settingsOf, shownSubject, subjectAt, type Board, type Card, type Subject } from '/lib/board.js'
+import { callOf, can, cardSubject, cardsOf, changedBoard, crewFoldsOf, crewTreeIn, floorSubject, goneHome, goneHomeLine, hiresBy, itemKey, sentHome, settingsOf, shownSubject, subjectAt, type Board, type Card, type Subject } from '/lib/board.js'
 import { shownFrom } from '/lib/brief.js'
 import { addedTidyOf, branchLine, current, extensionTitle, gistOf, letGoAsk, offDutyVerb, pastCount, resumeAllAsk, sendHomeAsk, shownTitle, statusName, statusWord, strandedOf, tidiedLine, tidyRows, verbHint, verbLabel, worktreeBranch, WORKTREE_STATE_NAME } from '/lib/cards.js'
 import { extensionsInOrder } from '/lib/extensions-panel.js'
@@ -13,17 +13,18 @@ import { addedCommandOf, commandOf, isAppCommand, keysLabel, PANES, type Focus, 
 import { actionId, actionWords, addedActions, badgeGlyphOf, drawnEntry, exemptionsOf, glyphOf, hashOf, headRanked, isCommand, lineId, offeredIn, ordered as layoutOrdered, pickView, rankedActions, rankedBadges, rankedLines, shownTabHref, startedUrl, viewsOf, windowLayoutOf, type Layout, type WinLeaf, type WinNode } from '/lib/layout.js'
 import { loop } from '/lib/machine.js'
 import { changesHandlers, changesPath, noChanges, type ChangesEvent } from '/lib/changes.js'
-import { branchPlaceholder, callsignRefusal, cutNameOf, cutWhy, defaultWhere, effortsOn, formFields, joinable, modelNote, promptPlaceholder, spawnCall, spawnDefaults, spawnSummaryHtml, type SpawnForm, type Where } from '/lib/spawn.js'
+import { branchPlaceholder, callsignRefusal, cutNameOf, cutWhy, defaultWhere, effortsOn, formFields, joinable, modelNote, promptPlaceholder, spawnCall, spawnDefaults, spawnSource, spawnSummaryHtml, type SpawnForm, type SpawnSource, type Where } from '/lib/spawn.js'
 import { SHELL_SCROLLBACK, terminalBytes, termHandlers, termOpening, type TermEffect, type TermEvent } from '/lib/terminal.js'
 import { BRIEF_CHOICES, PREF_GROUPS, PREF_SECTIONS, settingUnset, settingWrite, type OfferedSetting } from '/lib/settings.js'
 import { GENERIC_FACES, PREFS_DEFAULT } from '/lib/viewer.js'
-import { ICON } from '/lib/view.js'
+import { ICON, itemPath, keptTitles } from '/lib/view.js'
 import { modelName, plain } from '/lib/words.js'
 import type { Pin, ShownPin } from '../../extensions/pins/pins.ts'
-import { discard, draftPath, draftsOf, draftTitles, draftToStart, keepUnsent, titleOf, type Draft, type DraftIo } from '../../extensions/drafts/client/drafts.ts'
+import type { Replies, Verbs } from '/lib/extension.js'
 
-// The terminal machine ships in the bundle. The server only needs the existing board and routes.
-const REQUIRED_API = '2.83'
+// The terminal machine ships in the bundle. The server only needs the existing board and routes: `spawn/unsent` and a
+// spawn's `startedFrom` came in 2.85.
+const REQUIRED_API = '2.85'
 
 type CrewRow = {
   kind: 'worker' | 'away' | 'fold'
@@ -459,9 +460,11 @@ function fitted(board: Board, f: Board['floors'][number], given: SpawnForm | und
 /**
  * The new-worker sheet on floor `project`: every choice the page's form offers there, read from the same shared form,
  * with the values `given` fitted to it, what Start would do, and why it can't yet. `request` is the exact call the
- * page would send. A floor that is gone or no longer starts workers answers `gone`.
+ * page would send, naming what the sheet was opened on (`from`) as the spawn's `startedFrom` once it has a prompt, as
+ * the page's form does. `sources`: what the floor's collections offer to open it on. A floor that is gone or no longer
+ * starts workers answers `gone`.
  */
-function spawnSheet(board: Board, project: string, given: SpawnForm | undefined, drafts: (f: Board['floors'][number]) => SheetDrafts | undefined) {
+function spawnSheet(board: Board, project: string, given: SpawnForm | undefined, from: SpawnSource | undefined, sources: (f: Board['floors'][number]) => SheetSources) {
   const f = board.floors.find(f => f.id === project)
   if (!f || !can(f, 'spawn')) return { gone: f ? `${f.name} can't start a worker now: the host is down.` : 'That floor is no longer on the board.' }
   const v = fitted(board, f, given)
@@ -482,7 +485,7 @@ function spawnSheet(board: Board, project: string, given: SpawnForm | undefined,
   try {
     // The same merge as tower.js's run: the offered call's body, then the fields the form supplies.
     const [[route, body], fields] = spawnCall(f, v)
-    request = { route, body: JSON.stringify({ ...body, ...fields }) }
+    request = { route, body: JSON.stringify({ ...body, ...fields, ...(from && fields.prompt && { startedFrom: startedFromOf(from) }) }) }
   } catch (err) {
     problems.push((err as Error).message)
   }
@@ -516,7 +519,8 @@ function spawnSheet(board: Board, project: string, given: SpawnForm | undefined,
     },
     fields: fields.map(field => ({ id: `${field.cap}.${field.name}`, cap: field.cap, name: field.name, label: field.words.label, hint: field.words.hint, options: field.options })),
     summary: spawnSummaryHtml(f, v, declared, fields).match(/<span>.*?<\/span>/g)?.map(factRuns) ?? [],
-    drafts: drafts(f),
+    sources: sources(f),
+    on: from && { subject: from.subject, title: from.title, ...(from.collection && { collection: from.collection.label, description: from.collection.description }) },
     callsignWhy: callsign,
     nameWhy,
     problems,
@@ -524,77 +528,100 @@ function spawnSheet(board: Board, project: string, given: SpawnForm | undefined,
   }
 }
 
-/** A floor's drafts as the sheet lists them, newest first, and the draft the sheet is open on, if any. */
-type SheetDrafts = { items: { id: string; title: string }[]; on?: { id: string; title: string } }
+/**
+ * What the sheet offers to open on, on a floor: the items of each collection that asks for the palette (`palette`), as
+ * the page's palette lists them, a group per collection, newest first. Only markdown and plain text are listed, the
+ * text `spawnSource` takes as a prompt.
+ */
+type SheetSources = { label: string; description?: string; items: { subject: string; title: string }[] }[]
+
+/** The types of text `spawnSource` takes as a prompt. */
+const PROMPT_TYPES = ['text/markdown', 'text/plain']
+
+/** A source as the spawn and `spawn/unsent` take it: the subject and the version its text was read at. */
+const startedFromOf = ({ subject, modifiedAt }: SpawnSource) => ({ subject, ...(modifiedAt !== undefined && { modifiedAt }) })
 
 /**
  * The window's reads and writes, carried out in Swift: `call` posts a verb's JSON body, `text` reads a path as text,
- * each answering through `ok` or `fail` (the error's message and the API's `code`); `failed` says a draft write failed;
- * `titled` says a draft's title arrived.
+ * each answering through `ok` or `fail` (the error's message and the API's `code`); `titled` says an item's title
+ * arrived.
  */
 type NativeIo = {
   call(verb: string, body: string, ok: (json: string) => void, fail: (message: string, code: string) => void): void
   text(path: string, ok: (text: string) => void, fail: (message: string, code: string) => void): void
-  failed(message: string): void
   titled(): void
 }
 
 /**
- * The drafts client the page runs (`/x/drafts/drafts.js`), over the window's I/O: the sheet opens on a draft as the
- * page's form does, keeps its prompt in that draft or a new one when it closes unsent, and deletes it once a worker
- * starts on it. Each step answers a promise of JSON for Swift to await.
+ * What words handed to `spawn/unsent` came to: each keeper's note, and each failure, to say; or, when every keeper
+ * that answered failed or the tower couldn't be reached, why they were kept nowhere.
  */
-function sheetDrafts(board: () => Board | undefined) {
+type Handed = { said: string[] } | { unkept: string }
+
+/**
+ * The sheet's source as the page's form holds `from`, over the window's I/O: it opens on a subject's text
+ * (`spawnSource`), the spawn names it (`startedFrom`), and words it closes on unsent go to whichever extensions keep
+ * them (`spawn/unsent`), as the page's form hands them over. What becomes of a source a worker took is its keeper's:
+ * drafts deletes its draft from its own server. Each step answers a promise of JSON for Swift to await.
+ */
+function sheetSources(board: () => Board | undefined) {
   let io: NativeIo | undefined
-  /** The draft the sheet is open on, as the page's form holds `on`. */
-  let on: Draft | undefined
+  /** What the sheet is open on, as the page's form holds `from`. */
+  let from: SpawnSource | undefined
   const coded = (message: string, code: string) => Object.assign(new Error(message), { code })
-  const draftIo: DraftIo = {
-    call: ((verb: string, body: unknown) =>
-      new Promise((ok, fail) => io!.call(verb, JSON.stringify(body), json => ok(JSON.parse(json)), (m, c) => fail(coded(m, c))))) as DraftIo['call'],
-    read: (project, id) => new Promise((ok, fail) => io!.text(draftPath(project, id), ok, (m, c) => fail(coded(m, c)))),
-    failed: err => io!.failed(err.message),
-  }
-  const titles = draftTitles(draftIo.read, () => io?.titled())
-  /** What the sheet lists on `f`: none while drafts are off there. */
-  const of = (f: Board['floors'][number]): SheetDrafts | undefined => {
-    const kept = draftsOf(f)
-    if (!kept) return undefined
-    const items = [...kept.items].sort((a, b) => b.modifiedAt - a.modifiedAt).map(i => ({ id: i.id, title: titles.title(f.id, i) }))
-    return { items, ...(on?.id && { on: { id: on.id, title: titleOf(on.text) } }) }
-  }
-  /** Keeps `text` as `keepUnsent` does: in the draft open, else a new one on `project`; says where, or nothing. */
-  const keep = async (project: string, text: string) => {
-    const from = on
-    on = undefined
-    const kept = await keepUnsent(draftIo, from?.project ?? project, from, text)
-    return kept && `${from ? 'Your edits were kept in the draft' : 'Your prompt was kept as a draft'}: ${titleOf(kept.text)}`
+  const call = <V extends keyof Verbs>(verb: V, body: Verbs[V]) =>
+    new Promise<Replies[V]>((ok, fail) => io!.call(verb, JSON.stringify(body), json => ok(JSON.parse(json)), (m, c) => fail(coded(m, c))))
+  const text = (path: string) => new Promise<string>((ok, fail) => io!.text(path, ok, (m, c) => fail(coded(m, c))))
+  const titles = keptTitles((project, collection, id) => text(itemPath(project, collection, id)), () => io?.titled())
+  const of = (f: Board['floors'][number]): SheetSources =>
+    f.collections.filter(c => c.palette).map(c => ({
+      label: c.label,
+      ...(c.description && { description: c.description }),
+      items: [...c.items]
+        .filter(i => PROMPT_TYPES.includes(mediaTypeOf(i.id)))
+        .sort((a, b) => b.modifiedAt - a.modifiedAt)
+        .map(i => ({ subject: itemKey(f.id, c.id, i.id), title: titles.title(f.id, c.id, i) })),
+    }))
+  /**
+   * Hands `words` typed on `project` to what keeps them, as the page's form does: words as they were opened on are
+   * still where they came from, so nothing is handed over.
+   */
+  const handOver = async (project: string, words: string): Promise<Handed> => {
+    if (!words.trim() || words === from?.text) return { said: [] }
+    const reply = await call('spawn/unsent', { project, text: words, ...(from && { startedFrom: startedFromOf(from) }) }).catch((err: Error) => err)
+    if (reply instanceof Error) return { unkept: `Your prompt was not kept: ${reply.message}` }
+    const answers = Object.entries(reply.x)
+    const failures = answers.flatMap(([cap, a]) => ('code' in a ? [`${cap}: ${a.message}`] : []))
+    const kept = answers.flatMap(([cap, a]) => ('code' in a || !(a.note || a.item) ? [] : [a.note ?? `Your prompt was kept by ${cap}`]))
+    return failures.length && !kept.length ? { unkept: `Your prompt was not kept: ${failures.join('; ')}` } : { said: [...kept, ...failures] }
   }
   const answer = (work: Promise<unknown>) => work.then(value => JSON.stringify(value ?? null))
   return {
     of,
+    from: () => from,
+    prune: (b: Board) => titles.prune(b.floors),
     serve: (given: NativeIo) => void (io = given),
-    /** As the sheet opens: on no draft. */
-    forget: () => void (on = undefined),
-    /** The sheet on the draft `id`: what was typed kept first, then the draft's text as it is on disk now, or why not. */
-    open: (project: string, id: string, typed: string) => answer((async () => {
-      // An unedited draft has nothing to keep; anything else typed is kept as closing the sheet would keep it.
-      let kept: string | undefined
-      if (typed.trim() && typed !== on?.text) kept = await keep(project, typed)
-      else on = undefined
-      const d = await draftToStart(draftIo, board()?.floors ?? [], project, id)
-      if (typeof d === 'string') return { error: d, kept }
-      on = d
-      return { text: d.text, kept }
+    /** As the sheet opens, and once a worker started on it: on nothing. */
+    forget: () => void (from = undefined),
+    /**
+     * The sheet on `subject`: its text as it is now, or why not (gone, unreadable, none to prompt with), the words
+     * typed then left in place; once read, what was typed is handed over as closing the sheet would hand it, and when
+     * it could not be kept the sheet stays on it, saying why, as the page's form opens again on such words.
+     */
+    open: (project: string, subject: string, typed: string) => answer((async () => {
+      const b = board()
+      const on = b && subjectAt(b, subject)
+      if (!on) return { error: 'That item is no longer kept.' }
+      const source = await spawnSource({ text }, b, on).catch((err: Error) => err)
+      if (source instanceof Error) return { error: source.message }
+      if (!source) return { error: `${on.key} has no text to prompt with.` }
+      const handed = await handOver(project, typed)
+      if ('unkept' in handed) return handed
+      from = source
+      return { ...handed, text: source.text }
     })()),
-    /** The sheet closed unsent: the prompt kept, and where. */
-    keep: (project: string, text: string) => answer(keep(project, text)),
-    /** A worker started on the sheet: the draft it was open on is deleted, as the page deletes it. */
-    started: () => answer((async () => {
-      const d = on
-      on = undefined
-      if (d) await discard(draftIo, d)
-    })()),
+    /** The sheet closed unsent: its words handed over, and what became of them. */
+    keep: (project: string, words: string) => answer(handOver(project, words)),
   }
 }
 
@@ -603,10 +630,10 @@ export function boardReader(viewer: string) {
   let held: Board | undefined
   let layout: Layout = {}
   const [major, minor] = REQUIRED_API.split('.').map(Number)
-  const drafts = sheetDrafts(() => held)
+  const sources = sheetSources(() => held)
   /** The new-worker sheet reads the snapshot this connection holds: `form` is JSON, or null as it opens. */
   const spawn = (project: string, form: string | null) =>
-    JSON.stringify(held ? spawnSheet(held, project, form === null ? undefined : JSON.parse(form), drafts.of) : { gone: 'Waiting for the board.' })
+    JSON.stringify(held ? spawnSheet(held, project, form === null ? undefined : JSON.parse(form), sources.from(), sources.of) : { gone: 'Waiting for the board.' })
   /** The layout file `id` holds, `text`, as native draws it on the board this connection holds, `selected` the worker the window shows. */
   const windowLayout = (id: string, text: string, selected: string | null) =>
     JSON.stringify(held ? drawnLayout(held, layout, id, text, selected) : { problem: 'Waiting for the board.' })
@@ -621,8 +648,9 @@ export function boardReader(viewer: string) {
     if ('error' in msg) throw new Error(msg.error.message)
     if ('change' in msg && !held) throw new Error('A board change arrived before its snapshot.')
     held = 'board' in msg ? msg.board : changedBoard(held!, msg.change)
+    sources.prune(held)
     return JSON.stringify(windowOf(held, viewer, layout))
-  }, { spawn, windowLayout, serve: drafts.serve, forgetDraft: drafts.forget, openDraft: drafts.open, keepUnsent: drafts.keep, spawnStarted: drafts.started })
+  }, { spawn, windowLayout, serve: sources.serve, forgetSource: sources.forget, openSource: sources.open, keepUnsent: sources.keep })
 }
 
 /** SwiftTerm executes the same ownership, resize, handoff and input effects as the web terminal. */

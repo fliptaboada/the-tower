@@ -10,18 +10,18 @@
  */
 import '/lib-ui/popover.js'
 import '/lib-ui/toolbar.js'
-import { parentOf, runVerb, subjectAt } from '/lib/board.js'
+import { parentOf, subjectAt } from '/lib/board.js'
 import { shownTitle } from '/lib/cards.js'
 import { ask, closableNoticer, closePopoversOnFramePress, toaster, toastsCss, watchTips } from '/lib/chrome.js'
-import { actionId, actionWords, actionRegion, addedActions, busOf, declaredLayout, hashOf, isCommand, layoutKey, layoutOf, locationOf, runCommandWith, usableConfigLayout, viewsOf } from '/lib/layout.js'
+import { actionRegion, busOf, declaredLayout, hashOf, layoutKey, layoutOf, locationOf, regionsOf, runActionOn, usableConfigLayout, viewsOf } from '/lib/layout.js'
 import { entryOf, keeping, OPENED, stateWith } from '/lib/history.js'
 import { markdownCss } from '/lib/markdown.js'
-import { componentsLayer, panelsCss, viewHost } from '/lib/view.js'
+import { componentsLayer, panelsCss, viewHost, writeSince } from '/lib/view.js'
 import { esc } from '/lib/words.js'
 
 /**
  * @import { Board, Renderer, Subject } from '/lib/board.js'
- * @import { CommandKit, Hosted, Kit, Location, View } from '/lib/view.js'
+ * @import { CommandKit, DisplayOpts, Hosted, Kit, Location, View } from '/lib/view.js'
  * @import { Layout } from '/lib/layout.js'
  */
 
@@ -79,10 +79,13 @@ let viewerLayout = /** @type {Layout | undefined} */ (await tower.store.get(LAYO
 
 /** The board as the tower last sent it, and what each board after the first draws. */
 const boards = { latest: /** @type {Board | undefined} */ (undefined), next: () => {} }
+/** Since when there is no live board: the times drawn stop there until the next one. @type {number | undefined} */
+let staleAt
 await new Promise((resolve) =>
   tower.subscribe((/** @type {Board} */ next) => {
     const first = !boards.latest
     boards.latest = next
+    staleAt = undefined
     if (first) resolve(next)
     else boards.next()
   }),
@@ -90,20 +93,6 @@ await new Promise((resolve) =>
 const board = () => /** @type {Board} */ (boards.latest)
 /** @returns {Layout} */
 const layout = () => layoutOf(declaredLayout(board(), declared.layout ?? {}), CONFIG_LAYOUT, viewerLayout)
-
-/**
- * Runs an extension's action `<cap>/<name>` on `on`, as a press of its button would: a command with this tab's kit, a
- * verb as the tower's call. Answers whether the subject offers it.
- * @param {string} command @param {Subject | undefined} on
- */
-const runAction = async (command, on) => {
-  const action = on && addedActions(board(), on).find((a) => actionId(a) === command)
-  if (!action || !on) return false
-  const words = actionWords(board(), action)
-  if (words.destructive && !(await ask(`${words.label}?`, words.label))) return true
-  await (isCommand(action) ? runCommandWith(board(), action, on, kit) : runVerb(action))
-  return true
-}
 
 /**
  * The tower's page on the worker `subject` is of, or at its home when it is of none.
@@ -117,8 +106,21 @@ const pageOf = (subject) => {
   return card ? `/#${encodeURIComponent(card)}` : '/'
 }
 
-/** Displays `subject` where the tower shows it: the tower's own page, in a tab of its own. @param {Subject | string} subject */
-const display = (subject) => void window.open(pageOf(subject), '_blank', 'noreferrer')
+/**
+ * The tower's page on `subject` in the view `view` names: a worker's on its tab, any other's in the main pane.
+ * @param {Subject | string} subject @param {string} view
+ */
+const pageIn = (subject, view) => {
+  const key = typeof subject === 'string' ? subject : subject.key
+  return `/${hashOf(key.startsWith('card:') ? { view: 'tower/card', subject: key, pane: { view } } : { view, subject: key })}`
+}
+
+/**
+ * Displays `subject` where the tower shows it, in the view `opts` names when it names one: the tower's own page, in a
+ * tab of its own.
+ * @param {Subject | string} subject @param {DisplayOpts} [opts]
+ */
+const display = (subject, opts) => void window.open(opts?.view === undefined ? pageOf(subject) : pageIn(subject, opts.view), '_blank', 'noreferrer')
 
 /**
  * Where a location is drawn: this tab, by its hash, while the tab can draw it (one view, so no tab of it is named);
@@ -138,23 +140,29 @@ const kit = {
   toast: (text, action) => toast(text, action),
   notice: (text, action) => notice(text, action, () => {}),
   confirm: (text, verb) => ask(text, verb),
-  run: runAction,
+  run: async (command, on) => {
+    if (command === 'pane-terminal' && on) return display(on, { view: 'tower/terminal' }), true
+    if (command === 'spawn') return toast('This tab starts no worker: start it in the tower page.', { label: 'Open the tower', run: () => display('board') }), true
+    return runActionOn(board(), command, on, kit)
+  },
   bus,
 }
+
+/** The regions views may ask for: this renderer's, and those extensions declare for their own views. */
+const regions = () => regionsOf(board(), declared)
 
 const hosting = viewHost({
   tower,
   board,
   views: () => viewsOf(board()),
   layout,
-  declared: () => declared.regions ?? [],
+  declared: regions,
   kit: declared.kit ?? [],
   lent: kit,
   fills: {
     contributions: (el, id, subject) => {
-      const region = (declared.regions ?? []).find((r) => r.id === id)
-      if (!region) throw new Error(`doc declares no region ${id}`)
-      return actionRegion(el, subject, { board, entry: () => layout()[id], holds: region.holds }, kit)
+      const holds = regions().find((r) => r.id === id)?.holds ?? []
+      return actionRegion(el, subject, { board, entry: () => layout()[id], holds }, kit)
     },
   },
 })
@@ -227,7 +235,12 @@ function draw() {
   drawn.mounted = { view: view.id, key: subject.key, arg, at: hash, hosted: hosting.mountView(view, el, subject, { scale: undefined, options: {}, ...(args && { args }), ...(kept !== undefined && { kept }) }) }
 }
 
-boards.next = draw
+/** The times the view drew, as they stand now. */
+const tick = () => writeSince(document, staleAt ?? Date.now())
+
+boards.next = () => (draw(), tick())
+tower.onBoardError(() => void (staleAt ??= Date.now()))
+setInterval(tick, 1000)
 window.addEventListener('hashchange', draw)
 viewEl.addEventListener('kept', keep)
 window.addEventListener('pagehide', keep)

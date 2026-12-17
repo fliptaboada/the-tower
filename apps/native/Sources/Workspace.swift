@@ -39,10 +39,10 @@ actor BoardReader {
   }
 
   /**
-   * The drafts client in the core reads and writes through this window's Tower: each call runs here and answers the
+   * The sheet's sources in the core read and write through this window's Tower: each call runs here and answers the
    * JS promise waiting on it, on this actor, which owns the context.
    */
-  func serve(_ tower: Tower, titled: @escaping @MainActor () -> Void, failed: @escaping @MainActor (String) -> Void) {
+  func serve(_ tower: Tower, titled: @escaping @MainActor () -> Void) {
     let context = read.context!
     let call: @convention(block) (String, String, JSValue, JSValue) -> Void = { [weak self] verb, body, ok, fail in
       Task {
@@ -56,12 +56,10 @@ actor BoardReader {
         catch { await self?.settle(fail, Self.failure(error)) }
       }
     }
-    let failure: @convention(block) (String) -> Void = { message in Task { @MainActor in failed(message) } }
     let changed: @convention(block) () -> Void = { Task { @MainActor in titled() } }
     let io = JSValue(newObjectIn: context)!
     io.setObject(call, forKeyedSubscript: "call" as NSString)
     io.setObject(text, forKeyedSubscript: "text" as NSString)
-    io.setObject(failure, forKeyedSubscript: "failed" as NSString)
     io.setObject(changed, forKeyedSubscript: "titled" as NSString)
     read.invokeMethod("serve", withArguments: [io])
   }
@@ -74,31 +72,31 @@ actor BoardReader {
     callback.call(withArguments: arguments)
   }
 
-  /** Runs a draft step of the core and waits for the JSON it answers. */
+  /** Runs a step of the sheet's sources in the core and waits for the JSON it answers. */
   private func awaiting(_ method: String, _ arguments: [Any]) async throws -> Data {
     guard let promise = read.invokeMethod(method, withArguments: arguments), read.context.exception == nil else { throw Core.failure(read.context) }
     let context = read.context!
     let json: String = try await withCheckedThrowingContinuation { continuation in
       let ok: @convention(block) (JSValue) -> Void = { continuation.resume(returning: $0.toString() ?? "null") }
       let fail: @convention(block) (JSValue) -> Void = { error in
-        continuation.resume(throwing: Problem(error.forProperty("message")?.toString() ?? error.toString() ?? "A draft step failed."))
+        continuation.resume(throwing: Problem(error.forProperty("message")?.toString() ?? error.toString() ?? "A step of the new-worker sheet failed."))
       }
       promise.invokeMethod("then", withArguments: [JSValue(object: ok, in: context)!, JSValue(object: fail, in: context)!])
     }
     return Data(json.utf8)
   }
 
-  /** The sheet opens on no draft. */
-  func forgetDraft() { read.invokeMethod("forgetDraft", withArguments: []) }
+  /** The sheet opens on nothing. */
+  func forgetSource() { read.invokeMethod("forgetSource", withArguments: []) }
 
-  /** The sheet on the draft `id`: its text, or why not, and where what was typed went. */
-  func openDraft(_ floor: String, _ id: String, typed: String) async throws -> SpawnSheet.Opened {
-    try JSONDecoder().decode(SpawnSheet.Opened.self, from: await awaiting("openDraft", [floor, id, typed]))
+  /** The sheet on the kept item `subject`: its text, or why not, and what became of what was typed. */
+  func openSource(_ floor: String, _ subject: String, typed: String) async throws -> SpawnSheet.Opened {
+    try JSONDecoder().decode(SpawnSheet.Opened.self, from: await awaiting("openSource", [floor, subject, typed]))
   }
 
-  /** The sheet closed unsent: where its prompt was kept, if it was. */
-  func keepUnsent(_ floor: String, _ text: String) async throws -> String? {
-    try JSONDecoder().decode(String?.self, from: await awaiting("keepUnsent", [floor, text]))
+  /** The sheet closed unsent: its words handed to `spawn/unsent`, and what became of them. */
+  func keepUnsent(_ floor: String, _ text: String) async throws -> SpawnSheet.Handed {
+    try JSONDecoder().decode(SpawnSheet.Handed.self, from: await awaiting("keepUnsent", [floor, text]))
   }
 
   /** The layout file `id` holds, `text`, as the core draws it on this connection's board, `selected` the worker shown. */
@@ -107,9 +105,6 @@ actor BoardReader {
           let json = value.toString() else { throw Core.failure(read.context) }
     return try JSONDecoder().decode(DrawnLayout.self, from: Data(json.utf8))
   }
-
-  /** A worker started on the sheet: the draft it was open on is deleted. */
-  func spawnStarted() async throws { _ = try await awaiting("spawnStarted", []) }
 
   func follow(_ stream: Events) async throws {
     defer { stream.close() }
@@ -198,8 +193,8 @@ final class Workspace: NSObject {
   var inbox = true
   var search = false
   var creating = false
-  /** Bumped as a draft's title arrives, so an open sheet lists it. */
-  var draftTitles = 0
+  /** Bumped as a kept item's title arrives, so an open sheet lists it. */
+  var itemTitles = 0
   var focusToken = 0
   var reload: [Side: Int] = [:]
   @ObservationIgnored var keys: JSValue?
@@ -311,7 +306,7 @@ final class Workspace: NSObject {
           if next.active == nil && keyWindow { acted() }
           reportSelection()
         }
-        await feed.serve(address, titled: { [weak self] in self?.draftTitles += 1 }, failed: { [weak self] in self?.issue = $0 })
+        await feed.serve(address, titled: { [weak self] in self?.itemTitles += 1 })
         reader = feed
         defer { reader = nil }
         if let layout = store?.layout { try await feed.layout(layout) }
@@ -676,9 +671,8 @@ final class Workspace: NSObject {
     let reply = try await tower.postJSON(request.route, Data(request.body.utf8))
     try selectArriving(reply)
     creating = false
-    // The worker is on its way: the draft the sheet was open on goes, as the page deletes it.
-    do { try await reader.spawnStarted() }
-    catch { issue = "The worker started, but its draft couldn’t be deleted: \(error.localizedDescription)" }
+    // The spawn named what the sheet was open on: what becomes of it is its keeper's, as drafts deletes a draft taken.
+    await reader.forgetSource()
   }
 
   /** The layout file `id` holds, drawn on the board as it stands, for the worker shown now. */
@@ -687,24 +681,30 @@ final class Workspace: NSObject {
     return try await reader.windowLayout(id, text, selected: worker?.id)
   }
 
-  /** The sheet opens on no draft. */
-  func forgetDraft() async { await reader?.forgetDraft() }
+  /** The sheet opens on nothing. */
+  func forgetSource() async { await reader?.forgetSource() }
 
-  /** The sheet on a kept draft, `typed` kept first as closing the sheet would keep it. */
-  func openDraft(floor: String, id: String, typed: String) async throws -> SpawnSheet.Opened {
-    guard let reader, online else { throw Problem("Reconnect to Tower before opening a draft.") }
-    let opened = try await reader.openDraft(floor, id, typed: typed)
-    if let kept = opened.kept { toast(kept) }
+  /** The sheet on a kept item, what was typed handed over first as closing the sheet would hand it. */
+  func openSource(floor: String, subject: String, typed: String) async throws -> SpawnSheet.Opened {
+    guard let reader, online else { throw Problem("Reconnect to Tower before opening a kept item.") }
+    let opened = try await reader.openSource(floor, subject, typed: typed)
+    if let said = opened.said, !said.isEmpty { toast(said.joined(separator: " · ")) }
     return opened
   }
 
-  /** A prompt the sheet closed on without starting a worker is kept as the page keeps it: in the draft it was open on, else a new one. */
-  func keepUnsent(floor: String, text: String) {
-    guard let reader else { return }
-    Task {
-      do { if let kept = try await reader.keepUnsent(floor, text) { toast(kept) } }
-      catch { issue = "Your prompt couldn’t be kept as a draft: \(error.localizedDescription)" }
-    }
+  /**
+   * The words the sheet closed on without starting a worker, handed to whatever extensions keep them (`spawn/unsent`),
+   * as the page's form hands them: what each did is toasted. Answers why they were kept nowhere when every keeper failed
+   * or the tower can't be reached, for the sheet to stay open on them once.
+   */
+  func keepUnsent(floor: String, text: String) async -> String? {
+    guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+    guard let reader, online else { return "Your prompt was not kept: reconnect to Tower first." }
+    do {
+      let handed = try await reader.keepUnsent(floor, text)
+      if let said = handed.said, !said.isEmpty { toast(said.joined(separator: " · ")) }
+      return handed.unkept
+    } catch { return "Your prompt was not kept: \(error.localizedDescription)" }
   }
 
   func selectArriving(_ data: Data) throws {

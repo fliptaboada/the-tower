@@ -6,7 +6,7 @@
   "in": "bridge",
   "status": "accepted",
   "date": "2026-10-06",
-  "reviewed": "2026-12-16",
+  "reviewed": "2026-12-17",
   "refs": ["hub/src/bridge/board.ts#board", "hub/src/bridge/board.ts#onBoard", "hub/src/bridge/board.ts#allCards", "hub/src/bridge/board.ts#archiveOf", "hub/src/bridge/board.ts#archiveAtOf", "hub/src/tower/http.ts#archive", "hub/src/tower/publisher.ts#archivedCards", "hub/src/tower/publisher.ts#archiveCore", "hub/src/shared/past.ts#pastOf", "hub/src/shared/past.ts#archiveKey", "hub/src/bridge/chains.ts#threads", "hub/src/bridge/chains.ts#SessionRef", "hub/src/shared/status-words.ts#bubbleOf", "hub/src/shared/crews.ts#findCard", "hub/src/directory.ts#everyCard", "hub/src/directory.ts#readArchive", "hub/renderers/page/index.html", "hub/renderers/page/page.js"]
 }
 ---
@@ -24,7 +24,7 @@ board and the archive.
 **How.**
 - History derived in the bridge, over every card: [`SessionRef`](ref:hub/src/bridge/chains.ts#SessionRef) `{id, callsign}` for
   a conversation's `resumes` and `resumedBy` (on the board and in the brief) and a card's `continuedBy`; `keptBy` carries
-  `{session, callsign}` and `hiredBy` `{session, callsign, project}`. [`bubbleOf`](ref:hub/renderers/tower3d/src/cards.ts#bubbleOf), a status's glyph, is
+  `{session, callsign}` and `hiredBy` `{session, callsign, project}`. [`bubbleOf`](ref:hub/extensions/tower3d/renderer/src/cards.ts#bubbleOf), a status's glyph, is
   Tower 3D's own.
 - Tower 3D derives its seats and gallery itself, over the board's cards and the archive read beside it, which are
   every card again ([[workstations]], [[shared-wall]]): a seat is `{n}` a workstation or `{beside}` the author's id,

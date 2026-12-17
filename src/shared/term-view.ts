@@ -6,9 +6,9 @@ import { computedColor } from './computed-color.ts'
 import { ansi, terminalThemeOn, type Ansi } from './design.ts'
 import type { Keys } from './keymap.ts'
 import { loop, timers, type Handlers, type StateEffect, type TimerEffect } from './loop.ts'
-import type { ScreenMsg, TerminalMsg } from './shelf-page.ts'
+import type { ScreenMsg, TerminalMsg, Tower } from './shelf-page.ts'
 import { fitSize, loadTerminalFont, reportWheel, type TermFont } from './terminal.ts'
-import type { ShellStream } from './terms.ts'
+import { SHELL_SCROLLBACK, type ShellStream } from './terms.ts'
 import { terminalKeymap } from './termkeys.ts'
 import { base64Of, uploadRefusal } from './uploads.ts'
 
@@ -29,11 +29,12 @@ export type Size = { cols: number; rows: number }
 /**
  * The view: waiting for its snapshot, following the PTY at a font that fits, holding the PTY at the size it set, or a
  * PTY that no longer runs, read-only. `asked`: the sizes an owning view sent the PTY whose echo has yet to come back,
- * oldest first; an echo arrives behind the PTY's queued output, so one can land after a later size was asked.
+ * oldest first; `owed`: it asked to take the size while its pane had no box, so it does once the box is back, then sends
+ * these keys; an echo arrives behind the PTY's queued output, so one can land after a later size was asked.
  */
 export type TermView =
   | { t: 'opening' }
-  | { t: 'watching'; pty: Size }
+  | { t: 'watching'; pty: Size; owed?: string }
   | { t: 'owning'; pty: Size; asked: Size[] }
   | { t: 'exited'; pty: Size }
 
@@ -41,12 +42,14 @@ export type TermView =
 export type TermMode = { t: 'owning'; cols: number; rows: number } | { t: 'watching' } | { t: 'exited' }
 
 /**
+ * What the terminal machine hears, from the stream, the PTY, the viewer and the pane.
  * `snapshot`: the stream's, each time it connects, opening a fresh terminal (`others`: another terminal views the PTY); `resized`: the PTY's
  * size, set by anyone; `ended`: the PTY exited while viewed; `typed`: what the terminal sends the PTY, the user's keys and mouse among
  * xterm.js's own answers to the program, which a watching view takes the size for only when it is the user's text (`userText`);
  * `wheeled`: a wheel turned over it, as wheel reports; `pressed`: a key or a pointer pressed in the terminal, or a paste or files
  * dropped on it; `pane`: the view's box changed, `settled` once it has stopped; `font`: the viewer's face
- * or size changed and has loaded; `fitted`: the size the pane fits at the viewer's size, with the keys to send once it is taken.
+ * or size changed and has loaded; `fitted`: the size the pane fits at the viewer's size, with the keys to send once it is taken;
+ * `unfitted`: the pane has no box to fit, as one hidden with `display: none`.
  * @since 1.145 for `wheeled` and `pressed`, and for `typed` taking the size only for the user's text: a report (a mouse motion,
  * an answer to the program's query) from a watching view is dropped.
  */
@@ -61,6 +64,7 @@ export type TermEvent =
   | { type: 'settled' }
   | { type: 'font' }
   | { type: 'fitted'; cols: number; rows: number; then: string }
+  | { type: 'unfitted'; then: string }
 
 /**
  * `open` makes a fresh terminal at the snapshot; `fit` draws at the viewer's size and fits the pane, dispatching
@@ -80,6 +84,7 @@ export type TermEffect =
 /** A pane's resizes settle this long before the PTY follows. */
 export const SETTLE_MS = 120
 
+/** The terminal machine's first state, for a renderer that runs it through `loop` with `termHandlers`. */
 export const termOpening = (): TermView => ({ t: 'opening' })
 
 export const modeOf = (s: TermView): TermMode =>
@@ -112,20 +117,26 @@ const state = (s: TermView): StateEffect<TermView> => ({ type: 'state', state: s
 
 /** Draws again after the pane or the font changed: a held PTY is fitted again, a followed one drawn to fit. */
 const redraw = (s: TermView): TermEffect[] =>
-  s.t === 'owning' ? [{ type: 'fit', then: '' }] : s.t === 'opening' ? [] : [{ type: 'follow', ...s.pty }]
+  s.t === 'owning' ? [{ type: 'fit', then: '' }]
+  : s.t === 'opening' ? []
+  : s.t === 'watching' && s.owed !== undefined ? [{ type: 'fit', then: s.owed }]
+  : [{ type: 'follow', ...s.pty }]
 
 /**
  * Whether a view opening at a snapshot of `pty` takes the size: when it held it before the stream dropped and nobody
- * resized it since, or when it opens fresh and nobody else views the PTY. A view that was watching keeps watching.
+ * resized it since, or when it opens fresh, or is owed the size from before the drop (`owed`), and nobody else views the
+ * PTY. A view that was watching keeps watching.
  */
-const takesOnOpen = (s: TermView, pty: Size, others: boolean) => (s.t === 'owning' ? sameSize(s.pty, pty) : s.t === 'opening' && !others)
+const takesOnOpen = (s: TermView, pty: Size, others: boolean) =>
+  s.t === 'owning' ? sameSize(s.pty, pty) : s.t === 'watching' ? s.owed !== undefined && !others && sameSize(s.pty, pty) : s.t === 'opening' && !others
 
+/** The terminal machine's steps (owning, watching, settling a size), for a renderer that draws its terminal itself. */
 export const termHandlers = (): Handlers<TermView, TermEvent, TermEffect> => ({
   snapshot: (s, { data, cols, rows, exited, others }) => {
     const opened = { type: 'open' as const, data, cols, rows, exited }
     if (exited) return [state({ t: 'exited', pty: { cols, rows } }), opened, { type: 'mode', mode: { t: 'exited' } }]
     const watching = state({ t: 'watching', pty: { cols, rows } })
-    if (takesOnOpen(s, { cols, rows }, others)) return [watching, opened, { type: 'fit', then: '' }]
+    if (takesOnOpen(s, { cols, rows }, others)) return [watching, opened, { type: 'fit', then: s.t === 'watching' ? (s.owed ?? '') : '' }]
     return [watching, opened, { type: 'mode', mode: { t: 'watching' } }]
   },
   resized: (s, { cols, rows }) => {
@@ -144,6 +155,8 @@ export const termHandlers = (): Handlers<TermView, TermEvent, TermEffect> => ({
   wheeled: (s, { data }) => (s.t === 'owning' || s.t === 'watching' ? [{ type: 'send', data }] : []),
   pressed: (s) => (s.t === 'watching' ? [{ type: 'fit', then: '' }] : []),
   pane: () => [{ type: 'timer/start', id: 'pane', ms: SETTLE_MS, fire: { type: 'settled' } }],
+  /** The PTY keeps its size: a pane with no box says nothing of the size the user reads it at. */
+  unfitted: (s, { then }) => (s.t === 'watching' ? [state({ ...s, owed: then })] : []),
   settled: redraw,
   font: redraw,
   fitted: (s, { cols, rows, then }) => {
@@ -157,7 +170,7 @@ export const termHandlers = (): Handlers<TermView, TermEvent, TermEffect> => ({
  * xterm.js's constructors, as the renderer loads them: globals on a plain page, bundled in another. Given
  * `WebLinksAddon`, addresses written in the terminal are links too. Given `UnicodeGraphemesAddon`, a character takes as
  * many cells as Claude Code gives it (an emoji two, a grapheme cluster one character): without it, Claude's redraws
- * after an emoji land a column off and leave stray characters.
+ * after an emoji land a column off and leave stray characters. @since 2.89
  */
 export type Xterm = { Terminal: typeof Terminal; FitAddon: typeof FitAddon; WebLinksAddon?: typeof WebLinksAddon; UnicodeGraphemesAddon?: typeof UnicodeGraphemesAddon }
 
@@ -249,6 +262,40 @@ export type TermViewIo = {
   link?(url: string, click: MouseEvent): void
 }
 
+/** What a terminal does through the tower, of what it asks (`TermViewIo`): the rest is the renderer's. @since 2.88 */
+export type TowerIo = Required<Pick<TermViewIo, 'watch' | 'resize' | 'send' | 'wheelReports' | 'scrollback' | 'upload' | 'files'>>
+
+/** What any PTY's terminal does alike: a file dropped on it uploaded, a path written in it, read from `cwd`, opened. */
+const filesIo = (tower: Tower, cwd: () => string): Pick<TowerIo, 'upload' | 'files'> => ({
+  upload: (name, data) => tower.call('upload', { name, data }).then((r) => r.path),
+  files: { cwd, edit: (path, line) => tower.call('edit', { path, line }) },
+})
+
+/**
+ * A worker's terminal through the tower, for `mountTermView`: the session `id`'s stream, its size and keys, the files
+ * dropped on it and the paths written in it, read from `cwd`. Claude's fullscreen keeps its own scrollback and reads
+ * the wheel. The face, the keymap and what is said of it stay the renderer's. @since 2.88
+ */
+export const sessionIo = (tower: Tower, id: string, cwd: () => string): TowerIo => ({
+  watch: (on) => tower.watch(`terminal/${id}`, on),
+  resize: (size) => tower.call('resize', { id, ...size }),
+  send: (data) => tower.keys(id, data),
+  wheelReports: true,
+  scrollback: 0,
+  ...filesIo(tower, cwd),
+})
+
+/** A shell's terminal through the tower, as `sessionIo` is a worker's, the lines it keeps the viewer's to scroll. @since 2.88 */
+export const shellIo = (tower: Tower, id: string, cwd: () => string): TowerIo => ({
+  watch: (on) => tower.watch(`shell/${id}`, on),
+  resize: (size) => tower.call('shell/resize', { id, ...size }),
+  send: (data) => tower.shellKeys(id, data),
+  wheelReports: false,
+  scrollback: SHELL_SCROLLBACK,
+  ...filesIo(tower, cwd),
+})
+
+/** A terminal as `mountTermView` mounted it, for its renderer to focus, recolour and close. */
 export type TermViewHandle = {
   /** The terminal, once the snapshot has opened it. */
   term(): Terminal | undefined
@@ -289,6 +336,7 @@ export function mountTermView(host: HTMLElement, xterm: Xterm, io: TermViewIo): 
   const openLink = linkOpener(io)
   /** Colours asked for while the box was out of the document, where no token resolves: taken when it is back. */
   let recolour = false
+  const hasBox = () => host.clientWidth > 0 && host.clientHeight > 0
   const typed = (data: string) => document.activeElement === term?.textarea && machine.dispatch({ type: 'typed', data })
   const timing = timers<TermEvent>()
   const machine = loop({
@@ -323,12 +371,14 @@ export function mountTermView(host: HTMLElement, xterm: Xterm, io: TermViewIo): 
         term.focus()
       },
       fit: ({ then }, dispatch) => {
+        if (!hasBox()) return dispatch({ type: 'unfitted', then })
         Object.assign(term!.options, { fontFamily: io.font().family, fontSize: io.font().size })
         fit!.fit()
         dispatch({ type: 'fitted', cols: term!.cols, rows: term!.rows, then })
       },
       follow: ({ cols, rows }) => {
         if (term!.cols !== cols || term!.rows !== rows) term!.resize(cols, rows)
+        if (!hasBox()) return
         Object.assign(term!.options, { fontFamily: io.font().family, fontSize: fitSize(host, cols, rows, io.font()) })
       },
       resize: (size) => void io.resize({ cols: size.cols, rows: size.rows }).catch(io.error),

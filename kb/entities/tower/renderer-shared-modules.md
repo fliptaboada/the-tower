@@ -44,8 +44,9 @@ behavior ([[renderer-is-disposable]]):
   Claude's steps between its prompt and its answer, as a pure view over the `/conversations/<id>` read, and the label of the session a showing came from ([[brief-turns]]).
 - Drafts' editing moved into the bundled drafts extension's client, `/x/drafts/drafts.js`
   ([`drafts.ts`](ref:hub/extensions/drafts/client/drafts.ts), [[extensions]]); its old URL `/drafts.js` went at
-  2.0. No core module bundles it: `wireSpawn` takes its `draftsOf`, `keepUnsent` and `titleOf` as `io.drafts`, and the
-  palette its `draftsOf` in its context, from the renderer, so a page runs only the drafts client its provider serves.
+  2.0. No core module needs it: the new-worker form and the palette reach drafts as any extension ([[extensions]],
+  [[command-palette]]). Both still take its functions from a renderer until 3.0 (`SpawnIo.drafts`,
+  `PaletteContext.draftsOf`), and none of the tower's gives them.
   The new-worker form runs in any shell a renderer gives it ([`spawnIn`](ref:hub/src/shared/spawn.ts#spawnIn): a
   root it draws in, `open`, `close`, and where the caret starts); `wireSpawn` is the modal dialog's shell, and the
   phone's is a `<tower-drawer>` sheet, so its fields, extension fields, defaults and validation are one model. It
@@ -91,9 +92,11 @@ behavior ([[renderer-is-disposable]]):
   keeps a watching view watching and an owning one holding only while nobody resized the PTY meanwhile. A resize
   from anyone else hands it back, a pane or font change fits the
   PTY only while this viewer holds it, and a PTY that exits while viewed (its stream's `x`) leaves the view
-  read-only, as a past session opens: a view still mounted on it, a kept worker or a grid cell, sizes nothing. [`mountTermView`](ref:hub/src/shared/term-view.ts#mountTermView) runs it in
+  read-only, as a past session opens: a view still mounted on it, a kept worker or a grid cell, sizes nothing. Nor does a view whose pane has no box, a tab
+  hidden with `display: none`: it draws again when the box is back, and takes then the size it was owed. [`mountTermView`](ref:hub/src/shared/term-view.ts#mountTermView) runs it in
   xterm.js, whose constructors the renderer passes in; every terminal of the tower page and Tower 3D is one
-  ([[machines]], [[tower3d-desk]]). A web address it writes (given xterm's web-links addon) or a hyperlink a program
+  ([[machines]], [[tower3d-desk]]), a worker's through [`sessionIo`](ref:hub/src/shared/term-view.ts#sessionIo) and a
+  shell's through [`shellIo`](ref:hub/src/shared/term-view.ts#shellIo). A web address it writes (given xterm's web-links addon) or a hyperlink a program
   marks (OSC 8) opens in a new tab, http(s) only, or goes to `io.link` with the click when given (Tower.app's page
   sends it to the worker's Web tab, or with ⌘ to the default browser); given `io.files`, a file path a line writes
   ([`fileMentions`](ref:hub/src/shared/term-view.ts#fileMentions)) is read from the terminal's directory and opened

@@ -25,6 +25,7 @@ export {
   actionRegion,
   addedButtonHtml,
   drawnActions,
+  heldIn,
 } from '../shared/action-region.ts'
 export type { ActionRegionOf } from '../shared/action-region.ts'
 export {
@@ -40,6 +41,7 @@ export {
 } from '../shared/regions.ts'
 export {
   /** @provisional */ NO_KIT,
+  runActionOn,
   /** @provisional */ runCommandWith,
 } from '../shared/run-command.ts'
 export {
@@ -65,7 +67,7 @@ export {
 export {
   /** @provisional */ layoutBelow,
   /** @provisional */ layoutWith,
-  /** @provisional */ regionsOf,
+  regionsOf,
   /** @provisional */ screenGroups,
   /** @provisional */ sectionChoices,
   /** @provisional */ sectionRegions,

@@ -41,8 +41,8 @@ Each piece, and the kb entity that holds the rest:
   agent-readiness yield to PRINCIPLES.md. `tower-elements`
 - **tower** (`src/tower`): the renderer API at the config's `port`, the slot loop, the served modules. `tower-server`,
   `spine`
-- **renderers** (`renderers/`): the tower page, The Week and Tower 3D, disposable, served at `/r/<name>/`.
-  `renderers-in-config`, `web-tower`, `tower3d`; writing one: `docs/extending.md`
+- **renderers** (`renderers/`): the tower page, The Week and doc, disposable, served at `/r/<name>/`; the phone and
+  Tower 3D come from bundled extensions. `renderers-in-config`, `web-tower`, `phone`, `tower3d`; writing one: `docs/extending.md`
 - **extensions** (`extensions/`, `examples/extensions/`): one capability each, a manifest and optional server code.
   `extensions`
 
@@ -67,7 +67,7 @@ re-renders (`kb.mjs render`). `/kb verify` for a full check; `/kb build` to docu
   written through JSDoc (`tsconfig.client.json`, `tsconfig.page.json`). It is TypeScript 7: `tsc` only, no JS
   compiler API.
 - A fresh clone runs with `npm run setup`, which also configures and starts the real system. A worktree installs
-  with `npm ci` only, and first: without its own `node_modules`, typecheck quietly resolves the hub's install and
+  with `npm ci` only, which also builds the renderers that ship built (`npm run build`), and first: without its own `node_modules`, typecheck quietly resolves the hub's install and
   tests fail in about a millisecond (a stale install fails on `@types/node`).
 - Tests replay recorded session logs (`test/fixtures/*.jsonl`) through the bridge, check Tower 3D's models against
   their contract, and drive the tower's API over HTTP once (`test/server.test.ts`): `npm test`. Fixtures are real
@@ -99,7 +99,7 @@ also says how to act as a worker there).
   A new element or behavior adds its scene there.
 - A page change touching frames, focus or events also gets a WebKit run: `npm run tool:webkit -- <url> --click x,y …`
   (Safari and Tower.app call no listener inside a frame where nothing runs; Chrome does). The tower page opens a
-  session at `/#<id>`; Tower 3D has a door for agents (`window.tower3d`, `renderers/tower3d/src/door.ts`).
+  session at `/#<id>`; Tower 3D has a door for agents (`window.tower3d`, `extensions/tower3d/renderer/src/door.ts`).
 - A change to the phone renderer also gets a shot in real iOS Safari: `npm run tool:ios -- boot`, `open <url>`, `shot
   <file>` (taps, typing, pinches, the header of `scripts/ios.ts`); `shutdown` when done.
 - Around any Tower 3D change: `npm run tool:frames -- record before`, change, `record after`, `compare before after`.
@@ -109,12 +109,12 @@ also says how to act as a worker there).
 
 CI (`.github/workflows/ci.yml`) runs these; run the same before pushing, and leave `git status` clean after them:
 
-- `npm run check` runs CI's steps in CI's order (read from `ci.yml`: typecheck, test, tower3d, both boot tests, the
+- `npm run check` runs CI's steps in CI's order (read from `ci.yml`: typecheck, test, tower3d, the boot tests, the
   clean tree, kb verify) and stops at the first failure: commit first, since the clean-tree step fails on uncommitted
   work. Besides it, `xcrun swiftc -typecheck -swift-version 5 apps/macos/Sources/*.swift` if `apps/macos` changed.
 - `node .claude/skills/kb/tool/kb.mjs verify`, and `verify --since origin/main` lists the suspects your commits
   caused: clear each by checking the entity's claims, then `kb.mjs review <id>...` sets its `reviewed`.
-- A served module's exports change: `npm run served:update`. A board shape change: `npm run schema:board`. An API
+- A served module's exports, a library name's JSDoc or a design token change: `npm run served:update`. A board shape change: `npm run schema:board`. An API
   addition moves `API_VERSION`'s minor (`src/shared/api.ts`); a removal or rename is a major, and the PR says what
   renderers use instead.
 - One concern per commit. A UI change carries screenshots and says what was and wasn't run. A host change says it

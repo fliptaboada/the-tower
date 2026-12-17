@@ -54,6 +54,12 @@ const discardRecorded = z.object({
   note: z.string().optional().describe('What the answerer recorded, in words.'),
   item: z.object({ collection: z.string(), id: z.string() }).optional().describe('The collection item the record is in, as it stands after the answer. @since 1.94'),
 })
+/** A failed answer, as a verb's reply names it: first in its union, since an answer whose every field is optional takes any object. */
+const answerFailed = z.object({ code: z.string(), message: z.string() })
+const unsentKept = z.object({
+  note: z.string().optional().describe('What was kept and where, in words for the user.'),
+  item: z.object({ project: id, collection: id, id }).optional().describe('The collection item the words are in.'),
+})
 const launch = {
   model: z.string().optional(),
   effort: z.string().optional(),
@@ -96,6 +102,12 @@ const restoredReply = z.object({
   repos: z.array(z.object({ dir: z.string(), from: z.string(), commit: z.string() })),
 }) satisfies z.ZodType<Restored>
 
+/** What a prompt came from. `modifiedAt` is a version, as `collection/write` takes one: whoever owns the subject can tell it moved on since. */
+const startedFrom = z.strictObject({
+  subject: id.describe("The subject's key: `item.drafts:<project>/<id>`, `said:…`."),
+  modifiedAt: modifiedAt.optional().describe("The subject's `modifiedAt` as its text was read, for one that has a version."),
+})
+
 /** A spawn's fields, before the rules between them. */
 export const SPAWN_FIELDS = z.strictObject({
   project: id,
@@ -124,6 +136,11 @@ export const SPAWN_FIELDS = z.strictObject({
     .optional()
     .describe(
       "Extensions' spawn fields, by capability then field (`{roles: {role: 'builder'}}`): each value parsed by its field's schema and logged as `tower.x.<cap>.<field>` before the worker starts. A field no extension on the floor declares is `invalid`.",
+    ),
+  startedFrom: startedFrom
+    .optional()
+    .describe(
+      "The subject `prompt` came from, such as the kept item a worker is started on: logged as `tower.started-from` before the worker starts, and on its card as `startedFrom`. An extension reads it there to act on what it owns: drafts deletes a draft once a worker took it as its prompt. Needs a `prompt`. The subject may be gone. @since 2.85",
     ),
   by,
   hire: z
@@ -186,11 +203,27 @@ export const VERBS = {
       .refine((s) => s.cwd === undefined || s.cut === undefined, { message: 'A spawn takes `cwd` or `cut`, not both', path: ['cut'] })
       .refine((s) => !s.hire || s.by !== undefined, { message: 'A hire names its hirer: `by`', path: ['by'] })
       .refine((s) => s.prompt === undefined || s.skill === undefined, { message: 'A spawn takes `prompt` or `skill`, not both', path: ['skill'] })
-      .meta({ allOf: [{ not: { required: ['cwd', 'cut'] } }, { not: { required: ['prompt', 'skill'] } }] })
+      .refine((s) => !s.startedFrom || s.prompt?.trim(), { message: '`startedFrom` says what the prompt came from: give `prompt`', path: ['startedFrom'] })
+      .meta({ allOf: [{ not: { required: ['cwd', 'cut'] } }, { not: { required: ['prompt', 'skill'] } }, { dependentRequired: { startedFrom: ['prompt'] } }] })
       .describe(
         "Start a session in one of the project's directories or one of their worktrees (`cwd`, the hub when left out), or in a new worktree (`cut`); whatever else is left out is Claude's own default.",
       ),
     reply: spawned.extend({ cut: cutReply.optional() }),
+  },
+  'spawn/unsent': {
+    input: z
+      .strictObject({
+        project: id.describe('The floor they were typed for.'),
+        text: z.string().refine((text) => text.trim() !== '', 'words: a blank prompt has nothing to keep'),
+        startedFrom: startedFrom.optional().describe('The subject the form was opened on, when it was opened on one.'),
+      })
+      .describe(
+        "Words typed for a new worker that never started, as its form closes: handed to every extension on the floor that offers to keep them (it answers `tower/spawn.unsent`), drafts among them. The reply's `x` says what each did; with none there, the words are kept nowhere. @since 2.85",
+      ),
+    reply: z.object({
+      t: z.literal('unsent'),
+      x: z.record(z.string(), z.union([answerFailed.describe("Why it couldn't keep them."), unsentKept])).describe('What each extension that answered did with them, by capability.'),
+    }),
   },
   resume: {
     input: z
@@ -571,9 +604,11 @@ export const TRANSPORT = {
 /** `changed`: the config's value at the key is no longer the `was` the caller read (`config/set`, `config/remove`): read it again. @since 1.147 */
 /** `not_shown`, `no_option`, `not_offered`, `mismatch`: why an ask was not answered (`ask/answer`, `ask/trust`). @since 2.63 */
 export const ERROR_CODES = ['invalid', 'not_found', 'refused', 'unavailable', 'exists', 'would_lose', 'lost', 'offline', 'worktree_failed', 'config', 'limited', 'internal', 'not_at_prompt', 'composer_holds', 'moved', 'not_plain', 'changed', 'not_shown', 'no_option', 'not_offered', 'mismatch'] as const
+/** An error's shape, checked: its type is what the API answers, branch on `code`, show `message`. */
 export const ApiError = z.object({ t: z.literal('error'), code: z.enum(ERROR_CODES), message: z.string() })
 
 export type ErrorCode = (typeof ERROR_CODES)[number]
+/** An error as the API answers it: branch on `code`, show `message`. */
 export type ApiError = z.infer<typeof ApiError>
 
 export const ERROR_STATUS: Record<ErrorCode, number> = {
@@ -600,6 +635,7 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   mismatch: 409,
 }
 
+/** An error as the API answers it. */
 export const apiError = (code: ErrorCode, message: string): ApiError => ({ t: 'error', code, message })
 
 /** Whether a reply is an `ApiError`: what an extension's handler answers to refuse. */
@@ -614,8 +650,11 @@ export const CALLER_HEADERS = { client: 'tower-client', session: 'tower-session'
 /** The headers the `tower` command sends, run by the session `session` (its `TOWER_SESSION_ID`) or by the user. */
 export const callerHeaders = (session: string | undefined): Record<string, string> => ({ [CALLER_HEADERS.client]: 'cli', ...(session && { [CALLER_HEADERS.session]: session }) })
 
+/** A command of the API, by name. */
 export type Verb = keyof typeof VERBS
+/** Each command's input. */
 export type Verbs = { [V in Verb]: z.input<(typeof VERBS)[V]['input']> }
+/** Each command's reply. */
 export type Replies = { [V in Verb]: z.infer<(typeof VERBS)[V]['reply']> }
 
 /** A request as the board offers it: the verb and every field the board knows; the renderer adds the user's. */
@@ -678,6 +717,16 @@ const hooks = {
     description:
       "Raised by spawn, resume and fork once the launch contributors merged, before the crew edge, the cut and the host: the core answers first with the floor's hiring limits, then each answerer in fold order, and the first refusal refuses the verb. A failed answer (down, a throw, an `ApiError`, off the schema, none within 10 s) is a problem on its answerer, and the verb goes on.",
     since: '1.107',
+  },
+  'spawn.unsent': {
+    payload: z.object({ project: id, text: z.string(), startedFrom: startedFrom.optional() }),
+    answer: unsentKept,
+    combine: 'report',
+    field: 'x',
+    deadline: 10,
+    description:
+      "Raised by spawn/unsent with the words of a new-worker form that closed without starting one, and the subject it was opened on: each answerer may keep them, and says where; `{}` keeps nothing. Every answerer is asked, so two that keep words both do. A failed answer is named in the reply's `x.<cap>`.",
+    since: '2.85',
   },
   'tidy.apply': {
     payload: z.object({ project: id, keys: z.array(z.string()) }),

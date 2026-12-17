@@ -236,6 +236,7 @@ export type PrefSection = { title: string; aside: string; settings: PrefSetting[
 /** The first face of a stack of design.ts's `type`, by name: what shows when the viewer picks none. */
 const shippedFace = (stack: string) => stack.split(',')[0].replace(/'/g, '')
 
+/** The viewer's settings of `tower.prefs`, in the sections every renderer's settings draw them in. */
 export const PREF_SECTIONS: PrefSection[] = [
   {
     title: 'Theme', aside: 'colours of every panel',

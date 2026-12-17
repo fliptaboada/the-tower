@@ -18,8 +18,10 @@ struct SpawnSheet: Decodable, Equatable {
   let runtime: Runtime
   let fields: [Field]
   let summary: [[Run]]
-  /** The floor's drafts, while the drafts extension is on there. */
-  let drafts: Drafts?
+  /** What the floor's collections offer to open the sheet on: one group per collection that asks for the palette. */
+  let sources: [Sources]
+  /** What the sheet is open on, which the spawn names as its `startedFrom`. */
+  let on: On?
   let callsignWhy, nameWhy: String
   let problems: [String]
   let request: Request?
@@ -61,15 +63,30 @@ struct SpawnSheet: Decodable, Equatable {
   struct Run: Decodable, Equatable { let text: String; let bold: Bool }
   struct Request: Decodable, Equatable { let route, body: String }
 
-  /** Newest first; `on`: the draft the sheet is open on, deleted once a worker starts on it. */
-  struct Drafts: Decodable, Equatable {
-    let items: [Draft]
-    let on: Draft?
+  /** A collection's markdown and text items, newest first. */
+  struct Sources: Decodable, Equatable, Identifiable {
+    let label: String
+    let description: String?
+    let items: [Source]
+    var id: String { label }
   }
-  /** A title is "…" until the draft's text is read. */
-  struct Draft: Decodable, Equatable, Identifiable { let id, title: String }
-  /** A draft opened: its text, or why it can't be; `kept`, where what was typed before went. */
-  struct Opened: Decodable { let text, error, kept: String? }
+  /** A kept item by its subject's key; its title is its tag until its text is read. */
+  struct Source: Decodable, Equatable, Identifiable {
+    let subject, title: String
+    var id: String { subject }
+  }
+  /** The subject the sheet is open on, titled, with the collection it is kept in. */
+  struct On: Decodable, Equatable {
+    let subject, title: String
+    let collection, description: String?
+  }
+  /**
+   * A kept item opened: its text, or why it can't be; `said`, what became of what was typed before; `unkept`, why it
+   * was kept nowhere, the sheet staying on it.
+   */
+  struct Opened: Decodable { let text, error, unkept: String?; let said: [String]? }
+  /** Words handed to `spawn/unsent`: what each keeper said, or why none kept them. */
+  struct Handed: Decodable { let said: [String]?; let unkept: String? }
 
   /** A floor the sheet can't start on says why instead. */
   struct Gone: Decodable { let gone: String }
@@ -93,6 +110,8 @@ struct NewWorker: View {
   @State private var busy = false
   @State private var revision = 0
   @State private var dropping = false
+  /** The words could not be kept as the sheet closed, and it stayed open on them: a second close lets them go. */
+  @State private var again = false
   @FocusState private var promptFocused: Bool
   @Environment(\.dismiss) private var dismiss
 
@@ -118,10 +137,10 @@ struct NewWorker: View {
     .onAppear {
       floor = (floors.first { $0.id == (space.newWorkerFloor ?? space.worker?.project) } ?? floors.first)?.id ?? ""
       if floor.isEmpty { unavailable = "No floor can start a worker now. Start the host with “tower up”, or add a project to the config." }
-      Task { await space.forgetDraft() }
+      Task { await space.forgetSource() }
     }
     .onChange(of: space.board) { revision += 1 }
-    .onChange(of: space.draftTitles) { revision += 1 }
+    .onChange(of: space.itemTitles) { revision += 1 }
     .task(id: SheetQuery(floor: floor, form: form, revision: revision)) { await read() }
   }
 
@@ -171,36 +190,44 @@ struct NewWorker: View {
         .accessibilityHidden(true)
       VStack(alignment: .leading, spacing: 2) {
         Text("New Worker").font(.title2.weight(.semibold))
-        if let on = sheet?.drafts?.on {
+        if let on = sheet?.on {
           HStack(spacing: 4) {
             Image(systemName: "doc.text")
-            Text("On the draft “\(on.title)”").lineLimit(1).truncationMode(.tail)
-            Text("· deleted once it starts").lineLimit(1).fixedSize()
+            Text("On “\(on.title)”").lineLimit(1).truncationMode(.tail)
+            if let collection = on.collection { Text("from \(collection)").lineLimit(1).fixedSize() }
           }
           .font(.callout).foregroundStyle(.secondary)
           .accessibilityElement(children: .combine)
+          .help(on.description ?? on.subject)
         } else {
           Text(sheet.map { "Starts a \($0.runtime.label) session on \($0.floor.name)" } ?? "Starts a session on a floor")
             .font(.callout).foregroundStyle(.secondary).lineLimit(1)
         }
       }
       Spacer(minLength: 12)
-      if let drafts = sheet?.drafts {
+      if let groups = sheet?.sources, !groups.isEmpty {
+        let count = groups.reduce(0) { $0 + $1.items.count }
         Menu {
-          if drafts.items.isEmpty { Text("No drafts on this floor") }
-          ForEach(drafts.items) { item in
-            Button {
-              openDraft(item.id)
-            } label: {
-              if item.id == drafts.on?.id { Label(item.title, systemImage: "checkmark") } else { Text(item.title) }
+          ForEach(groups) { group in
+            Section(group.label) {
+              if group.items.isEmpty { Text("None on this floor") }
+              ForEach(group.items) { item in
+                Button {
+                  openSource(item.subject)
+                } label: {
+                  if item.subject == sheet?.on?.subject { Label(item.title, systemImage: "checkmark") } else { Text(item.title) }
+                }
+              }
             }
           }
         } label: {
-          Label(drafts.items.isEmpty ? "Drafts" : "Drafts (\(drafts.items.count))", systemImage: "doc.text")
+          // One collection names the menu, as drafts alone did; several are kept items.
+          let name = groups.count == 1 ? groups[0].label : "Kept"
+          Label(count == 0 ? name : "\(name) (\(count))", systemImage: "doc.text")
         }
         .fixedSize()
-        .disabled(busy || drafts.items.isEmpty)
-        .help("Start on a kept draft: its text becomes the prompt, and the draft is deleted once the worker starts. What you typed is kept as a draft first.")
+        .disabled(busy || count == 0)
+        .help("Start on a kept item: its text becomes the prompt, and the worker is started from it, which its collection may act on (drafts deletes a draft its worker took). What you typed is handed to what keeps unsent words first.")
       }
       Picker("Floor", selection: Binding(get: { floor }, set: { next in
         guard next != floor else { return }
@@ -439,22 +466,36 @@ struct NewWorker: View {
     }
   }
 
+  /**
+   * Closes the sheet, its words handed to what keeps them first. Words nothing could keep keep it open once, saying
+   * why, as the page's form opens again on them; a second close lets them go, said in a toast.
+   */
   private func cancel() {
-    if sheet?.drafts != nil, let text = form?.prompt { space.keepUnsent(floor: floor, text: text) }
-    dismiss()
+    guard let text = form?.prompt else { return dismiss() }
+    busy = true
+    failure = nil
+    Task {
+      let unkept = await space.keepUnsent(floor: floor, text: text)
+      busy = false
+      guard let unkept else { return dismiss() }
+      if again { space.toast(unkept); return dismiss() }
+      again = true
+      failure = unkept
+      AccessibilityNotification.Announcement(unkept).post()
+    }
   }
 
-  private func openDraft(_ id: String) {
+  private func openSource(_ subject: String) {
     guard let typed = form?.prompt else { return }
     busy = true
     failure = nil
     Task {
       defer { busy = false }
       do {
-        let opened = try await space.openDraft(floor: floor, id: id, typed: typed)
-        if let text = opened.text { form?.prompt = text; promptFocused = true }
-        else { failure = opened.error ?? "That draft can’t be opened." }
-        // The kept prompt and the draft now open show in the menu and the header.
+        let opened = try await space.openSource(floor: floor, subject: subject, typed: typed)
+        if let text = opened.text { form?.prompt = text; promptFocused = true; again = false }
+        else { failure = opened.unkept ?? opened.error ?? "That item can’t be opened." }
+        // What the sheet is now open on shows in the menu and the header.
         revision += 1
       } catch { failure = error.localizedDescription }
     }

@@ -48,7 +48,7 @@ export type Reads = {
   stats: Stats
   /** What landing changed on a carried branch, `landing?project&branch` (`Queries['landing']`): each commit landed edited, its copy and `git range-diff`. */
   landing: LandingRead
-  /** Every renderer the tower serves at `/r/<name>/`, built-ins first, and `default`, the name of the one `/` opens. */
+  /** Every renderer the tower serves at `/r/<name>/`, built-ins first, and `default`, the name of the one `/` opens, which is none of them while nothing serves it. */
   renderers: { default: string; renderers: Renderer[] }
   /** The web page of each project directory's origin remote, by directory. */
   origins: Record<string, string>
@@ -144,7 +144,7 @@ export type Served = { id: string; version: string | null }
 /** GET `/board` (SSE): the board, again whenever it changes, or why the tower can't build it until it can, with what the tower serves. @since 1.144 for `served` */
 export type BoardMsg = { v: typeof API_VERSION; served: Served; board: Board } | { v: typeof API_VERSION; served: Served; error: BoardError }
 
-/** A `/board/changes` event after its first: the board before it with `change` applied (`board-patch.ts`). A `BoardMsg` on that stream starts the chain again. */
+/** A `/board/changes` event after its first: the board before it with `change` applied (`changedBoard` of `/lib/board.js`). A `BoardMsg` on that stream starts the chain again. */
 export type ChangeMsg = { v: typeof API_VERSION; served: Served; change: KeysChange }
 
 /** The messages of the screen stream, GET `/screen/<id>` (SSE). */
@@ -177,6 +177,7 @@ export type TowerVerb =
 /** The shelf entry a page was opened from: the `n`th entry of `project`'s shelf. */
 export type ShelfSelf = { project: string; n: number }
 
+/** What a page framed by the tower posts to it. */
 export type FromPage =
   | { t: 'hello' }
   /** `id` is the page's own, echoed on the answer or on each event of a watch. */
@@ -251,7 +252,7 @@ export type VersionMsg = { t: 'version'; modifiedAt: number | null } | { t: 'err
 /** What a watch hands its callback: a stream's messages, or the error that ended it. */
 export type StreamMsg = ScreenMsg | TerminalMsg | ShellStream
 
-/** `window.tower`, from `/tower.js` (src/tower/tower.js). */
+/** `window.tower`, from `/tower.js`. */
 export type Tower = {
   framed: boolean
   version: typeof API_VERSION

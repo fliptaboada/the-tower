@@ -1,0 +1,3236 @@
+{
+  "at": "2026-10-04T15:00:00.000Z",
+  "boards": [
+    {
+      "board": {
+        "user": {
+          "name": "user"
+        },
+        "config": "/system/config.json",
+        "keys": {
+          "prev-worker": [
+            "Alt+ArrowUp"
+          ],
+          "next-worker": [
+            "Alt+ArrowDown"
+          ],
+          "next-waiting": [
+            "Alt+J",
+            "N"
+          ],
+          "home": [
+            "Escape"
+          ],
+          "sidebar": [
+            "Meta+B"
+          ],
+          "palette": [
+            "Meta+K"
+          ],
+          "scheme": [],
+          "settings": [],
+          "theme": [],
+          "help": [
+            "?"
+          ],
+          "spawn": [],
+          "send-home": [
+            "Alt+W"
+          ],
+          "spawn-pick": [],
+          "pane-terminal": [
+            "Ctrl+Shift+1"
+          ],
+          "pane-brief": [
+            "Ctrl+Shift+2"
+          ],
+          "pane-changes": [
+            "Ctrl+Shift+3"
+          ],
+          "shell-here": [
+            "Meta+J",
+            "Ctrl+Backquote"
+          ],
+          "leave-terminal": [
+            "Alt+Escape"
+          ],
+          "newline": [
+            "Shift+Enter"
+          ],
+          "delete-word": [
+            "Ctrl+Backspace"
+          ],
+          "delete-to-start": [
+            "Meta+Backspace"
+          ],
+          "delete-to-end": [
+            "Meta+Delete"
+          ],
+          "line-start": [
+            "Meta+ArrowLeft"
+          ],
+          "line-end": [
+            "Meta+ArrowRight"
+          ],
+          "word-left": [
+            "Alt+ArrowLeft"
+          ],
+          "word-right": [
+            "Alt+ArrowRight"
+          ],
+          "save-draft": [
+            "Meta+S",
+            "Ctrl+S"
+          ],
+          "submit": [
+            "Meta+Enter",
+            "Ctrl+Enter"
+          ],
+          "cancel-pick": [
+            "Escape"
+          ],
+          "dock": [
+            "Shift+Meta+D"
+          ],
+          "workers": [
+            "Ctrl+0"
+          ],
+          "dock-1": [
+            "Ctrl+1"
+          ],
+          "dock-2": [
+            "Ctrl+2"
+          ],
+          "dock-3": [
+            "Ctrl+3"
+          ],
+          "dock-4": [
+            "Ctrl+4"
+          ],
+          "dock-5": [
+            "Ctrl+5"
+          ],
+          "dock-6": [
+            "Ctrl+6"
+          ],
+          "dock-7": [
+            "Ctrl+7"
+          ],
+          "dock-8": [
+            "Ctrl+8"
+          ],
+          "dock-9": [
+            "Ctrl+9"
+          ],
+          "next-tab": [
+            "Ctrl+Tab"
+          ],
+          "prev-tab": [
+            "Ctrl+Shift+Tab"
+          ],
+          "new-tab": [
+            "Meta+T"
+          ],
+          "address": [
+            "Meta+L"
+          ],
+          "reload": [
+            "Meta+R"
+          ],
+          "close": [
+            "Meta+W"
+          ],
+          "back": [
+            "Meta+BracketLeft"
+          ],
+          "forward": [
+            "Meta+BracketRight"
+          ],
+          "split": [
+            "Meta+Backslash"
+          ],
+          "quick-open": [
+            "Meta+P"
+          ],
+          "new-window": [
+            "Shift+Meta+O"
+          ],
+          "latest-shown": [
+            "Ctrl+Shift+5"
+          ],
+          "files": [
+            "Ctrl+Shift+6"
+          ],
+          "text-larger": [
+            "Meta+Equal"
+          ],
+          "text-smaller": [
+            "Meta+Minus"
+          ],
+          "text-actual": [
+            "Meta+0"
+          ],
+          "reviews/thread": [
+            "Ctrl+Shift+4"
+          ]
+        },
+        "collections": [],
+        "floors": [
+          {
+            "id": "p1",
+            "name": "project 1",
+            "color": "hsl(0 65% 60%)",
+            "hub": "/work/p1",
+            "repos": [],
+            "collections": [],
+            "worktrees": [],
+            "branches": [],
+            "git": true,
+            "bases": [],
+            "branchPrefix": "tower/",
+            "cutByDefault": true,
+            "hiring": {
+              "depth": 2,
+              "live": 3
+            },
+            "tidy": {
+              "worktrees": [],
+              "branches": [],
+              "prune": [],
+              "logs": [],
+              "streams": []
+            },
+            "cards": [
+              {
+                "id": "20261004-090000-p1xx",
+                "callsign": "CASTOR-93",
+                "runtime": "claude",
+                "project": "p1",
+                "cwd": "/work/p1",
+                "checkout": "main",
+                "checkoutState": {
+                  "is": "live"
+                },
+                "status": "working",
+                "live": true,
+                "leaving": false,
+                "waiting": false,
+                "attention": "working",
+                "stuck": false,
+                "compacting": false,
+                "stranded": false,
+                "killed": false,
+                "cutOff": false,
+                "onDuty": true,
+                "enteredAt": 1791124260000,
+                "startedAt": 1791124200000,
+                "tool": "Edit",
+                "says": [],
+                "subagents": 0,
+                "subagentRuns": [],
+                "turns": 0,
+                "lineage": [
+                  {
+                    "id": "20261004-090000-p1xx",
+                    "startedAt": 1791124200000
+                  }
+                ],
+                "runtimeUntested": false,
+                "resources": [],
+                "shown": [],
+                "conversations": [
+                  {
+                    "id": "20261004-090000-p1xx-conversation",
+                    "startedAt": 1791124200000,
+                    "prompt": "task 1",
+                    "actions": []
+                  }
+                ],
+                "actions": [
+                  {
+                    "verb": "drive"
+                  },
+                  {
+                    "verb": "submit",
+                    "call": [
+                      "submit",
+                      {
+                        "id": "20261004-090000-p1xx"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "brief"
+                  },
+                  {
+                    "verb": "kill",
+                    "call": [
+                      "kill",
+                      {
+                        "id": "20261004-090000-p1xx"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "20261004-090007-p1xx",
+                "callsign": "DARTAGNAN-51",
+                "runtime": "claude",
+                "project": "p1",
+                "cwd": "/work/p1",
+                "checkout": "main",
+                "checkoutState": {
+                  "is": "live"
+                },
+                "status": "exited",
+                "live": false,
+                "leaving": false,
+                "waiting": false,
+                "attention": "quiet",
+                "stuck": false,
+                "compacting": false,
+                "stranded": false,
+                "killed": true,
+                "cutOff": false,
+                "onDuty": false,
+                "enteredAt": 1791124860000,
+                "startedAt": 1791124800000,
+                "says": [],
+                "subagents": 0,
+                "subagentRuns": [],
+                "turns": 0,
+                "lineage": [
+                  {
+                    "id": "20261004-090007-p1xx",
+                    "startedAt": 1791124800000
+                  }
+                ],
+                "runtimeUntested": false,
+                "resources": [],
+                "shown": [],
+                "conversations": [
+                  {
+                    "id": "20261004-090007-p1xx-conversation",
+                    "startedAt": 1791124800000,
+                    "prompt": "chore 1",
+                    "answer": "Done.",
+                    "actions": [
+                      {
+                        "verb": "resume",
+                        "call": [
+                          "resume",
+                          {
+                            "id": "20261004-090007-p1xx",
+                            "conversation": "20261004-090007-p1xx-conversation"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "actions": [
+                  {
+                    "verb": "resume",
+                    "call": [
+                      "resume",
+                      {
+                        "id": "20261004-090007-p1xx",
+                        "conversation": "20261004-090007-p1xx-conversation"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "brief"
+                  }
+                ]
+              },
+              {
+                "id": "20261004-090014-p1xx",
+                "callsign": "HECTOR-27",
+                "runtime": "claude",
+                "project": "p1",
+                "cwd": "/work/p1",
+                "checkout": "main",
+                "checkoutState": {
+                  "is": "live"
+                },
+                "status": "exited",
+                "live": false,
+                "leaving": false,
+                "waiting": false,
+                "attention": "quiet",
+                "stuck": false,
+                "compacting": false,
+                "stranded": false,
+                "killed": true,
+                "cutOff": false,
+                "onDuty": false,
+                "enteredAt": 1791122640000,
+                "startedAt": 1791122580000,
+                "says": [],
+                "subagents": 0,
+                "subagentRuns": [],
+                "turns": 0,
+                "lineage": [
+                  {
+                    "id": "20261004-090014-p1xx",
+                    "startedAt": 1791122580000
+                  }
+                ],
+                "runtimeUntested": false,
+                "resources": [],
+                "shown": [],
+                "conversations": [
+                  {
+                    "id": "20261004-090014-p1xx-conversation",
+                    "startedAt": 1791122580000,
+                    "prompt": "chore 2",
+                    "answer": "Done.",
+                    "actions": [
+                      {
+                        "verb": "resume",
+                        "call": [
+                          "resume",
+                          {
+                            "id": "20261004-090014-p1xx",
+                            "conversation": "20261004-090014-p1xx-conversation"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "actions": [
+                  {
+                    "verb": "resume",
+                    "call": [
+                      "resume",
+                      {
+                        "id": "20261004-090014-p1xx",
+                        "conversation": "20261004-090014-p1xx-conversation"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "brief"
+                  }
+                ]
+              },
+              {
+                "id": "20261004-090021-p1xx",
+                "callsign": "MAGNUS-43",
+                "runtime": "claude",
+                "project": "p1",
+                "cwd": "/work/p1",
+                "checkout": "main",
+                "checkoutState": {
+                  "is": "live"
+                },
+                "status": "exited",
+                "live": false,
+                "leaving": false,
+                "waiting": false,
+                "attention": "quiet",
+                "stuck": false,
+                "compacting": false,
+                "stranded": false,
+                "killed": true,
+                "cutOff": false,
+                "onDuty": false,
+                "enteredAt": 1791120420000,
+                "startedAt": 1791120360000,
+                "says": [],
+                "subagents": 0,
+                "subagentRuns": [],
+                "turns": 0,
+                "lineage": [
+                  {
+                    "id": "20261004-090021-p1xx",
+                    "startedAt": 1791120360000
+                  }
+                ],
+                "runtimeUntested": false,
+                "resources": [],
+                "shown": [],
+                "conversations": [
+                  {
+                    "id": "20261004-090021-p1xx-conversation",
+                    "startedAt": 1791120360000,
+                    "prompt": "chore 3",
+                    "answer": "Done.",
+                    "actions": [
+                      {
+                        "verb": "resume",
+                        "call": [
+                          "resume",
+                          {
+                            "id": "20261004-090021-p1xx",
+                            "conversation": "20261004-090021-p1xx-conversation"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "actions": [
+                  {
+                    "verb": "resume",
+                    "call": [
+                      "resume",
+                      {
+                        "id": "20261004-090021-p1xx",
+                        "conversation": "20261004-090021-p1xx-conversation"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "brief"
+                  }
+                ]
+              },
+              {
+                "id": "20261004-090028-p1xx",
+                "callsign": "LINK-81",
+                "runtime": "claude",
+                "project": "p1",
+                "cwd": "/work/p1",
+                "checkout": "main",
+                "checkoutState": {
+                  "is": "live"
+                },
+                "status": "exited",
+                "live": false,
+                "leaving": false,
+                "waiting": false,
+                "attention": "quiet",
+                "stuck": false,
+                "compacting": false,
+                "stranded": false,
+                "killed": true,
+                "cutOff": false,
+                "onDuty": false,
+                "enteredAt": 1791118200000,
+                "startedAt": 1791118140000,
+                "says": [],
+                "subagents": 0,
+                "subagentRuns": [],
+                "turns": 0,
+                "lineage": [
+                  {
+                    "id": "20261004-090028-p1xx",
+                    "startedAt": 1791118140000
+                  }
+                ],
+                "runtimeUntested": false,
+                "resources": [],
+                "shown": [],
+                "conversations": [
+                  {
+                    "id": "20261004-090028-p1xx-conversation",
+                    "startedAt": 1791118140000,
+                    "prompt": "chore 4",
+                    "answer": "Done.",
+                    "actions": [
+                      {
+                        "verb": "resume",
+                        "call": [
+                          "resume",
+                          {
+                            "id": "20261004-090028-p1xx",
+                            "conversation": "20261004-090028-p1xx-conversation"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "actions": [
+                  {
+                    "verb": "resume",
+                    "call": [
+                      "resume",
+                      {
+                        "id": "20261004-090028-p1xx",
+                        "conversation": "20261004-090028-p1xx-conversation"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "brief"
+                  }
+                ]
+              },
+              {
+                "id": "20261004-090035-p1xx",
+                "callsign": "BEN-66",
+                "runtime": "claude",
+                "project": "p1",
+                "cwd": "/work/p1",
+                "checkout": "main",
+                "checkoutState": {
+                  "is": "live"
+                },
+                "status": "exited",
+                "live": false,
+                "leaving": false,
+                "waiting": false,
+                "attention": "quiet",
+                "stuck": false,
+                "compacting": false,
+                "stranded": false,
+                "killed": true,
+                "cutOff": false,
+                "onDuty": false,
+                "enteredAt": 1791115980000,
+                "startedAt": 1791115920000,
+                "says": [],
+                "subagents": 0,
+                "subagentRuns": [],
+                "turns": 0,
+                "lineage": [
+                  {
+                    "id": "20261004-090035-p1xx",
+                    "startedAt": 1791115920000
+                  }
+                ],
+                "runtimeUntested": false,
+                "resources": [],
+                "shown": [],
+                "conversations": [
+                  {
+                    "id": "20261004-090035-p1xx-conversation",
+                    "startedAt": 1791115920000,
+                    "prompt": "chore 5",
+                    "answer": "Done.",
+                    "actions": [
+                      {
+                        "verb": "resume",
+                        "call": [
+                          "resume",
+                          {
+                            "id": "20261004-090035-p1xx",
+                            "conversation": "20261004-090035-p1xx-conversation"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "actions": [
+                  {
+                    "verb": "resume",
+                    "call": [
+                      "resume",
+                      {
+                        "id": "20261004-090035-p1xx",
+                        "conversation": "20261004-090035-p1xx-conversation"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "brief"
+                  }
+                ]
+              },
+              {
+                "id": "20261004-090042-p1xx",
+                "callsign": "AJAX-94",
+                "runtime": "claude",
+                "project": "p1",
+                "cwd": "/work/p1",
+                "checkout": "main",
+                "checkoutState": {
+                  "is": "live"
+                },
+                "status": "exited",
+                "live": false,
+                "leaving": false,
+                "waiting": false,
+                "attention": "quiet",
+                "stuck": false,
+                "compacting": false,
+                "stranded": false,
+                "killed": true,
+                "cutOff": false,
+                "onDuty": false,
+                "enteredAt": 1791113760000,
+                "startedAt": 1791113700000,
+                "says": [],
+                "subagents": 0,
+                "subagentRuns": [],
+                "turns": 0,
+                "lineage": [
+                  {
+                    "id": "20261004-090042-p1xx",
+                    "startedAt": 1791113700000
+                  }
+                ],
+                "runtimeUntested": false,
+                "resources": [],
+                "shown": [],
+                "conversations": [
+                  {
+                    "id": "20261004-090042-p1xx-conversation",
+                    "startedAt": 1791113700000,
+                    "prompt": "chore 6",
+                    "answer": "Done.",
+                    "actions": [
+                      {
+                        "verb": "resume",
+                        "call": [
+                          "resume",
+                          {
+                            "id": "20261004-090042-p1xx",
+                            "conversation": "20261004-090042-p1xx-conversation"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "actions": [
+                  {
+                    "verb": "resume",
+                    "call": [
+                      "resume",
+                      {
+                        "id": "20261004-090042-p1xx",
+                        "conversation": "20261004-090042-p1xx-conversation"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "brief"
+                  }
+                ]
+              }
+            ],
+            "runtimes": {
+              "claude": {}
+            },
+            "actions": [
+              {
+                "verb": "spawn",
+                "call": [
+                  "spawn",
+                  {
+                    "project": "p1"
+                  }
+                ]
+              },
+              {
+                "verb": "shell",
+                "call": [
+                  "shell/spawn",
+                  {
+                    "project": "p1"
+                  }
+                ]
+              },
+              {
+                "verb": "editor",
+                "call": [
+                  "open",
+                  {}
+                ]
+              }
+            ],
+            "archived": 0
+          },
+          {
+            "id": "p2",
+            "name": "project 2",
+            "color": "hsl(61 65% 60%)",
+            "hub": "/work/p2",
+            "repos": [],
+            "collections": [],
+            "worktrees": [],
+            "branches": [],
+            "git": true,
+            "bases": [],
+            "branchPrefix": "tower/",
+            "cutByDefault": true,
+            "hiring": {
+              "depth": 2,
+              "live": 3
+            },
+            "tidy": {
+              "worktrees": [],
+              "branches": [],
+              "prune": [],
+              "logs": [],
+              "streams": []
+            },
+            "cards": [
+              {
+                "id": "20261004-090000-p2xx",
+                "callsign": "KOWALSKI-16",
+                "runtime": "claude",
+                "project": "p2",
+                "cwd": "/work/p2",
+                "checkout": "main",
+                "checkoutState": {
+                  "is": "live"
+                },
+                "status": "exited",
+                "live": false,
+                "leaving": false,
+                "waiting": false,
+                "attention": "quiet",
+                "stuck": false,
+                "compacting": false,
+                "stranded": false,
+                "killed": true,
+                "cutOff": false,
+                "onDuty": false,
+                "enteredAt": 1791124200000,
+                "startedAt": 1791124140000,
+                "says": [],
+                "subagents": 0,
+                "subagentRuns": [],
+                "turns": 0,
+                "lineage": [
+                  {
+                    "id": "20261004-090000-p2xx",
+                    "startedAt": 1791124140000
+                  }
+                ],
+                "runtimeUntested": false,
+                "resources": [],
+                "shown": [],
+                "conversations": [
+                  {
+                    "id": "20261004-090000-p2xx-conversation",
+                    "startedAt": 1791124140000,
+                    "prompt": "chore 1",
+                    "answer": "Done.",
+                    "actions": [
+                      {
+                        "verb": "resume",
+                        "call": [
+                          "resume",
+                          {
+                            "id": "20261004-090000-p2xx",
+                            "conversation": "20261004-090000-p2xx-conversation"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "actions": [
+                  {
+                    "verb": "resume",
+                    "call": [
+                      "resume",
+                      {
+                        "id": "20261004-090000-p2xx",
+                        "conversation": "20261004-090000-p2xx-conversation"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "brief"
+                  }
+                ]
+              },
+              {
+                "id": "20261004-090007-p2xx",
+                "callsign": "HUGIN-81",
+                "runtime": "claude",
+                "project": "p2",
+                "cwd": "/work/p2",
+                "checkout": "main",
+                "checkoutState": {
+                  "is": "live"
+                },
+                "status": "exited",
+                "live": false,
+                "leaving": false,
+                "waiting": false,
+                "attention": "quiet",
+                "stuck": false,
+                "compacting": false,
+                "stranded": false,
+                "killed": true,
+                "cutOff": false,
+                "onDuty": false,
+                "enteredAt": 1791121980000,
+                "startedAt": 1791121920000,
+                "says": [],
+                "subagents": 0,
+                "subagentRuns": [],
+                "turns": 0,
+                "lineage": [
+                  {
+                    "id": "20261004-090007-p2xx",
+                    "startedAt": 1791121920000
+                  }
+                ],
+                "runtimeUntested": false,
+                "resources": [],
+                "shown": [],
+                "conversations": [
+                  {
+                    "id": "20261004-090007-p2xx-conversation",
+                    "startedAt": 1791121920000,
+                    "prompt": "chore 2",
+                    "answer": "Done.",
+                    "actions": [
+                      {
+                        "verb": "resume",
+                        "call": [
+                          "resume",
+                          {
+                            "id": "20261004-090007-p2xx",
+                            "conversation": "20261004-090007-p2xx-conversation"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "actions": [
+                  {
+                    "verb": "resume",
+                    "call": [
+                      "resume",
+                      {
+                        "id": "20261004-090007-p2xx",
+                        "conversation": "20261004-090007-p2xx-conversation"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "brief"
+                  }
+                ]
+              },
+              {
+                "id": "20261004-090014-p2xx",
+                "callsign": "EULER-63",
+                "runtime": "claude",
+                "project": "p2",
+                "cwd": "/work/p2",
+                "checkout": "main",
+                "checkoutState": {
+                  "is": "live"
+                },
+                "status": "exited",
+                "live": false,
+                "leaving": false,
+                "waiting": false,
+                "attention": "quiet",
+                "stuck": false,
+                "compacting": false,
+                "stranded": false,
+                "killed": true,
+                "cutOff": false,
+                "onDuty": false,
+                "enteredAt": 1791119760000,
+                "startedAt": 1791119700000,
+                "says": [],
+                "subagents": 0,
+                "subagentRuns": [],
+                "turns": 0,
+                "lineage": [
+                  {
+                    "id": "20261004-090014-p2xx",
+                    "startedAt": 1791119700000
+                  }
+                ],
+                "runtimeUntested": false,
+                "resources": [],
+                "shown": [],
+                "conversations": [
+                  {
+                    "id": "20261004-090014-p2xx-conversation",
+                    "startedAt": 1791119700000,
+                    "prompt": "chore 3",
+                    "answer": "Done.",
+                    "actions": [
+                      {
+                        "verb": "resume",
+                        "call": [
+                          "resume",
+                          {
+                            "id": "20261004-090014-p2xx",
+                            "conversation": "20261004-090014-p2xx-conversation"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "actions": [
+                  {
+                    "verb": "resume",
+                    "call": [
+                      "resume",
+                      {
+                        "id": "20261004-090014-p2xx",
+                        "conversation": "20261004-090014-p2xx-conversation"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "brief"
+                  }
+                ]
+              },
+              {
+                "id": "20261004-090021-p2xx",
+                "callsign": "VOSTOK-96",
+                "runtime": "claude",
+                "project": "p2",
+                "cwd": "/work/p2",
+                "checkout": "main",
+                "checkoutState": {
+                  "is": "live"
+                },
+                "status": "exited",
+                "live": false,
+                "leaving": false,
+                "waiting": false,
+                "attention": "quiet",
+                "stuck": false,
+                "compacting": false,
+                "stranded": false,
+                "killed": true,
+                "cutOff": false,
+                "onDuty": false,
+                "enteredAt": 1791117540000,
+                "startedAt": 1791117480000,
+                "says": [],
+                "subagents": 0,
+                "subagentRuns": [],
+                "turns": 0,
+                "lineage": [
+                  {
+                    "id": "20261004-090021-p2xx",
+                    "startedAt": 1791117480000
+                  }
+                ],
+                "runtimeUntested": false,
+                "resources": [],
+                "shown": [],
+                "conversations": [
+                  {
+                    "id": "20261004-090021-p2xx-conversation",
+                    "startedAt": 1791117480000,
+                    "prompt": "chore 4",
+                    "answer": "Done.",
+                    "actions": [
+                      {
+                        "verb": "resume",
+                        "call": [
+                          "resume",
+                          {
+                            "id": "20261004-090021-p2xx",
+                            "conversation": "20261004-090021-p2xx-conversation"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "actions": [
+                  {
+                    "verb": "resume",
+                    "call": [
+                      "resume",
+                      {
+                        "id": "20261004-090021-p2xx",
+                        "conversation": "20261004-090021-p2xx-conversation"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "brief"
+                  }
+                ]
+              },
+              {
+                "id": "20261004-090028-p2xx",
+                "callsign": "FREYR-29",
+                "runtime": "claude",
+                "project": "p2",
+                "cwd": "/work/p2",
+                "checkout": "main",
+                "checkoutState": {
+                  "is": "live"
+                },
+                "status": "exited",
+                "live": false,
+                "leaving": false,
+                "waiting": false,
+                "attention": "quiet",
+                "stuck": false,
+                "compacting": false,
+                "stranded": false,
+                "killed": true,
+                "cutOff": false,
+                "onDuty": false,
+                "enteredAt": 1791115320000,
+                "startedAt": 1791115260000,
+                "says": [],
+                "subagents": 0,
+                "subagentRuns": [],
+                "turns": 0,
+                "lineage": [
+                  {
+                    "id": "20261004-090028-p2xx",
+                    "startedAt": 1791115260000
+                  }
+                ],
+                "runtimeUntested": false,
+                "resources": [],
+                "shown": [],
+                "conversations": [
+                  {
+                    "id": "20261004-090028-p2xx-conversation",
+                    "startedAt": 1791115260000,
+                    "prompt": "chore 5",
+                    "answer": "Done.",
+                    "actions": [
+                      {
+                        "verb": "resume",
+                        "call": [
+                          "resume",
+                          {
+                            "id": "20261004-090028-p2xx",
+                            "conversation": "20261004-090028-p2xx-conversation"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "actions": [
+                  {
+                    "verb": "resume",
+                    "call": [
+                      "resume",
+                      {
+                        "id": "20261004-090028-p2xx",
+                        "conversation": "20261004-090028-p2xx-conversation"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "brief"
+                  }
+                ]
+              }
+            ],
+            "runtimes": {
+              "claude": {}
+            },
+            "actions": [
+              {
+                "verb": "spawn",
+                "call": [
+                  "spawn",
+                  {
+                    "project": "p2"
+                  }
+                ]
+              },
+              {
+                "verb": "shell",
+                "call": [
+                  "shell/spawn",
+                  {
+                    "project": "p2"
+                  }
+                ]
+              },
+              {
+                "verb": "editor",
+                "call": [
+                  "open",
+                  {}
+                ]
+              }
+            ],
+            "archived": 0
+          },
+          {
+            "id": "p3",
+            "name": "project 3",
+            "color": "hsl(122 65% 60%)",
+            "hub": "/work/p3",
+            "repos": [],
+            "collections": [],
+            "worktrees": [],
+            "branches": [],
+            "git": true,
+            "bases": [],
+            "branchPrefix": "tower/",
+            "cutByDefault": true,
+            "hiring": {
+              "depth": 2,
+              "live": 3
+            },
+            "tidy": {
+              "worktrees": [],
+              "branches": [],
+              "prune": [],
+              "logs": [],
+              "streams": []
+            },
+            "cards": [
+              {
+                "id": "20261004-090000-p3xx",
+                "callsign": "AMUNDSEN-23",
+                "runtime": "claude",
+                "project": "p3",
+                "cwd": "/work/p3",
+                "checkout": "main",
+                "checkoutState": {
+                  "is": "live"
+                },
+                "status": "exited",
+                "live": false,
+                "leaving": false,
+                "waiting": false,
+                "attention": "quiet",
+                "stuck": false,
+                "compacting": false,
+                "stranded": false,
+                "killed": true,
+                "cutOff": false,
+                "onDuty": false,
+                "enteredAt": 1791123540000,
+                "startedAt": 1791123480000,
+                "says": [],
+                "subagents": 0,
+                "subagentRuns": [],
+                "turns": 0,
+                "lineage": [
+                  {
+                    "id": "20261004-090000-p3xx",
+                    "startedAt": 1791123480000
+                  }
+                ],
+                "runtimeUntested": false,
+                "resources": [],
+                "shown": [],
+                "conversations": [
+                  {
+                    "id": "20261004-090000-p3xx-conversation",
+                    "startedAt": 1791123480000,
+                    "prompt": "chore 1",
+                    "answer": "Done.",
+                    "actions": [
+                      {
+                        "verb": "resume",
+                        "call": [
+                          "resume",
+                          {
+                            "id": "20261004-090000-p3xx",
+                            "conversation": "20261004-090000-p3xx-conversation"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "actions": [
+                  {
+                    "verb": "resume",
+                    "call": [
+                      "resume",
+                      {
+                        "id": "20261004-090000-p3xx",
+                        "conversation": "20261004-090000-p3xx-conversation"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "brief"
+                  }
+                ]
+              },
+              {
+                "id": "20261004-090007-p3xx",
+                "callsign": "ACTUATOR-83",
+                "runtime": "claude",
+                "project": "p3",
+                "cwd": "/work/p3",
+                "checkout": "main",
+                "checkoutState": {
+                  "is": "live"
+                },
+                "status": "exited",
+                "live": false,
+                "leaving": false,
+                "waiting": false,
+                "attention": "quiet",
+                "stuck": false,
+                "compacting": false,
+                "stranded": false,
+                "killed": true,
+                "cutOff": false,
+                "onDuty": false,
+                "enteredAt": 1791121320000,
+                "startedAt": 1791121260000,
+                "says": [],
+                "subagents": 0,
+                "subagentRuns": [],
+                "turns": 0,
+                "lineage": [
+                  {
+                    "id": "20261004-090007-p3xx",
+                    "startedAt": 1791121260000
+                  }
+                ],
+                "runtimeUntested": false,
+                "resources": [],
+                "shown": [],
+                "conversations": [
+                  {
+                    "id": "20261004-090007-p3xx-conversation",
+                    "startedAt": 1791121260000,
+                    "prompt": "chore 2",
+                    "answer": "Done.",
+                    "actions": [
+                      {
+                        "verb": "resume",
+                        "call": [
+                          "resume",
+                          {
+                            "id": "20261004-090007-p3xx",
+                            "conversation": "20261004-090007-p3xx-conversation"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "actions": [
+                  {
+                    "verb": "resume",
+                    "call": [
+                      "resume",
+                      {
+                        "id": "20261004-090007-p3xx",
+                        "conversation": "20261004-090007-p3xx-conversation"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "brief"
+                  }
+                ]
+              },
+              {
+                "id": "20261004-090014-p3xx",
+                "callsign": "ROMANOV-56",
+                "runtime": "claude",
+                "project": "p3",
+                "cwd": "/work/p3",
+                "checkout": "main",
+                "checkoutState": {
+                  "is": "live"
+                },
+                "status": "exited",
+                "live": false,
+                "leaving": false,
+                "waiting": false,
+                "attention": "quiet",
+                "stuck": false,
+                "compacting": false,
+                "stranded": false,
+                "killed": true,
+                "cutOff": false,
+                "onDuty": false,
+                "enteredAt": 1791119100000,
+                "startedAt": 1791119040000,
+                "says": [],
+                "subagents": 0,
+                "subagentRuns": [],
+                "turns": 0,
+                "lineage": [
+                  {
+                    "id": "20261004-090014-p3xx",
+                    "startedAt": 1791119040000
+                  }
+                ],
+                "runtimeUntested": false,
+                "resources": [],
+                "shown": [],
+                "conversations": [
+                  {
+                    "id": "20261004-090014-p3xx-conversation",
+                    "startedAt": 1791119040000,
+                    "prompt": "chore 3",
+                    "answer": "Done.",
+                    "actions": [
+                      {
+                        "verb": "resume",
+                        "call": [
+                          "resume",
+                          {
+                            "id": "20261004-090014-p3xx",
+                            "conversation": "20261004-090014-p3xx-conversation"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "actions": [
+                  {
+                    "verb": "resume",
+                    "call": [
+                      "resume",
+                      {
+                        "id": "20261004-090014-p3xx",
+                        "conversation": "20261004-090014-p3xx-conversation"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "brief"
+                  }
+                ]
+              },
+              {
+                "id": "20261004-090021-p3xx",
+                "callsign": "HAMMER-73",
+                "runtime": "claude",
+                "project": "p3",
+                "cwd": "/work/p3",
+                "checkout": "main",
+                "checkoutState": {
+                  "is": "live"
+                },
+                "status": "exited",
+                "live": false,
+                "leaving": false,
+                "waiting": false,
+                "attention": "quiet",
+                "stuck": false,
+                "compacting": false,
+                "stranded": false,
+                "killed": true,
+                "cutOff": false,
+                "onDuty": false,
+                "enteredAt": 1791116880000,
+                "startedAt": 1791116820000,
+                "says": [],
+                "subagents": 0,
+                "subagentRuns": [],
+                "turns": 0,
+                "lineage": [
+                  {
+                    "id": "20261004-090021-p3xx",
+                    "startedAt": 1791116820000
+                  }
+                ],
+                "runtimeUntested": false,
+                "resources": [],
+                "shown": [],
+                "conversations": [
+                  {
+                    "id": "20261004-090021-p3xx-conversation",
+                    "startedAt": 1791116820000,
+                    "prompt": "chore 4",
+                    "answer": "Done.",
+                    "actions": [
+                      {
+                        "verb": "resume",
+                        "call": [
+                          "resume",
+                          {
+                            "id": "20261004-090021-p3xx",
+                            "conversation": "20261004-090021-p3xx-conversation"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "actions": [
+                  {
+                    "verb": "resume",
+                    "call": [
+                      "resume",
+                      {
+                        "id": "20261004-090021-p3xx",
+                        "conversation": "20261004-090021-p3xx-conversation"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "brief"
+                  }
+                ]
+              }
+            ],
+            "runtimes": {
+              "claude": {}
+            },
+            "actions": [
+              {
+                "verb": "spawn",
+                "call": [
+                  "spawn",
+                  {
+                    "project": "p3"
+                  }
+                ]
+              },
+              {
+                "verb": "shell",
+                "call": [
+                  "shell/spawn",
+                  {
+                    "project": "p3"
+                  }
+                ]
+              },
+              {
+                "verb": "editor",
+                "call": [
+                  "open",
+                  {}
+                ]
+              }
+            ],
+            "archived": 0
+          },
+          {
+            "id": "p4",
+            "name": "project 4",
+            "color": "hsl(183 65% 60%)",
+            "hub": "/work/p4",
+            "repos": [],
+            "collections": [],
+            "worktrees": [],
+            "branches": [],
+            "git": true,
+            "bases": [],
+            "branchPrefix": "tower/",
+            "cutByDefault": true,
+            "hiring": {
+              "depth": 2,
+              "live": 3
+            },
+            "tidy": {
+              "worktrees": [],
+              "branches": [],
+              "prune": [],
+              "logs": [],
+              "streams": []
+            },
+            "cards": [
+              {
+                "id": "20261004-090000-p4xx",
+                "callsign": "HEPHAESTUS-36",
+                "runtime": "claude",
+                "project": "p4",
+                "cwd": "/work/p4",
+                "checkout": "main",
+                "checkoutState": {
+                  "is": "live"
+                },
+                "status": "working",
+                "live": true,
+                "leaving": false,
+                "waiting": false,
+                "attention": "working",
+                "stuck": false,
+                "compacting": false,
+                "stranded": false,
+                "killed": false,
+                "cutOff": false,
+                "onDuty": true,
+                "enteredAt": 1791124260000,
+                "startedAt": 1791124200000,
+                "tool": "Edit",
+                "says": [],
+                "subagents": 0,
+                "subagentRuns": [],
+                "turns": 0,
+                "lineage": [
+                  {
+                    "id": "20261004-090000-p4xx",
+                    "startedAt": 1791124200000
+                  }
+                ],
+                "runtimeUntested": false,
+                "resources": [],
+                "shown": [],
+                "conversations": [
+                  {
+                    "id": "20261004-090000-p4xx-conversation",
+                    "startedAt": 1791124200000,
+                    "prompt": "task 4",
+                    "actions": []
+                  }
+                ],
+                "actions": [
+                  {
+                    "verb": "drive"
+                  },
+                  {
+                    "verb": "submit",
+                    "call": [
+                      "submit",
+                      {
+                        "id": "20261004-090000-p4xx"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "brief"
+                  },
+                  {
+                    "verb": "kill",
+                    "call": [
+                      "kill",
+                      {
+                        "id": "20261004-090000-p4xx"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "20261004-090007-p4xx",
+                "callsign": "NIKO-14",
+                "runtime": "claude",
+                "project": "p4",
+                "cwd": "/work/p4",
+                "checkout": "main",
+                "checkoutState": {
+                  "is": "live"
+                },
+                "status": "exited",
+                "live": false,
+                "leaving": false,
+                "waiting": false,
+                "attention": "quiet",
+                "stuck": false,
+                "compacting": false,
+                "stranded": false,
+                "killed": true,
+                "cutOff": false,
+                "onDuty": false,
+                "enteredAt": 1791122880000,
+                "startedAt": 1791122820000,
+                "says": [],
+                "subagents": 0,
+                "subagentRuns": [],
+                "turns": 0,
+                "lineage": [
+                  {
+                    "id": "20261004-090007-p4xx",
+                    "startedAt": 1791122820000
+                  }
+                ],
+                "runtimeUntested": false,
+                "resources": [],
+                "shown": [],
+                "conversations": [
+                  {
+                    "id": "20261004-090007-p4xx-conversation",
+                    "startedAt": 1791122820000,
+                    "prompt": "chore 1",
+                    "answer": "Done.",
+                    "actions": [
+                      {
+                        "verb": "resume",
+                        "call": [
+                          "resume",
+                          {
+                            "id": "20261004-090007-p4xx",
+                            "conversation": "20261004-090007-p4xx-conversation"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "actions": [
+                  {
+                    "verb": "resume",
+                    "call": [
+                      "resume",
+                      {
+                        "id": "20261004-090007-p4xx",
+                        "conversation": "20261004-090007-p4xx-conversation"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "brief"
+                  }
+                ]
+              },
+              {
+                "id": "20261004-090014-p4xx",
+                "callsign": "LUKE-84",
+                "runtime": "claude",
+                "project": "p4",
+                "cwd": "/work/p4",
+                "checkout": "main",
+                "checkoutState": {
+                  "is": "live"
+                },
+                "status": "exited",
+                "live": false,
+                "leaving": false,
+                "waiting": false,
+                "attention": "quiet",
+                "stuck": false,
+                "compacting": false,
+                "stranded": false,
+                "killed": true,
+                "cutOff": false,
+                "onDuty": false,
+                "enteredAt": 1791120660000,
+                "startedAt": 1791120600000,
+                "says": [],
+                "subagents": 0,
+                "subagentRuns": [],
+                "turns": 0,
+                "lineage": [
+                  {
+                    "id": "20261004-090014-p4xx",
+                    "startedAt": 1791120600000
+                  }
+                ],
+                "runtimeUntested": false,
+                "resources": [],
+                "shown": [],
+                "conversations": [
+                  {
+                    "id": "20261004-090014-p4xx-conversation",
+                    "startedAt": 1791120600000,
+                    "prompt": "chore 2",
+                    "answer": "Done.",
+                    "actions": [
+                      {
+                        "verb": "resume",
+                        "call": [
+                          "resume",
+                          {
+                            "id": "20261004-090014-p4xx",
+                            "conversation": "20261004-090014-p4xx-conversation"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "actions": [
+                  {
+                    "verb": "resume",
+                    "call": [
+                      "resume",
+                      {
+                        "id": "20261004-090014-p4xx",
+                        "conversation": "20261004-090014-p4xx-conversation"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "brief"
+                  }
+                ]
+              },
+              {
+                "id": "20261004-090021-p4xx",
+                "callsign": "EULER-13",
+                "runtime": "claude",
+                "project": "p4",
+                "cwd": "/work/p4",
+                "checkout": "main",
+                "checkoutState": {
+                  "is": "live"
+                },
+                "status": "exited",
+                "live": false,
+                "leaving": false,
+                "waiting": false,
+                "attention": "quiet",
+                "stuck": false,
+                "compacting": false,
+                "stranded": false,
+                "killed": true,
+                "cutOff": false,
+                "onDuty": false,
+                "enteredAt": 1791118440000,
+                "startedAt": 1791118380000,
+                "says": [],
+                "subagents": 0,
+                "subagentRuns": [],
+                "turns": 0,
+                "lineage": [
+                  {
+                    "id": "20261004-090021-p4xx",
+                    "startedAt": 1791118380000
+                  }
+                ],
+                "runtimeUntested": false,
+                "resources": [],
+                "shown": [],
+                "conversations": [
+                  {
+                    "id": "20261004-090021-p4xx-conversation",
+                    "startedAt": 1791118380000,
+                    "prompt": "chore 3",
+                    "answer": "Done.",
+                    "actions": [
+                      {
+                        "verb": "resume",
+                        "call": [
+                          "resume",
+                          {
+                            "id": "20261004-090021-p4xx",
+                            "conversation": "20261004-090021-p4xx-conversation"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "actions": [
+                  {
+                    "verb": "resume",
+                    "call": [
+                      "resume",
+                      {
+                        "id": "20261004-090021-p4xx",
+                        "conversation": "20261004-090021-p4xx-conversation"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "brief"
+                  }
+                ]
+              }
+            ],
+            "runtimes": {
+              "claude": {}
+            },
+            "actions": [
+              {
+                "verb": "spawn",
+                "call": [
+                  "spawn",
+                  {
+                    "project": "p4"
+                  }
+                ]
+              },
+              {
+                "verb": "shell",
+                "call": [
+                  "shell/spawn",
+                  {
+                    "project": "p4"
+                  }
+                ]
+              },
+              {
+                "verb": "editor",
+                "call": [
+                  "open",
+                  {}
+                ]
+              }
+            ],
+            "archived": 0
+          },
+          {
+            "id": "p5",
+            "name": "project 5",
+            "color": "hsl(244 65% 60%)",
+            "hub": "/work/p5",
+            "repos": [],
+            "collections": [],
+            "worktrees": [],
+            "branches": [],
+            "git": true,
+            "bases": [],
+            "branchPrefix": "tower/",
+            "cutByDefault": true,
+            "hiring": {
+              "depth": 2,
+              "live": 3
+            },
+            "tidy": {
+              "worktrees": [],
+              "branches": [],
+              "prune": [],
+              "logs": [],
+              "streams": []
+            },
+            "cards": [
+              {
+                "id": "20261004-090000-p5xx",
+                "callsign": "SHANNON-59",
+                "runtime": "claude",
+                "project": "p5",
+                "cwd": "/work/p5",
+                "checkout": "main",
+                "checkoutState": {
+                  "is": "live"
+                },
+                "status": "exited",
+                "live": false,
+                "leaving": false,
+                "waiting": false,
+                "attention": "quiet",
+                "stuck": false,
+                "compacting": false,
+                "stranded": false,
+                "killed": true,
+                "cutOff": false,
+                "onDuty": false,
+                "enteredAt": 1791122220000,
+                "startedAt": 1791122160000,
+                "says": [],
+                "subagents": 0,
+                "subagentRuns": [],
+                "turns": 0,
+                "lineage": [
+                  {
+                    "id": "20261004-090000-p5xx",
+                    "startedAt": 1791122160000
+                  }
+                ],
+                "runtimeUntested": false,
+                "resources": [],
+                "shown": [],
+                "conversations": [
+                  {
+                    "id": "20261004-090000-p5xx-conversation",
+                    "startedAt": 1791122160000,
+                    "prompt": "chore 1",
+                    "answer": "Done.",
+                    "actions": [
+                      {
+                        "verb": "resume",
+                        "call": [
+                          "resume",
+                          {
+                            "id": "20261004-090000-p5xx",
+                            "conversation": "20261004-090000-p5xx-conversation"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "actions": [
+                  {
+                    "verb": "resume",
+                    "call": [
+                      "resume",
+                      {
+                        "id": "20261004-090000-p5xx",
+                        "conversation": "20261004-090000-p5xx-conversation"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "brief"
+                  }
+                ]
+              },
+              {
+                "id": "20261004-090007-p5xx",
+                "callsign": "BROKER-91",
+                "runtime": "claude",
+                "project": "p5",
+                "cwd": "/work/p5",
+                "checkout": "main",
+                "checkoutState": {
+                  "is": "live"
+                },
+                "status": "exited",
+                "live": false,
+                "leaving": false,
+                "waiting": false,
+                "attention": "quiet",
+                "stuck": false,
+                "compacting": false,
+                "stranded": false,
+                "killed": true,
+                "cutOff": false,
+                "onDuty": false,
+                "enteredAt": 1791120000000,
+                "startedAt": 1791119940000,
+                "says": [],
+                "subagents": 0,
+                "subagentRuns": [],
+                "turns": 0,
+                "lineage": [
+                  {
+                    "id": "20261004-090007-p5xx",
+                    "startedAt": 1791119940000
+                  }
+                ],
+                "runtimeUntested": false,
+                "resources": [],
+                "shown": [],
+                "conversations": [
+                  {
+                    "id": "20261004-090007-p5xx-conversation",
+                    "startedAt": 1791119940000,
+                    "prompt": "chore 2",
+                    "answer": "Done.",
+                    "actions": [
+                      {
+                        "verb": "resume",
+                        "call": [
+                          "resume",
+                          {
+                            "id": "20261004-090007-p5xx",
+                            "conversation": "20261004-090007-p5xx-conversation"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "actions": [
+                  {
+                    "verb": "resume",
+                    "call": [
+                      "resume",
+                      {
+                        "id": "20261004-090007-p5xx",
+                        "conversation": "20261004-090007-p5xx-conversation"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "brief"
+                  }
+                ]
+              },
+              {
+                "id": "20261004-090014-p5xx",
+                "callsign": "ORACLE-77",
+                "runtime": "claude",
+                "project": "p5",
+                "cwd": "/work/p5",
+                "checkout": "main",
+                "checkoutState": {
+                  "is": "live"
+                },
+                "status": "exited",
+                "live": false,
+                "leaving": false,
+                "waiting": false,
+                "attention": "quiet",
+                "stuck": false,
+                "compacting": false,
+                "stranded": false,
+                "killed": true,
+                "cutOff": false,
+                "onDuty": false,
+                "enteredAt": 1791117780000,
+                "startedAt": 1791117720000,
+                "says": [],
+                "subagents": 0,
+                "subagentRuns": [],
+                "turns": 0,
+                "lineage": [
+                  {
+                    "id": "20261004-090014-p5xx",
+                    "startedAt": 1791117720000
+                  }
+                ],
+                "runtimeUntested": false,
+                "resources": [],
+                "shown": [],
+                "conversations": [
+                  {
+                    "id": "20261004-090014-p5xx-conversation",
+                    "startedAt": 1791117720000,
+                    "prompt": "chore 3",
+                    "answer": "Done.",
+                    "actions": [
+                      {
+                        "verb": "resume",
+                        "call": [
+                          "resume",
+                          {
+                            "id": "20261004-090014-p5xx",
+                            "conversation": "20261004-090014-p5xx-conversation"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "actions": [
+                  {
+                    "verb": "resume",
+                    "call": [
+                      "resume",
+                      {
+                        "id": "20261004-090014-p5xx",
+                        "conversation": "20261004-090014-p5xx-conversation"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "brief"
+                  }
+                ]
+              }
+            ],
+            "runtimes": {
+              "claude": {}
+            },
+            "actions": [
+              {
+                "verb": "spawn",
+                "call": [
+                  "spawn",
+                  {
+                    "project": "p5"
+                  }
+                ]
+              },
+              {
+                "verb": "shell",
+                "call": [
+                  "shell/spawn",
+                  {
+                    "project": "p5"
+                  }
+                ]
+              },
+              {
+                "verb": "editor",
+                "call": [
+                  "open",
+                  {}
+                ]
+              }
+            ],
+            "archived": 0
+          },
+          {
+            "id": "p6",
+            "name": "project 6",
+            "color": "hsl(305 65% 60%)",
+            "hub": "/work/p6",
+            "repos": [],
+            "collections": [],
+            "worktrees": [],
+            "branches": [],
+            "git": true,
+            "bases": [],
+            "branchPrefix": "tower/",
+            "cutByDefault": true,
+            "hiring": {
+              "depth": 2,
+              "live": 3
+            },
+            "tidy": {
+              "worktrees": [],
+              "branches": [],
+              "prune": [],
+              "logs": [],
+              "streams": []
+            },
+            "cards": [
+              {
+                "id": "20261004-090000-p6xx",
+                "callsign": "ROTOR-66",
+                "runtime": "claude",
+                "project": "p6",
+                "cwd": "/work/p6",
+                "checkout": "main",
+                "checkoutState": {
+                  "is": "live"
+                },
+                "status": "exited",
+                "live": false,
+                "leaving": false,
+                "waiting": false,
+                "attention": "quiet",
+                "stuck": false,
+                "compacting": false,
+                "stranded": false,
+                "killed": true,
+                "cutOff": false,
+                "onDuty": false,
+                "enteredAt": 1791121560000,
+                "startedAt": 1791121500000,
+                "says": [],
+                "subagents": 0,
+                "subagentRuns": [],
+                "turns": 0,
+                "lineage": [
+                  {
+                    "id": "20261004-090000-p6xx",
+                    "startedAt": 1791121500000
+                  }
+                ],
+                "runtimeUntested": false,
+                "resources": [],
+                "shown": [],
+                "conversations": [
+                  {
+                    "id": "20261004-090000-p6xx-conversation",
+                    "startedAt": 1791121500000,
+                    "prompt": "chore 1",
+                    "answer": "Done.",
+                    "actions": [
+                      {
+                        "verb": "resume",
+                        "call": [
+                          "resume",
+                          {
+                            "id": "20261004-090000-p6xx",
+                            "conversation": "20261004-090000-p6xx-conversation"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "actions": [
+                  {
+                    "verb": "resume",
+                    "call": [
+                      "resume",
+                      {
+                        "id": "20261004-090000-p6xx",
+                        "conversation": "20261004-090000-p6xx-conversation"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "brief"
+                  }
+                ]
+              },
+              {
+                "id": "20261004-090007-p6xx",
+                "callsign": "DON-44",
+                "runtime": "claude",
+                "project": "p6",
+                "cwd": "/work/p6",
+                "checkout": "main",
+                "checkoutState": {
+                  "is": "live"
+                },
+                "status": "exited",
+                "live": false,
+                "leaving": false,
+                "waiting": false,
+                "attention": "quiet",
+                "stuck": false,
+                "compacting": false,
+                "stranded": false,
+                "killed": true,
+                "cutOff": false,
+                "onDuty": false,
+                "enteredAt": 1791119340000,
+                "startedAt": 1791119280000,
+                "says": [],
+                "subagents": 0,
+                "subagentRuns": [],
+                "turns": 0,
+                "lineage": [
+                  {
+                    "id": "20261004-090007-p6xx",
+                    "startedAt": 1791119280000
+                  }
+                ],
+                "runtimeUntested": false,
+                "resources": [],
+                "shown": [],
+                "conversations": [
+                  {
+                    "id": "20261004-090007-p6xx-conversation",
+                    "startedAt": 1791119280000,
+                    "prompt": "chore 2",
+                    "answer": "Done.",
+                    "actions": [
+                      {
+                        "verb": "resume",
+                        "call": [
+                          "resume",
+                          {
+                            "id": "20261004-090007-p6xx",
+                            "conversation": "20261004-090007-p6xx-conversation"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "actions": [
+                  {
+                    "verb": "resume",
+                    "call": [
+                      "resume",
+                      {
+                        "id": "20261004-090007-p6xx",
+                        "conversation": "20261004-090007-p6xx-conversation"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "brief"
+                  }
+                ]
+              }
+            ],
+            "runtimes": {
+              "claude": {}
+            },
+            "actions": [
+              {
+                "verb": "spawn",
+                "call": [
+                  "spawn",
+                  {
+                    "project": "p6"
+                  }
+                ]
+              },
+              {
+                "verb": "shell",
+                "call": [
+                  "shell/spawn",
+                  {
+                    "project": "p6"
+                  }
+                ]
+              },
+              {
+                "verb": "editor",
+                "call": [
+                  "open",
+                  {}
+                ]
+              }
+            ],
+            "archived": 0
+          },
+          {
+            "id": "p7",
+            "name": "project 7",
+            "color": "hsl(6 65% 60%)",
+            "hub": "/work/p7",
+            "repos": [],
+            "collections": [],
+            "worktrees": [],
+            "branches": [],
+            "git": true,
+            "bases": [],
+            "branchPrefix": "tower/",
+            "cutByDefault": true,
+            "hiring": {
+              "depth": 2,
+              "live": 3
+            },
+            "tidy": {
+              "worktrees": [],
+              "branches": [],
+              "prune": [],
+              "logs": [],
+              "streams": []
+            },
+            "cards": [
+              {
+                "id": "20261004-090000-p7xx",
+                "callsign": "SISYPHUS-89",
+                "runtime": "claude",
+                "project": "p7",
+                "cwd": "/work/p7",
+                "checkout": "main",
+                "checkoutState": {
+                  "is": "live"
+                },
+                "status": "working",
+                "live": true,
+                "leaving": false,
+                "waiting": false,
+                "attention": "working",
+                "stuck": false,
+                "compacting": false,
+                "stranded": false,
+                "killed": false,
+                "cutOff": false,
+                "onDuty": true,
+                "enteredAt": 1791124260000,
+                "startedAt": 1791124200000,
+                "tool": "Edit",
+                "says": [],
+                "subagents": 0,
+                "subagentRuns": [],
+                "turns": 0,
+                "lineage": [
+                  {
+                    "id": "20261004-090000-p7xx",
+                    "startedAt": 1791124200000
+                  }
+                ],
+                "runtimeUntested": false,
+                "resources": [],
+                "shown": [],
+                "conversations": [
+                  {
+                    "id": "20261004-090000-p7xx-conversation",
+                    "startedAt": 1791124200000,
+                    "prompt": "task 7",
+                    "actions": []
+                  }
+                ],
+                "actions": [
+                  {
+                    "verb": "drive"
+                  },
+                  {
+                    "verb": "submit",
+                    "call": [
+                      "submit",
+                      {
+                        "id": "20261004-090000-p7xx"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "brief"
+                  },
+                  {
+                    "verb": "kill",
+                    "call": [
+                      "kill",
+                      {
+                        "id": "20261004-090000-p7xx"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "20261004-090007-p7xx",
+                "callsign": "NAPOLEON-21",
+                "runtime": "claude",
+                "project": "p7",
+                "cwd": "/work/p7",
+                "checkout": "main",
+                "checkoutState": {
+                  "is": "live"
+                },
+                "status": "exited",
+                "live": false,
+                "leaving": false,
+                "waiting": false,
+                "attention": "quiet",
+                "stuck": false,
+                "compacting": false,
+                "stranded": false,
+                "killed": true,
+                "cutOff": false,
+                "onDuty": false,
+                "enteredAt": 1791120900000,
+                "startedAt": 1791120840000,
+                "says": [],
+                "subagents": 0,
+                "subagentRuns": [],
+                "turns": 0,
+                "lineage": [
+                  {
+                    "id": "20261004-090007-p7xx",
+                    "startedAt": 1791120840000
+                  }
+                ],
+                "runtimeUntested": false,
+                "resources": [],
+                "shown": [],
+                "conversations": [
+                  {
+                    "id": "20261004-090007-p7xx-conversation",
+                    "startedAt": 1791120840000,
+                    "prompt": "chore 1",
+                    "answer": "Done.",
+                    "actions": [
+                      {
+                        "verb": "resume",
+                        "call": [
+                          "resume",
+                          {
+                            "id": "20261004-090007-p7xx",
+                            "conversation": "20261004-090007-p7xx-conversation"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "actions": [
+                  {
+                    "verb": "resume",
+                    "call": [
+                      "resume",
+                      {
+                        "id": "20261004-090007-p7xx",
+                        "conversation": "20261004-090007-p7xx-conversation"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "brief"
+                  }
+                ]
+              },
+              {
+                "id": "20261004-090014-p7xx",
+                "callsign": "ALTAIR-07",
+                "runtime": "claude",
+                "project": "p7",
+                "cwd": "/work/p7",
+                "checkout": "main",
+                "checkoutState": {
+                  "is": "live"
+                },
+                "status": "exited",
+                "live": false,
+                "leaving": false,
+                "waiting": false,
+                "attention": "quiet",
+                "stuck": false,
+                "compacting": false,
+                "stranded": false,
+                "killed": true,
+                "cutOff": false,
+                "onDuty": false,
+                "enteredAt": 1791118680000,
+                "startedAt": 1791118620000,
+                "says": [],
+                "subagents": 0,
+                "subagentRuns": [],
+                "turns": 0,
+                "lineage": [
+                  {
+                    "id": "20261004-090014-p7xx",
+                    "startedAt": 1791118620000
+                  }
+                ],
+                "runtimeUntested": false,
+                "resources": [],
+                "shown": [],
+                "conversations": [
+                  {
+                    "id": "20261004-090014-p7xx-conversation",
+                    "startedAt": 1791118620000,
+                    "prompt": "chore 2",
+                    "answer": "Done.",
+                    "actions": [
+                      {
+                        "verb": "resume",
+                        "call": [
+                          "resume",
+                          {
+                            "id": "20261004-090014-p7xx",
+                            "conversation": "20261004-090014-p7xx-conversation"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "actions": [
+                  {
+                    "verb": "resume",
+                    "call": [
+                      "resume",
+                      {
+                        "id": "20261004-090014-p7xx",
+                        "conversation": "20261004-090014-p7xx-conversation"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "brief"
+                  }
+                ]
+              }
+            ],
+            "runtimes": {
+              "claude": {}
+            },
+            "actions": [
+              {
+                "verb": "spawn",
+                "call": [
+                  "spawn",
+                  {
+                    "project": "p7"
+                  }
+                ]
+              },
+              {
+                "verb": "shell",
+                "call": [
+                  "shell/spawn",
+                  {
+                    "project": "p7"
+                  }
+                ]
+              },
+              {
+                "verb": "editor",
+                "call": [
+                  "open",
+                  {}
+                ]
+              }
+            ],
+            "archived": 0
+          },
+          {
+            "id": "p8",
+            "name": "project 8",
+            "color": "hsl(67 65% 60%)",
+            "hub": "/work/p8",
+            "repos": [],
+            "collections": [],
+            "worktrees": [],
+            "branches": [],
+            "git": true,
+            "bases": [],
+            "branchPrefix": "tower/",
+            "cutByDefault": true,
+            "hiring": {
+              "depth": 2,
+              "live": 3
+            },
+            "tidy": {
+              "worktrees": [],
+              "branches": [],
+              "prune": [],
+              "logs": [],
+              "streams": []
+            },
+            "cards": [
+              {
+                "id": "20261004-090000-p8xx",
+                "callsign": "KOROLEV-84",
+                "runtime": "claude",
+                "project": "p8",
+                "cwd": "/work/p8",
+                "checkout": "main",
+                "checkoutState": {
+                  "is": "live"
+                },
+                "status": "exited",
+                "live": false,
+                "leaving": false,
+                "waiting": false,
+                "attention": "quiet",
+                "stuck": false,
+                "compacting": false,
+                "stranded": false,
+                "killed": true,
+                "cutOff": false,
+                "onDuty": false,
+                "enteredAt": 1791120240000,
+                "startedAt": 1791120180000,
+                "says": [],
+                "subagents": 0,
+                "subagentRuns": [],
+                "turns": 0,
+                "lineage": [
+                  {
+                    "id": "20261004-090000-p8xx",
+                    "startedAt": 1791120180000
+                  }
+                ],
+                "runtimeUntested": false,
+                "resources": [],
+                "shown": [],
+                "conversations": [
+                  {
+                    "id": "20261004-090000-p8xx-conversation",
+                    "startedAt": 1791120180000,
+                    "prompt": "chore 1",
+                    "answer": "Done.",
+                    "actions": [
+                      {
+                        "verb": "resume",
+                        "call": [
+                          "resume",
+                          {
+                            "id": "20261004-090000-p8xx",
+                            "conversation": "20261004-090000-p8xx-conversation"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "actions": [
+                  {
+                    "verb": "resume",
+                    "call": [
+                      "resume",
+                      {
+                        "id": "20261004-090000-p8xx",
+                        "conversation": "20261004-090000-p8xx-conversation"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "brief"
+                  }
+                ]
+              }
+            ],
+            "runtimes": {
+              "claude": {}
+            },
+            "actions": [
+              {
+                "verb": "spawn",
+                "call": [
+                  "spawn",
+                  {
+                    "project": "p8"
+                  }
+                ]
+              },
+              {
+                "verb": "shell",
+                "call": [
+                  "shell/spawn",
+                  {
+                    "project": "p8"
+                  }
+                ]
+              },
+              {
+                "verb": "editor",
+                "call": [
+                  "open",
+                  {}
+                ]
+              }
+            ],
+            "archived": 0
+          },
+          {
+            "id": "p9",
+            "name": "project 9",
+            "color": "hsl(128 65% 60%)",
+            "hub": "/work/p9",
+            "repos": [],
+            "collections": [],
+            "worktrees": [],
+            "branches": [],
+            "git": true,
+            "bases": [],
+            "branchPrefix": "tower/",
+            "cutByDefault": true,
+            "hiring": {
+              "depth": 2,
+              "live": 3
+            },
+            "tidy": {
+              "worktrees": [],
+              "branches": [],
+              "prune": [],
+              "logs": [],
+              "streams": []
+            },
+            "cards": [
+              {
+                "id": "20261004-090000-p9xx",
+                "callsign": "HUGIN-07",
+                "runtime": "claude",
+                "project": "p9",
+                "cwd": "/work/p9",
+                "checkout": "main",
+                "checkoutState": {
+                  "is": "live"
+                },
+                "status": "exited",
+                "live": false,
+                "leaving": false,
+                "waiting": false,
+                "attention": "quiet",
+                "stuck": false,
+                "compacting": false,
+                "stranded": false,
+                "killed": true,
+                "cutOff": false,
+                "onDuty": false,
+                "enteredAt": 1791119580000,
+                "startedAt": 1791119520000,
+                "says": [],
+                "subagents": 0,
+                "subagentRuns": [],
+                "turns": 0,
+                "lineage": [
+                  {
+                    "id": "20261004-090000-p9xx",
+                    "startedAt": 1791119520000
+                  }
+                ],
+                "runtimeUntested": false,
+                "resources": [],
+                "shown": [],
+                "conversations": [
+                  {
+                    "id": "20261004-090000-p9xx-conversation",
+                    "startedAt": 1791119520000,
+                    "prompt": "chore 1",
+                    "answer": "Done.",
+                    "actions": [
+                      {
+                        "verb": "resume",
+                        "call": [
+                          "resume",
+                          {
+                            "id": "20261004-090000-p9xx",
+                            "conversation": "20261004-090000-p9xx-conversation"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "actions": [
+                  {
+                    "verb": "resume",
+                    "call": [
+                      "resume",
+                      {
+                        "id": "20261004-090000-p9xx",
+                        "conversation": "20261004-090000-p9xx-conversation"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "brief"
+                  }
+                ]
+              },
+              {
+                "id": "20261004-090007-p9xx",
+                "callsign": "MYCROFT-49",
+                "runtime": "claude",
+                "project": "p9",
+                "cwd": "/work/p9",
+                "checkout": "main",
+                "checkoutState": {
+                  "is": "live"
+                },
+                "status": "exited",
+                "live": false,
+                "leaving": false,
+                "waiting": false,
+                "attention": "quiet",
+                "stuck": false,
+                "compacting": false,
+                "stranded": false,
+                "killed": true,
+                "cutOff": false,
+                "onDuty": false,
+                "enteredAt": 1791117360000,
+                "startedAt": 1791117300000,
+                "says": [],
+                "subagents": 0,
+                "subagentRuns": [],
+                "turns": 0,
+                "lineage": [
+                  {
+                    "id": "20261004-090007-p9xx",
+                    "startedAt": 1791117300000
+                  }
+                ],
+                "runtimeUntested": false,
+                "resources": [],
+                "shown": [],
+                "conversations": [
+                  {
+                    "id": "20261004-090007-p9xx-conversation",
+                    "startedAt": 1791117300000,
+                    "prompt": "chore 2",
+                    "answer": "Done.",
+                    "actions": [
+                      {
+                        "verb": "resume",
+                        "call": [
+                          "resume",
+                          {
+                            "id": "20261004-090007-p9xx",
+                            "conversation": "20261004-090007-p9xx-conversation"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "actions": [
+                  {
+                    "verb": "resume",
+                    "call": [
+                      "resume",
+                      {
+                        "id": "20261004-090007-p9xx",
+                        "conversation": "20261004-090007-p9xx-conversation"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "brief"
+                  }
+                ]
+              }
+            ],
+            "runtimes": {
+              "claude": {}
+            },
+            "actions": [
+              {
+                "verb": "spawn",
+                "call": [
+                  "spawn",
+                  {
+                    "project": "p9"
+                  }
+                ]
+              },
+              {
+                "verb": "shell",
+                "call": [
+                  "shell/spawn",
+                  {
+                    "project": "p9"
+                  }
+                ]
+              },
+              {
+                "verb": "editor",
+                "call": [
+                  "open",
+                  {}
+                ]
+              }
+            ],
+            "archived": 0
+          }
+        ],
+        "waiting": [],
+        "archiveAt": 0,
+        "limits": [
+          {
+            "rateLimits": [
+              {
+                "kind": "five_hour",
+                "percentUsed": 40,
+                "resetsAt": "2026-10-04T15:20:00.000Z"
+              },
+              {
+                "kind": "seven_day",
+                "percentUsed": 71,
+                "resetsAt": "2026-10-08T03:00:00.000Z"
+              }
+            ],
+            "rateLimitsAt": 1791123600000,
+            "extraUsage": {
+              "at": 1791125760000,
+              "enabled": true,
+              "used": 37,
+              "limit": 50,
+              "currency": "USD",
+              "reached": false
+            }
+          }
+        ],
+        "x": {
+          "quota": {
+            "every": 600000,
+            "state": "backoff",
+            "lastAt": 1791125760000,
+            "error": "no answer within 30s",
+            "answeredAt": 1791123600000,
+            "failsInRow": 4,
+            "wait": 1200000,
+            "nextAt": 1791126960000,
+            "held": false,
+            "commands": [
+              {
+                "every": 600000,
+                "state": "backoff",
+                "lastAt": 1791125760000,
+                "error": "no answer within 30s",
+                "answeredAt": 1791123600000,
+                "failsInRow": 4,
+                "wait": 1200000,
+                "nextAt": 1791126960000,
+                "held": false
+              }
+            ]
+          }
+        },
+        "extensions": [
+          {
+            "id": "reviews",
+            "provides": "reviews",
+            "version": "2.2",
+            "title": "Review threads",
+            "bundled": true,
+            "state": "started",
+            "problems": [],
+            "verbs": [],
+            "reads": [],
+            "facts": [],
+            "commands": [],
+            "slots": [],
+            "subjects": [
+              {
+                "kind": "reviews.thread",
+                "in": "floor",
+                "list": "threads"
+              }
+            ],
+            "views": [
+              {
+                "id": "reviews/thread",
+                "module": "thread.js",
+                "export": "mount",
+                "on": [
+                  "card"
+                ],
+                "scales": [
+                  "pane"
+                ],
+                "needs": [
+                  "display",
+                  "toast"
+                ],
+                "tab": "tab",
+                "keys": [
+                  "Ctrl+Shift+4"
+                ],
+                "words": {
+                  "label": "Reviews",
+                  "hint": "the review thread of the worker's checkout: notes from you, its workers and reviewers"
+                }
+              },
+              {
+                "id": "reviews/checkout-thread",
+                "module": "thread.js",
+                "export": "mountThread",
+                "on": [
+                  "reviews.thread"
+                ],
+                "scales": [
+                  "pane"
+                ],
+                "needs": [
+                  "display",
+                  "toast"
+                ],
+                "words": {
+                  "label": "Review thread",
+                  "hint": "a checkout's review thread: notes from you, its workers and reviewers"
+                }
+              },
+              {
+                "id": "reviews/composer",
+                "module": "composer.js",
+                "export": "mount",
+                "on": [
+                  "lines"
+                ],
+                "scales": [
+                  "row"
+                ],
+                "needs": [
+                  "toast"
+                ],
+                "words": {
+                  "label": "Note",
+                  "hint": "a note on these lines, on the review thread of the worker's checkout"
+                }
+              },
+              {
+                "id": "reviews/tray",
+                "module": "tray.js",
+                "export": "mount",
+                "on": [
+                  "collection.reviews"
+                ],
+                "scales": [
+                  "row"
+                ],
+                "needs": [
+                  "display"
+                ],
+                "words": {
+                  "label": "Review threads",
+                  "hint": "the floor's review threads by checkout, and those filed once their work landed"
+                }
+              }
+            ],
+            "regions": []
+          },
+          {
+            "id": "quota",
+            "provides": "quota",
+            "version": "1.2",
+            "title": "Quota probe",
+            "bundled": true,
+            "state": "started",
+            "problems": [],
+            "verbs": [],
+            "reads": [],
+            "facts": [],
+            "commands": [],
+            "slots": [],
+            "subjects": [],
+            "views": [
+              {
+                "id": "quota/probe",
+                "module": "probe.js",
+                "export": "mount",
+                "on": [
+                  "limits"
+                ],
+                "scales": [
+                  "row",
+                  "chip"
+                ],
+                "needs": [
+                  "toast"
+                ],
+                "words": {
+                  "label": "Quota probe",
+                  "hint": "when the command's limits were last read, when they are read next, and a read now"
+                }
+              }
+            ],
+            "regions": []
+          }
+        ],
+        "viewers": {},
+        "themes": {},
+        "offeredThemes": {},
+        "adds": {},
+        "asks": [],
+        "today": {
+          "since": 1791072000000,
+          "spend": 212.4,
+          "agentHours": 11.3,
+          "waits": {
+            "n": 41,
+            "p50": 340
+          },
+          "budget": {
+            "percentUsed": 71,
+            "resetsAt": "2026-10-08T03:00:00.000Z",
+            "since": 1790694000000,
+            "spent": 1080,
+            "outside": 6,
+            "usdPerPercent": 15.2,
+            "usdLeft": 440.8,
+            "day": {
+              "since": 1791072000000,
+              "spend": 212.4
+            }
+          }
+        },
+        "hostUp": true,
+        "hostOutdated": false,
+        "runtimes": {
+          "claude": {
+            "label": "Claude Code",
+            "defaults": {},
+            "untested": [],
+            "tested": {
+              "lowest": "2.1.292",
+              "highest": "2.1.349"
+            },
+            "statuses": [
+              "booting",
+              "blocked",
+              "idle",
+              "working",
+              "needs_input",
+              "watching",
+              "done",
+              "failed",
+              "exited",
+              "lost"
+            ],
+            "models": [
+              {
+                "id": "fable",
+                "efforts": [
+                  "low",
+                  "medium",
+                  "high",
+                  "xhigh",
+                  "max"
+                ]
+              },
+              {
+                "id": "opus",
+                "efforts": [
+                  "low",
+                  "medium",
+                  "high",
+                  "xhigh",
+                  "max"
+                ]
+              },
+              {
+                "id": "sonnet",
+                "efforts": [
+                  "low",
+                  "medium",
+                  "high",
+                  "xhigh",
+                  "max"
+                ]
+              },
+              {
+                "id": "haiku",
+                "efforts": [
+                  "low",
+                  "medium",
+                  "high",
+                  "xhigh",
+                  "max"
+                ]
+              }
+            ],
+            "absent": []
+          }
+        },
+        "shells": [],
+        "termsUp": true,
+        "jobs": [],
+        "jobsUp": true
+      },
+      "archive": []
+    }
+  ],
+  "threads": {},
+  "drafts": {},
+  "games": {},
+  "changes": {},
+  "anchors": {}
+}

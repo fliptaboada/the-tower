@@ -279,7 +279,8 @@
         "jobs",
         "jobsUp"
       ],
-      "additionalProperties": false
+      "additionalProperties": false,
+      "description": "The whole system as one value: the floors with their workers, what waits on the user, and what each can be asked to do."
     },
     "Keys": {
       "type": "object",
@@ -659,6 +660,10 @@
           },
           "description": "What launch contributors exempted this worker from at its spawn (`tower.exempt`), each by its capability."
         },
+        "startedFrom": {
+          "$ref": "#/definitions/StartedFrom",
+          "description": "The subject its first prompt came from, by its key, with the version its text was read at: what the spawn said (`startedFrom`), kept through resumes. The subject may have changed since, or be gone."
+        },
         "reportsTo": {
           "type": "string",
           "description": "The card of the worker this one reports to, as it runs now (carried on through resumes): the worker of its `crew` edge, else its hirer. Only a worker's current card reports; nobody's when it reports to none."
@@ -758,6 +763,22 @@
         },
         "tool": {
           "type": "string"
+        },
+        "asks": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "$ref": "#/definitions/AskKind"
+            },
+            "questions": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false,
+          "description": "What it asks you while it waits on an answer (`needs_input`): the kind of its first ask, and how many questions a question tool asks at once, when its call says."
         },
         "compacting": {
           "type": "boolean",
@@ -900,7 +921,8 @@
         "onDuty",
         "actions"
       ],
-      "additionalProperties": false
+      "additionalProperties": false,
+      "description": "A worker as the board shows it: who it is, what it does now, and what can be done to it (`actions`)."
     },
     "HiredBy": {
       "type": "object",
@@ -961,6 +983,22 @@
       ],
       "additionalProperties": false,
       "description": "An exemption a launch contributor gave a spawn: `from` the floor's hiring limits, `by` its capability."
+    },
+    "StartedFrom": {
+      "type": "object",
+      "properties": {
+        "subject": {
+          "type": "string"
+        },
+        "modifiedAt": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "subject"
+      ],
+      "additionalProperties": false,
+      "description": "The subject a spawn's prompt came from: its key, and its version as its text was read, when it has one."
     },
     "CheckoutState": {
       "anyOf": [
@@ -1033,7 +1071,7 @@
         "exited",
         "lost"
       ],
-      "description": "`blocked`: held before it starts by one of Claude's screens (`blocked.ts`) until the user answers it. `watching`: the main loop's turn ended while something it started can start its next turn without the user (a background task, a `/loop`, a cron); `done`: it ended with nothing but the user to wake it. `failed`: the main loop's last turn ended in an API error or a refusal, with no answer to review."
+      "description": "What a worker does now.\n\n`blocked`: held before it starts by one of Claude's screens until the user answers it. `watching`: the main loop's turn ended while something it started can start its next turn without the user (a background task, a `/loop`, a cron); `done`: it ended with nothing but the user to wake it. `failed`: the main loop's last turn ended in an API error or a refusal, with no answer to review."
     },
     "BlockedKind": {
       "type": "string",
@@ -1053,6 +1091,15 @@
         "broken"
       ],
       "description": "How loudly a worker asks for you, the one thing every renderer colours: the status word keeps the fact."
+    },
+    "AskKind": {
+      "type": "string",
+      "enum": [
+        "permission",
+        "question",
+        "plan"
+      ],
+      "description": "What an ask waits on the user for: a tool's permission, a question tool's answers, or a plan's approval."
     },
     "CardSubagent": {
       "type": "object",
@@ -1247,7 +1294,8 @@
         "kind",
         "session",
         "target"
-      ]
+      ],
+      "description": "A thing a worker showed, with when (`at`, epoch ms) and the session that showed it."
     },
     "Unresumable": {
       "type": "string",
@@ -1682,6 +1730,15 @@
         "doors": {
           "$ref": "#/definitions/Doors"
         },
+        "palette": {
+          "type": "boolean",
+          "const": true,
+          "description": "Its items are listed in a renderer's palette, by title."
+        },
+        "order": {
+          "type": "number",
+          "description": "Where its tray sorts among the floor's, the lowest first, those with none after (`traysInOrder`)."
+        },
         "dir": {
           "type": "string"
         },
@@ -1795,7 +1852,7 @@
         "size",
         "tag"
       ],
-      "description": "`tag`: what the item is called on screen and by workers (`tagOf`)."
+      "description": "An item of a floor's collection, as the board lists it. `tag`: what the item is called on screen and by workers (`tagOf`)."
     },
     "KeptBy": {
       "type": "object",
@@ -1853,7 +1910,8 @@
         "state",
         "actions"
       ],
-      "additionalProperties": false
+      "additionalProperties": false,
+      "description": "A worktree of a floor: its repos as git read them, who works in it, and what can be done to it."
     },
     "FloorWorktreeRepo": {
       "anyOf": [
@@ -2216,7 +2274,8 @@
         "carried",
         "actions"
       ],
-      "additionalProperties": false
+      "additionalProperties": false,
+      "description": "A branch kept with no worktree, as its floor lists it."
     },
     "BranchAction": {
       "anyOf": [
@@ -2649,15 +2708,6 @@
       ],
       "description": "Why a worker waits on you: `blocked` by a screen, `asks` a question, or holds an outcome nobody has typed to since, `failed` or `done`."
     },
-    "AskKind": {
-      "type": "string",
-      "enum": [
-        "permission",
-        "question",
-        "plan"
-      ],
-      "description": "What an ask waits on the user for: a tool's permission, a question tool's answers, or a plan's approval."
-    },
     "BoardAskCall": {
       "anyOf": [
         {
@@ -2917,7 +2967,8 @@
         "kind",
         "percentUsed"
       ],
-      "additionalProperties": false
+      "additionalProperties": false,
+      "description": "One of an account's limits: its window (`kind`), the percent used and when it starts again."
     },
     "LimitsFrom": {
       "type": "string",
@@ -3188,7 +3239,8 @@
         "alerts",
         "layout",
         "extensions"
-      ]
+      ],
+      "description": "A tab of the settings dialog."
     },
     "SettingChoice": {
       "type": "object",
@@ -3457,6 +3509,12 @@
             "type": "string"
           }
         },
+        "optsOut": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "deprecated": {
           "$ref": "#/definitions/Deprecated"
         }
@@ -3468,7 +3526,7 @@
         "words"
       ],
       "additionalProperties": false,
-      "description": "One of an extension's client commands as the board shows it: the export of a module served at `/x/<cap>/<module>`, and `on`, the subject kinds every subject of which is offered it (`item.*`: every collection's items), those whose `value.type` is one of `accepts` (since 1.98) when it has one."
+      "description": "One of an extension's client commands as the board shows it: the export of a module served at `/x/<cap>/<module>`, and `on`, the subject kinds every subject of which is offered it (`item.*`: every collection's items), those whose `value.type` is one of `accepts` (since 1.98) when it has one; `optsOut`, the regions it asks to be left out of, as a view's (since 2.84)."
     },
     "CommandWords": {
       "type": "object",
@@ -3657,6 +3715,13 @@
         "tree": {
           "type": "string",
           "description": "The export of its module that renders it as a tree of parts (`/lib/view.js`'s Render), for a renderer that draws trees itself."
+        },
+        "optsOut": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The regions it asks to be left out of, hidden there under every layout (`declaredLayout`): `floor.section`."
         }
       },
       "required": [
@@ -3762,7 +3827,8 @@
         "tidy",
         "asks",
         "views"
-      ]
+      ],
+      "description": "What a region can hold."
     },
     "Scale": {
       "type": "string",
@@ -3773,7 +3839,8 @@
         "pane",
         "dialog",
         "list"
-      ]
+      ],
+      "description": "The room a view is drawn in, from a `chip` to a `pane`."
     },
     "Overflow": {
       "type": "string",
@@ -3782,7 +3849,8 @@
         "count",
         "wrap",
         "scroll"
-      ]
+      ],
+      "description": "A form a full region is drawn in: the rest behind a menu, a count, wrapped, or scrolled."
     },
     "ExtensionLayoutEntry": {
       "type": "object",
@@ -4064,7 +4132,8 @@
         "cap",
         "key",
         "label"
-      ]
+      ],
+      "description": "A tidy entry, with the capability that adds it."
     },
     "AddedLine": {
       "type": "object",
@@ -4080,7 +4149,8 @@
         "text",
         "cap"
       ],
-      "additionalProperties": false
+      "additionalProperties": false,
+      "description": "A line an extension adds to a subject, with the capability that adds it."
     },
     "AddedSlot": {
       "type": "object",

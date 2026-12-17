@@ -2,7 +2,7 @@ import type { FloorCollection } from '../bridge/board.ts'
 
 /**
  * An item's title, derived from its own text wherever it is shown: nothing about an item is stored beside it. The
- * tower page reads it through `/x/drafts/drafts.js`; `tower kept` and Tower 3D import it.
+ * drafts client titles drafts with it; `tower kept`, the new-worker form and the renderers import it.
  */
 
 /** What an item's title is derived from: its id names its type, its tag stands in, `modifiedAt` says when to read it again. */
@@ -27,10 +27,13 @@ const jsonTitle = (text: string): string | undefined => {
 /** Whether an item's type names itself in its text. */
 export const titled = (id: string) => TEXT_TITLE.test(id) || HTML_TITLE.test(id) || JSON_TITLE.test(id)
 
+/** The title of a markdown or plain text: its first line with words on it, a heading's marks left out. */
+export const titleLine = (text: string): string | undefined => text.split('\n').map((l) => l.replace(/^#+\s*/, '').trim()).find(Boolean)
+
 /** A markdown or text item's first line, an html item's `<title>`, a JSON item's `title`: what the user would call it. */
 export const titleIn = (id: string, text: string): string | undefined =>
   TEXT_TITLE.test(id)
-    ? text.split('\n').map((l) => l.replace(/^#+\s*/, '').trim()).find(Boolean)
+    ? titleLine(text)
     : HTML_TITLE.test(id)
       ? text.match(/<title>([^<]*)<\/title>/i)?.[1]?.trim()
       : JSON_TITLE.test(id)

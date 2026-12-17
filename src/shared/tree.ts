@@ -21,6 +21,7 @@ export type Act =
   | { t: 'call'; verb: string; input: Record<string, unknown> }
   | { t: 'display'; subject: string }
 
+/** What a press on a tree part does: one act, or several in order. */
 export type Acts = Act | Act[]
 
 /**
