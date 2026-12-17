@@ -634,12 +634,22 @@ type HireArgs = { item?: string; floor?: string; fields: [string, string][] }
 
 const hireArgs = (args: string[]): HireArgs => {
   const hire: HireArgs = { fields: [] }
+  let cwd: string | undefined
   for (let i = 0; i < args.length; i++) {
     const field = HIRE_FIELDS.some((f) => f === args[i]) || args[i].startsWith('x.')
     if (field && args[i + 1]) hire.fields.push([args[i], args[++i]])
     else if (args[i] === 'floor' && args[i + 1]) hire.floor = args[++i]
-    else if (!hire.item) hire.item = args[i]
+    else if (args[i] === 'cwd') {
+      if (!args[i + 1]?.trim()) throw new CliError(HIRE_USAGE)
+      cwd = args[++i]
+    } else if (!hire.item) hire.item = args[i]
     else throw new CliError(`"${args[i]}" is a second item. ${HIRE_USAGE}`)
+  }
+  if (cwd !== undefined) {
+    if (hire.fields.some(([key]) => key === 'name' || key === 'base')) {
+      throw new CliError('Use cwd for an existing checkout, or name/base for a new worktree, not both')
+    }
+    hire.fields.push(['where', 'worktree'], ['worktree', cwd])
   }
   return hire
 }

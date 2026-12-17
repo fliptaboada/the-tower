@@ -1,4 +1,4 @@
-/** The library's `/lib/layout.js`: regions, contributions ranked and fitted, views picked, locations and display. */
+/** The library's `/lib/layout.js`: regions, contributions ranked and fitted, views picked, locations and display, and window layouts. */
 export {
   actionId,
   actionWords,
@@ -6,6 +6,7 @@ export {
   /** @provisional */ badgeGlyphOf,
   badgesOf,
   /** @provisional */ exemptionsOf,
+  /** @provisional */ commandUrl,
   /** @provisional */ glyphOf,
   glyphHtml,
   /** @provisional */ headRanked,
@@ -17,6 +18,7 @@ export {
   rankedActions,
   /** @provisional */ rankedBadges,
   rankedLines,
+  startedUrl,
   viewGlyphOf,
 } from '../shared/adds.ts'
 export {
@@ -85,3 +87,22 @@ export type {
   /** @provisional */ Region,
   /** @provisional */ Scale,
 } from '../shared/regions.ts'
+export {
+  leavesOf,
+  windowLayoutOf,
+  winClose,
+  winNodeAt,
+  winPlace,
+  winResize,
+  winSplit,
+  winSwap,
+} from '../shared/window-layout.ts'
+export type {
+  PartLeaf,
+  ViewLeaf,
+  WindowLayout,
+  WinEdge,
+  WinLeaf,
+  WinNode,
+  WinPath,
+} from '../shared/window-layout.ts'

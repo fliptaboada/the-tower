@@ -94,7 +94,7 @@ const onIconGrid = (svg: string): string => {
 /** The icon as an .icns: the SVG drawn at 1024, scaled to every size of an icon set by sips. Full bleed it is drawn by
  *  Quick Look; on Apple's grid, where macOS doesn't mask it, by sips, which keeps the corners transparent where Quick
  *  Look fills them white. */
-const renderIcon = async (icns: string) => {
+export const renderIcon = async (icns: string) => {
   const work = mkdtempSync(path.join(os.tmpdir(), 'tower-icon-'))
   const drawn = path.join(work, `${path.basename(ICON)}.png`)
   if (masksIcons) await run('qlmanage', ['-t', '-s', '1024', '-o', work, ICON])

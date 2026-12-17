@@ -1,6 +1,7 @@
 /**
  * The extensions in the tower's system (decision `extensions`): one braided resource per accepted extension, `x:<cap>`,
- * started after the core and what it requires, and reconciled whenever the config changes. A resource is memoized by a
+ * started after the core and what it requires, and reconciled whenever the config changes or a save lands in the folder
+ * of one the user added (`extension-watch.ts`). A resource is memoized by a
  * hash of what it starts from, so an extension the edit leaves unchanged keeps running and a changed one restarts with
  * its dependents. `core:extensions` holds what the board and `GET /extensions` show of them (the registry, recomputed
  * after each reconcile and as calls find problems, and the resources it was computed over) and what runs now, which
@@ -9,9 +10,10 @@
 import { buildTopology, defineResource, reconcileSystem, toMermaid, topologicalSort, type Resource, type StartedResource, type StartedSystem, type SystemConfig } from 'braided'
 import { createHash } from 'node:crypto'
 import path from 'node:path'
-import { contributedRenderers, mismatchOf, NO_EXTENSIONS, PROBLEMS_SHOWN, registry, resolve, settingsOn, withProblem, withRendererLayouts, type Accepted, type CompiledField, type Outcome, type Registry, type Resolved } from '../bridge/extensions.ts'
+import { contributedRenderers, mismatchOf, NO_EXTENSIONS, PROBLEMS_SHOWN, registry, resolve, settingsOn, withProblem, withRendererLayouts, type Accepted, type CompiledField, type Found, type Outcome, type Registry, type Resolved } from '../bridge/extensions.ts'
+import { watchFolders } from './extension-watch.ts'
 import type { Folder, FoldProblem, OwnAt, SubjectDecl } from '../bridge/folds.ts'
-import { discover, newestIn } from '../extensions.ts'
+import { discover, filesIn } from '../extensions.ts'
 import { skillsIn } from '../skills.ts'
 import type { Skill } from '../shared/skills.ts'
 import { importFresh } from '../fresh-imports.ts'
@@ -548,7 +550,7 @@ async function startExtension(a: Accepted, hash: string, deps: Deps): Promise<In
  */
 const hashOf = (a: Accepted, restarts: number): string =>
   createHash('sha256')
-    .update(JSON.stringify([a.id, a.text, a.settings, newestIn(a.dir), [...a.requires].sort(), [...a.wants].sort(), restarts]))
+    .update(JSON.stringify([a.id, a.text, a.settings, filesIn(a.dir), [...a.requires].sort(), [...a.wants].sort(), restarts]))
     .digest('hex')
     .slice(0, 16)
 
@@ -566,12 +568,18 @@ const resourcesOf = (accepted: Accepted[], memo: Map<string, Resource>, restarts
   return { memo: next, resources: Object.fromEntries(hashed.map(({ a, hash }) => [resourceOf(a.provides), next.get(hash)!])) }
 }
 
+/**
+ * The folders a save in restarts their extension, by id: those the config adds. A bundled one changes with the
+ * checkout, whose core only a tower restart loads, so it waits for that or `tower extensions restart`.
+ */
+const watchedOf = (found: Found[]): Map<string, string> => new Map(found.flatMap((f) => (!f.bundled && f.dir ? [[f.id, f.dir]] : [])))
+
 /** An error a resource met, as an outcome says it. */
 const errorOf = (err: Error): Outcome['error'] => ({ code: err instanceof MismatchError ? 'mismatch' : 'failed', message: err.message })
 
 /**
  * The extensions run beside the started core: reconciled now, again whenever the config changes, and when one is
- * restarted on request (its folder read again), one reconcile at a time. `stop` waits for the one under way and hands
+ * restarted, on request or by a save in its folder (its folder read again), one reconcile at a time. `stop` waits for the one under way and hands
  * back the system as it stands, to be halted.
  */
 export const runExtensions = async (core: TowerResources, started: TowerSystem) => {
@@ -585,6 +593,16 @@ export const runExtensions = async (core: TowerResources, started: TowerSystem) 
   let seen: string | undefined
   /** How many times each extension was restarted on request, by id. */
   const restarts = new Map<string, number>()
+  /** Reads every folder again: an extension whose files changed hashes anew and restarts with its dependents. */
+  const reread = () => {
+    seen = undefined
+    return enqueue()
+  }
+  /**
+   * A save in the folder of an extension the user added reads the folders again, and its files restart it; one a
+   * restart on request already took restarts nothing more.
+   */
+  const watch = watchFolders(() => void reread())
   holder.set({ resolved: NO_RESOLVED, outcomes, at: Date.now(), resources, system }, [])
 
   const reconcile = async () => {
@@ -600,7 +618,9 @@ export const runExtensions = async (core: TowerResources, started: TowerSystem) 
     seen = text
     // Renderers' regions are read when the config changes: a renderer.json rebuilt or installed since leaves the
     // renderer-region warnings and dropped layouts as they were until the next config edit.
-    const read = resolve(discover(now), now, API_VERSION)
+    const found = discover(now)
+    watch.set(watchedOf(found))
+    const read = resolve(found, now, API_VERSION)
     const resolved = withRendererLayouts(read, rendererRegions(now, contributedRenderers(read.accepted.values())))
     const accepted = resolved.order.map((id) => resolved.accepted.get(id)!)
     const next = resourcesOf(accepted, memo, restarts)
@@ -643,8 +663,7 @@ export const runExtensions = async (core: TowerResources, started: TowerSystem) 
   holder.restartWith(async (id) => {
     if (!discover(config.read()).some((found) => found.id === id)) return undefined
     restarts.set(id, (restarts.get(id) ?? 0) + 1)
-    seen = undefined
-    await enqueue()
+    await reread()
     return holder.registry().extensions.find((e) => e.id === id)
   })
 
@@ -652,6 +671,8 @@ export const runExtensions = async (core: TowerResources, started: TowerSystem) 
     stop: async () => {
       unsubscribe()
       clearTimeout(timer)
+      await queue
+      await watch.close()
       await queue
       return { resources, system }
     },

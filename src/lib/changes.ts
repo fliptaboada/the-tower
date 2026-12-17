@@ -2,14 +2,19 @@
 export {
   changedFiles,
   fileKey,
+  /** @provisional */ fileRows,
   isFolded,
   livePick,
   marksToggled,
   picked,
   spanned,
+  /** @provisional */ splitRows,
   spotSelector,
   watchPickDrag,
 } from '../shared/changes-lines.ts'
+export {
+  /** @provisional */ wordRanges,
+} from '../shared/words.ts'
 export {
   keepingFileTop,
   keepingViewedFileTop,
@@ -26,7 +31,12 @@ export {
 } from '../shared/changes-reads.ts'
 export type {
   LinePick,
+  /** @provisional */ Row,
+  /** @provisional */ SplitRow,
 } from '../shared/changes-lines.ts'
+export type {
+  /** @provisional */ CharRange,
+} from '../shared/words.ts'
 export type {
   ChangesEvent,
   /** @provisional */ ChangesRead,

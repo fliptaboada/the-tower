@@ -39,6 +39,7 @@ import { placedKey, subjectMenus } from './subject-menus.js'
 import { archive } from './archive.js'
 import { EXTENSIONS_VIEW, extensionsEntry } from './extensions-entry.js'
 import { boardKit } from './board.js'
+import { windowLayout } from './window.js'
 import { onDuty, $, signHtml, sightAnchorOf, holdRow, announce, toast, notice, closableNotice, told } from './kit.js'
 import { DRAFTS, draftsOf, keepUnsent, titleOf } from './clients.js'
 import { palette } from './palette.js'
@@ -125,7 +126,7 @@ function render() {
   morphPanel($('host'), `<span class="host-state ${HOST_ATTENTION[host]}" tabindex="0" data-tip="${esc(HOST_MEANS[host])}"><span class="lamp"></span><span class="host-word">${HOST_NAME[host]}</span></span>`)
   paintStrip()
   paintSections()
-  morphPanel($('notes'), `${untestedHtml(board()) ?? ''}${layoutNoteHtml()}${asksHtml(board(), heededAsks(board(), heed()).filter((a) => !projectOfKey(board(), a.subject)), pageNow())}`)
+  morphPanel($('notes'), `${untestedHtml(board()) ?? ''}${layoutNoteHtml()}${windowFrame.noteHtml()}${asksHtml(board(), heededAsks(board(), heed()).filter((a) => !projectOfKey(board(), a.subject)), pageNow())}`)
   paintKeys()
   morphPanel($('board-sign'), boardSignHtml())
   paintLimits()
@@ -134,6 +135,7 @@ function render() {
   const anchor = sightAnchorOf(floors, selected())
   morphPanel(floors, floorsTopDown().map(floorHtml).join(''))
   floorTrays.place(floors)
+  cardWidgets.place(floors)
   holdRow(floors, anchor)
   paintNav()
   morphPanel($('rail'), railHtml(waiting))
@@ -142,6 +144,7 @@ function render() {
   mainRegion.update()
   boardDialog.update()
   renderDock()
+  windowFrame.paint()
   // Morphs empty every [data-since] span the html draws, so the clock fills them again before the frame is painted.
   tick()
 }
@@ -448,7 +451,7 @@ function noticeShown(all) {
   shownPrimed = true
 }
 
-const { origins, wireCrewGrips, toggleSection, toggleCrewFold, forgetFold, toggleFloor, floorHtml, boardSignHtml, paintLimits, railHtml, paintKeys, closeDrawer, toggleSide } = await sidebar({ render, selected, callsign, heldWhy, heldHtml, letGoHtml, unresumableHtml, board, pageNow, floorOf, paint, viewer, keepViewer, findCard, at, trayRowsHtml: (f) => trayRowsHtml(f), heed, withKeys, opensHtml: (subject) => opensHtml(subject), holdsOf: (region) => placing().regions.find((r) => r.id === region)?.holds ?? [], regionLayout: (region) => { const p = placing(); return { region: p.regions.find((r) => r.id === region), entry: p.layout[region] } } })
+const { origins, wireCrewGrips, toggleSection, toggleCrewFold, forgetFold, toggleFloor, floorHtml, boardSignHtml, paintLimits, railHtml, paintKeys, closeDrawer, toggleSide } = await sidebar({ render, selected, callsign, heldWhy, heldHtml, letGoHtml, unresumableHtml, board, pageNow, floorOf, paint, viewer, keepViewer, findCard, at, trayRowsHtml: (f) => trayRowsHtml(f), heed, withKeys, opensHtml: (subject) => opensHtml(subject), holdsOf: (region) => placing().regions.find((r) => r.id === region)?.holds ?? [], regionLayout: (region) => { const p = placing(); return { region: p.regions.find((r) => r.id === region), entry: p.layout[region] } }, widgetHtml: (c) => widgetHtml(c) })
 watchCalls(/** @type {HTMLElement} */ (document.querySelector('.side')))
 wireCrewGrips($('floors'))
 
@@ -1462,6 +1465,18 @@ const mainRegion = regions({
 /** A floor's trays, a view per collection (`floor.trays`), mounted by the main pane's region code and placed in the sidebar's paint. */
 const floorTrays = mainRegion.rows('floor.trays', 'tray')
 
+/** A worker's widget under its row in the sidebar (`card.widget`): a view per card, placed in the sidebar's paint. */
+const cardWidgets = mainRegion.rows('card.widget', 'widget')
+
+/** The window as the layout the layouts extension names for the page, drawn on each paint. */
+const windowFrame = windowLayout({ tower, board, selected, card: (id) => findCard(id), panes: mainRegion.panes(), redraw: () => render() })
+
+/** Where a worker's row holds its widget, when a view the region offers draws one. @param {Card} c */
+const widgetHtml = (c) => {
+  const subject = cardSubject(c)
+  return cardWidgets.draws(subject) ? `<div class="widget">${cardWidgets.slotHtml(subject)}</div>` : ''
+}
+
 /** The dialog over the page (`board.dialog`): a view display asks for there, the page going on behind it. */
 const boardDialog = mainRegion.dialog('board.dialog', $('toasts'))
 
@@ -1912,8 +1927,14 @@ document.addEventListener(
  * A link goes where its href says: a worker's `#<id>` reaches `route` as the hash changes. A view wires its own
  * presses: the page's are only those in a region it fills inside one (`kit.region`).
  */
+/** What in a view takes a press of its own: a control, a link, a field. */
+const CONTROLS = 'a[href], button, input, select, textarea, label, summary, [role="button"], [contenteditable], tower-menu, tower-menu-button, tower-combobox'
+
 document.addEventListener('click', async (e) => {
   const target = /** @type {Element} */ (e.target)
+  // A worker's widget is part of its row: a press on what isn't a control there selects the worker, as the row does.
+  const widgetRow = target.closest('.sess .widget')?.closest('[data-id]')
+  if (widgetRow && !target.closest(CONTROLS)) return select(/** @type {string} */ (/** @type {HTMLElement} */ (widgetRow).dataset.id))
   if (target.closest('a[href], tower-menu, tower-menu-button, tower-combobox') || inView(target)) return
   const spawn = target.closest('[data-spawn]')
   if (spawn) return openSpawn(/** @type {string} */ (spawn.dataset.spawn))

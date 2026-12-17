@@ -66,7 +66,41 @@ export const COMMANDS = [
   { id: 'save-draft', label: 'Save the draft', scope: 'field', group: 'Fields', chords: ['Meta+S', 'Ctrl+S'], does: 'save the open draft' },
   { id: 'submit', label: 'Start or add', scope: 'field', group: 'Fields', chords: ['Meta+Enter', 'Ctrl+Enter'], does: 'start a session from the open draft or the new session dialog; add a review note' },
   { id: 'cancel-pick', label: 'Drop the picked lines', scope: 'field', group: 'Fields', chords: ['Escape'], does: 'drop the lines picked for a review note' },
+  // The Mac app's own (APP_GROUP): its dock, browser tabs, split, files and windows, which the pages have none of.
+  { id: 'dock', label: 'Dock', scope: 'global', group: 'Mac app', chords: ['Meta+Shift+D'], does: 'hide or show the dock' },
+  { id: 'workers', label: 'Workers', scope: 'global', group: 'Mac app', chords: ['Ctrl+0'], does: 'back to the workers, leaving a renderer or a browser tab open' },
+  { id: 'dock-1', label: 'Dock item 1', scope: 'global', group: 'Mac app', chords: ['Ctrl+1'], does: 'the first item of the dock' },
+  { id: 'dock-2', label: 'Dock item 2', scope: 'global', group: 'Mac app', chords: ['Ctrl+2'], does: 'the second item of the dock' },
+  { id: 'dock-3', label: 'Dock item 3', scope: 'global', group: 'Mac app', chords: ['Ctrl+3'], does: 'the third item of the dock' },
+  { id: 'dock-4', label: 'Dock item 4', scope: 'global', group: 'Mac app', chords: ['Ctrl+4'], does: 'the fourth item of the dock' },
+  { id: 'dock-5', label: 'Dock item 5', scope: 'global', group: 'Mac app', chords: ['Ctrl+5'], does: 'the fifth item of the dock' },
+  { id: 'dock-6', label: 'Dock item 6', scope: 'global', group: 'Mac app', chords: ['Ctrl+6'], does: 'the sixth item of the dock' },
+  { id: 'dock-7', label: 'Dock item 7', scope: 'global', group: 'Mac app', chords: ['Ctrl+7'], does: 'the seventh item of the dock' },
+  { id: 'dock-8', label: 'Dock item 8', scope: 'global', group: 'Mac app', chords: ['Ctrl+8'], does: 'the eighth item of the dock' },
+  { id: 'dock-9', label: 'Dock item 9', scope: 'global', group: 'Mac app', chords: ['Ctrl+9'], does: 'the ninth item of the dock' },
+  { id: 'next-tab', label: 'Next tab', scope: 'global', group: 'Mac app', chords: ['Ctrl+Tab'], does: 'the next browser tab, or the other side of a split' },
+  { id: 'prev-tab', label: 'Previous tab', scope: 'global', group: 'Mac app', chords: ['Ctrl+Shift+Tab'], does: 'the previous browser tab' },
+  { id: 'new-tab', label: 'New browser tab', scope: 'global', group: 'Mac app', chords: ['Meta+T'], does: 'a new browser tab' },
+  { id: 'address', label: 'Open location', scope: 'global', group: 'Mac app', chords: ['Meta+L'], does: "the browser tab's address, to type another" },
+  { id: 'reload', label: 'Reload', scope: 'global', group: 'Mac app', chords: ['Meta+R'], does: 'reload the browser tab, renderer or page in front' },
+  { id: 'close', label: 'Close', scope: 'global', group: 'Mac app', chords: ['Meta+W'], does: 'close what is in front: a browser tab, a file, or a shown tab' },
+  { id: 'back', label: 'Back', scope: 'global', group: 'Mac app', chords: ['Meta+BracketLeft'], does: "back in the browser tab's history, or from a renderer to the workers" },
+  { id: 'forward', label: 'Forward', scope: 'global', group: 'Mac app', chords: ['Meta+BracketRight'], does: "forward in the browser tab's history" },
+  { id: 'split', label: 'Split', scope: 'global', group: 'Mac app', chords: ['Meta+Backslash'], does: "split the worker's views side by side, or join them" },
+  { id: 'quick-open', label: 'Open a file', scope: 'global', group: 'Mac app', chords: ['Meta+P'], does: "a file of the worker's checkouts, picked by typing its name" },
+  { id: 'new-window', label: 'New window', scope: 'global', group: 'Mac app', chords: ['Meta+Shift+O'], does: 'the worker in front in a window of its own' },
+  { id: 'latest-shown', label: 'Latest shown', scope: 'global', group: 'Mac app', chords: ['Ctrl+Shift+5'], does: 'the latest thing the selected worker showed' },
+  { id: 'files', label: 'Files', scope: 'global', group: 'Mac app', chords: ['Ctrl+Shift+6'], does: "the selected worker's files" },
+  { id: 'text-larger', label: 'Larger text', scope: 'global', group: 'Mac app', chords: ['Meta+Equal'], does: "the terminals' text a size larger" },
+  { id: 'text-smaller', label: 'Smaller text', scope: 'global', group: 'Mac app', chords: ['Meta+Minus'], does: "the terminals' text a size smaller" },
+  { id: 'text-actual', label: 'Actual size', scope: 'global', group: 'Mac app', chords: ['Meta+0'], does: "the terminals' text at its usual size" },
 ] as const satisfies readonly Command[]
+
+/** The group of the Mac app's own commands: the pages run none of them, so their palettes and sheets leave them out. @since 2.87 */
+export const APP_GROUP = 'Mac app'
+
+/** Whether a command is the Mac app's alone (`APP_GROUP`). @since 2.87 */
+export const isAppCommand = (id: string): boolean => COMMANDS.some((c) => c.id === id && c.group === APP_GROUP)
 
 export type CommandId = (typeof COMMANDS)[number]['id']
 
@@ -378,13 +412,13 @@ const rowHtml = (scoped: Pick<Command, 'scope' | 'does'>, chords: string[]) =>
   `<span class="chords">${chords.map((t) => `<kbd>${esc(chordLabel(t))}</kbd>`).join(' ')}</span><span>${esc(scoped.does)} <small>· ${esc(whereOf(scoped, chords))}</small></span>`
 
 const commandRows = (keys: Keys): SheetRow[] =>
-  COMMANDS.filter((c) => chordsOf(keys, c.id).length).map((c) => ({ group: c.group, pane: 'pane' in c, html: rowHtml(c, chordsOf(keys, c.id)) }))
+  COMMANDS.filter((c) => c.group !== APP_GROUP && chordsOf(keys, c.id).length).map((c) => ({ group: c.group, pane: 'pane' in c, html: rowHtml(c, chordsOf(keys, c.id)) }))
 
 /** Rows as a sheet, each group headed by an `<h3>`, in the order they first appear. Rows are pairs of spans for a two-column grid, the chords' `.chords`. */
 const sheetHtml = (rows: SheetRow[]): string =>
   [...new Set(rows.map((r) => r.group))].map((group) => `<h3 class="eyebrow">${esc(group)}</h3>${rows.filter((r) => r.group === group).map((r) => r.html).join('')}`).join('')
 
-/** The keymap's keys as a sheet, grouped, each row a command's chords and what it does with where it works; unbound commands are left out. */
+/** The keymap's keys as a sheet, grouped, each row a command's chords and what it does with where it works; unbound commands and the Mac app's own (`APP_GROUP`) are left out. */
 export const keymapSheetHtml = (keys: Keys): string => sheetHtml(commandRows(keys))
 
 /** The keymap's sheet with a row for each of `panes` the keymap has none for, after its own panes: `panes` from `panesOf`. @since 1.159 */

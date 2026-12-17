@@ -61,7 +61,7 @@ test('view host: options asked of a view that takes none mount it afresh; one th
 test('view host: a mount that never settles fails, and settling after is closed at once, its line drawn again; a failed view takes nothing more', () => {
   const [failed, late] = run(opened, imported, { type: 'late' })
   const drawn = { type: 'failed', why: "its mount hadn't settled in 10 s" } as const
-  assert.deepEqual([failed, late], [{ t: 'failed', drawn }, [{ type: 'timer/cancel', id: 'mount' }, { type: 'release' }, drawn]])
+  assert.deepEqual([failed, late], [{ t: 'failed', drawn, subject: at, options, seen: undefined, pending: [] }, [{ type: 'timer/cancel', id: 'mount' }, { type: 'release' }, drawn]])
   assert.deepEqual(run(failed, { type: 'settled', done }), [failed, [{ type: 'close', done }, { type: 'release' }, drawn]])
   for (const e of [{ type: 'show', subject: below }, { type: 'options', options }, { type: 'update', subject: below }] as HostedEvent[])
     assert.deepEqual(run(failed, e), [failed, []])
@@ -73,7 +73,23 @@ test('view host: a module without its export fails naming it, one that no longer
   assert.deepEqual(run(opened, { type: 'imported', module: {} })[1], [{ type: 'release' }, { type: 'failed', why: '/x/demo/pane.js exports no function mount' }])
   assert.deepEqual(run(opened, { type: 'unlinked', why: 'no export x' })[1], [{ type: 'release' }, { type: 'stale', why: 'no export x' }])
   const [mounted] = run(opened, imported, { type: 'settled', done })
-  assert.deepEqual(run(mounted, { type: 'broke', why: 'boom' }), [{ t: 'failed', drawn: { type: 'failed', why: 'boom' } }, [{ type: 'close', done }, { type: 'release' }, { type: 'failed', why: 'boom' }]])
+  assert.deepEqual(run(mounted, { type: 'broke', why: 'boom' }), [
+    { t: 'failed', drawn: { type: 'failed', why: 'boom' }, subject: at, options, seen: undefined, pending: [] },
+    [{ type: 'close', done }, { type: 'release' }, { type: 'failed', why: 'boom' }],
+  ])
+})
+
+test('view host: its extension restarting imports it again and mounts it afresh, once a running mount settles, and brings a failed view back', () => {
+  const [mounted] = run(opened, imported, { type: 'settled', done })
+  const [again, remount] = run(mounted, { type: 'update', subject: below }, { type: 'reload' })
+  assert.deepEqual([again, remount], [{ t: 'importing', subject: below, options, seen: undefined, pending: [] }, [{ type: 'close', done }, { type: 'release' }, { type: 'import' }]])
+  assert.deepEqual(run(opened, { type: 'reload' })[1], [{ type: 'import' }])
+  const [mounting, waits] = run(opened, imported, { type: 'reload' })
+  assert.deepEqual([mounting.t, waits], ['mounting', []])
+  assert.deepEqual(types(run(mounting, { type: 'settled', done })[1]), ['timer/cancel', 'close', 'release', 'import'])
+  const [failed] = run(mounted, { type: 'broke', why: 'boom' })
+  assert.deepEqual(run(failed, { type: 'reload' }), [{ t: 'importing', subject: at, options, seen: undefined, pending: [] }, [{ type: 'blank' }, { type: 'import' }]])
+  assert.deepEqual(run({ t: 'closed' }, { type: 'reload' }), [{ t: 'closed' }, []])
 })
 
 test('view host: closing ends what was mounted and releases its kit; a mount still running is closed when it settles', () => {

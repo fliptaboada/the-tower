@@ -46,7 +46,8 @@ terminal that is a block of the ink colour.
   ([`term-view.ts`](ref:hub/src/shared/term-view.ts)) takes `--enamel`, `--term-fg` and the sixteen `--ansi-*` as the page computes them at
   its box, again on a change of scheme, prefs or themes, so whatever sets the tokens (a scheme, more contrast, a theme)
   recolours it. A canvas, which reads no CSS, takes the scheme's
-  ([`terminalTheme`](ref:hub/src/shared/design.ts#terminalTheme)).
+  ([`terminalTheme`](ref:hub/src/shared/design.ts#terminalTheme)). A renderer that draws natively reads every colour
+  token the same way, in a document of its own ([`computedColors`](ref:hub/src/shared/computed-color.ts#computedColors), [[themes]]).
 - **Panels follow the scheme; the world doesn't.** Tower 3D's DOM chrome uses the shared components in the viewer's
   scheme. Everything drawn into the scene is a thing in the building and keeps one palette,
   [`WORLD`](ref:hub/renderers/tower3d/src/cards.ts#WORLD) = `palettes.light`: the world has its own light (the sky

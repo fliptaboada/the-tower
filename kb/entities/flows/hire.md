@@ -17,7 +17,7 @@ sequenceDiagram
   participant H as [[host-daemon]]
   participant R as [[system-root]]
   participant F as [[log-reductions]]
-  W->>M: tower hire [tag|id] [floor|model|effort|name|base|x.cap.field ...] (prompt on stdin or a kept item)
+  W->>M: tower hire [tag|id] [floor|cwd|runtime|model|effort|callsign|name|base|x.cap.field ...] (prompt on stdin or a kept item)
   M->>T: GET /board
   M->>T: POST /spawn (spawnCall of the defaults and the given fields, by: hirer, hire: true)
   T->>T: in the hirer's turn, once the floor's launch contributors ran: tower/spawn.gate, the core first (hireRefusal of every card, the spawn's floor, the hirer's card, unless one exempted it), then extensions
@@ -38,9 +38,11 @@ sequenceDiagram
   ([`inTurn`](ref:hub/src/tower/dispatch.ts#inTurn)), each holding the turn until the hire
   [settles](ref:hub/src/tower/hires.ts#hireSettled): the system counts it, so the next is weighed against it, or its
   log holds its exit.
-- **What is hired.** The same form the user's quick hire sends, everything left to its default
-  ([`spawnDefaults`](ref:hub/src/shared/spawn-form.ts#spawnDefaults), [`spawnCall`](ref:hub/src/shared/spawn-form.ts#spawnCall)):
-  a new worktree when the floor cuts by default, else the hub. The fields given are the form's entries, gathered by
+- **What is hired.** The user's quick hire and the command share the same form
+  ([`spawnDefaults`](ref:hub/src/shared/spawn-form.ts#spawnDefaults), [`spawnCall`](ref:hub/src/shared/spawn-form.ts#spawnCall)).
+  By default the hire starts in a new worktree when the floor cuts one, else in the hub.
+  With `cwd <dir>`, [`hireArgs`](ref:hub/src/directory.ts#hireArgs) chooses an existing checkout and rejects
+  `name` and `base`. The fields given are the form's entries, gathered by
   [`spawnForm`](ref:hub/src/shared/spawn-form.ts#spawnForm), an extension's `x.<cap>.<field> <value>` among them,
   parsed by its schema on the tower as a form's is. The floor's launch contributors see the spawn with `hire: true` and
   the hirer as `by` ([[extensions]]). The prompt is stdin or a kept item's text; an empty

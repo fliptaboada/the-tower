@@ -1,0 +1,56 @@
+{
+  "id": "layouts",
+  "version": "1.0",
+  "title": "Layouts",
+  "description": "Window layouts: the whole window as a file, rows and columns of panes, each a part of the renderer or a view on a worker, a floor or anything else. Each renderer shows the one its setting names.",
+  "requires": { "tower": "2.96" },
+  "settings": {
+    "type": "object",
+    "additionalProperties": { "type": "string" },
+    "properties": {
+      "page": {
+        "x-settings": "layout",
+        "title": "The tower page's window layout",
+        "type": "string",
+        "description": "The id of an item in the layouts collection, such as focus.json. Left empty, the page draws its own window: the sidebar and the main pane."
+      },
+      "native": {
+        "x-settings": "layout",
+        "title": "Tower Native's window layout",
+        "type": "string",
+        "description": "The id of an item in the layouts collection. Tower Native doesn't draw layouts yet: it keeps its own window."
+      }
+    }
+  },
+  "collections": {
+    "layouts": {
+      "label": "Layouts",
+      "description": "Window layouts, one JSON file each: a title and a tree of rows, columns and stacks whose panes are a part of the renderer or a view on a subject. A renderer shows the one the layouts extension's setting names for it.",
+      "scope": "system"
+    }
+  },
+  "items": { "layouts": "layouts" },
+  "guidance": {
+    "brief": "Window layouts: `tower kept layouts` lists them; the tower page shows the one `extensions.layouts.settings.page` names. Write or edit one when the user asks to arrange their window.",
+    "full": "The `layouts` collection is tower-wide: each item is a JSON file, `{ \"title\": …, \"root\": <node> }`. A node is `{ \"t\": \"row\" | \"column\", \"sizes\"?: [weights], \"children\": [nodes] }`, `{ \"t\": \"stack\", \"open\"?: n, \"children\": [panes] }` (tabs), or a pane: `{ \"t\": \"part\", \"id\": \"sidebar\" | \"main\" }`, one of the tower page's parts, each placed at most once, or `{ \"t\": \"view\", \"of\": \"card:<session id>\" | \"floor:<id>\" | \"selected\", \"view\"?: \"<view id>\" }`, a view on a subject (`selected` follows the worker the user selects; without `view`, the page picks one). The shipped ones are `default.json`, `focus.json` and `beside.json`: read one for the shape. Keep a new one with `tower keep layouts <file>.json`, or copy a shipped one with `tower own <tag>` and edit it in place; the page redraws on each save. Make the page show one, when the user asks, with `tower config add extensions.layouts.settings.page '\"<item id>\"'` (`set … --was` once it holds one). A file that fails its check keeps the page on the last good one and says the problem at its path."
+  },
+  "client": "client",
+  "commands": {
+    "pick": {
+      "module": "picker.js",
+      "export": "openPicker",
+      "on": ["board"],
+      "words": { "label": "Window layout", "hint": "pick the layout the tower page's window shows, or its own", "icon": "sidebar" }
+    }
+  },
+  "views": {
+    "picker": {
+      "module": "picker.js",
+      "export": "mount",
+      "tree": "picker",
+      "on": ["board"],
+      "scales": ["dialog", "pane"],
+      "words": { "label": "Window layout", "hint": "the layouts in the collection, and which one the tower page shows" }
+    }
+  }
+}

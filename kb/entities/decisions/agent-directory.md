@@ -48,6 +48,8 @@ name belongs to which callsign, floor or task.
   over the floor's offered calls, an extension's spawn fields given as `x.<cap>.<field> <value>`, on a prompt from stdin or from
   any item of the floor's collections by its tag: the core reads an item's text and never what a draft means
   ([[collections]]). `floor <id>` sends it to another floor's calls, when the user asks for work there ([[hire]]).
+  `cwd <dir>` starts the hire in an existing project directory or worktree, preserving its hirer and the hiring
+  limits. The command rejects `name` or `base` with `cwd` because those options choose a new worktree.
   `runtime <id>` starts it on another runtime than Claude's: one the tower doesn't know, or the config doesn't run, is
   refused with the fix ([`runtimeRefusal`](ref:hub/src/shared/spawn-form.ts#runtimeRefusal)); any `model` id is sent,
   with a line when it isn't in the runtime's list ([`modelNote`](ref:hub/src/shared/spawn-form.ts#modelNote), [[opencode]]).
