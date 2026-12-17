@@ -231,6 +231,9 @@ private struct WorkspaceView: View {
         if let drawn = space.windowLayout.drawn, let tower = space.tower {
           // The window as its layout draws it (WindowLayout.swift): the sidebar and the main column are its parts.
           LayoutFrame(space: space, tower: tower, node: drawn.root, sidebar: { Sidebar(space: space) }, main: { mainColumn })
+            .onPreferenceChange(LayoutSidebarEdge.self) { edge in
+              if space.windowLayout.sidebarEdge != edge { space.windowLayout.sidebarEdge = edge }
+            }
         } else {
           HStack(spacing: 0) {
             if space.sidebar {

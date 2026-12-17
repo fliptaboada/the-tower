@@ -68,5 +68,6 @@ tab, so a window's own choice would live in its address or its native window sta
 
 **Consequences.** The Grid extension stays: it fills itself from a floor, which a layout doesn't, and a layout can hold
 it as one pane. Moving a part between panes reparents it on the page, so a frame inside it reloads on a layout change.
-Tower Native's header still lays itself out for its own frame, so its worker controls sit as if the sidebar were where
-the frame puts it.
+Tower Native's header lines its worker controls up with a sidebar the layout draws at the window's left edge, as it
+does with its own; with none there, it starts them where it would with its own sidebar hidden. A pane's background
+stays below the header.

@@ -69,7 +69,10 @@ struct WorkerHeader: View {
   let width: CGFloat
 
   var body: some View {
-    let edge = space.sidebar ? space.sidebarWidth + space.dockWidth : (width < 830 ? 172 : 270)
+    // Under a layout, the sidebar it draws at the window's left, if any, sets where the worker's heading starts.
+    let bare: CGFloat = width < 830 ? 172 : 270
+    let edge = space.windowLayout.drawn != nil ? max(172, space.windowLayout.sidebarEdge ?? bare)
+      : space.sidebar ? space.sidebarWidth + space.dockWidth : bare
     let actions = space.worker?.quickActions ?? []
     // Reserve each action's icon and gap before deciding how many view tabs can show.
     let room = width - edge - CGFloat(actions.count) * 32

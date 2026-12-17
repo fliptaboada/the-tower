@@ -13,6 +13,9 @@ struct WindowLayoutState: Equatable {
   var drawn: DrawnLayout.Drawn?
   /** What is wrong with the layout named now, said above the window. */
   var problem: String?
+  /** Where the drawn sidebar ends, from the window's left, while it stands at the window's left: the header lines up
+   * with it as it does with the window's own sidebar. */
+  var sidebarEdge: CGFloat?
 
   struct Read: Equatable {
     let id: String
@@ -143,14 +146,21 @@ struct LayoutFrame<Sidebar: View, Main: View>: View {
       LayoutStack(space: space, tower: tower, open: open, children: children, path: path, sidebar: sidebar, main: main)
     case .part(let id):
       switch id {
-      case "sidebar": sidebar()
+      case "sidebar":
+        sidebar().background {
+          // The header lines up with a sidebar at the window's left edge, past the dock.
+          GeometryReader { g in
+            let frame = g.frame(in: .global)
+            Color.clear.preference(key: LayoutSidebarEdge.self, value: frame.minX <= space.dockWidth + 1 ? frame.maxX : nil)
+          }
+        }
       case "main": main()
       default: unavailable(id, "Tower Native has no part \(id): its parts are sidebar and main.")
       }
     case .pane(let pane):
       if let tree = pane.tree, let subject = pane.subject {
         TreeView(host: TreeHost.at(tower.home), id: "layout/\(path)", source: tree, subject: subject)
-          .background(scheme.panel)
+          .background(scheme.panel, ignoresSafeAreaEdges: [])
       } else if let worker = pane.worker, let view = pane.view {
         WebPane(space: space, tower: tower, page: .worker(Pane(worker, view), excluding: []), focused: false, token: space.focusToken)
       } else {
@@ -167,6 +177,12 @@ struct LayoutFrame<Sidebar: View, Main: View>: View {
     ContentUnavailableView(label, systemImage: "rectangle.dashed", description: Text(why))
       .frame(maxWidth: .infinity, maxHeight: .infinity)
   }
+}
+
+/** The right edge of the drawn sidebar standing at the window's left, from the window's left edge. */
+struct LayoutSidebarEdge: PreferenceKey {
+  static let defaultValue: CGFloat? = nil
+  static func reduce(value: inout CGFloat?, nextValue: () -> CGFloat?) { value = value ?? nextValue() }
 }
 
 /** A stack: its panes' labels as tabs over the one shown, as the viewer picks it. */
