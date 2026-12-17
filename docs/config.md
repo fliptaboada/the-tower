@@ -378,10 +378,22 @@ Modifiers match exactly: `Alt+J` doesn't fire on ⌥⇧J. Where a chord fires is
 | `submit` | field | `Meta+Enter`, `Ctrl+Enter` |
 | `cancel-pick` (drop the lines picked for a note) | field | `Escape` |
 
-Tower Native answers the same keymap, these overrides included, in its windows and in its menus' shortcuts, and
-adds commands of its own for what the pages lack, its group `Mac app`. The pages' palette and `?` sheet leave them
-out, and a page ignores them. Over a renderer or a browser tab Tower Native runs only these, leaving the rest to the
-page. A menu shows a command's first chord, none when it is a key a menu can't name (`F5`).
+Tower Native uses the shared bindings above. Its window also has the shortcuts below. To change them, put
+the command ids in `renderers.page.settings.nativeKeys` and reopen Tower Native. The app reads these alongside
+the page's layout. For example, this moves Quick Open to ⇧⌘P and unbinds the dock toggle.
+
+```json
+{ "renderers": { "page": { "settings": { "nativeKeys": { "quick-open": "Meta+Shift+P", "dock": null } } } } }
+```
+
+The app accepts a chord, a list of chords or `null`. It reports invalid settings and keeps the previous bindings.
+Shared commands take precedence, then native commands, then extension commands. A page outside Tower Native
+can bind an extension to ⌘P even when Quick Open uses it in the app. Over an embedded renderer or browser tab
+the app handles only its own commands. Menus show the first chord when macOS can display it.
+
+For older configs, move the commands below from `keys` to `renderers.page.settings.nativeKeys`.
+The app still reads the old entries when no new binding is set. The shared checker warns about unknown ids
+and leaves validation of the new setting to Tower Native.
 
 | Command | Scope | Default |
 |---|---|---|

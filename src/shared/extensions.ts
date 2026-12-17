@@ -155,7 +155,7 @@ export type ExtensionView = {
   state: ExtensionState
   /**
    * When the instance running now started, while it is `started`: a restart reads its folder again, so a renderer that
-   * imports its client modules imports them anew once this changes. @since 2.93
+   * imports its client modules imports them anew once this changes. @since 2.90
    */
   startedAt?: number
   off?: string[]

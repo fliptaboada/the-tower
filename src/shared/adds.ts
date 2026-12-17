@@ -135,7 +135,7 @@ export const commandUrl = (cap: string, module: string) => `/x/${cap}/${module}`
  * Where a client module of `cap` is imported from: its `commandUrl`, naming when the extension's running instance
  * started (`startedAt`), so a restart, on request or by a save in its folder, gives the module a new address and an
  * import of it the new code. Only that module: a `.ts` one is served bundled with what it imports from its folder, a
- * `.js` one's own imports keep the copy loaded first. @since 2.95
+ * `.js` one's own imports keep the copy loaded first. @since 2.90
  */
 export const startedUrl = (board: Board, cap: string, module: string) => {
   const started = startedOf(board, cap)

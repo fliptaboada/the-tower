@@ -2214,8 +2214,16 @@
         "addedCommandOf": {
           "since": "2.0"
         },
+        "addedKeys": {
+          "since": "2.90",
+          "stability": "provisional"
+        },
         "chordLabel": {
           "since": "2.0"
+        },
+        "chordProblem": {
+          "since": "2.90",
+          "stability": "provisional"
         },
         "commandOf": {
           "since": "2.0"

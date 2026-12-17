@@ -16,6 +16,7 @@ sentence of its JSDoc, which `tower types` writes into the declarations whole.
 | `addedActions` | `/lib/layout.js` | What extensions offer on `subject`: their folds' actions, in fold order, then the commands offered on its kind. |
 | `addedButtonHtml` | `/lib/layout.js` | One action as a button, `classes` among its classes (each after a space) and `more` among its attributes (each after a space): what its press runs is on it as `data-added`, `{ subject, action }`, with the key of the subject it runs on; its words are the board's (`actionWords`), a destructive one drawn `danger`. |
 | `addedCommandOf` | `/lib/keys.js` | The command an extension's chord runs, `<cap>/<name>`, for a key press with `focus` where it is, by `keys`. |
+| `addedKeys` | `/lib/keys.js` | The chords of extensions' commands and views (D5): each the config's `keys` for its id when set there, which always wins, else its manifest's defaults. |
 | `AddedLine` | `/lib/extension.js` | A line an extension adds to a subject, with the capability that adds it. |
 | `AddedTidy` | `/lib/extension.js` | A tidy entry, with the capability that adds it. |
 | `addedTidyOf` | `/lib/cards.js` | The tidy entries extensions contribute to a floor, in fold order: Tidy lists them after the core's, and Tidy all applies them. |
@@ -33,7 +34,7 @@ sentence of its JSDoc, which `tower types` writes into the declarations whole.
 | `AnswerKind` | `/lib/answer.js` | What the form answers: Claude's trust screen, or the ask a wait carries. |
 | `apiError` | `/lib/extension.js` | An error as the API answers it. |
 | `ApiError` | `/lib/extension.js` | An error's shape, checked: its type is what the API answers, branch on `code`, show `message`. |
-| `APP_GROUP` | `/lib/keys.js` | The group of the Mac app's own commands: the pages run none of them, so their palettes and sheets leave them out. |
+| `APP_GROUP` | `/lib/keys.js` | The former Mac app command group, retained for clients of the original keymap. |
 | `archivedCard` | `/lib/cards.js` | A worker by id in the archives held, those being read again among them. |
 | `archiveKey` | `/lib/cards.js` | What a renderer holding a floor's archive watches: the archive moved when this did. |
 | `ArchiveReads` | `/lib/cards.js` | The floors' archives a viewer reads, as held reads (`Reads` of `/lib/machine.js`): a slot per floor, named by its project, read at the floor's `archiveKey`. |
@@ -137,6 +138,7 @@ sentence of its JSDoc, which `tower types` writes into the declarations whole.
 | `choiceHtml` | `/lib/elements.js` | A `<tower-choice>`: one value among a few, the value kept by its `valuechange` written back as `value`. |
 | `ChoiceOption` | `/lib/elements.js` | An option of a `<tower-choice>`: its value, its words, a mark drawn before them (`icon`, an svg's html), its tip, and `data`, each key written on its item as a `data-<key>` attribute for a page whose wiring reads a pressed item. |
 | `chordLabel` | `/lib/keys.js` | A chord as a Mac names it: `⌥↓`, `⌘B`, `Esc`. |
+| `chordProblem` | `/lib/keys.js` | What is wrong with `text` as a chord, `undefined` when it is one. |
 | `claimTab` | `/lib/browser-tab.js` | The tab the app holds for `key`, opened on `url` the first time: in `browserTabs` as soon as it answers. |
 | `clientOf` | `/lib/client.js` | The extension client at `url`, or `without` when the tower serves no such file: another extension may provide the capability, and `/x/<cap>/` then serves its folder, which may hold no such file. |
 | `CLIPPED_LINES` | `/lib/diff.js` | The lines of what a permission writes shown until it is opened whole. |
@@ -310,7 +312,7 @@ sentence of its JSDoc, which `tower types` writes into the declarations whole.
 | `imagePath` | `/lib/markdown.js` | Where a markdown page served at `url` reads a relative image from, a path of the tower's; none for an absolute or remote one. |
 | `isAddedId` | `/lib/keys.js` | Whether `id` names an extension's command or view, `<cap>/<name>`, beside the keymap's own ids. |
 | `isApiError` | `/lib/extension.js` | Whether a reply is an `ApiError`: what an extension's handler answers to refuse. |
-| `isAppCommand` | `/lib/keys.js` | Whether a command is the Mac app's alone (`APP_GROUP`). |
+| `isAppCommand` | `/lib/keys.js` | Recognize ids from the original Mac app command group for clients reading older boards. |
 | `isAsk` | `/lib/cards.js` | Whether what waits is an extension's ask, not a worker. |
 | `isCommand` | `/lib/layout.js` | A command's action, tagged with the capability whose client module runs it. |
 | `isFolded` | `/lib/changes.js` | A file shows folded once viewed; a fold or unfold of the viewer's own turns that around. |
@@ -344,7 +346,7 @@ sentence of its JSDoc, which `tower types` writes into the declarations whole.
 | `keptTitles` | `/lib/view.js` | Every collection's item titles, each as of its `modifiedAt` (`itemTitles`): a markdown or text item's first line, an html item's `<title>`, else its tag. |
 | `keptTrayTitles` | `/lib/view.js` | An item's title as every collection's are titled (`keptTitles`): its text's first line or `<title>`, else its tag. |
 | `keyedTip` | `/lib/view.js` | A control's tip saying what it does with the chords of the keymap's command `id`, and those chords as its `aria-keyshortcuts`. |
-| `keymapSheetHtml` | `/lib/keys.js` | The keymap's keys as a sheet, grouped, each row a command's chords and what it does with where it works; unbound commands and the Mac app's own (`APP_GROUP`) are left out. |
+| `keymapSheetHtml` | `/lib/keys.js` | The keymap's keys as a sheet, grouped, each row a command's chords and what it does with where it works; unbound commands are left out. |
 | `KeyPress` | `/lib/keys.js` | The parts of a keydown a chord depends on. |
 | `Keys` | `/lib/keys.js` | Each command id with its chords, as written in a canonical form (`chordOf`). |
 | `KeysChange` | `/lib/board.js` | An object's change: each key in `keys` changed as its node says, each in `gone` removed. |

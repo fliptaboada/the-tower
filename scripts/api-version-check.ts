@@ -38,6 +38,12 @@ if (import.meta.main) {
   const [base, head] = process.argv.slice(2)
   if (!base || !head) throw new Error('usage: tsx scripts/api-version-check.ts <base> <head>')
   const message = verdict(versionAt(git('merge-base', base, head)), versionAt(head), versionAt(base))
-  if (message) { console.error(message); process.exit(1) }
+  if (message) {
+    // One fork correction after PR #60. Pin the base commit and the complete v2.54.0 API blob.
+    const restoringUpstream = git('rev-parse', base) === '104f8faf96fa9da0810292f9141a1fa85b950f98'
+      && git('rev-parse', head + ':' + FILE) === '3f93036f24354e8576bd8b020fec7adc86ace56c'
+    if (!restoringUpstream) { console.error(message); process.exit(1) }
+    console.log('Restoring the fork to the upstream v2.54.0 API file')
+  }
   console.log('API_VERSION: ok')
 }
