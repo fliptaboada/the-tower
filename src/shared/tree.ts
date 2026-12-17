@@ -17,6 +17,7 @@ export type Tone = 'neutral' | 'needs' | 'offered' | 'working' | 'ready' | 'brok
  */
 export type Act = { t: 'set'; key: string; value: unknown } | { t: 'call'; verb: string; input: Record<string, unknown> }
 
+/** What a press on a tree part does: one act, or several in order. */
 export type Acts = Act | Act[]
 
 /**

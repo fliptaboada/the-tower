@@ -13,7 +13,7 @@ import { shellActivity, type Shell } from '../shared/terms.ts'
 import { reportedModels, runtimeDefaults, type ModelChoice, type RuntimeDefaults } from './defaults.ts'
 import { chainsOf, continuations, lineage, namer, threads, type Chains, type SessionRef, type Thread } from './chains.ts'
 import { accountsOf, commandLimits, type ExtraUsage, type LimitFacts, type LimitsFrom } from './rate-limits.ts'
-import { killedByHost, killedOutside, type CrewEdge, type Exemption, type RateLimit, type Session, type Shown, type SubagentRun } from './facts.ts'
+import { killedByHost, killedOutside, type CrewEdge, type Exemption, type RateLimit, type Session, type Shown, type StartedFrom, type SubagentRun } from './facts.ts'
 import type { Peer, Resource } from './resources.ts'
 import { bucketStart, nextBucket, today, weeklyBudget, type Today } from './stats.ts'
 import { withLiveness, type Ask, type Status } from './status.ts'
@@ -60,6 +60,7 @@ export type CardConversation = Pick<Thread, 'id' | 'prompt' | 'answer' | 'resume
 /** A process a session left running: `orphan` when re-parented out of the host's tree. */
 export type CardResource = { pid: number; command: string; ports: number[]; orphan: boolean; actions: ResourceAction[] }
 
+/** A thing a worker showed, with when (`at`, epoch ms) and the session that showed it. */
 export type CardShown = Omit<Shown, 'at'> & { at: number; session: string }
 
 /** A subagent the session started whose loop the tower follows (`SubagentRun` with an `id`), running while its loop is mid-turn in a live session. */
@@ -72,6 +73,7 @@ export type CardSubagent = SubagentRun & { id: string; running: boolean }
  */
 export type Unresumable = 'outside' | 'gone'
 
+/** A worker as the board shows it: who it is, what it does now, and what can be done to it (`actions`). */
 export type Card = {
   id: string
   callsign: string
@@ -113,6 +115,11 @@ export type Card = {
    * What launch contributors exempted this worker from at its spawn (`tower.exempt`), each by its capability. @since 1.85
    */
   exempt?: Exemption[]
+  /**
+   * The subject its first prompt came from, by its key, with the version its text was read at: what the spawn said
+   * (`startedFrom`), kept through resumes. The subject may have changed since, or be gone. @since 2.85
+   */
+  startedFrom?: StartedFrom
   /**
    * The card of the worker this one reports to, as it runs now (carried on through resumes): the worker of its `crew`
    * edge, else its hirer. Only a worker's current card reports; nobody's when it reports to none.
@@ -159,6 +166,11 @@ export type Card = {
   context?: number
   costUsd?: number
   tool?: string
+  /**
+   * What it asks you while it waits on an answer (`needs_input`): the kind of its first ask, and how many questions a
+   * question tool asks at once, when its call says. @since 2.90
+   */
+  asks?: { kind: AskKind; questions?: number }
   /** Claude is compacting the conversation, inside a turn or by `/compact`. */
   compacting: boolean
   /** What Claude told the user between tool calls in the current turn, oldest first. */
@@ -221,7 +233,7 @@ export type HiredBy = { session: string; callsign: string; project: string }
 /** The worker that kept an item (`tower keep`), in the conversation it was in. An item made any other way has none. */
 export type KeptBy = { session: string; callsign: string; conversation?: string }
 
-/** `tag`: what the item is called on screen and by workers (`tagOf`). */
+/** An item of a floor's collection, as the board lists it. `tag`: what the item is called on screen and by workers (`tagOf`). */
 export type FloorItem = Pick<CollectionItem, 'id' | 'size' | 'modifiedAt'> & {
   tag: string
   keptBy?: KeptBy
@@ -254,6 +266,10 @@ export type FloorCollection = {
   by?: string
   owner?: string
   doors?: Doors
+  /** Its items are listed in a renderer's palette, by title. @since 2.85 */
+  palette?: true
+  /** Where its tray sorts among the floor's, the lowest first, those with none after (`traysInOrder`). @since 2.85 */
+  order?: number
   dir: string
   /** Where each contributing extension's items are, by capability: a contributed item's file is `<sources[from]>/<id>`. @since 2.13 */
   sources?: Record<string, string>
@@ -409,6 +425,7 @@ export type CommandLimits = {
   extraUsage?: ExtraUsage
 }
 
+/** The whole system as one value: the floors with their workers, what waits on the user, and what each can be asked to do. */
 export type Board = {
   /** The person running the tower: `name` signs the notes renderers write for them (`user.name` in the config). */
   user: { name: string }
@@ -513,6 +530,12 @@ const askedLabel = ({ header, facts: { state } }: Session): string | undefined =
   const call = state.asks?.[0]?.call
   const asked = call === undefined ? undefined : state.calls?.find((c) => c.call === call)
   return asked && toolFormatOf(header).label(asked.tool, asked.input)
+}
+
+/** A session's first ask as its card says it. */
+const asksOfCard = (session: Session): Pick<Card, 'asks'> | undefined => {
+  const ask = firstAskOf(session)
+  return ask && { asks: { kind: ask.kind, ...(ask.asked?.t === 'question' && { questions: ask.asked.questions.length }) } }
 }
 
 /** Each session's first ask, by its id. */
@@ -683,6 +706,7 @@ const card = (
     hiredBy,
     crew: worker[0].facts.reportsTo,
     ...(exempt.length && { exempt }),
+    ...(worker[0].facts.startedFrom && { startedFrom: worker[0].facts.startedFrom }),
     checkout,
     ...life,
     enteredAt,
@@ -693,6 +717,7 @@ const card = (
     context: facts.context,
     costUsd: facts.costUsd,
     tool: askedLabel(session) ?? facts.tool,
+    ...(life.status === 'needs_input' && asksOfCard(session)),
     says: facts.says,
     subagents: facts.subagentRuns.length,
     subagentRuns: facts.subagentRuns.filter((run): run is SubagentRun & { id: string } => run.id !== undefined).map((run) => ({ ...run, running: life.live && run.endedAt === undefined })),
@@ -775,7 +800,7 @@ const collectionsOf = (
   keptBy: Map<string, KeptBy>,
   contributed: (collection: string) => CollectionItem[],
 ): FloorCollection[] =>
-  Object.entries(collections).map(([id, { label, description, by, owner, doors }]) => {
+  Object.entries(collections).map(([id, { label, description, by, owner, doors, palette, order }]) => {
     const theirs = contributed(id)
     return {
       id,
@@ -784,6 +809,8 @@ const collectionsOf = (
       ...(by && { by }),
       ...(owner && { owner }),
       ...(doors && { doors }),
+      ...(palette && { palette }),
+      ...(order !== undefined && { order }),
       dir: `${root}/${projectId}/${id}`,
       ...(theirs.length && { sources: Object.fromEntries(theirs.map((i) => [i.from!, folderOf(i)])) }),
       items: collectionItems(

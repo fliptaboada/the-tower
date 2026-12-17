@@ -148,7 +148,7 @@ key.
 - **Extensions.** A folder with an `extension.json` manifest and optionally a server module, started beside the
   tower's own pieces. An extension can add verbs and reads to the API, collections, streams of facts, scheduled slots,
   views in the tower page and parts of every card on the board. Much of the tower is built this way: drafts, review
-  threads, policies, the quota probe, autotidy, floors, the guides of the learning center, pins, the page's themes, the Brief's chat box and the Inbox are bundled extensions. [`examples/extensions/`](examples/extensions/)
+  threads, policies, the quota probe, autotidy, floors, the guides of the learning center, pins, the page's themes, the Brief's chat box, the Inbox, the phone's renderer and Tower 3D are bundled extensions. [`examples/extensions/`](examples/extensions/)
   has ones to start from, such as `grid` (workers' terminals side by side). Run one in place by pointing
   `extensions.<id>.path` in the config at its folder in the checkout, so it follows `tower update` (`tower extensions
   restart <id>` takes the new code), or copy it out of the checkout to make it your own.
@@ -166,7 +166,7 @@ Requirements:
 
 - macOS, or Linux under WSL 2 on Windows (keep the checkout in the Linux filesystem, `~/…`, not under `/mnt/c`)
 - Node 24 or later
-- Claude Code 2.1.292 or later, signed in (tested up to 2.1.337; `tower doctor` and the board say when yours is
+- Claude Code 2.1.292 or later, signed in (tested up to 2.1.349; `tower doctor` and the board say when yours is
   outside that range)
 - `git` 2.38 or later, `curl` and `lsof` (Xcode's command line tools on a Mac; `apt` under WSL)
 - Optional: VS Code's `code` on the PATH, or another editor set in the config, to open projects and files from the
@@ -181,8 +181,7 @@ npm run setup        # install, write a first config, check the machine, start e
 ```
 
 Setup ends with what to do next: `npm link` (puts the `tower` command on your PATH), a first worker, the tour, and the
-config. `npm run setup -- <dir> [repos...]` makes `<dir>` the first floor instead of this checkout; `--tower3d` also
-builds Tower 3D (or `npm run tower3d` any time later, then open `/r/tower3d/`).
+config. `npm run setup -- <dir> [repos...]` makes `<dir>` the first floor instead of this checkout.
 
 ```sh
 tower up | down [host|terms|jobs|tower] # start or stop the host, the shell and jobs daemons, and the tower

@@ -41,7 +41,16 @@
     "hub/src/bridge/runtimes/claude.ts#claudeAskCall",
     "hub/src/bridge/runtimes/opencode.ts#opencodeAskCall",
     "hub/src/bridge/asks.ts#Writes",
-    "hub/src/shared/line-diff.ts#writesHtml"
+    "hub/src/shared/line-diff.ts#writesHtml",
+    "hub/src/shared/answer-form.ts#answerHandlers",
+    "hub/src/shared/answer-form.ts#answerKind",
+    "hub/src/shared/answer.ts#answerIn",
+    "hub/test/answer-form.test.ts",
+    "hub/src/views/card.ts#mount",
+    "hub/src/views/brief.ts#mount",
+    "hub/src/views/terminal.ts#mount",
+    "hub/src/shared/view-parts.ts#sayAnswering",
+    "hub/src/shared/status-words.ts#asksYou"
   ],
   "links": [
     { "to": "runtime-normalizers", "verb": "refines", "carries": "a runtime's dialogs and keys, registered beside its normalizer as RuntimeReader.asks" },
@@ -75,7 +84,7 @@ answer right matters more than always answering: a refusal leaves the dialog for
   said there by its path and its lines alone ([`boardAskOf`](ref:hub/src/bridge/asks.ts#boardAskOf),
   [`WritesLines`](ref:hub/src/bridge/asks.ts#WritesLines)): the board reaches every client on every change, and a
   write's text is a whole file. Its texts stay on the per-call read, and every renderer draws them alike, as a line
-  diff clipped until opened whole ([`writesHtml`](ref:hub/src/shared/line-diff.ts#writesHtml)), the phone's ask sheet
+  diff clipped until opened whole ([`writesHtml`](ref:hub/src/shared/line-diff.ts#writesHtml)), the form below
   first. A plan's markdown rides on the board: a wait's change carries it once, as the wait appears (the board's
   `waiting` changes by id), and it is what a plan's answer is decided on.
   Each runtime's reader fills it from its own input fields ([`claudeAskCall`](ref:hub/src/bridge/runtimes/claude.ts#claudeAskCall),
@@ -89,6 +98,23 @@ answer right matters more than always answering: a refusal leaves the dialog for
   repository", which a terminal under 47 columns (on 2.1.346) draws as the short one, so the short one says nothing of
   where the folder is. Any other is refused `no_option`. In a repository both do the same: Claude records trust of the
   repository's root (seen on 2.1.346), which covers its worktrees and its settings, so what asks the user says so.
+- One form answers for every renderer, the library's `/lib/answer.js` (API 2.90): a machine
+  ([`answerHandlers`](ref:hub/src/shared/answer-form.ts#answerHandlers)) that
+  [`answerIn`](ref:hub/src/shared/answer.ts#answerIn) runs in an element. The Brief
+  ([`tower/brief`](ref:hub/src/views/brief.ts#mount)) holds it in its composer's place, so every renderer hosting that
+  view answers, and the phone draws it in a sheet over its Inbox too. A permission that writes a file is allowed only
+  once its texts are read and drawn. Each ask has a form of its own, by its wait and call: what was typed to one never
+  stays for the next, an answer goes once, and no press on the form counts within 700 ms of an ask coming to it, whatever stood there before
+  ([tests](ref:hub/test/answer-form.test.ts)). Several questions are a tab each; a pick may turn to the next one and never sends. A wait
+  [`answerKind`](ref:hub/src/shared/answer-form.ts#answerKind) answers `undefined` for (the sign-in, an ask with no call)
+  is the terminal's alone, and the Brief says so. The renderer names the terminal as its viewer would (`terminal`).
+- What is asked is shown once on a screen. The worker view ([`tower/card`](ref:hub/src/views/card.ts#mount)) has an ask
+  bar only to send a viewer where it is answered: it hides while a view shown says it answers
+  ([`sayAnswering`](ref:hub/src/shared/view-parts.ts#sayAnswering)), as the Brief and the terminal do. A hidden terminal
+  keeps its size ([`tower/terminal`](ref:hub/src/views/terminal.ts#mount)), so the bar coming and going never shortens
+  the screen a dialog is read from.
+- The card says what it asks for in kind and number (`Card.asks`), so a worker's line reads "3 questions"
+  ([`asksYou`](ref:hub/src/shared/status-words.ts#asksYou)) and never the question tool's name.
 - A session's dialog is answered by one verb at a time, `ask/answer` and `ask/trust` alike: two answerers (a phone
   and the page) would each read a screen the other's keys are moving.
 - [`answerAsk`](ref:hub/src/tower/dispatch.ts#answerAsk) refuses `moved` unless the worker's first ask is on `call`,
@@ -122,6 +148,17 @@ answer right matters more than always answering: a refusal leaves the dialog for
   undone by the key that puts it back. Codex shows the next one before it says the last was answered, so its dialog says
   which question it shows, and [`otherQuestion`](ref:hub/src/bridge/asks.ts#otherQuestion) refuses one that isn't the
   one answered.
+- The table reads the dialog given what the call asks (`Wait.asked`), since a screen alone may not say where an
+  option's label ends: Claude draws a label and its description in one grey once its terminal is unfocused
+  ([[claude-code]]). [`readClaudeDialog`](ref:hub/src/bridge/runtimes/claude-asks.ts#readClaudeDialog) takes an option
+  as the one asked at its number only when its rows are that label, ending where a row ends, then that description and
+  nothing else. A question with an option drawn otherwise, whose input doesn't read, or whose tabs don't count its
+  questions, is refused `not_shown`: nothing then says which option is which.
+- What a screen draws is compared with what was asked, typed or picked without spacing, control characters or
+  `\uFFFD` ([`squeezed`](ref:hub/src/bridge/asks.ts#squeezed)): a row ends inside a word where there is no space to
+  end it at, and Claude draws a line break as `�`. Labels are told apart by their number, so nothing is lost by it.
+- A question taking several answers is refused `not_shown` where a short screen cuts its options: one out of sight may
+  be checked.
 - Codes: `moved` (it no longer waits on that call), `not_shown` (the screen doesn't draw the dialog in full: widen
   the terminal), `no_option` (no option the answer names; the message lists those offered), `not_offered` (an answer
   this runtime can't give by keys, an opencode reason), `mismatch` (the screen doesn't come to show the answer).
@@ -135,17 +172,23 @@ answer right matters more than always answering: a refusal leaves the dialog for
 - Digits are never sent: Claude's digit picks and confirms in one key, with no check between.
 - A worker's keys into a dialog are named in its log before the first, as any keys are ([[worker-prompts]]).
 - [Tests](ref:hub/test/asks.test.ts) replay each recorded dialog and check every key against the screen just before
-  it. The runtime-check scenarios `ask-permission`, `ask-questions`, `ask-plan`, `ask-parallel`, `trust-dialog` and `trust-worktree` (Claude) and
+  it. The runtime-check scenarios `ask-permission`, `ask-questions`, `ask-questions-unfocused`, `ask-questions-breaks`, `ask-plan`,
+  `ask-parallel`, `trust-dialog` and `trust-worktree` (Claude) and
   `ask-permission`, `ask-questions`, `ask-undo` (opencode) and `ask-permission`, `ask-questions`, `queued` (Codex) call the verbs on
   each new release, refusals included, so a release that moves a dialog fails its check ([[new-claude-release]],
   [[new-opencode-release]], [[new-codex-release]]).
 
 **Alternatives considered.**
+- *The form opened from the worker view's ask bar, over any tab*: drawn first. Beside the terminal's own dialog, or under
+  a bar saying the same, it asked one thing twice, and laid in the page's flow it shortened the terminal. The user chose
+  one place per screen: the Brief, or the terminal.
 - *Claude's `PermissionRequest` hook decides*: the mod would hold the request open and answer it with the verb's
   decision. It reaches into the mod's internals, covers one runtime, and the user rejected it as too specific.
 - *Answer opencode through its server's reply route* (`permission.replied`, `form.replied`), which could carry a
   reject reason: a second mechanism beside keys, for one answer keys can't give. Kept as the draft `balmy-lantern`,
   to build if users ask for reasons from the phone.
+- *Claude's colours tell a label from its description*: they do only while its terminal is focused. Sending it a
+  focus-in first would tell Claude that a terminal nobody looks at is looked at.
 - *An option's index, the label as a check*: an index means nothing once options change with the user's settings,
   and a renderer reads labels from the call's input anyway.
 - *"Always allow" from outside the terminal*: its scope differs per runtime and tool, and the asker would have to show

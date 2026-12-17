@@ -1,0 +1,1156 @@
+{
+  "at": "2026-10-04T15:00:00.000Z",
+  "boards": [
+    {
+      "board": {
+        "user": {
+          "name": "user"
+        },
+        "config": "/system/config.json",
+        "keys": {
+          "prev-worker": [
+            "Alt+ArrowUp"
+          ],
+          "next-worker": [
+            "Alt+ArrowDown"
+          ],
+          "next-waiting": [
+            "Alt+J",
+            "N"
+          ],
+          "home": [
+            "Escape"
+          ],
+          "sidebar": [
+            "Meta+B"
+          ],
+          "palette": [
+            "Meta+K"
+          ],
+          "scheme": [],
+          "settings": [],
+          "theme": [],
+          "help": [
+            "?"
+          ],
+          "spawn": [],
+          "send-home": [
+            "Alt+W"
+          ],
+          "spawn-pick": [],
+          "pane-terminal": [
+            "Ctrl+Shift+1"
+          ],
+          "pane-brief": [
+            "Ctrl+Shift+2"
+          ],
+          "pane-changes": [
+            "Ctrl+Shift+3"
+          ],
+          "shell-here": [
+            "Meta+J",
+            "Ctrl+Backquote"
+          ],
+          "leave-terminal": [
+            "Alt+Escape"
+          ],
+          "newline": [
+            "Shift+Enter"
+          ],
+          "delete-word": [
+            "Ctrl+Backspace"
+          ],
+          "delete-to-start": [
+            "Meta+Backspace"
+          ],
+          "delete-to-end": [
+            "Meta+Delete"
+          ],
+          "line-start": [
+            "Meta+ArrowLeft"
+          ],
+          "line-end": [
+            "Meta+ArrowRight"
+          ],
+          "word-left": [
+            "Alt+ArrowLeft"
+          ],
+          "word-right": [
+            "Alt+ArrowRight"
+          ],
+          "save-draft": [
+            "Meta+S",
+            "Ctrl+S"
+          ],
+          "submit": [
+            "Meta+Enter",
+            "Ctrl+Enter"
+          ],
+          "cancel-pick": [
+            "Escape"
+          ],
+          "dock": [
+            "Shift+Meta+D"
+          ],
+          "workers": [
+            "Ctrl+0"
+          ],
+          "dock-1": [
+            "Ctrl+1"
+          ],
+          "dock-2": [
+            "Ctrl+2"
+          ],
+          "dock-3": [
+            "Ctrl+3"
+          ],
+          "dock-4": [
+            "Ctrl+4"
+          ],
+          "dock-5": [
+            "Ctrl+5"
+          ],
+          "dock-6": [
+            "Ctrl+6"
+          ],
+          "dock-7": [
+            "Ctrl+7"
+          ],
+          "dock-8": [
+            "Ctrl+8"
+          ],
+          "dock-9": [
+            "Ctrl+9"
+          ],
+          "next-tab": [
+            "Ctrl+Tab"
+          ],
+          "prev-tab": [
+            "Ctrl+Shift+Tab"
+          ],
+          "new-tab": [
+            "Meta+T"
+          ],
+          "address": [
+            "Meta+L"
+          ],
+          "reload": [
+            "Meta+R"
+          ],
+          "close": [
+            "Meta+W"
+          ],
+          "back": [
+            "Meta+BracketLeft"
+          ],
+          "forward": [
+            "Meta+BracketRight"
+          ],
+          "split": [
+            "Meta+Backslash"
+          ],
+          "quick-open": [
+            "Meta+P"
+          ],
+          "new-window": [
+            "Shift+Meta+O"
+          ],
+          "latest-shown": [
+            "Ctrl+Shift+5"
+          ],
+          "files": [
+            "Ctrl+Shift+6"
+          ],
+          "text-larger": [
+            "Meta+Equal"
+          ],
+          "text-smaller": [
+            "Meta+Minus"
+          ],
+          "text-actual": [
+            "Meta+0"
+          ],
+          "reviews/thread": [
+            "Ctrl+Shift+4"
+          ]
+        },
+        "collections": [],
+        "floors": [
+          {
+            "id": "ops",
+            "name": "ops",
+            "color": "#f07178",
+            "hub": "/work/ops",
+            "repos": [],
+            "collections": [],
+            "worktrees": [],
+            "branches": [],
+            "git": true,
+            "bases": [],
+            "branchPrefix": "tower/",
+            "cutByDefault": true,
+            "hiring": {
+              "depth": 2,
+              "live": 3
+            },
+            "tidy": {
+              "worktrees": [],
+              "branches": [],
+              "prune": [],
+              "logs": [],
+              "streams": []
+            },
+            "cards": [
+              {
+                "id": "20261004-090000-opsx",
+                "callsign": "ALEXANDER-29",
+                "runtime": "claude",
+                "project": "ops",
+                "cwd": "/work/ops",
+                "checkout": "main",
+                "checkoutState": {
+                  "is": "live"
+                },
+                "status": "working",
+                "live": true,
+                "leaving": false,
+                "waiting": false,
+                "attention": "working",
+                "stuck": false,
+                "compacting": false,
+                "stranded": false,
+                "killed": false,
+                "cutOff": false,
+                "onDuty": true,
+                "enteredAt": 1791124260000,
+                "startedAt": 1791124200000,
+                "tool": "Edit",
+                "says": [],
+                "subagents": 0,
+                "subagentRuns": [],
+                "turns": 5,
+                "lineage": [
+                  {
+                    "id": "20261004-090000-opsx",
+                    "startedAt": 1791124200000
+                  }
+                ],
+                "runtimeUntested": false,
+                "resources": [],
+                "shown": [],
+                "conversations": [
+                  {
+                    "id": "20261004-090000-opsx-conversation",
+                    "startedAt": 1791124200000,
+                    "prompt": "Split the deploy into stages",
+                    "actions": []
+                  }
+                ],
+                "actions": [
+                  {
+                    "verb": "drive"
+                  },
+                  {
+                    "verb": "submit",
+                    "call": [
+                      "submit",
+                      {
+                        "id": "20261004-090000-opsx"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "brief"
+                  },
+                  {
+                    "verb": "kill",
+                    "call": [
+                      "kill",
+                      {
+                        "id": "20261004-090000-opsx"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "20261004-090007-opsx",
+                "callsign": "DOOMSLAYER-22",
+                "runtime": "claude",
+                "project": "ops",
+                "cwd": "/work/ops",
+                "checkout": "main",
+                "checkoutState": {
+                  "is": "live"
+                },
+                "status": "done",
+                "live": true,
+                "leaving": false,
+                "waiting": false,
+                "attention": "ready",
+                "stuck": false,
+                "compacting": false,
+                "stranded": false,
+                "killed": false,
+                "cutOff": false,
+                "onDuty": true,
+                "hiredBy": {
+                  "session": "20261004-090000-opsx",
+                  "callsign": "ALEXANDER-29",
+                  "project": "ops"
+                },
+                "enteredAt": 1791124860000,
+                "startedAt": 1791124800000,
+                "says": [],
+                "subagents": 0,
+                "subagentRuns": [],
+                "turns": 3,
+                "lineage": [
+                  {
+                    "id": "20261004-090007-opsx",
+                    "startedAt": 1791124800000
+                  }
+                ],
+                "runtimeUntested": false,
+                "resources": [],
+                "shown": [],
+                "conversations": [
+                  {
+                    "id": "20261004-090007-opsx-conversation",
+                    "startedAt": 1791124800000,
+                    "prompt": "Find every env var the deploy reads",
+                    "answer": "Three: DEPLOY_ENV, REGION and the token path.",
+                    "promptBy": "ALEXANDER-29",
+                    "actions": []
+                  }
+                ],
+                "actions": [
+                  {
+                    "verb": "drive"
+                  },
+                  {
+                    "verb": "submit",
+                    "call": [
+                      "submit",
+                      {
+                        "id": "20261004-090007-opsx"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "prompt",
+                    "call": [
+                      "submit/at-prompt",
+                      {
+                        "id": "20261004-090007-opsx"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "brief"
+                  },
+                  {
+                    "verb": "kill",
+                    "call": [
+                      "kill",
+                      {
+                        "id": "20261004-090007-opsx"
+                      }
+                    ]
+                  }
+                ],
+                "reportsTo": "20261004-090000-opsx",
+                "waitsOn": {
+                  "id": "20261004-090000-opsx",
+                  "callsign": "ALEXANDER-29"
+                }
+              },
+              {
+                "id": "20261004-090014-opsx",
+                "callsign": "KHAN-17",
+                "runtime": "claude",
+                "project": "ops",
+                "cwd": "/work/ops",
+                "checkout": "main",
+                "checkoutState": {
+                  "is": "live"
+                },
+                "status": "done",
+                "live": true,
+                "leaving": false,
+                "waiting": true,
+                "attention": "ready",
+                "stuck": false,
+                "compacting": false,
+                "stranded": false,
+                "killed": false,
+                "cutOff": false,
+                "onDuty": true,
+                "enteredAt": 1791124560000,
+                "startedAt": 1791124500000,
+                "says": [],
+                "subagents": 0,
+                "subagentRuns": [],
+                "turns": 4,
+                "lineage": [
+                  {
+                    "id": "20261004-090014-opsx",
+                    "startedAt": 1791124500000
+                  }
+                ],
+                "runtimeUntested": false,
+                "resources": [],
+                "shown": [],
+                "conversations": [
+                  {
+                    "id": "20261004-090014-opsx-conversation",
+                    "startedAt": 1791124500000,
+                    "prompt": "Bump the base image",
+                    "answer": "Bumped to the October image; the build is green.",
+                    "actions": []
+                  }
+                ],
+                "actions": [
+                  {
+                    "verb": "drive"
+                  },
+                  {
+                    "verb": "submit",
+                    "call": [
+                      "submit",
+                      {
+                        "id": "20261004-090014-opsx"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "prompt",
+                    "call": [
+                      "submit/at-prompt",
+                      {
+                        "id": "20261004-090014-opsx"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "brief"
+                  },
+                  {
+                    "verb": "kill",
+                    "call": [
+                      "kill",
+                      {
+                        "id": "20261004-090014-opsx"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "20261004-090021-opsx",
+                "callsign": "KOROLEV-05",
+                "runtime": "claude",
+                "project": "ops",
+                "cwd": "/work/ops",
+                "checkout": "main",
+                "checkoutState": {
+                  "is": "live"
+                },
+                "status": "needs_input",
+                "live": true,
+                "leaving": false,
+                "waiting": true,
+                "attention": "needs",
+                "stuck": false,
+                "compacting": false,
+                "stranded": false,
+                "killed": false,
+                "cutOff": false,
+                "onDuty": true,
+                "enteredAt": 1791125700000,
+                "startedAt": 1791125640000,
+                "tool": "Bash",
+                "says": [],
+                "subagents": 0,
+                "subagentRuns": [],
+                "turns": 0,
+                "lineage": [
+                  {
+                    "id": "20261004-090021-opsx",
+                    "startedAt": 1791125640000
+                  }
+                ],
+                "runtimeUntested": false,
+                "resources": [],
+                "shown": [],
+                "conversations": [
+                  {
+                    "id": "20261004-090021-opsx-conversation",
+                    "startedAt": 1791125640000,
+                    "prompt": "Roll back the canary",
+                    "actions": []
+                  }
+                ],
+                "actions": [
+                  {
+                    "verb": "drive"
+                  },
+                  {
+                    "verb": "brief"
+                  },
+                  {
+                    "verb": "kill",
+                    "call": [
+                      "kill",
+                      {
+                        "id": "20261004-090021-opsx"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "20261004-090028-opsx",
+                "callsign": "ADA-17",
+                "runtime": "claude",
+                "project": "ops",
+                "cwd": "/work/ops",
+                "checkout": "main",
+                "checkoutState": {
+                  "is": "live"
+                },
+                "status": "blocked",
+                "blocked": "trust",
+                "live": true,
+                "leaving": false,
+                "waiting": true,
+                "attention": "needs",
+                "stuck": false,
+                "compacting": false,
+                "stranded": false,
+                "killed": false,
+                "cutOff": false,
+                "onDuty": true,
+                "enteredAt": 1791125940000,
+                "startedAt": 1791125880000,
+                "says": [],
+                "subagents": 0,
+                "subagentRuns": [],
+                "turns": 0,
+                "lineage": [
+                  {
+                    "id": "20261004-090028-opsx",
+                    "startedAt": 1791125880000
+                  }
+                ],
+                "runtimeUntested": false,
+                "resources": [],
+                "shown": [],
+                "conversations": [],
+                "actions": [
+                  {
+                    "verb": "drive"
+                  },
+                  {
+                    "verb": "brief"
+                  },
+                  {
+                    "verb": "kill",
+                    "call": [
+                      "kill",
+                      {
+                        "id": "20261004-090028-opsx"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "20261004-090035-opsx",
+                "callsign": "WOLF-41",
+                "runtime": "claude",
+                "project": "ops",
+                "cwd": "/work/ops",
+                "checkout": "main",
+                "checkoutState": {
+                  "is": "live"
+                },
+                "status": "failed",
+                "live": true,
+                "leaving": false,
+                "waiting": true,
+                "attention": "broken",
+                "stuck": false,
+                "compacting": false,
+                "stranded": false,
+                "killed": false,
+                "cutOff": false,
+                "onDuty": true,
+                "enteredAt": 1791125340000,
+                "startedAt": 1791125280000,
+                "says": [],
+                "subagents": 0,
+                "subagentRuns": [],
+                "turns": 0,
+                "lineage": [
+                  {
+                    "id": "20261004-090035-opsx",
+                    "startedAt": 1791125280000
+                  }
+                ],
+                "runtimeUntested": false,
+                "resources": [],
+                "shown": [],
+                "conversations": [
+                  {
+                    "id": "20261004-090035-opsx-conversation",
+                    "startedAt": 1791125280000,
+                    "prompt": "Publish the chart",
+                    "actions": []
+                  }
+                ],
+                "actions": [
+                  {
+                    "verb": "drive"
+                  },
+                  {
+                    "verb": "submit",
+                    "call": [
+                      "submit",
+                      {
+                        "id": "20261004-090035-opsx"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "prompt",
+                    "call": [
+                      "submit/at-prompt",
+                      {
+                        "id": "20261004-090035-opsx"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "brief"
+                  },
+                  {
+                    "verb": "kill",
+                    "call": [
+                      "kill",
+                      {
+                        "id": "20261004-090035-opsx"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "20261004-090042-opsx",
+                "callsign": "OTTO-77",
+                "runtime": "claude",
+                "project": "ops",
+                "cwd": "/work/ops",
+                "checkout": "main",
+                "checkoutState": {
+                  "is": "live"
+                },
+                "status": "failed",
+                "live": true,
+                "leaving": false,
+                "waiting": false,
+                "attention": "broken",
+                "stuck": false,
+                "compacting": false,
+                "stranded": false,
+                "killed": false,
+                "cutOff": false,
+                "onDuty": true,
+                "enteredAt": 1791121860000,
+                "startedAt": 1791121800000,
+                "says": [],
+                "subagents": 0,
+                "subagentRuns": [],
+                "turns": 0,
+                "lineage": [
+                  {
+                    "id": "20261004-090042-opsx",
+                    "startedAt": 1791121800000
+                  }
+                ],
+                "runtimeUntested": false,
+                "resources": [],
+                "shown": [],
+                "conversations": [
+                  {
+                    "id": "20261004-090042-opsx-conversation",
+                    "startedAt": 1791121800000,
+                    "prompt": "Rotate the keys",
+                    "actions": []
+                  }
+                ],
+                "actions": [
+                  {
+                    "verb": "drive"
+                  },
+                  {
+                    "verb": "submit",
+                    "call": [
+                      "submit",
+                      {
+                        "id": "20261004-090042-opsx"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "prompt",
+                    "call": [
+                      "submit/at-prompt",
+                      {
+                        "id": "20261004-090042-opsx"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "brief"
+                  },
+                  {
+                    "verb": "kill",
+                    "call": [
+                      "kill",
+                      {
+                        "id": "20261004-090042-opsx"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "20261004-090049-opsx",
+                "callsign": "LINK-93",
+                "runtime": "claude",
+                "project": "ops",
+                "cwd": "/work/ops",
+                "checkout": "main",
+                "checkoutState": {
+                  "is": "live"
+                },
+                "status": "idle",
+                "live": true,
+                "leaving": false,
+                "waiting": false,
+                "attention": "quiet",
+                "stuck": false,
+                "compacting": false,
+                "stranded": false,
+                "killed": false,
+                "cutOff": false,
+                "onDuty": true,
+                "enteredAt": 1791125520000,
+                "startedAt": 1791125460000,
+                "says": [],
+                "subagents": 0,
+                "subagentRuns": [],
+                "turns": 0,
+                "lineage": [
+                  {
+                    "id": "20261004-090049-opsx",
+                    "startedAt": 1791125460000
+                  }
+                ],
+                "runtimeUntested": false,
+                "resources": [],
+                "shown": [],
+                "conversations": [
+                  {
+                    "id": "20261004-090049-opsx-conversation",
+                    "startedAt": 1791125460000,
+                    "prompt": "Look around",
+                    "answer": "Looked.",
+                    "actions": []
+                  }
+                ],
+                "actions": [
+                  {
+                    "verb": "drive"
+                  },
+                  {
+                    "verb": "submit",
+                    "call": [
+                      "submit",
+                      {
+                        "id": "20261004-090049-opsx"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "prompt",
+                    "call": [
+                      "submit/at-prompt",
+                      {
+                        "id": "20261004-090049-opsx"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "brief"
+                  },
+                  {
+                    "verb": "kill",
+                    "call": [
+                      "kill",
+                      {
+                        "id": "20261004-090049-opsx"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "20261004-090056-opsx",
+                "callsign": "RONDON-02",
+                "runtime": "claude",
+                "project": "ops",
+                "cwd": "/work/ops",
+                "checkout": "main",
+                "checkoutState": {
+                  "is": "live"
+                },
+                "status": "lost",
+                "live": false,
+                "leaving": false,
+                "waiting": false,
+                "attention": "broken",
+                "stuck": false,
+                "compacting": false,
+                "stranded": true,
+                "killed": false,
+                "cutOff": false,
+                "onDuty": true,
+                "enteredAt": 1791111660000,
+                "startedAt": 1791111600000,
+                "says": [],
+                "subagents": 0,
+                "subagentRuns": [],
+                "turns": 0,
+                "lineage": [
+                  {
+                    "id": "20261004-090056-opsx",
+                    "startedAt": 1791111600000
+                  }
+                ],
+                "runtimeUntested": false,
+                "resources": [],
+                "shown": [],
+                "conversations": [
+                  {
+                    "id": "20261004-090056-opsx-conversation",
+                    "startedAt": 1791111600000,
+                    "prompt": "Long soak test",
+                    "actions": [
+                      {
+                        "verb": "resume",
+                        "call": [
+                          "resume",
+                          {
+                            "id": "20261004-090056-opsx",
+                            "conversation": "20261004-090056-opsx-conversation"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "actions": [
+                  {
+                    "verb": "resume",
+                    "call": [
+                      "resume",
+                      {
+                        "id": "20261004-090056-opsx",
+                        "conversation": "20261004-090056-opsx-conversation"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "brief"
+                  },
+                  {
+                    "verb": "let-go",
+                    "call": [
+                      "let-go",
+                      {
+                        "id": "20261004-090056-opsx"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "runtimes": {
+              "claude": {}
+            },
+            "actions": [
+              {
+                "verb": "spawn",
+                "call": [
+                  "spawn",
+                  {
+                    "project": "ops"
+                  }
+                ]
+              },
+              {
+                "verb": "shell",
+                "call": [
+                  "shell/spawn",
+                  {
+                    "project": "ops"
+                  }
+                ]
+              },
+              {
+                "verb": "editor",
+                "call": [
+                  "open",
+                  {}
+                ]
+              }
+            ],
+            "archived": 0
+          }
+        ],
+        "waiting": [
+          {
+            "id": "20261004-090028-opsx",
+            "key": "20261004-090028-opsx@1791125940000",
+            "reason": "blocked",
+            "since": 1791125940000,
+            "detail": "trust"
+          },
+          {
+            "id": "20261004-090021-opsx",
+            "key": "20261004-090021-opsx@1791125700000",
+            "reason": "asks",
+            "since": 1791125700000,
+            "detail": "Bash"
+          },
+          {
+            "id": "20261004-090035-opsx",
+            "key": "20261004-090035-opsx@1791125340000",
+            "reason": "failed",
+            "since": 1791125340000
+          },
+          {
+            "id": "20261004-090014-opsx",
+            "key": "20261004-090014-opsx@1791124560000",
+            "reason": "done",
+            "since": 1791124560000
+          }
+        ],
+        "archiveAt": 0,
+        "limits": [
+          {
+            "rateLimits": []
+          }
+        ],
+        "extensions": [
+          {
+            "id": "reviews",
+            "provides": "reviews",
+            "version": "2.2",
+            "title": "Review threads",
+            "bundled": true,
+            "state": "started",
+            "problems": [],
+            "verbs": [],
+            "reads": [],
+            "facts": [],
+            "commands": [],
+            "slots": [],
+            "subjects": [
+              {
+                "kind": "reviews.thread",
+                "in": "floor",
+                "list": "threads"
+              }
+            ],
+            "views": [
+              {
+                "id": "reviews/thread",
+                "module": "thread.js",
+                "export": "mount",
+                "on": [
+                  "card"
+                ],
+                "scales": [
+                  "pane"
+                ],
+                "needs": [
+                  "display",
+                  "toast"
+                ],
+                "tab": "tab",
+                "keys": [
+                  "Ctrl+Shift+4"
+                ],
+                "words": {
+                  "label": "Reviews",
+                  "hint": "the review thread of the worker's checkout: notes from you, its workers and reviewers"
+                }
+              },
+              {
+                "id": "reviews/checkout-thread",
+                "module": "thread.js",
+                "export": "mountThread",
+                "on": [
+                  "reviews.thread"
+                ],
+                "scales": [
+                  "pane"
+                ],
+                "needs": [
+                  "display",
+                  "toast"
+                ],
+                "words": {
+                  "label": "Review thread",
+                  "hint": "a checkout's review thread: notes from you, its workers and reviewers"
+                }
+              },
+              {
+                "id": "reviews/composer",
+                "module": "composer.js",
+                "export": "mount",
+                "on": [
+                  "lines"
+                ],
+                "scales": [
+                  "row"
+                ],
+                "needs": [
+                  "toast"
+                ],
+                "words": {
+                  "label": "Note",
+                  "hint": "a note on these lines, on the review thread of the worker's checkout"
+                }
+              },
+              {
+                "id": "reviews/tray",
+                "module": "tray.js",
+                "export": "mount",
+                "on": [
+                  "collection.reviews"
+                ],
+                "scales": [
+                  "row"
+                ],
+                "needs": [
+                  "display"
+                ],
+                "words": {
+                  "label": "Review threads",
+                  "hint": "the floor's review threads by checkout, and those filed once their work landed"
+                }
+              }
+            ],
+            "regions": []
+          }
+        ],
+        "viewers": {},
+        "themes": {},
+        "offeredThemes": {},
+        "adds": {},
+        "asks": [],
+        "today": {
+          "since": 1791072000000,
+          "spend": 0,
+          "agentHours": 0,
+          "waits": {
+            "n": 0,
+            "p50": 0
+          }
+        },
+        "hostUp": true,
+        "hostOutdated": false,
+        "runtimes": {
+          "claude": {
+            "label": "Claude Code",
+            "defaults": {},
+            "untested": [],
+            "tested": {
+              "lowest": "2.1.292",
+              "highest": "2.1.349"
+            },
+            "statuses": [
+              "booting",
+              "blocked",
+              "idle",
+              "working",
+              "needs_input",
+              "watching",
+              "done",
+              "failed",
+              "exited",
+              "lost"
+            ],
+            "models": [
+              {
+                "id": "fable",
+                "efforts": [
+                  "low",
+                  "medium",
+                  "high",
+                  "xhigh",
+                  "max"
+                ]
+              },
+              {
+                "id": "opus",
+                "efforts": [
+                  "low",
+                  "medium",
+                  "high",
+                  "xhigh",
+                  "max"
+                ]
+              },
+              {
+                "id": "sonnet",
+                "efforts": [
+                  "low",
+                  "medium",
+                  "high",
+                  "xhigh",
+                  "max"
+                ]
+              },
+              {
+                "id": "haiku",
+                "efforts": [
+                  "low",
+                  "medium",
+                  "high",
+                  "xhigh",
+                  "max"
+                ]
+              }
+            ],
+            "absent": []
+          }
+        },
+        "shells": [],
+        "termsUp": true,
+        "jobs": [],
+        "jobsUp": true
+      },
+      "archive": []
+    }
+  ],
+  "threads": {},
+  "drafts": {},
+  "games": {},
+  "changes": {},
+  "anchors": {}
+}

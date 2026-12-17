@@ -119,6 +119,7 @@ export const palettes = {
   },
 }
 
+/** A colour scheme: `light` or `dark`. */
 export type Scheme = keyof typeof palettes
 
 /**
@@ -166,6 +167,7 @@ export function projectTones(color: string, scheme: Scheme) {
   }
 }
 
+/** The three faces, each a font stack: `display` for headings and names, `ui` for text, `mono` for code. */
 export const type = {
   display: "'Overpass', system-ui, sans-serif",
   ui: "'Atkinson Hyperlegible', system-ui, sans-serif",
@@ -367,6 +369,7 @@ const SKY = [
   { at: 24, top: '#04060d', mid: '#0c1430', horizon: '#2a2350', light: 1, stars: 1, windows: 0.5 },
 ]
 
+/** The colours of the sky at one time of day. */
 export type Sky = Omit<(typeof SKY)[number], 'at'>
 
 const channels = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
@@ -532,8 +535,8 @@ ${reduced("button[aria-busy='true']::after, .icon-btn[aria-busy='true']::after",
 .spawn-form header { display: flex; align-items: center; gap: var(--sp-xl); padding: var(--sp-xl) var(--sp-2xl); border-bottom: 1px solid var(--line); }
 .spawn-form header .sign { flex: none; }
 .spawn-form h2 { margin: 0; color: var(--heading); font: var(--display-weight) var(--fs-xl)/1 var(--display); text-transform: var(--heading-case); letter-spacing: var(--heading-tracking); }
-.spawn-form .draft { margin-left: auto; color: var(--muted); font-size: var(--fs-s); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.spawn-form .draft b { color: var(--ink); }
+.spawn-form :is(.opened-on, .draft) { margin-left: auto; color: var(--muted); font-size: var(--fs-s); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.spawn-form :is(.opened-on, .draft) b { color: var(--ink); }
 .spawn-form .cols { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); min-height: 0; }
 .spawn-form .task { display: flex; flex-direction: column; gap: var(--sp-m); padding: var(--sp-xl) var(--sp-2xl); border-right: 1px solid var(--line); min-height: 0; }
 .spawn-form .task > label { flex: 1; display: flex; flex-direction: column; gap: var(--sp-m); min-height: 0; }

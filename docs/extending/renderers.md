@@ -28,8 +28,8 @@ writes, and the config adds the extension by its folder. `renderer` names the on
   `await tower.renderer()`, which answers `{ name, root, entry, available, settings }` and what its `renderer.json`
   declares.
 - A renderer is available while its entry exists. `GET /renderers` lists every one.
-- A name the core declares (`page`, `week`, `tower3d`, `doc`, `phone`) overrides that renderer's fields:
-  `{ "tower3d": { "settings": … } }` keeps its root. No extension may take one of those names.
+- A name the core declares (`page`, `week`, `doc`) overrides that renderer's fields as an extension's does: `{ "week": { "settings": … } }`
+  keeps its root. No extension may take one of those names.
 
 A renderer says where it draws in `renderer.json` at its root, and `GET /renderers` serves what it declares beside its
 fields; a renderer with no file declares nothing. The tower page's is `renderers/page/renderer.json`:
@@ -39,38 +39,50 @@ fields; a renderer with no file declares nothing. The tower page's is `renderers
   "regions": [{ "id": "card.head", "subject": "card", "holds": ["badges", "lines", "verbs", "commands"], "description": "the worker's header" }],
   "kit": ["terminal", "region", "run", "display", "displays", "go", "bus", "toast", "notice", "confirm", "href", "showing", "location", "spawn", "now"],
   "keeps": [],
-  "layout": { "floor.section": { "hidden": ["policies/policies"] } }
+  "layout": { "card.head": { "lines": 1 } }
 }
 ```
 
-Its keys are `Declared` in `src/shared/regions.ts`, each region a `Region` and each layout entry a `LayoutEntry`
+Its keys are those a `Renderer` of `/lib/board.js` carries, each region a `Region` and each layout entry a `LayoutEntry`
 (both in `/lib/layout.js`), whose JSDoc says each field. Only `regions` is required.
 
 - `regions`: each place it draws for one subject kind, `<kind>.<place>`, with what it `holds`; `tower extensions
   check` and the table under [Extensions](extensions.md#extensions) are read from them. A region holding views may
-  offer only the views that ask for it (`optIn`: [Views](views.md#views)); its `overflows` are
+  offer only the views that ask for it (`optIn`), and a view or a command may leave one (`optsOut`:
+  [Views](views.md#views)); its `overflows` are
   [When a region is full](regions.md#when-a-region-is-full).
 - `kit`: what it lends the views it hosts: a view is offered only where the kit holds every member it `needs`
   ([Views](views.md#views)).
 - `keeps`: the chords it takes for itself, as the config's `keys` writes them: no extension's default chord takes one.
 - `layout`: its own default arrangement of its regions, by region id. The config's `renderers.<name>.layout` lies over
-  it, and the viewer's, kept in `tower.store` under `layoutKey(name)`, over both: draw by `layoutOf(declared,
-  configured, stored)` of `/lib/layout.js`. `GET /renderers` serves the config's as `configLayout`, and what is wrong
+  it, and the viewer's, kept in `tower.store` under `layoutKey(name)`, over both: draw by
+  `layoutOf(declaredLayout(board, layout), configured, stored)` of `/lib/layout.js`, `layout` being your own:
+  `declaredLayout` lays it over what extensions say of their own (the regions a view opts out of, the defaults of the
+  regions they declare). `GET /renderers` serves the config's as `configLayout`, and what is wrong
   with it as `layoutProblems`: pass `usableConfigLayout(renderer)` as `configured`, never `configLayout` itself, so a
   region whose config entry fails is drawn by its default.
 - `themeSample`: a module in its root whose `sample()` returns `{ html, bodyClass }`, its own parts on sample data,
   which the tower's theme previews frame with each theme. A renderer without one previews the shared parts alone.
 - `themesOf`: another renderer whose themes it draws in, in place of its own (the doc renderer names `page`).
-- `listed: false`: left out of the lists of renderers drawn to the user, for one only opened on a subject.
+- `listed: false`: left out of the lists of renderers drawn to the user, for one only opened on a subject. An extension's
+  manifest says it too (since 2.87), beside the renderer's `root`.
+- `madeFor: "phone"` (since 2.86): sized for a phone's screen. On one, the tower page offers it once, by its `title`
+  (since 2.86; its name when left out). Of several that are available it offers the last in `GET /renderers`, so one you
+  added comes before one that ships; a viewer who closed the offer isn't asked again, whichever renderer it was.
 - `entry`: the page the file declares for, `index.html` unless set. Two renderers may share a root with different
-  entries (Tower 3D's Lab is its `out/` with `lab.html`): only the one whose `entry` matches reads the file.
+  entries (`tower3d.lab`, Tower 3D's Lab, is its `out/` with `lab.html`): only the one whose `entry` matches reads the file.
 
 A file that doesn't parse declares nothing, and the renderer serves all the same: `GET /renderers` says why as its
 `problem`, and `tower config check` warns.
 
 ## A new one
 
-Start from a page that includes `/tower.js`:
+Copy [`examples/extensions/atrium/`](../../examples/extensions/atrium/), a renderer in a few small files of plain
+JavaScript with no build: the floors and their workers, live; a worker with its tabs, extensions' included, and its
+terminal; extensions' buttons in its header; the new-worker form; light, dark and themes; times, and a stale board
+said so. Its README says what each file does and what it leaves out.
+
+A renderer that hosts no view needs less. The least is a page that includes `/tower.js`:
 
 ```html
 <!doctype html>
@@ -87,9 +99,14 @@ tower.subscribe((board) => {
 </script>
 ```
 
-`/tower.js` documents its every member in its header (`curl http://127.0.0.1:4317/tower.js | head -110`).
-`renderers/week/` in the checkout is a renderer of this kind grown up: two files and a stylesheet over the board,
-`/stats` and the archives, with no build.
+`/tower.js` documents its every member in its header, after the code it opens with:
+
+```sh
+curl -s http://127.0.0.1:4317/tower.js | sed -n '/^ \* tower\.js: /,/^ \*\//p'
+```
+
+`renderers/week/` in the checkout is a renderer of this kind grown up, hosting nothing: two files and a stylesheet over
+the board, `/stats` and the archives, with no build.
 
 **Its own look, in its place.** Link `/design.css` before any other sheet: it declares the order of the tower's
 cascade layers, where a later layer outweighs an earlier one whatever its selectors weigh. Bring your sheet through
@@ -103,6 +120,20 @@ import { rendererLayer } from '/lib/view.js'
 document.head.append(Object.assign(document.createElement('style'), { textContent: rendererLayer(myCss) }))
 ```
 
+**The rules a page starts from.** `/design.css` holds tokens, shared classes and a button's pressed, held and busy
+states, and leaves the elements' resting look to the page. The tower's views and the new-worker form are drawn over these,
+so bring them, through `componentsLayer`:
+
+```css
+*, ::before, ::after { box-sizing: border-box; }
+body { margin: 0; background: var(--wall); color: var(--ink); font: var(--fs-l)/var(--body-leading) var(--ui); letter-spacing: var(--body-tracking); }
+button { font: inherit; font-weight: 700; font-size: var(--fs-m); color: var(--ink); background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--radius-control); padding: var(--button-pad); cursor: pointer; }
+button:hover { border-color: var(--deco); }
+button.primary { background: var(--primary); color: var(--on-primary); border-color: var(--primary); border-radius: var(--radius-primary); }
+button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+a { color: var(--accent); }
+```
+
 The board is the whole system as one value, sent again whenever it changes: its type is `Board` in `/lib/board.js`,
 described as JSON Schema by `tower api board`. Each card, conversation, floor, policy and offer carries `actions`,
 what can be done to it now, each a `verb` with its `call` when it is a request of the API: `tower.run(callOf(card,
@@ -110,7 +141,7 @@ what can be done to it now, each a `verb` with its `call` when it is a request o
 
 **The board is read-only.** Every board `/tower.js` hands out is frozen, and every part a change didn't touch is the
 same object as in the board before it: skip work by identity (`board.floors[i] === prev.floors[j]`). A page that wants
-the change itself hears it with `tower.onChange`; its shapes are in the header of `src/shared/board-patch.ts`.
+the change itself hears it with `tower.onChange`; its shapes are `Change` in `/lib/board.js`.
 
 **Pin the version you wrote against.** `/tower.js?v=2.0` refuses to load into a tower of another major or an older
 minor: `window.tower` is never defined and the console says which versions met. A page that names no version moves
@@ -125,6 +156,48 @@ from it. A framed page gets the same error, relayed.
 
 **Draw what can't run, and why.** The board leaves out `spawn`, `cut` and `shell` while the daemon they need is down;
 `whyNot(board, verb)` in `/lib/cards.js` says why, for a control drawn inert with that tip.
+
+## The new-worker form
+
+`/lib/spawn.js` is the tower's own form, in a dialog (`wireSpawn`) or a sheet of yours (`spawnIn`). It needs to know no
+extension (since 2.85):
+
+```js
+import { spawnSource, wireSpawn } from '/lib/spawn.js'
+
+const form = wireSpawn(dialog, {
+  board: () => latest,
+  run: tower.run,
+  unsent: (words) => tower.call('spawn/unsent', words),
+  sign: (floor) => `<b>${floor.name}</b>`,
+  shown: () => {},
+  started: (id) => show(id),
+  toast,
+})
+
+const from = await spawnSource(tower, latest, subject)
+form.dispatch({ type: 'open', project: subject.project, on: undefined, text: from?.text ?? '', from })
+```
+
+The form brings its own look and sizes itself; the dialog around it is yours, and bare, it has the browser's border and
+background:
+
+```css
+dialog { padding: 0; width: fit-content; max-width: none; max-height: none; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius-card); box-shadow: var(--shadow-pop); }
+dialog::backdrop { background: var(--backdrop); }
+```
+
+`started` is told as the spawn answers, before the board carries the worker: `subjectAt(latest, 'card:' + id)` finds
+nothing yet. Hold the id, say the worker is on its way, and go to it on the first board that has its card.
+
+`spawnSource` reads the text of a markdown or plain text subject, a draft, a note, an answer, and gives nothing for one
+with none, on which the form opens empty. The spawn then says what it was started from, so drafts deletes its draft,
+and `unsent` hands the words of a form closed without a worker to the extensions that keep them. The palette
+(`paletteEntries` of `/lib/palette.js`) lists the collections that ask for it once its context has `itemTitle`, the
+`title` of `keptTitles` in `/lib/view.js`, and `traysInOrder` there sorts a floor's trays.
+
+A renderer that passes the drafts client (`drafts`, `draftIo`, `held` and `kept` here, `draftsOf` and `draftTitle` to the
+palette) works as before until 3.0.
 
 ## Write a theme
 
@@ -180,7 +253,14 @@ stylesheets to link.
 
 Every renderer the tower serves at `/r/<name>/` takes its themes, a renderer of your own included: the tower links
 `/renderers/<name>/themes.css`, the stylesheet importing them, into the page it serves, and the board carries each
-renderer's themes (`board.themes`, by name) for `/tower.js` to follow. A behaviour rather than a look (a button, a
+renderer's themes (`board.themes`, by name) for `/tower.js` to follow. An extension offers a theme to one renderer by
+its name, though, and most are offered to `page`: the bundled two are. Put `"themesOf": "page"` in your `renderer.json`
+to draw in the page's themes, its offers, its config and the viewer's pick, which `tower.theme` then reads and sets.
+
+**A picker.** The core's view `tower/themes`, on the board at `pane` or `dialog` scale, is one: it previews each theme
+your renderer can draw, `themesOf`'s included (since 2.88), and picks it for the screen or the tower. Host it as any
+view ([Hosting views](views.md#views)). One of your own lists `board.offeredThemes[themesOf ?? name]`, each
+`{ id, title, picked }`, and calls `tower.theme.use(id)`, or `follow()` for the tower's. A behaviour rather than a look (a button, a
 panel, a line on a card) is an extension's view or command ([Extensions](extensions.md#extensions)), not a theme.
 
 ## A copy of Tower 3D
@@ -188,10 +268,10 @@ panel, a line on a card) is an extension's view or command ([Extensions](extensi
 Tower 3D is built from the checkout's sources: it imports the library and the extension clients at run time from the
 tower that serves it, a few of its files still import the core's TypeScript by relative path, and its build runs the
 checkout's scripts. Copy it as a clone of the tower at the release you start from, kept apart from the
-checkout that runs your tower: change `renderers/tower3d/` there in commits of your own, `npm ci`, `npm run tower3d`,
-and declare `<the clone>/renderers/tower3d/out` as your renderer's root: it holds the pages, their modules and the
-models they fetch (`out/assets/`). Taking an update is checking out the new
-tag and putting your commits on it.
+checkout that runs your tower: change `extensions/tower3d/renderer/` there in commits of your own, `npm ci` (it builds
+Tower 3D too; `npm run tower3d` builds it again after a change), and declare
+`<the clone>/extensions/tower3d/renderer/out` as your renderer's root: it holds the pages, their modules and the models
+they fetch (`out/assets/`). Taking an update is checking out the new tag and putting your commits on it.
 
 ## Shelf pages
 

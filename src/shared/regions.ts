@@ -11,6 +11,7 @@ export const REGION_ID = /^[a-z][a-z0-9-]*(\.([a-z][a-z0-9-]*|\*))*\.[a-z][a-z0-
 
 /** What a region draws: actions split into those calling a verb and those running a client command, and the other contributions. */
 export const HOLDS = ['verbs', 'commands', 'badges', 'lines', 'marks', 'tidy', 'asks', 'views'] as const
+/** What a region can hold. */
 export type Hold = (typeof HOLDS)[number]
 
 /**
@@ -18,10 +19,12 @@ export type Hold = (typeof HOLDS)[number]
  * the region, a few rows high and scrolling past that, where `row` is one line.
  */
 export const SCALES = ['chip', 'row', 'cell', 'pane', 'dialog', 'list'] as const
+/** The room a view is drawn in, from a `chip` to a `pane`. */
 export type Scale = (typeof SCALES)[number]
 
 /** What a renderer lends the views it hosts. */
 export const KIT_MEMBERS = ['terminal', 'region', 'run', 'display', 'displays', 'go', 'bus', 'toast', 'notice', 'confirm', 'href', 'showing', 'location', 'spawn', 'now'] as const
+/** A member of the kit a renderer lends the views it hosts. */
 export type KitMember = (typeof KIT_MEMBERS)[number]
 
 /**
@@ -30,6 +33,7 @@ export type KitMember = (typeof KIT_MEMBERS)[number]
  * the region growing; `scroll`, a strip with a visible edge that keeps the open item in view. @since 1.138
  */
 export const OVERFLOWS = ['menu', 'count', 'wrap', 'scroll'] as const
+/** A form a full region is drawn in: the rest behind a menu, a count, wrapped, or scrolled. */
 export type Overflow = (typeof OVERFLOWS)[number]
 
 /**
@@ -156,9 +160,15 @@ export type RendererRegions = { name: string; regions: string[] }[]
  * and `themeSample`, a module in its root exporting `sample()`: the html of its own parts a theme's preview draws, and
  * the class its body takes for them to draw (`{ html, bodyClass }`, @since 2.39); `themesOf`, the renderer whose themes it
  * draws in, picked as that renderer's are, in place of its own (@since 2.54); `listed: false`, left out of the lists of
- * renderers drawn to the user, for one that is only opened on a subject (@since 2.55).
+ * renderers drawn to the user, for one that is only opened on a subject (@since 2.55), which an extension's manifest can
+ * also say of the renderer it contributes (@since 2.87); `madeFor`, the kind of screen it is sized for, where the tower
+ * page offers it (@since 2.86); `title`, what that offer calls it, its name when left out (@since 2.86).
  */
-export type Declared = { regions: Region[]; kit: KitMember[]; keeps: string[]; layout: Layout; themeSample?: string; themesOf?: string; listed?: boolean }
+export type Declared = { regions: Region[]; kit: KitMember[]; keeps: string[]; layout: Layout; themeSample?: string; themesOf?: string; listed?: boolean; madeFor?: MadeFor; title?: string }
+
+/** The kinds of screen a renderer can say it is made for: `phone`, narrow and touched. @since 2.86 */
+export const MADE_FOR = ['phone'] as const
+export type MadeFor = (typeof MADE_FOR)[number]
 
 /** Where the `tower` command draws contributions, served in `/schema` as `cli.regions`. */
 export const CLI_REGIONS: Region[] = [{ id: 'card.whoami', subject: 'card', holds: ['lines'], description: 'under the worker in `tower whoami`' }]
@@ -220,13 +230,20 @@ const formsOf = (regions: Region[], hold: Hold, layout: Layout | undefined): Rec
     : undefined
 }
 
-const landed = (drawers: Drawer[], what: string, hold: Hold, on: string[], pin?: string): Landing => ({
+/**
+ * Whether the region `id` leaves out what opted out of it (`optsOut`): unless the drawer's layout orders or pins it
+ * there, as `layoutOf` un-hides it.
+ */
+const leavesOut = (id: string, layout: Layout | undefined, what: string, optsOut: string[] = []): boolean =>
+  optsOut.includes(id) && !layout?.[id]?.order?.includes(what) && !layout?.[id]?.pinned?.includes(what)
+
+const landed = (drawers: Drawer[], what: string, hold: Hold, on: string[], pin?: string, optsOut?: string[]): Landing => ({
   what,
   hold,
   on,
   ...(pin && { pin }),
   at: drawers.map((d) => {
-    const regions = d.regions?.filter((r) => draws(r, hold, on))
+    const regions = d.regions?.filter((r) => draws(r, hold, on) && !leavesOut(r.id, d.layout, what, optsOut))
     const forms = regions && formsOf(regions, hold, d.layout)
     return {
       drawer: d.name,
@@ -240,16 +257,17 @@ const landed = (drawers: Drawer[], what: string, hold: Hold, on: string[], pin?:
 
 /**
  * Where a view lands: in each region holding views of a kind it is on, at a scale it draws, that it asks for when the
- * region is opt-in, of a drawer lending all it needs; with the form of each that draws its views as entries.
+ * region is opt-in and doesn't opt out of, of a drawer lending all it needs; with the form of each that draws its views
+ * as entries.
  */
-const viewLanded = (drawers: Drawer[], what: string, view: { on: string[]; scales: Scale[]; needs?: KitMember[]; optsInto?: string[] }): Landing => ({
+const viewLanded = (drawers: Drawer[], what: string, view: { on: string[]; scales: Scale[]; needs?: KitMember[]; optsInto?: string[]; optsOut?: string[] }): Landing => ({
   what,
   hold: 'views',
   on: view.on,
   pin: what,
   at: drawers.map((d) => {
     const lacks = (view.needs ?? []).filter((m) => !d.kit?.includes(m))
-    const regions = d.regions?.filter((r) => draws(r, 'views', view.on) && (!r.scale || view.scales.includes(r.scale)) && (!r.optIn || !!view.optsInto?.includes(r.id)))
+    const regions = d.regions?.filter((r) => draws(r, 'views', view.on) && (!r.scale || view.scales.includes(r.scale)) && (!r.optIn || !!view.optsInto?.includes(r.id)) && !leavesOut(r.id, d.layout, what, view.optsOut))
     const forms = regions && !lacks.length && formsOf(regions.filter((r) => r.opens), 'views', d.layout)
     return {
       drawer: d.name,
@@ -276,7 +294,7 @@ export const addsLinesOn = (manifest: Pick<Manifest, 'folds'>, kind: string): bo
  * no region draws.
  */
 export const landing = (drawers: Drawer[], extension: Pick<Manifest, 'folds' | 'commands' | 'views'> & { cap: string }): Landing[] => [
-  ...Object.entries(extension.commands ?? {}).map(([name, c]) => landed(drawers, `${extension.cap}/${name}`, 'commands', c.on ?? [], `${extension.cap}/${name}`)),
+  ...Object.entries(extension.commands ?? {}).map(([name, c]) => landed(drawers, `${extension.cap}/${name}`, 'commands', c.on ?? [], `${extension.cap}/${name}`, c.optsOut)),
   ...Object.entries(extension.views ?? {}).map(([name, v]) => viewLanded(drawers, `${extension.cap}/${name}`, v)),
   ...Object.entries(extension.folds ?? {}).flatMap(([kind, fold]) =>
     foldAdds(fold).flatMap((add): Landing[] => {

@@ -8,6 +8,7 @@ import { isTyped } from './input.ts'
 import { delivered } from './messages.ts'
 import { BOOTING, nextState, type SessionState, type Status } from './status.ts'
 
+/** One of an account's limits: its window (`kind`), the percent used and when it starts again. */
 export type RateLimit = { kind: string; percentUsed: number; resetsAt?: string }
 
 /**
@@ -172,6 +173,8 @@ export type Facts = {
   exempt: Exemption[]
   /** The worker it reports to, as a launch contributor gave it at its spawn (`tower.reports-to`). */
   reportsTo?: CrewEdge
+  /** What its first prompt came from (`tower.started-from`). */
+  startedFrom?: StartedFrom
   /** The first event the fold couldn't follow: the error it threw, the event's time and code. Nothing after it is folded. */
   broken?: Broken
 }
@@ -215,6 +218,12 @@ export const EXEMPT = 'tower.exempt'
 
 /** The fact a spawn's crew edge is logged as, before the worker starts. */
 export const REPORTS_TO = 'tower.reports-to'
+
+/** The fact the subject a spawn's prompt came from is logged as, before the worker starts. */
+export const STARTED_FROM = 'tower.started-from'
+
+/** The subject a spawn's prompt came from: its key, and its version as its text was read, when it has one. */
+export type StartedFrom = { subject: string; modifiedAt?: number }
 
 /** The fact the tower appends through the host when the user lets a stranded session go: the user's, not Claude's. */
 export const LET_GO = 'tower.letGo'
@@ -441,6 +450,8 @@ const happeningFacts = (facts: Facts, t: number, { startedAt, label }: Reading, 
       return { ...facts, leaveAt: t }
     case EXEMPT:
       return { ...facts, exempt: [...facts.exempt, { from: happening.from as Exemption['from'], by: String(happening.by) }] }
+    case STARTED_FROM:
+      return { ...facts, startedFrom: { subject: String(happening.subject), ...(happening.modifiedAt !== undefined && { modifiedAt: Number(happening.modifiedAt) }) } }
     case REPORTS_TO:
       return { ...facts, reportsTo: { callsign: String(happening.callsign), session: String(happening.session), by: String(happening.by) } }
     default: {
@@ -455,8 +466,8 @@ const streamed = (startedAt: number, { tool, steppedAt, turnStartedAt }: Facts) 
   tool !== undefined || (steppedAt !== undefined && turnStartedAt !== undefined && steppedAt >= startedAt + turnStartedAt * 1000)
 
 /**
- * Output draws the screen, and changes no fact but a blocking screen's state: otherwise the same facts come back, so a
- * caller can tell nothing changed.
+ * A viewer can send dozens of wheel reports a second. When output or untyped input (mouse and focus reports,
+ * replies to terminal queries) changes nothing, return the same facts so the tail skips scheduling a board update.
  */
 const stepAfter = (reading: Reading, facts: Facts, event: NormalEvent): Facts => {
   const { startedAt } = reading
@@ -470,7 +481,10 @@ const stepAfter = (reading: Reading, facts: Facts, event: NormalEvent): Facts =>
     conversations: conversationsAfter(facts.conversations, event),
     heldSince: heldAfter(facts.heldSince, facts.state.status, streamed(startedAt, facts), event),
   }
-  if (event[1] === 'i') return isTyped(event[2]) ? { ...next, typedAt: event[0], typed: facts.typed + 1 } : next
+  if (event[1] === 'i') {
+    if (isTyped(event[2])) return { ...next, typedAt: event[0], typed: facts.typed + 1 }
+    return next.state === facts.state && next.conversations === facts.conversations && next.heldSince === facts.heldSince ? facts : next
+  }
   if (event[1] === 'x') return { ...next, hostStopped: event[2].hostStopped, exitCode: event[2].exitCode, signal: event[2].signal, exitedFrom: facts.state.status }
   if (event[1] !== 'e') return next
   if (event[2].t === LET_GO) return { ...next, letGoAt: event[0] }

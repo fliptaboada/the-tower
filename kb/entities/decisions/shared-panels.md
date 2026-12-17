@@ -17,6 +17,7 @@
     "hub/src/shared/stats-panel.ts#statsQuery",
     "hub/src/shared/panel-kit.ts#drawPanel",
     "hub/src/shared/panel-kit.ts#morphPanel",
+    "hub/src/shared/panel-kit.ts#writeSince",
     "hub/src/shared/changes-lines.ts#watchPickDrag",
     "hub/src/shared/panel-kit.ts#keepingFocus",
     "hub/src/shared/changes-panel.ts#keepingFileTop",
@@ -31,7 +32,7 @@
     "hub/src/shared/highlight.ts#highlightLines",
     "hub/src/shared/words.ts#markRanges",
     "hub/renderers/page/index.html", "hub/renderers/page/page.js",
-    "hub/renderers/tower3d/src/hosting.ts#readerView"
+    "hub/extensions/tower3d/renderer/src/hosting.ts#readerView"
   ],
   "links": [
     { "to": "changes-view", "verb": "uses", "carries": "a worker's Changes read, its viewed marks and the viewer's folds" },
@@ -62,7 +63,7 @@ are the same view in every renderer; only where they sit, their state and a few 
   anchors and marks lives beside them as pure functions. The tower page mounts Stats as the core `tower/stats` view and, in the core `tower/changes`
   view ([`mount`](ref:hub/src/views/changes.ts#mount)), Changes; Tower 3D draws Stats, mounts `tower/changes` and
   `reviews/thread` at its desk, and the reviews extension's `reviews/checkout-thread` view in its reader, on a
-  checkout's `reviews.thread` subject ([`hosting.ts`](ref:hub/renderers/tower3d/src/hosting.ts)). The Changes panel
+  checkout's `reviews.thread` subject ([`hosting.ts`](ref:hub/extensions/tower3d/renderer/src/hosting.ts)). The Changes panel
   knows nothing of review threads: it draws the card's `marks` on their lines, picks lines where a renderer says
   something acts on them, and leaves an element under the pick (`data-pick-acts`, owned and given an id, so a morph
   keeps what is mounted in it while the pick stays) the renderer fills with the `lines.acts` region ([[ui-model]]). Both draw through one core,
@@ -82,8 +83,9 @@ are the same view in every renderer; only where they sit, their state and a few 
   [`morphPanel`](ref:hub/src/shared/panel-kit.ts#morphPanel) is its twin on the morph, under the same rule of writing
   only when the html changed: the nodes the html still describes stay themselves, so boxes keep their text, caret and
   focus, and scroll stays, with no text handed in. Callers move onto it one at a time; `drawPanel` keeps its contract.
-  A time is an empty `data-since` span each renderer fills on its own clock, so the clock never forces a redraw that
-  would drop a text selection.
+  A time is an empty `data-since` span each renderer fills on its own clock with
+  [`writeSince`](ref:hub/src/shared/panel-kit.ts#writeSince), so the clock never forces a redraw that would drop a text
+  selection.
 - *A fold keeps the reader's place.* Folding or marking viewed a file the reader is inside redraws through
   [`keepingFileTop`](ref:hub/src/shared/changes-panel.ts#keepingFileTop), which scrolls the file back to its header so the
   next file follows it; marking a file viewed redraws through

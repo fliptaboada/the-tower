@@ -70,7 +70,7 @@ export const RESERVED = [
  * policy that tidies, a fold that kills), arrives at an API major. A view that draws, and sends only on the user's
  * press, doesn't act: it arrives at a minor.
  */
-export const BUNDLED = ['reviews', 'policies', 'quota', 'drafts', 'autotidy', 'floors', 'guides', 'pins', 'themes', 'chat', 'inbox', 'layouts'] as const
+export const BUNDLED = ['reviews', 'policies', 'quota', 'drafts', 'autotidy', 'floors', 'guides', 'pins', 'themes', 'chat', 'inbox', 'layouts', 'phone', 'tower3d'] as const
 
 
 /** Every problem an extension can have, by what it is. */
@@ -216,9 +216,10 @@ export type SpawnOption = { value: string; label: string; hint?: string }
 /**
  * One of an extension's client commands as the board shows it: the export of a module served at `/x/<cap>/<module>`,
  * and `on`, the subject kinds every subject of which is offered it (`item.*`: every collection's items), those whose
- * `value.type` is one of `accepts` (since 1.98) when it has one.
+ * `value.type` is one of `accepts` (since 1.98) when it has one; `optsOut`, the regions it asks to be left out of, as a
+ * view's (since 2.84).
  */
-export type ExtensionCommand = { name: string; module: string; export: string; words: CommandWords; on?: string[]; accepts?: string[]; keys?: string[]; deprecated?: Deprecated }
+export type ExtensionCommand = { name: string; module: string; export: string; words: CommandWords; on?: string[]; accepts?: string[]; keys?: string[]; optsOut?: string[]; deprecated?: Deprecated }
 
 /**
  * One of an extension's views as the board shows it: `id`, `<provides>/<name>`, the export of a module served at
@@ -243,6 +244,8 @@ export type ExtensionViewEntry = {
   optsInto?: string[]
   /** The export of its module that renders it as a tree of parts (`/lib/view.js`'s Render), for a renderer that draws trees itself. @since 2.92 */
   tree?: string
+  /** The regions it asks to be left out of, hidden there under every layout (`declaredLayout`): `floor.section`. @since 2.84 */
+  optsOut?: string[]
 }
 
 /** What a fold may contribute beside its own part: the `adds` a manifest's fold declares. */
@@ -259,6 +262,7 @@ export type VerbAction = { verb: string; call: unknown; words?: Words }
 /** One of the extension's own client commands offered on a subject, by name, with what it is handed as `args`; its words its own (since 1.98), else its command's. */
 export type CommandAction = { command: string; args?: unknown; words?: Words }
 
+/** What an extension offers to do on a subject: one of its verbs with its call, or a command a renderer runs. */
 export type Action = VerbAction | CommandAction
 
 /**
@@ -307,7 +311,9 @@ export type Added<T> = T & { cap: string }
 
 export type AddedAction = (VerbAction | CommandAction) & { cap: string }
 export type AddedBadge = Badge & { cap: string }
+/** A tidy entry, with the capability that adds it. */
 export type AddedTidy = TidyEntry & { cap: string }
+/** A line an extension adds to a subject, with the capability that adds it. */
 export type AddedLine = { text: string; cap: string }
 export type AddedSlot = FoldedSlot & { cap: string }
 export type AddedMark = Mark & { cap: string }
@@ -342,8 +348,11 @@ export type FoldCtx = {
   own: { streams: Record<string, unknown>; collections: Record<string, ParsedItem[]>; facts?: SessionFact[] }
 }
 
-/** A fold of one subject kind: pure and synchronous, over frozen inputs. */
-export type Fold = (subject: any, ctx: FoldCtx) => Part
+/**
+ * A fold of one subject kind: pure and synchronous, over frozen inputs. `value` is the thing itself, as the board holds it
+ * (a `card` fold takes a `Card`, a `board` fold the `Board`), where a command's `target` is a `Subject` holding it.
+ */
+export type Fold = (value: any, ctx: FoldCtx) => Part
 
 /** An item of a collection, as `ctx.collections` lists it. `modifiedAt`: its version, epoch ms. */
 export type Item = { id: string; tag: string; size: number; modifiedAt: number }
@@ -740,6 +749,8 @@ const since = sinceAt(SINCE)
 const since213 = sinceAt('2.13')
 const since230 = sinceAt('2.30')
 const since282 = sinceAt('2.82')
+const since285 = sinceAt('2.85')
+const since287 = sinceAt('2.87')
 
 const Name = z
   .string()
@@ -788,10 +799,11 @@ const Chords = z.array(
 const MediaTypes = z.array(z.string().regex(/^[a-z]+\/([a-z0-9][a-z0-9.+-]*|\*)$/, 'a media type, text/markdown, or a top-level type\'s every subtype, image/*')).min(1)
 /**
  * A viewer subject's kind, which only a renderer page holds (a file of a worker's checkout, lines picked in its
- * Changes, a brief's prompt or answer, a document's section or sub-section, text picked in a document, a tab of the settings dialog):
- * views, commands and regions are on one, and no fold is, since the board never carries one.
+ * Changes, a brief's prompt or answer, a document's section or sub-section, text picked in a document, a tab of the settings dialog)
+ * or one command's limits, which the board carries with no place for a fold's part: views, commands and regions are on
+ * one, and no fold is.
  */
-const ViewerKind = z.union([since(z.literal('file')), since(z.literal('lines')), since(z.enum(['said', 'section'])), since(z.literal('passage')), sinceAt('2.47')(z.literal('settings')), sinceAt('2.73')(z.literal('subsection'))])
+const ViewerKind = z.union([since(z.literal('file')), since(z.literal('lines')), since(z.enum(['said', 'section'])), since(z.literal('passage')), sinceAt('2.47')(z.literal('settings')), sinceAt('2.73')(z.literal('subsection')), sinceAt('2.84')(z.literal('limits'))])
 /** A kind a view or a command is on: a board subject's or a viewer subject's. */
 const OnKind = z.union([SubjectKind, z.literal('item.*'), ViewerKind])
 const Kinds = z.array(OnKind).min(1)
@@ -802,6 +814,13 @@ const Deprecated = z.strictObject({
   use: since(z.string().optional().describe('What to use instead, qualified: chime/ring.')),
   why: since(z.string().optional()),
 })
+const OptsOut = sinceAt('2.84')(
+  z
+    .array(z.string().regex(REGION_ID))
+    .min(1)
+    .optional()
+    .describe('The regions it is not offered in, by id, though they would draw it: where its extension already has a way in, or it would crowd the rest. A user whose layout names it in that region\'s order has it drawn.'),
+)
 const Cli = z.strictObject({
   stdin: since(z.string().min(1).optional().describe('The string field that receives stdin verbatim when it is a pipe or a file; without it the word takes nothing on stdin.')),
   positional: since(z.array(z.string().min(1)).min(1).optional().describe('The fields taken without a flag, in order; only the last may be an array, which takes all that is left.')),
@@ -847,6 +866,8 @@ const Collection = z
     description: since(z.string()),
     owned: since(z.boolean().optional().describe('Only its owner writes it: the generic writes are refused, naming the create door.')),
     doors: since(Doors.optional().describe('How others reach it: each a verb or read, or why the domain has none. An owned collection declares all five.')),
+    palette: since285(z.boolean().optional().describe("Its items are listed in a renderer's palette, by title, each opening where the renderer displays it.")),
+    order: since285(z.number().optional().describe("Where its tray sorts among its floor's: the lowest first, those with none after. The viewer's layout outweighs it.")),
     scope: since213(
       z
         .literal('system')
@@ -854,8 +875,9 @@ const Collection = z
         .describe("`system`: one tower-wide collection, kept under the collections root's `_tower/`, on no floor. Unset, it joins each floor the extension is on."),
     ),
   })
+  .refine((c) => c.scope === undefined || (c.palette === undefined && c.order === undefined), { message: 'a tower-wide collection is on no floor: it takes no palette and no order', path: ['scope'] })
   .refine((c) => !c.owned || c.doors !== undefined, { message: 'an owned collection declares its doors: list, read, create, edit, delete', path: ['doors'] })
-  .meta({ if: { properties: { owned: { const: true } }, required: ['owned'] }, then: { required: ['doors'] } })
+  .meta({ if: { properties: { owned: { const: true } }, required: ['owned'] }, then: { required: ['doors'] }, not: { required: ['scope'], anyOf: [{ required: ['palette'] }, { required: ['order'] }] } })
 const Stream = z.strictObject({
   scope: since(z.enum(['system', 'project']).describe("`system`: the tower's one stream; `project`: one per floor.")),
   description: since(z.string().optional()),
@@ -977,6 +999,7 @@ const Command = z.strictObject({
       .describe("The media types of the subjects it is offered on, matched against a subject's value.type: a subject with no type isn't offered it."),
   ),
   keys: since(Chords.optional().describe("Default chords that run it on the subject in focus: the config's keys replace them.")),
+  optsOut: OptsOut,
   deprecated: since(Deprecated.optional()),
 })
 
@@ -1029,6 +1052,7 @@ const View = z.strictObject({
       .optional()
       .describe("An export of its module, render(subject, { board, state, settings }) returning a tree of parts (/lib/view.js's TreePart): a renderer that draws trees itself, as Tower Native does, draws the view natively from it, while `export` (treeMount(render)) draws it in a page."),
   ),
+  optsOut: OptsOut,
 })
 const RegionDecl = z.strictObject({
   subject: since(z.union([SubjectKind, ViewerKind])),
@@ -1104,6 +1128,7 @@ export const Manifest = z
             root: Path.describe('The folder of its built files, inside the extension: all served below /r/<name>/.'),
             entry: Path.optional().describe('Its page in the root, index.html unless set.'),
             settings: z.record(z.string(), z.unknown()).optional().describe('Its own configuration, passed through unread: the config\'s renderers.<name>.settings replaces it.'),
+            listed: since287(z.boolean().optional().describe("False leaves it out of the lists of renderers drawn to the user. Its root's renderer.json, where that declares for this entry, outweighs it.")),
           }),
         )
         .optional()
@@ -1114,7 +1139,7 @@ export const Manifest = z
     themes: since230(
       z
         .record(
-          z.string().regex(/^[\w-]+(\.[\w-]+)?$/, "a renderer's name: page, week, tower3d, doc or an extension's"),
+          z.string().regex(/^[\w-]+(\.[\w-]+)?$/, "a renderer's name: page, week, doc or an extension's"),
           z.record(
             z.string().regex(NAME, 'a theme name: lowercase words of letters and digits joined by single dashes'),
             z.strictObject({

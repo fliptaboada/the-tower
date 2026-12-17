@@ -17,7 +17,7 @@ import { HIRED, KEYED_BY, KILLED_BY, leavesNow, LET_GO, PROMPTED_BY, type Facts,
 import { towerFact } from '../bridge/events.ts'
 import { hireSettled } from './hires.ts'
 import type { Status } from '../bridge/status.ts'
-import { askedFact, coreFacts, fieldFacts, forkFacts, resumesFact, mergeParts, parsedFields, placeable, promptedFacts, takenEnv, takenFlags, withFields, type Contribution, type Merged } from '../bridge/launch.ts'
+import { askedFact, coreFacts, fieldFacts, forkFacts, resumesFact, mergeParts, parsedFields, placeable, promptedFacts, startedFromFacts, takenEnv, takenFlags, withFields, type Contribution, type Merged } from '../bridge/launch.ts'
 import type { Prune } from '../bridge/prunable.ts'
 import type { Resource } from '../bridge/resources.ts'
 import { collectionOn, contributedRefusal, contributedTo, ownedRefusal, sessionFacts, type FloorCollectionType } from '../bridge/stores.ts'
@@ -144,7 +144,7 @@ const queue = () => {
 }
 
 /**
- * A spawn's extension fields by capability and the facts they are logged as; who asked for it, whether it is their hire
+ * A spawn's extension fields by capability, and `facts`, what they and its `startedFrom` are logged as; who asked for it, whether it is their hire
  * and its prompt, as its gate weighs it; and `within`, the caller its hooks are raised for.
  */
 type Spawn = { runtime: Runtime; fields: Map<string, Record<string, unknown>>; facts: ModEvent[]; by?: string; hire: boolean; prompt?: string; within: Caller }
@@ -508,7 +508,7 @@ export const dispatch = defineResource({
           const asked = firstAskOf(system.session(id)!)?.asked
           const named = await nameKeys(id, by)
           if (named.t === 'error') return named
-          return keyed(id, (grid) => grid && table.read(ask.kind, grid), (dialog) => otherQuestion(dialog, asked) ?? moveOf(ask.kind, answer, dialog, table), () => askOf(id)?.call === call)
+          return keyed(id, (grid) => grid && table.read(ask.kind, grid, asked), (dialog) => otherQuestion(dialog, asked) ?? moveOf(ask.kind, answer, dialog, table), () => askOf(id)?.call === call)
         })),
       )
 
@@ -1142,17 +1142,23 @@ export const dispatch = defineResource({
       })
 
     const HANDLERS: { [R in Verb]: (input: RouteInput[R], caller: Caller) => Answer | Promise<Answer> } = {
-      spawn: ({ project, cwd, cut, callsign, runtime = 'claude', model, effort, prompt: typed, skill, command, x, by, hire }, caller) => {
+      spawn: ({ project, cwd, cut, callsign, runtime = 'claude', model, effort, prompt: typed, skill, command, x, startedFrom, by, hire }, caller) => {
         const fields = spawnFields(project, x ?? {})
         if ('t' in fields) return fields
         const starting = skill ? startingOn(project, runtime, skill) : { prompt: typed }
         if ('t' in starting) return starting
         const { prompt } = starting
         const launch = spawnLaunchOf({ model, effort, prompt, command })
-        const spawn: Spawn = { ...fields, runtime, by, hire: hire ?? false, prompt, within: nestedIn(caller, 'tower/spawn') }
+        const spawn: Spawn = { fields: fields.fields, facts: [...fields.facts, ...startedFromFacts(startedFrom)], runtime, by, hire: hire ?? false, prompt, within: nestedIn(caller, 'tower/spawn') }
         const spawning = () => fromWorker(by, () => (cut ? spawnCut(project, cut, callsign, launch, spawn) : spawnIn(project, cwd, callsign, launch, spawn)))
         return hire ? hired(project, by!, spawning) : spawning()
       },
+      'spawn/unsent': (words, caller) =>
+        withProject(words.project, async () => {
+          const answers = await chains.raise('tower/spawn.unsent', words, nestedIn(caller, 'tower/spawn/unsent'))
+          type Kept = Replies['spawn/unsent']['x'][string]
+          return { t: 'unsent', x: Object.fromEntries(answers.map((a) => [a.cap, a.ok ? (a.answer as Kept) : { code: a.code, message: a.message }])) }
+        }),
       resume: ({ id, conversation, prompt }, caller) => resume(id, conversation, prompt, nestedIn(caller, 'tower/resume')),
       keys: ({ id, data, by }) => keys(id, data, by),
       submit: ({ id, text, by }) => submit(id, text, by),

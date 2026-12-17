@@ -6,7 +6,6 @@ import { addedActions, badgesOf, drawnActions, exemptionsOf, isOnScreen, lineId,
 import { ICON, keyedTip, morphPanel, originIcon, SHELF_ICON, withIcons } from '/lib/view.js'
 import { domId } from '/lib/morph.js'
 import { base, esc, noun, plural, span } from '/lib/words.js'
-import { commandProbes, PROBE_ATTENTION, probeLine, probeTitle } from './clients.js'
 import { onDuty, lineOf, $, fillOf, told } from './kit.js'
 import { actionsHtml, asksHtml, badgeHtml, badgesHtml, drawCount, iconButtonsHtml, moreOf } from './added.js'
 
@@ -77,6 +76,7 @@ export const floorPlateHtml = (f, { n, open, style, sign, body }) => `<section c
  *   findCard: (id: string | undefined) => Card | undefined,
  *   at: (id: string) => { kind: string, project: string, name: string } | undefined,
  *   trayRowsHtml: (f: Floor) => string,
+ *   limitsFootHtml: (limits: CommandLimits) => string,
  *   heed: () => Heed,
  *   withKeys: (what: string, id: string) => string,
  *   opensHtml: (subject: Subject) => string,
@@ -93,7 +93,7 @@ export const floorPlateHtml = (f, { n, open, style, sign, body }) => `<section c
  * @param {SidebarDeps} deps
  */
 export async function sidebar(deps) {
-  const { render, selected, callsign, heldWhy, heldHtml, letGoHtml, unresumableHtml, board, pageNow, floorOf, paint, viewer, keepViewer, findCard, at, trayRowsHtml, heed, withKeys, opensHtml, holdsOf, regionLayout, widgetHtml } = deps
+  const { render, selected, callsign, heldWhy, heldHtml, letGoHtml, unresumableHtml, board, pageNow, floorOf, paint, viewer, keepViewer, findCard, at, trayRowsHtml, limitsFootHtml, heed, withKeys, opensHtml, holdsOf, regionLayout, widgetHtml } = deps
   /** The web page of each project directory's origin remote. @type {Record<string, string>} */
   let origins = {}
 
@@ -430,7 +430,7 @@ export async function sidebar(deps) {
 
   /** The floor's worktrees and the branches the tower kept. @param {Floor} f */
   const worktreesHtml = (f) => `<div class="worktrees">
-    <div class="drafts-head eyebrow">Worktrees</div>
+    <div class="part-head eyebrow">Worktrees</div>
     ${f.worktrees.map((w) => worktreeHtml(f, w)).join('')}${f.branches.map((b) => keptBranchHtml(f, b)).join('')}</div>`
 
   /**
@@ -439,9 +439,9 @@ export async function sidebar(deps) {
    * @param {Floor} f
    */
   const tidyHtml = (f) => `<div class="worktrees">
-    ${can(f, 'tidy') ? `<div class="drafts-head eyebrow">${esc(tidyLine(f.tidy, addedTidyOf(board(), f)))}<button class="tidy-all" data-tidy="${f.id}" data-tip="do all of it, as listed">${verbLabel('floor', 'tidy')}</button></div>
+    ${can(f, 'tidy') ? `<div class="part-head eyebrow">${esc(tidyLine(f.tidy, addedTidyOf(board(), f)))}<button class="tidy-all" data-tidy="${f.id}" data-tip="do all of it, as listed">${verbLabel('floor', 'tidy')}</button></div>
     ${tidyRows(f, Date.now(), addedTidyOf(board(), f)).map(tidyRowHtml).join('')}` : ''}
-    ${editedRows(f).length ? `<div class="drafts-head eyebrow" data-tip="landed as copies, some edited on the way: not in Tidy all, look first and remove each on its own">landed edited</div>${editedRows(f).map(editedRowHtml).join('')}` : ''}</div>`
+    ${editedRows(f).length ? `<div class="part-head eyebrow" data-tip="landed as copies, some edited on the way: not in Tidy all, look first and remove each on its own">landed edited</div>${editedRows(f).map(editedRowHtml).join('')}` : ''}</div>`
 
   /** A worktree or kept branch that landed edited: what landing changed, and a press that removes only it. @param {EditedRow} r */
   const editedRowHtml = (r) => `<div class="wt" data-tip="${esc(r.title)}"><span class="n"><b>${withIcons(esc(r.what))}</b></span><span class="st">${esc(r.does)}</span>
@@ -595,29 +595,18 @@ export async function sidebar(deps) {
     <div class="meter" style="--fill:${fillOf(pct, 85)}"><i style="width:${pct}%"></i>${pace}</div></div>`
   }
 
-  /**
-   * A command's quota probe under its limits while it runs: its line, its state's colour on the lamp, and in full on hover.
-   * @param {CommandLimits} entry @param {number} now
-   */
-  const probeHtml = (entry, now) => {
-    const p = commandProbes(board()).find((probe) => probe.command === entry.command)
-    if (!p) return ''
-    const named = entry.command === undefined ? '' : ` data-probe-command="${esc(entry.command)}"`
-    return `<small class="probe ${PROBE_ATTENTION[p.state]}" id="${esc(domId('probe', entry.command ?? ''))}" data-tip="${esc(probeTitle(p, now))}"><span class="lamp"></span>${esc(probeLine(p, now))}<button class="probe-run" data-probe-run="quota"${named} data-tip="read it now: at most once a minute">read now</button></small>`
-  }
-
-  /** Extra usage while it is on, as the probe last read it. @param {CommandLimits} entry @param {number} now */
+  /** Extra usage while it is on, as last read. @param {CommandLimits} entry @param {number} now */
   const extraHtml = ({ extraUsage: e }, now) =>
     e?.enabled ? `<small class="extra${e.reached ? ' spent' : ''}" data-tip="credits spent past the plan's limits, read ${span(now - e.at)} ago">${esc(extraUsageLine(e))}</small>` : ''
 
   /**
    * A command's rate limits as of their reading, dimmed once it is old enough to have moved, then its extra usage and
-   * the probe that reads them, under its name where `argv` names its commands.
+   * what extensions draw under them (`limits.foot`), under its name where `argv` names its commands.
    * @param {CommandLimits} entry @param {number} now
    */
   const commandLimitsHtml = (entry, now) => {
     const name = entry.command === undefined ? '' : `<small class="command">${esc(entry.command)}</small>`
-    const after = `${extraHtml(entry, now)}${probeHtml(entry, now)}`
+    const after = `${extraHtml(entry, now)}${limitsFootHtml(entry)}`
     if (!entry.rateLimits.length) return `<div class="account">${name}<small>no rate-limit reading yet</small>${after}</div>`
     const age = now - /** @type {number} */ (entry.rateLimitsAt)
     return `<div class="account">${name}${entry.rateLimits.map((r) => limitHtml(r, now)).join('')}
@@ -639,7 +628,7 @@ export async function sidebar(deps) {
   /** The limits folded into one chip: the tightest limit's name and percentage, loud once it is hot. @param {number} now */
   const limitsPill = (now) => {
     const all = board().limits.flatMap((entry) => entry.rateLimits)
-    if (!all.length) return { cls: 'chip quiet', html: '<span class="lamp"></span>–<span class="sr-only"> no limits read</span>', tip: 'no limits read: no rate-limit reading yet, click for the probe that reads them' }
+    if (!all.length) return { cls: 'chip quiet', html: '<span class="lamp"></span>–<span class="sr-only"> no limits read</span>', tip: 'no limits read: no rate-limit reading yet, click for more' }
     const { limit: r, entry } = tightestLimit()
     const tone = limitTone(r.percentUsed)
     const name = r.kind.replace('five_hour', '5h').replace('seven_day', 'week').replaceAll('_', ' ')

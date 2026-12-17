@@ -175,7 +175,7 @@ export const busOf = (): Bus => {
  * file its Files tab opened), which the renderer's location then names, so a reload or a link lands on it (@since
  * 1.124); `location`, where the renderer is now, read-only, for a view that marks what is open (a tray's row), told
  * again through `update` as it changes (@since 1.125); `spawn`, the renderer's new-worker form on the floor `on` is or
- * is of (a draft: on that draft) for a view that keeps its place: the id of the worker it started, which the renderer
+ * is of (a subject with text to prompt with: on that text) for a view that keeps its place: the id of the worker it started, which the renderer
  * awaits as it arrives, or nothing once it closed without one or the view closed first (the renderer then goes to the
  * worker), or when `on` is of no floor on the board; a form already open is brought back, answering nothing (@since
  * 1.146); `run('spawn', on)` opens the same form and goes to the worker; `now`, the renderer's clock, in ms since the
@@ -401,13 +401,25 @@ export const layoutOf = (declared: Layout, configured: Layout, stored: Layout | 
   )
 }
 
+/** Each view and command of `extensions` hidden in the regions it names in its `optsOut`, by its id. */
+const optedOut = (extensions: Board['extensions']): Layout => {
+  const asked = extensions.flatMap((e) =>
+    [...e.views, ...e.commands.map((c) => ({ id: `${e.provides}/${c.name}`, optsOut: c.optsOut }))].flatMap(({ id, optsOut = [] }) => optsOut.map((region) => ({ region, id }))),
+  )
+  return Object.fromEntries([...Map.groupBy(asked, (a) => a.region)].map(([region, out]) => [region, { hidden: out.map((a) => a.id) }]))
+}
+
 /**
- * The layout a renderer declares, `declared` (its `renderer.json`'s), over the defaults that started extensions give the
- * regions they declare: the bottom layer, under the renderer's own, the config's and the viewer's (`layoutOf`). The
- * board carries no extension's layout of a region a renderer declares (since 1.138, decision `region-overflow`). @since 1.114
+ * The layout a renderer declares, `declared` (its `renderer.json`'s), over what started extensions say of it: at the
+ * bottom, each view and command hidden in the regions it opts out of (`optsOut`, @since 2.84), then the defaults they
+ * give the regions they declare. The config's and the viewer's lie over it (`layoutOf`), so a user who orders or pins
+ * what opted out has it drawn. The board carries no extension's layout of a region a renderer declares (since 1.138,
+ * decision `region-overflow`). @since 1.114
  */
-export const declaredLayout = (board: Board, declared: Layout): Layout =>
-  layoutOf(Object.assign({}, ...board.extensions.filter((e) => e.state === 'started').map((e) => e.layout ?? {})), declared, undefined)
+export const declaredLayout = (board: Board, declared: Layout): Layout => {
+  const started = board.extensions.filter((e) => e.state === 'started')
+  return layoutOf(optedOut(started), Object.assign({}, ...started.map((e) => e.layout ?? {})), declared)
+}
 
 /** Where `tower.store` keeps the viewer's own layout of renderer `name`'s regions: the top layer `layoutOf` lays. @since 1.142 */
 export const layoutKey = (name: string) => `layout.${name}`
@@ -432,7 +444,8 @@ export const viewOn = (on: readonly string[], subject: Pick<Subject, 'kind' | 'v
 /**
  * The views `region` offers on `subject`: those on it (`viewOn`), at the region's scale, needing only what `kit`
  * lends, asking for it by name when it is opt-in (`Region.optIn`, since 2.35), not hidden there, on a floor their
- * extension is on.
+ * extension is on. A view that declares the region (`View.regions`) holds it, so it is never offered inside itself:
+ * a worker's tabs (`card.panes`) don't offer the worker view (since 2.88).
  */
 export const offeredIn = (views: View[], region: Region, layout: Layout, kit: readonly KitMember[], subject: Subject): View[] =>
   views.filter(
@@ -442,6 +455,7 @@ export const offeredIn = (views: View[], region: Region, layout: Layout, kit: re
       (v.needs ?? []).every((m) => (kit as readonly string[]).includes(m)) &&
       (!region.optIn || !!v.optsInto?.includes(region.id)) &&
       !layout[region.id]?.hidden?.includes(v.id) &&
+      !v.regions?.includes(region.id) &&
       !(subject.project !== undefined && v.off?.includes(subject.project)),
   )
 
@@ -545,6 +559,7 @@ const tabFor = (p: Placing, host: View, level: Subject, below: Subject, pick: (o
         (v) =>
           (viewOn(v.on, below) || (below.key !== level.key && onKind(v.shows ?? [], below.kind))) &&
           (!region.scale || v.scales.includes(region.scale)) &&
+          !v.regions?.includes(region.id) &&
           !p.layout[region.id]?.hidden?.includes(v.id),
       )
       const all = ordered(offered, p.layout[region.id]?.order)

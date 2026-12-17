@@ -7,10 +7,10 @@ import { chordProblem } from './shared/keymap.ts'
 import { BUILT_IN_RENDERERS, ConfigError, type Config, type ContributedRenderer, type Renderer, type RendererConfig } from './shared/model.ts'
 import { capabilityOf, type Manifest } from './shared/extensions.ts'
 import { CORE_VIEWS } from './shared/views.ts'
-import type { OfferedTheme } from './bridge/extensions.ts'
+import { heldLine, type HeldRenderer, type OfferedTheme } from './bridge/extensions.ts'
 import { onKind } from './shared/subjects.ts'
 import { MENU_LINE_IDS } from './shared/subject-menu.ts'
-import { addsLinesOn, BUDGETS, HOLDS, KIT_MEMBERS, OVERFLOWS, overflowOf, REGION_ID, SCALES, type Declared, type Hold, type Layout, type LayoutEntry, type LayoutProblem, type Overflow, type Region, type RendererRegions } from './shared/regions.ts'
+import { addsLinesOn, BUDGETS, HOLDS, KIT_MEMBERS, MADE_FOR, OVERFLOWS, overflowOf, REGION_ID, SCALES, type Declared, type Hold, type Layout, type LayoutEntry, type LayoutProblem, type Overflow, type Region, type RendererRegions } from './shared/regions.ts'
 
 /** The default of `renderer` in the config. */
 export const DEFAULT_RENDERER = 'page'
@@ -18,16 +18,13 @@ export const DEFAULT_RENDERER = 'page'
 const RENDERERS_DIR = path.join(import.meta.dirname, '..', 'renderers')
 
 /**
- * The renderers the core declares: the tower page, the week as a yearbook, Tower 3D once `npm run tower3d` has built
- * `out/`, doc, one view on one subject in a browser tab of its own (`shownTabHref`), and phone, the workers, their
- * Briefs and what was shown, as screens sized for a phone.
+ * The renderers the core declares: the tower page, the week as a yearbook, and doc, one view on one subject in a
+ * browser tab of its own (`shownTabHref`).
  */
 const BUILT_INS: Record<(typeof BUILT_IN_RENDERERS)[number], RendererConfig> = {
   page: { root: path.join(RENDERERS_DIR, 'page') },
   week: { root: path.join(RENDERERS_DIR, 'week') },
-  tower3d: { root: path.join(RENDERERS_DIR, 'tower3d', 'out') },
   doc: { root: path.join(RENDERERS_DIR, 'doc') },
-  phone: { root: path.join(RENDERERS_DIR, 'phone') },
 }
 
 /** A name that is one path segment of `/r/<name>/`: a word, or two joined by a dot, as an extension's `<provides>.<name>`. */
@@ -41,7 +38,7 @@ export type Contributed = Record<string, ContributedRenderer>
  * their order, then the extensions', then the config's own. A config entry with no root over nothing, such as the
  * settings of an extension's renderer while that extension isn't accepted, is no renderer (`unrooted`).
  */
-const configsOf = (config: Config, contributed: Contributed): [string, RendererConfig & { from?: string }][] => {
+const configsOf = (config: Config, contributed: Contributed): [string, RendererConfig & { from?: string; listed?: boolean }][] => {
   const declared = config.renderers ?? {}
   const builtIn: Record<string, RendererConfig> = BUILT_INS
   const serveNothing = unrooted(config, contributed)
@@ -70,10 +67,10 @@ export const rendererRegions = (config: Config, contributed: Contributed): Rende
 export const renderersOf = (config: Config, contributed: Contributed): Renderer[] =>
   configsOf(config, contributed).map(([name, renderer]) => {
     if (!RENDERER_NAME.test(name)) throw new ConfigError(`renderers."${name}" in the config: a renderer's name is letters, digits, "_" and "-", or two such words joined by "."`)
-    const { root, entry = 'index.html', settings = {}, layout = {}, from } = renderer as RendererConfig & { root: string; from?: string }
+    const { root, entry = 'index.html', settings = {}, layout = {}, from, listed } = renderer as RendererConfig & { root: string; from?: string; listed?: boolean }
     const configLayout = LayoutSchema.safeParse(layout)
     if (!configLayout.success) throw new ConfigError(`renderers.${name}.layout in the config: ${layoutIssues(configLayout.error)}`)
-    return { name, ...(from && { from }), root, entry, available: existsSync(path.join(root, entry)), settings, configLayout: configLayout.data, ...declaredAt(root, entry) }
+    return { name, ...(from && { from }), root, entry, available: existsSync(path.join(root, entry)), settings, configLayout: configLayout.data, ...(listed !== undefined && { listed }), ...declaredAt(root, entry) }
   })
 
 /** The file a renderer declares its regions in, at its root. */
@@ -300,6 +297,8 @@ const DeclaredFile = z.strictObject({
   themeSample: z.string().min(1).optional(),
   themesOf: z.string().regex(RENDERER_NAME, "a renderer's name").optional(),
   listed: z.boolean().optional(),
+  madeFor: z.enum(MADE_FOR).optional(),
+  title: z.string().min(1).optional(),
 })
 
 /**
@@ -332,10 +331,17 @@ export const withLayoutProblems = (renderers: Renderer[], reach: LayoutReach): R
     return declared ? { ...r, layoutProblems: layoutProblems(r.name, r.configLayout, declared, reach) } : r
   })
 
-/** The renderer `/` opens: the config's `renderer`, `page` unless set. Naming none of the renderers is a config error. */
-export const defaultRenderer = (config: Config, renderers: Renderer[]): Renderer => {
-  const name = config.renderer ?? DEFAULT_RENDERER
+/** The name of the renderer `/` opens: the config's `renderer`, `page` unless set. */
+export const defaultName = (config: Config): string => config.renderer ?? DEFAULT_RENDERER
+
+/**
+ * The renderer `/` opens. Naming none of the renderers is a config error, which says whose it is when an extension that
+ * doesn't run contributes it (`held`).
+ */
+export const defaultRenderer = (config: Config, renderers: Renderer[], held: Record<string, HeldRenderer>): Renderer => {
+  const name = defaultName(config)
   const renderer = renderers.find((r) => r.name === name)
+  if (!renderer && Object.hasOwn(held, name)) throw new ConfigError(heldLine(name, held[name]))
   if (!renderer) throw new ConfigError(`renderer "${name}" in the config is none of the renderers: ${renderers.map((r) => r.name).join(', ')}`)
   return renderer
 }

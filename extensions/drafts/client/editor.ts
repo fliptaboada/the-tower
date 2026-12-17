@@ -157,10 +157,10 @@ export const mount: Mount = async (host, { tower, board: first, subject, kit }) 
     return sent
   }
 
-  /** The item the board carries for the draft, once a board does. */
+  /** The item the board carries for the draft, once a board carries its last save: what starts on it names the version it took. */
   let waiting: (() => void) | undefined
   const onBoard = async () => {
-    while (!item() && !closed) await new Promise<void>((resolve) => (waiting = resolve))
+    while ((item()?.modifiedAt ?? -1) < d.modifiedAt! && !closed) await new Promise<void>((resolve) => (waiting = resolve))
     return item()
   }
 
@@ -271,6 +271,7 @@ export const mount: Mount = async (host, { tower, board: first, subject, kit }) 
     const outcome = await follow(io, d, item())
     if (closed || done) return
     if (outcome === 'gone') return (done = true, kit.display('board'), kit.toast('The draft was deleted elsewhere'))
+    if (outcome === 'apart') kit.toast('That draft is gone: your edits were kept as a new draft')
     if (outcome === 'replaced') text.value = d.text
     drawHead()
   }
@@ -320,7 +321,8 @@ export const mount: Mount = async (host, { tower, board: first, subject, kit }) 
       picking.open = false
       if (done) return
       if (keepsApart(d)) kit.toast('Your edits were kept as a new draft')
-      void leave(io, d)
+      const { id } = d
+      void leave(io, d).then(() => id && d.id !== id && kit.toast('That draft is gone: your edits were kept as a new draft'))
     },
   }
 }

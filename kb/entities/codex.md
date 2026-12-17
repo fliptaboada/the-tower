@@ -60,8 +60,9 @@ the core composes the flag; the config's `argv` may ([[extensions]]).
 [[runtime-normalizers]]). Codex raises no hook before its first prompt: a session spawned without one has no
 conversation, and is read as at its prompt once its screen draws the empty composer (`composer.drawn`, read only
 while it boots). A positional prompt starts the conversation as Codex boots. Its `session_id` is its thread id, the
-conversation a resume continues. `UserPromptSubmit` opens a turn; a sampling `PostModelRequest` is a step, with its
-model and tokens (a compaction's request is the compaction's); `Stop` ends the turn with its final answer;
+conversation a resume continues. `UserPromptSubmit` opens a turn. A sampling `PostModelRequest` gives the step and
+its model even when `token_usage` is null. That step leaves token totals and the last context reading unchanged.
+A compaction's request belongs to the compaction. `Stop` ends the turn with its final answer.
 `Interrupt` (Esc, or a denied permission) ends it idle, and the calls it cut off read abandoned in the Brief.
 `PreCompact` and `PostCompact` bound a compaction, manual or
 automatic. The models a spawn can name are those `codex debug models` lists, logged as a fact as each session starts

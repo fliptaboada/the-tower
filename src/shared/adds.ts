@@ -145,7 +145,7 @@ export const startedUrl = (board: Board, cap: string, module: string) => {
 /** When the running instance of the extension providing `cap` started; none while none runs, and for the core's `tower`. */
 export const startedOf = (board: Board, cap: string): number | undefined => board.extensions.find((e) => e.provides === cap && e.state === 'started')?.startedAt
 
-/** A command's glyph: one of the core's icons by name (`icons.ts`), or an SVG its extension serves at `href`. @since 1.130 */
+/** A command's glyph: one of the core's icons by name (`ICON` of `/lib/view.js`), or an SVG its extension serves at `href`. @since 1.130 */
 export type Glyph = { t: 'core'; name: keyof typeof ICON } | { t: 'svg'; href: string }
 
 /** The glyph `icon` names for the extension `cap`: one of the core's icons by name, else an SVG it serves. */

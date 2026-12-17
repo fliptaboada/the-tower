@@ -29,7 +29,7 @@ sequenceDiagram
   T->>H: spawn {id, project, cwd, args, facts?} (composed by spawnRequest)
   H->>R: read config.json, sessionDirs(project, cwd)
   H->>C: pty.spawn(the spawn's argv: config argv + --plugin-dir (tower-mod, with the hooks) + args (--settings: the other session dirs, the fullscreen TUI))
-  H->>R: sessions/<id>.jsonl header {runtime: claude}, then the spawn's tower.* facts as h events (tower.x.<cap>.<field>, tower.exempt, tower.reports-to)
+  H->>R: sessions/<id>.jsonl header {runtime: claude}, then the spawn's tower.* facts as h events (tower.x.<cap>.<field>, tower.exempt, tower.reports-to, tower.started-from)
   H-->>T: spawned <id>
   R-->>L: the new log, tracked
   T-->>P: spawned <id>, once L tracks it

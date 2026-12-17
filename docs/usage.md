@@ -105,7 +105,8 @@ and its reviewers discuss the work before it lands.
 threads above), and any you declare, each with a description of what it's for. Workers add with `tower keep`;
 every item gets a two-word tag to refer to it by (`ivory-otter`). `tower kept` lists what a floor keeps, and
 `tower read <tag>` reads one item in full. `tower unkeep <tag>...` deletes items for good: workers use it only when
-you said to, for those items. A draft starts a worker from the tower page, or `tower hire <tag>`. Declare your own collections in the config (notes, reports, templates…): the tower keeps the
+you said to, for those items. A draft starts a worker from the tower page, or `tower hire <tag>`, and is deleted once that worker takes it as its
+prompt: to hire several workers on one draft, have each given its text. Declare your own collections in the config (notes, reports, templates…): the tower keeps the
 files, and you and your workers decide what they mean.
 
 **Jobs** are commands run to their end outside the tower, in the jobs daemon: a clone, an install, a build. A job
@@ -144,6 +145,9 @@ is **waiting on you**. The tower page lists them in order, notifies you and ring
 goes to the next one, and `?` shows every key. In the tower page's sidebar a floor folds to one line by its sign,
 with what waits on you there; a floor where a worker needs you starts open. `tower app` puts the same tower in a Mac window of its own, with who
 waits on you on its Dock icon and in the menu bar.
+
+A worker that asks you something (a permission, a question, a plan) is answered in its **Brief**, beside what led to it,
+or in its terminal. On its other tabs a red bar says what it asks and opens either one.
 
 A worker left waiting a long time can have its conversation compacted while it waits: Claude Code's idle compaction
 (2.1.299) summarizes a conversation of 200K tokens or more after about 54 minutes idle. The worker keeps its place and
@@ -215,8 +219,9 @@ README describes the format.
 
 A first-person tower with the tower page's full feature set: a floor per project, a desk per worker with its live
 screen, the elevator between floors, the shelf along the wall and the drafts on a corkboard. Sit at a desk to drive
-its worker through a real terminal. Build it once with `npm run tower3d`, then open `/r/tower3d/`, or put it on a
-floor's shelf (`{ "label": "Tower 3D", "renderer": "tower3d" }`).
+its worker through a real terminal. Open `/r/tower3d/`, or put it on a floor's shelf (`{ "label": "Tower 3D",
+"renderer": "tower3d" }`). It is a bundled extension: what it draws, its settings and how to turn it off are in
+[its README](../extensions/tower3d/README.md).
 
 ## Tips and patterns
 

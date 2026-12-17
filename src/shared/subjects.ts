@@ -1,4 +1,4 @@
-import type { Board, Card, CardConversation, CardShown, Floor, FloorCollection, FloorItem } from '../bridge/board.ts'
+import type { Board, Card, CardConversation, CardShown, CommandLimits, Floor, FloorCollection, FloorItem } from '../bridge/board.ts'
 import type { ExtensionSubject } from './extensions.ts'
 import { mediaTypeOf } from './media.ts'
 import type { ShelfEntry } from './model.ts'
@@ -86,7 +86,7 @@ export const linesAt = (key: string): Pick<Lines, 'card' | 'repo' | 'path' | 'fr
 
 /**
  * A file in a worker's checkout, as a renderer holds it: its repo (named as an anchor names it, `repoName` of
- * `src/shared/repos.ts`), its path in the repo, its absolute path where it has one (`file`, for Finder and the editor), where its content is read
+ * `/lib/files.js`), its path in the repo, its absolute path where it has one (`file`, for Finder and the editor), where its content is read
  * (`text`, a read path), its media type, and where in it to show first, a link's `#fragment`. @since 1.114; `file`
  * @since 1.117; `fragment` @since 1.120
  */
@@ -101,7 +101,7 @@ export const fileSubject = (file: CheckoutFile): Subject => ({
 })
 
 /**
- * The file of the same checkout that `href`, a link relative to `from` (`relativeHref` of `markdown.ts`), names: its
+ * The file of the same checkout that `href`, a link relative to `from` (`relativeHref` of `/lib/markdown.js`), names: its
  * path resolved against `from`'s folder, read beside it, its type by its name, and its `#fragment`. A folder is named by
  * its path as a file is. Undefined when the path climbs out of `from`'s repo; a `%` that starts no escape throws a
  * `URIError`, as decoding it does. @since 1.120
@@ -136,7 +136,7 @@ export const saidSubject = (said: Said): Subject => ({
 })
 
 /**
- * A section of a document a renderer draws (`sectionsOf` of `markdown.ts`), a child of the subject whose document it
+ * A section of a document a renderer draws (`sectionsOf` of `/lib/markdown.js`), a child of the subject whose document it
  * is part of (`of`, a showing or an item), with its heading (section 0's title), its markdown and the document's type.
  * @since 1.118
  */
@@ -148,7 +148,7 @@ export const sectionSubject = (of: Subject, section: { n: number; heading?: stri
 })
 
 /**
- * A sub-section of a document a renderer draws (`subsectionsOf` of `markdown.ts`): a heading below the level its
+ * A sub-section of a document a renderer draws (`subsectionsOf` of `/lib/markdown.js`): a heading below the level its
  * sections are cut at, with what it heads, a child of the subject whose document it is part of, beside its sections.
  * @since 2.73
  */
@@ -161,6 +161,7 @@ export const subsectionSubject = (of: Subject, sub: { heading: string; depth: nu
 
 /** The tabs of the settings dialog (`tower/settings`), each the place of its region `settings.<tab>`. @since 2.47 */
 export const SETTINGS_TABS = ['appearance', 'access', 'alerts', 'layout', 'extensions'] as const
+/** A tab of the settings dialog. */
 export type SettingsTab = (typeof SETTINGS_TABS)[number]
 
 /**
@@ -168,6 +169,13 @@ export type SettingsTab = (typeof SETTINGS_TABS)[number]
  * dialog of settings draws as its sections are on it, and read which tab they are in from it. @since 2.47
  */
 export const settingsSubject = (tab: SettingsTab): Subject => ({ kind: 'settings', key: `settings:${tab}`, value: { tab } })
+
+/**
+ * One command's limits, an entry of `board.limits`, a child of the board: `limits:<command>`, or `limits` alone in a
+ * single-command system. Views, commands and regions are on it (`limits.foot`, under the limits a renderer draws); no
+ * fold is. @since 2.84
+ */
+export const limitsSubject = (limits: CommandLimits): Subject => ({ kind: 'limits', key: limits.command === undefined ? 'limits' : `limits:${limits.command}`, value: limits })
 
 /** The key of a floor's collection's item. */
 export const itemKey = (project: string, collection: string, id: string) => `item.${collection}:${project}/${id}`
@@ -196,8 +204,10 @@ export const shelfSubject = (project: string, entry: ShelfEntry, n: number): Sub
   value: { ...entry, n, project },
 })
 
+/** A floor as a subject. */
 export const floorSubject = (f: Floor): Subject => ({ kind: 'floor', key: `floor:${f.id}`, project: f.id, value: f })
 
+/** The board as a subject. */
 export const boardSubject = (b: Board): Subject => ({ kind: 'board', key: 'board', value: b })
 
 /**
@@ -230,7 +240,7 @@ const ownParts = (rest: string): { instance: string; entry: string } => {
 }
 
 /**
- * The key of the subject `subject` belongs to: a floor's and a settings tab's the board, a card's, a collection's and a shelf entry's its
+ * The key of the subject `subject` belongs to: a floor's, a settings tab's and a command's limits' the board, a card's, a collection's and a shelf entry's its
  * floor, a conversation's, a showing's, lines' and a web page's its card, an item's its collection, a said's its conversation, a
  * section's and a passage's the document it is part of, an own kind's the subject it was found in. The board belongs to
  * none. @since 1.98
@@ -239,7 +249,7 @@ export const parentOf = (subject: Subject): string | undefined => {
   const { kind, key, project } = subject
   const value = subject.value as { card?: string; collection?: string; conversation?: string; of?: string }
   if (kind === 'board') return undefined
-  if (kind === 'floor' || kind === 'settings') return 'board'
+  if (kind === 'floor' || kind === 'settings' || kind === 'limits') return 'board'
   if (kind === 'card' || kind === 'collection' || kind === 'shelf') return `floor:${project}`
   if (kind === 'conversation' || kind === 'shown' || kind === 'lines' || kind === 'file' || kind === 'web') return `card:${value.card}`
   if (kind === 'said') return `conversation:${value.conversation}`
@@ -283,7 +293,7 @@ const ownAt = (board: Board, kind: string, rest: string): Subject | undefined =>
 
 /**
  * The subject `key` names on the board now, as its constructor names it: a card, a conversation, a showing, an item, a
- * collection, a shelf entry, a floor, the board, or an entry of a running extension's own kind.
+ * collection, a shelf entry, a floor, a command's limits (@since 2.84), the board, or an entry of a running extension's own kind.
  */
 export const subjectAt = (board: Board, key: string): Subject | undefined => {
   if (key === 'board') return boardSubject(board)
@@ -307,6 +317,7 @@ export const subjectAt = (board: Board, key: string): Subject | undefined => {
     const f = board.floors.find((f) => f.id === rest)
     return f && floorSubject(f)
   }
+  if (kind === 'limits') return board.limits.map(limitsSubject).find((s) => s.key === key)
   if (isOwnKind(kind)) return ownAt(board, kind, rest)
   const slash = rest.indexOf('/')
   const floor = board.floors.find((f) => f.id === rest.slice(0, slash))

@@ -19,7 +19,7 @@ export const STATUS_NAME: Record<Status, string> = {
 /** A worker's attention in a word, as a count of workers or a legend names it. */
 export const ATTENTION_NAME: Record<Attention, string> = { needs: 'needs you', ready: 'done', working: 'working', quiet: 'quiet', broken: 'failed' }
 
-/** What puts a worker in each attention (`attentionOf`, src/bridge/life.ts), for a count's tooltip and a legend. */
+/** What puts a worker in each attention, for a count's tooltip and a legend. */
 export const ATTENTION_MEANS: Record<Attention, string> = {
   needs: "held by one of Claude's screens (workspace trust, sign-in) or asking permission for a tool: it goes on only once you answer",
   ready: 'its turn ended with an answer nobody has read: nothing it started can wake it, and nobody has typed to it since. Typing to it reads it. An answer for the worker that hired it reads done too, and waits on that worker',
@@ -30,6 +30,7 @@ export const ATTENTION_MEANS: Record<Attention, string> = {
 
 /** The count of waits on the board that are yours, by `heededWaits`. */
 export const WAITING_NAME = 'waiting on you'
+/** What counts as waiting on you, in words, for a tip. */
 export const WAITING_MEANS = 'workers whose next step is yours: a screen or a question to answer, or an answer or a failure nobody has typed to since. An answer for the worker that hired it waits on that worker, and a wait you dismissed is out of the count. N goes to the next one. Its lamp takes the colour of the loudest wait'
 
 /** Counts of workers by attention are over the workers on duty (`Card.onDuty`). */
@@ -53,7 +54,7 @@ export const STUCK_TITLE = 'working with no word from Claude for 20 minutes: a h
 /** Why a past worker can't be resumed, in a word or two: history, said quietly. */
 export const UNRESUMABLE_NAME: Record<Unresumable, string> = { outside: 'outside the floor', gone: 'folder gone' }
 
-/** The same, on hover. */
+/** Why a past worker can't be resumed, in full, for a tip. */
 export const UNRESUMABLE_TITLE: Record<Unresumable, string> = {
   outside: "can't be resumed: its folder is no longer one of its floor's directories",
   gone: "can't be resumed: its worktree's folder is gone, and can't be recut by itself",
@@ -105,6 +106,20 @@ export const BLOCKED_TEXT: Record<BlockedKind, string> = {
   login: 'Claude needs signing in on this machine: answer on its screen',
 }
 
+/** What a worker that asks a question or wants its plan approved asks for: `a question`, `3 questions`; `undefined` for a permission, said by its tool. */
+const askedFor = (c: Card): string | undefined => {
+  if (c.status !== 'needs_input' || !c.asks) return undefined
+  if (c.asks.kind === 'question') return (c.asks.questions ?? 1) > 1 ? `${c.asks.questions} questions` : 'a question'
+  return c.asks.kind === 'plan' ? 'a plan to approve' : undefined
+}
+
+/**
+ * What a worker asks you, after its name: `asks you 3 questions`, `asks you to approve a plan`; `undefined` for a
+ * permission, which its tool says. @since 2.90
+ */
+export const asksYou = (c: Card): string | undefined => (c.asks?.kind === 'plan' && askedFor(c) ? 'asks you to approve a plan' : askedFor(c) && `asks you ${askedFor(c)}`)
+
+/** A worker in one line, what matters most of it now (`Gist`); none while there is nothing to say. */
 export function gistOf(c: Card): Gist | undefined {
   const conv = current(c)
   if (c.broken) return { kind: 'broken', text: brokenText(c) }
@@ -112,7 +127,7 @@ export function gistOf(c: Card): Gist | undefined {
   if (c.eventsLost) return { kind: 'broken', text: c.eventsLost }
   if (c.failure) return { kind: 'broken', text: c.failure }
   if (c.blocked) return { kind: 'blocked', text: BLOCKED_TEXT[c.blocked] }
-  if (c.status === 'needs_input' && c.tool) return { kind: 'asks', text: c.tool }
+  if (c.status === 'needs_input' && c.tool) return { kind: 'asks', text: askedFor(c) ?? c.tool }
   if (c.compacting) return { kind: 'compacts', text: 'compacting the conversation' }
   if (c.status === 'working' && c.tool) return { kind: 'runs', text: c.tool }
   if (c.status !== 'working' && conv?.answer) return { kind: 'answer', text: plain(conv.answer) }
@@ -122,6 +137,7 @@ export function gistOf(c: Card): Gist | undefined {
 /** What a worker says over its head while it works: once the turn ends, its gist speaks. */
 export const speechOf = (c: Card): string[] => (c.status === 'working' && !c.broken ? c.says.map(plain) : [])
 
+/** The mark before a gist, by its kind. */
 export const GIST_MARK: Record<Gist['kind'], string> = { broken: '×', blocked: '⚠', asks: '⚠', compacts: '≡', runs: '⚙', answer: '↳', prompt: '❯' }
 
 /** The gist as plain text, its mark first; `''` for a worker with nothing to say yet. */

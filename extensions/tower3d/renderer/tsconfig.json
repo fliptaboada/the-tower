@@ -1,0 +1,17 @@
+{
+  "compilerOptions": {
+    "target": "es2023",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "lib": ["es2024", "dom", "dom.iterable"],
+    "strict": true,
+    "noUnusedLocals": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "types": ["node"],
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "paths": { "/lib/*.js": ["../../../src/lib/*.ts"], "/lib-ui/*.js": ["../../../src/lib-ui/*.ts"], "/x/drafts/*.js": ["../../drafts/client/*.ts"], "/x/reviews/*.js": ["../../reviews/client/*.ts"] }
+  },
+  "include": ["src", "../../../src/lib-ui/css.d.ts"]
+}

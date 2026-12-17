@@ -1,6 +1,7 @@
 import type { Board } from '../bridge/board.ts'
 import { actionId, actionWords, addedActions, commandUrl, glyphHtml, glyphOf, heldActions, isCommand, rankedActions, runVerb, startedOf, startedUrl, viewGlyphOf } from './adds.ts'
 import { esc } from './cards.ts'
+import { domId } from './dom-id.ts'
 import { toolbarButtonHtml, toolbarHtml } from './elements.ts'
 import type { Action, Added } from './extensions.ts'
 import { importServed } from './import-served.ts'
@@ -12,7 +13,7 @@ import type { Tower } from './shelf-page.ts'
 import type { Subject } from './subjects.ts'
 import type { TermViewHandle } from './term-view.ts'
 import { unlent } from './unlent.ts'
-import { offeredIn, ordered, pickView, type Kit, type Mount, type Mounted, type RegionHandle, type RegionOptions, type View } from './views.ts'
+import { offeredIn, ordered, pickView, type Kit, type Mount, type Mounted, type RegionHandle, type RegionOptions, type Tab, type TabWords, type View } from './views.ts'
 
 /** What takes the focus in a view: its fields and controls, less those turned off. */
 const FOCUSABLE = 'textarea:not([disabled]), input:not([disabled]), select:not([disabled]), button:not([disabled]), [tabindex]:not([tabindex="-1"]), a[href]'
@@ -32,7 +33,11 @@ export type Lent = Partial<Pick<Kit, 'terminal' | 'display' | 'displays' | 'toas
   spawn?(on: Subject, open: () => boolean): Promise<string | undefined>
 }
 
-/** A region the renderer draws its own way, in `host` on `subject`. */
+/**
+ * A region the renderer draws its own way, in `host` on `subject`. `host` is the element the view gave, and may hold the
+ * view's own parts: the places the view marked for the region are found by `heldIn` (`/lib/layout.js`), and `close`
+ * removes what the fill drew and nothing else.
+ */
 export type Fill = (host: HTMLElement, id: string, subject: Subject, options: RegionOptions) => RegionHandle
 
 /**
@@ -41,7 +46,11 @@ export type Fill = (host: HTMLElement, id: string, subject: Subject, options: Re
  */
 export type Fills = { contributions: Fill; tabs?: Fill }
 
-/** What a view host reads from its renderer. `kit`: the members its `renderer.json` names, which pick what a region offers. */
+/**
+ * What a view host reads from its renderer. `declared`: every region views may ask it for, its own and the started
+ * extensions' (`regionsOf` of `/lib/layout.js`): one left out draws nothing. `kit`: the members its `renderer.json`
+ * names, which pick what a region offers.
+ */
 export type HostDeps = {
   tower: Tower
   board: () => Board
@@ -88,7 +97,7 @@ export type ViewCall =
 
 /**
  * `open`: the view was mounted, its module yet to import; `imported`: its module arrived; `unlinked`: the module doesn't
- * link against the modules this page holds; `broke`: its import, mount or a call into it threw; `settled`: its mount
+ * link against the modules this page holds; `broke`: its import, mount or a call into it threw `err`; `settled`: its mount
  * resolved; `late`: its mount hadn't settled in `MOUNT_MS`; `reload`: its extension's running instance changed, so its
  * module is imported again from its new address (`startedUrl`) and mounted afresh, a failed view too. The rest are
  * what the renderer asks of it.
@@ -97,8 +106,8 @@ export type HostedEvent =
   | { type: 'open' }
   | { type: 'reload' }
   | { type: 'imported'; module: Record<string, unknown> }
-  | { type: 'unlinked'; why: string }
-  | { type: 'broke'; why: string }
+  | { type: 'unlinked'; err: Error }
+  | { type: 'broke'; err: Error }
   | { type: 'settled'; done: Mounted }
   | { type: 'late' }
   | { type: 'update'; subject: Subject }
@@ -110,7 +119,8 @@ export type HostedEvent =
 /**
  * `import` the view's module; `mount` it in its element; `call` makes `calls` into the mounted view in order, the first
  * that throws ending the rest; `close` ends it; `release` closes what its kit opened (terminals, inner regions, what it
- * published on the bus); `failed` and `stale` draw the one line saying why it isn't there, and `blank` empties it.
+ * published on the bus); `failed` and `stale` draw the one line saying why it isn't there, `blank` empties it, and
+ * `report` hands what it threw to the page's error handling, its stack in the console.
  */
 export type HostedEffect =
   | StateEffect<HostedView>
@@ -121,6 +131,7 @@ export type HostedEffect =
   | { type: 'call'; done: Mounted; calls: ViewCall[] }
   | { type: 'close'; done: Mounted }
   | { type: 'release' }
+  | { type: 'report'; err: Error }
   | Drawn
 
 export const hostedImporting = (subject: Subject, options: Record<string, unknown>): HostedView => ({ t: 'importing', subject, options, seen: undefined, pending: [] })
@@ -148,8 +159,9 @@ const fails = (s: Live, drawn: Drawn): HostedEffect[] => [
 
 /**
  * The steps of a hosted view, `view`'s. A mount that settles once its view failed or closed is closed at once, and a
- * failed view's line drawn again over what the view drew. A view that failed stays failed until closed or its
- * extension restarts (`reload`): it takes no subject, options or `show`.
+ * failed view's line drawn again over what the view drew. One that breaks after it failed is still reported: a mount too
+ * late to settle says then why it was. A view that failed stays failed until closed or its extension restarts
+ * (`reload`): it takes no subject, options or `show`.
  */
 export const hostedHandlers = (view: View): Handlers<HostedView, HostedEvent, HostedEffect> => ({
   open: (s) => (s.t === 'importing' ? [{ type: 'import' }] : []),
@@ -170,8 +182,8 @@ export const hostedHandlers = (view: View): Handlers<HostedView, HostedEvent, Ho
       { type: 'mount', mount: mount as Mount, subject: s.subject, options: s.options },
     ]
   },
-  unlinked: (s, { why }) => (live(s) ? fails(s, { type: 'stale', why }) : []),
-  broke: (s, { why }) => (live(s) ? fails(s, { type: 'failed', why }) : []),
+  unlinked: (s, { err }) => (live(s) ? [...fails(s, { type: 'stale', why: err.message }), { type: 'report', err }] : []),
+  broke: (s, { err }) => (live(s) ? [...fails(s, { type: 'failed', why: err.message }), { type: 'report', err }] : s.t === 'failed' ? [{ type: 'report', err }] : []),
   late: (s) => (s.t === 'mounting' ? fails(s, { type: 'failed', why: `its mount hadn't settled in ${MOUNT_MS / 1000} s` }) : []),
   settled: (s, { done }) => {
     if (s.t !== 'mounting') return [{ type: 'close', done }, { type: 'release' }, ...(s.t === 'failed' ? [s.drawn] : [])]
@@ -210,21 +222,27 @@ export const hostedHandlers = (view: View): Handlers<HostedView, HostedEvent, Ho
   ],
 })
 
+/** A view as `mountView` mounted it, for its renderer to update, hide and close. */
 export type Hosted = ReturnType<ViewHost['mountView']>
 
+/** What `viewHost` makes: views mounted, regions filled, and what tabs say. */
 export type ViewHost = ReturnType<typeof viewHost>
 
 /**
  * A view host (decision `ui-model`): what mounts views for a renderer, the page's and any sibling's. It imports a view's
- * module from `/x/<cap>/` by its whole address, lends it the kit, and fills the regions it asks for: one view, one view
- * beside contributions, or what `fills` draws. One that fails says so in one line where it would draw.
+ * module from `/x/<cap>/` by its whole address, lends it the kit, and fills the regions it asks for by what they hold
+ * (`Region`): views, by the region's `arity`, are its own to draw, the one the layout picks (`one`), that one beside
+ * contributions, every one offered, stacked (`all`), or a toolbar; `tabs`, and a region of contributions alone, are drawn
+ * by `fills`. Of a stack it draws the views alone: headings, folding and tallies (`tabWords`) are a renderer's that
+ * places each itself, over `sectionViews` and `mountView`. One that fails says so in one line where it would draw.
  *
  * The host follows nothing. The renderer that mounts hands each board to `update`, where a view whose extension
  * restarted since its module was imported (its `startedAt`) is imported again from its new address and mounted afresh,
  * with what it keeps of itself (`Mounted.kept`) as `ctx.kept`. It tells `visible(false)` a view it
  * hides and keeps (a view starts seen; a renderer that closes what it hides never calls it), and closes what it mounted:
  * `close` ends the view, its terminals, its inner regions and what it published on the bus. The element stays the
- * renderer's, to empty or remove, with `.view-failed`'s look and the layout a flex view wants from its parent.
+ * renderer's, to empty or remove, with `.view-failed`'s look and the layout a view wants of it: a flex column with
+ * `min-height: 0`, its parent positioned, since a terminal fills the nearest positioned parent.
  */
 export function viewHost(deps: HostDeps) {
   const { tower, board, views, layout, declared, lent, fills } = deps
@@ -233,7 +251,12 @@ export function viewHost(deps: HostDeps) {
   /** Each view module, by its URL, once imported. */
   const modules = new Map<string, Record<string, unknown>>()
   const importing = new Map<string, Promise<Record<string, unknown>>>()
-  let arrived = () => {}
+  /** Each view module that broke importing, by its URL. */
+  const unloadable = new Set<string>()
+  /** The views, by id, whose tab's words threw: each reported once, however many boards ask again. */
+  const mute = new Set<string>()
+  const arrivals = new Set<() => void>()
+  const arrived = () => arrivals.forEach((fn) => fn())
 
   /** Where a view's module is imported from: an address of its extension's running instance, new at each restart. */
   const urlOf = (view: View) => startedUrl(board(), view.cap, view.module as string)
@@ -244,6 +267,42 @@ export function viewHost(deps: HostDeps) {
     if (!importing.has(url))
       importing.set(url, importServed(url).then((m) => (modules.set(url, m), arrived(), m)))
     return importing.get(url) as Promise<Record<string, unknown>>
+  }
+
+  /** What a view says of its tab, by `read`: one that throws says nothing (`{}`), what it threw reported once. */
+  const saidBy = (view: View, read: () => TabWords | undefined): TabWords | undefined => {
+    try {
+      return read()
+    } catch (err) {
+      if (!mute.has(view.id)) (mute.add(view.id), reportError(err))
+      return {}
+    }
+  }
+
+  /**
+   * What the tab of `view` says on `subject` while the view isn't mounted there (a mounted one says it itself,
+   * `Hosted.tab`), by its module's `tab` export:
+   *
+   * - `TabWords`: it has a tab, with these words. `{}` is a tab with nothing to say beside its label: the view exports no
+   *   `tab`, or can't say, as its module broke importing or its `tab` threw. Opened, a broken one draws why.
+   * - `undefined`: it has no tab on `subject` now.
+   * - `'waiting'`: its module hasn't arrived, so it can't be told yet. Asking asks for the module, and `onArrival` tells
+   *   when to ask again.
+   *
+   * What a view threw is reported once. @since 2.88
+   */
+  function tabWords(view: View, subject: Subject): TabWords | undefined | 'waiting' {
+    const url = urlOf(view)
+    if (!view.tab || unloadable.has(url)) return {}
+    const module = modules.get(url)
+    if (module) return saidBy(view, () => (module[view.tab!] as Tab)(board(), subject))
+    moduleOf(view).catch((err) => {
+      if (unloadable.has(url)) return
+      unloadable.add(url)
+      reportError(err)
+      arrived()
+    })
+    return 'waiting'
   }
 
   const failed = (el: HTMLElement, id: string, why: string) => {
@@ -356,12 +415,12 @@ export function viewHost(deps: HostDeps) {
           void moduleOf(view).then(
             (module) => at === imports && dispatch({ type: 'imported', module }),
             // A module that doesn't link (a SyntaxError from its import) is newer than the modules the page holds.
-            (err: Error) => at === imports && dispatch(err instanceof SyntaxError ? { type: 'unlinked', why: err.message } : { type: 'broke', why: err.message }),
+            (err: Error) => at === imports && dispatch({ type: err instanceof SyntaxError ? 'unlinked' : 'broke', err }),
           )
         },
         blank: () => el.replaceChildren(),
         mount: ({ mount, subject, options }, dispatch) => {
-          const broke = (err: Error) => dispatch({ type: 'broke', why: err.message })
+          const broke = (err: Error) => dispatch({ type: 'broke', err })
           try {
             const ctx = { tower, board: board(), subject, kit, state: stateOf(view.id), options, scale, scope, ...(args && { args }), ...(carried !== undefined && { kept: carried }) }
             Promise.resolve(mount(el, ctx)).then((done) => dispatch({ type: 'settled', done }), broke)
@@ -374,7 +433,7 @@ export function viewHost(deps: HostDeps) {
           try {
             for (const call of calls) callInto(done, call)
           } catch (err) {
-            dispatch({ type: 'broke', why: (err as Error).message })
+            dispatch({ type: 'broke', err: err as Error })
           }
         },
         // The page stays standing: a view that throws as it closes is said and reported, and what it opened is still released.
@@ -387,6 +446,7 @@ export function viewHost(deps: HostDeps) {
           }
         },
         release,
+        report: ({ err }) => reportError(err),
         failed: ({ why }) => failed(el, view.id, why),
         stale: ({ why }) => stale(el, view.id, why),
       },
@@ -409,9 +469,10 @@ export function viewHost(deps: HostDeps) {
       },
       visible: (on: boolean) => machine.dispatch({ type: 'visible', on }),
       options: (next: Record<string, unknown>) => machine.dispatch({ type: 'options', options: next }),
+      /** What its tab says now, `undefined` while it isn't mounted or says nothing; `{}` when asking it threw. */
       tab: () => {
         const now = machine.state()
-        return now.t === 'mounted' ? now.done.tab?.() : undefined
+        return now.t === 'mounted' ? saidBy(view, () => now.done.tab?.()) : undefined
       },
       /** What it keeps of itself to be found as the viewer left it (`Mounted.kept`); what it was mounted with until it is mounted. */
       kept: (): unknown => {
@@ -431,11 +492,13 @@ export function viewHost(deps: HostDeps) {
 
   /**
    * A region a view asks for: one holding views mounts them by the layout; any other draws what extensions add to it,
-   * the renderer's way (`fills`).
+   * the renderer's way (`fills`). One `declared` doesn't hold draws nothing: a renderer needs no place for every region
+   * a view may ask for (since 2.89).
    */
   function regionIn(host: HTMLElement, id: string, subject: Subject, options: RegionOptions): RegionHandle {
     const region = declared().find((r) => r.id === id)
-    if (!region?.holds.includes('views')) return fills.contributions(host, id, subject, options)
+    if (!region) return { update: () => {}, close: () => {} }
+    if (!region.holds.includes('views')) return fills.contributions(host, id, subject, options)
     const byView = options as Record<string, Record<string, unknown>>
     if (region.arity === 'toolbar') return toolbar(host, region, subject, byView)
     if (region.holds.some((h) => h !== 'views')) return beside(host, region, subject, byView)
@@ -680,14 +743,59 @@ export function viewHost(deps: HostDeps) {
     }
   }
 
+  /**
+   * The region `id` drawn inside html the renderer draws again and again with `morph`, once for each of many subjects
+   * (`limits.foot`, under each command's limits). `slotHtml` goes where a subject's region goes: an owned slot, which a
+   * morph leaves whole, or nothing while the region offers no view there. `place` then mounts each subject's region in the
+   * slot the html holds for it, updates those already there, and closes those whose slot is gone.
+   * @since 2.84
+   */
+  function slots(id: string) {
+    const held = new Map<string, { el: HTMLElement; region: RegionHandle }>()
+    const slotId = (subject: Subject) => domId(id.replaceAll('.', '-'), subject.key)
+    const offers = (subject: Subject) => {
+      const region = declared().find((r) => r.id === id)
+      return region !== undefined && offeredIn(views(), region, layout(), deps.kit, subject).length > 0
+    }
+
+    const mount = (subject: Subject) => {
+      const el = document.createElement('div')
+      const made = { el, region: regionIn(el, id, subject, {}) }
+      held.set(subject.key, made)
+      return made
+    }
+
+    return {
+      slotHtml: (subject: Subject) => (offers(subject) ? `<div id="${esc(slotId(subject))}" data-owned data-slot-of="${esc(id)}"></div>` : ''),
+      place(root: HTMLElement, subjects: Subject[]) {
+        const placed = subjects.flatMap((subject) => {
+          const slot = root.querySelector(`[id="${CSS.escape(slotId(subject))}"]`)
+          if (!slot) return []
+          const was = held.get(subject.key)
+          was?.region.update(subject)
+          const { el } = was ?? mount(subject)
+          if (el.parentElement !== slot) slot.replaceChildren(el)
+          return [subject.key]
+        })
+        for (const [key, { region }] of held) if (!placed.includes(key)) (region.close(), held.delete(key))
+      },
+    }
+  }
+
   return {
     mountView,
     region: regionIn,
+    slots,
     moduleOf,
+    tabWords,
     /** A view's module, when it has arrived. */
     loaded: (view: View) => modules.get(urlOf(view)),
     failed,
-    /** `fn` told as each module arrives, for what waits on one. */
-    onArrival: (fn: () => void) => void (arrived = fn),
+    /**
+     * `fn` told as each module arrives, and (since 2.88) as one that `tabWords` asked for breaks importing: for what
+     * waits on one. Each listener is kept until the function it answers with is called (since 2.88; before, the last
+     * given replaced the others).
+     */
+    onArrival: (fn: () => void): (() => void) => (arrivals.add(fn), () => void arrivals.delete(fn)),
   }
 }

@@ -33,7 +33,8 @@ export type Prefs = {
   scale: number
 }
 
-export const PREFS_DEFAULT: Prefs = { scheme: '', ui: '', display: '', mono: '', termSize: 13, motion: '', contrast: '', waits: '', scale: 100 }
+/** The viewer's prefs before they pick any: every face, scheme and motion the design's own. */
+export const PREFS_DEFAULT: Prefs ={ scheme: '', ui: '', display: '', mono: '', termSize: 13, motion: '', contrast: '', waits: '', scale: 100 }
 
 /** The values each choice may take. tower.js keeps a record to them as it takes one in, from storage, a frame or `set`. */
 export const PREF_CHOICES = { scheme: ['', 'light', 'dark'], motion: ['', 'reduce', 'full'], contrast: ['', 'more'], waits: ['', 'flash'], scale: [90, 100, 125, 150] }

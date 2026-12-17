@@ -176,12 +176,13 @@ export type Dialog = { options: DialogOption[]; at: number; tabs?: { at: number;
 export type DialogKeys = { prev: string; next: string; confirm: string; toggle: string; erase: string; amend?: string; nextQuestion?: string; close?: string; open?: string; show?: string; hide?: string }
 
 /**
- * A runtime's dialogs: how its screen reads as the dialog of an ask, the keys it takes, the labels of the options an
+ * A runtime's dialogs: how its screen reads as the dialog of an ask (given what the call asks, for a screen
+ * that alone doesn't tell an option's label from its description), the keys it takes, the labels of the options an
  * answer that names no label picks (each a list, the first drawn winning: the options vary with the user's settings),
  * and whether a denial takes a reason.
  */
 export type AskTable = {
-  read: (kind: AskKind, grid: ScreenGrid) => Dialog | undefined
+  read: (kind: AskKind, grid: ScreenGrid, asked: BoardAskCall | undefined) => Dialog | undefined
   keys: Record<AskKind, DialogKeys>
   /** Its trust screen, for the runtime that has one: the dialog, and the labels that trust, each as drawn whole. */
   trust?: { read: (grid: ScreenGrid) => Dialog | undefined; labels: string[]; keys: DialogKeys }
@@ -210,6 +211,15 @@ const press = (data: string, undo: string | null): Move => ({ t: 'keys', data, u
 const onward = (data: string, final: boolean): Move => ({ t: 'keys', data, undo: null, ...(final && { final: true }) })
 
 const same = (a: string, b: string) => a.replace(/\s+/g, ' ').trim() === b.replace(/\s+/g, ' ').trim()
+
+/**
+ * A text without what a screen doesn't keep of it: a row ends inside a word as well as at a space, and a line break or
+ * another control character is drawn as `\uFFFD` (Claude's) or not at all.
+ */
+export const squeezed = (text: string) => text.replace(/[\s\p{Cc}\uFFFD]+/gu, '')
+
+/** What a screen draws of a text reads as that text. */
+const reads = (drawn: string, text: string) => squeezed(drawn) === squeezed(text)
 
 const offered = (dialog: Dialog) => dialog.options.map((o) => `"${o.label}"`).join(', ')
 
@@ -258,7 +268,7 @@ const onto = (dialog: Dialog, label: string, keys: DialogKeys, then: (option: Di
 
 /** The editable option holding `want`, then `then`. */
 const typed = (dialog: Dialog, label: string, want: string, keys: DialogKeys, then: () => Move): Move =>
-  onto(dialog, label, keys, (option) => (option.text === undefined ? refuse('not_offered', `"${label}" takes no text`) : option.text === want ? then() : typeInto(option, want, keys)))
+  onto(dialog, label, keys, (option) => (option.text === undefined ? refuse('not_offered', `"${label}" takes no text`) : reads(option.text, want) ? then() : typeInto(option, want, keys)))
 
 const confirm = (keys: DialogKeys): Move => onward(keys.confirm, true)
 
@@ -289,16 +299,18 @@ const otherOf = (dialog: Dialog) => dialog.options.findLast((o) => o.text !== un
 
 /**
  * A question taking several answers: each option's check made what the answer says, the own answer typed and checked,
- * then on to the next question (or sent, when it is the only one).
+ * then on to the next question (or sent, when it is the only one). Refused where the screen cuts options: one out of
+ * sight may be checked.
  */
 const severalMove = (pick: Pick, dialog: Dialog, table: AskTable, last: boolean): Move => {
+  if (dialog.clipped) return refuse('not_shown', NOT_SHOWN)
   const keys = table.keys.question
   const other = otherOf(dialog)
   const absent = pick.labels.find((label) => indexOf(dialog, label) === -1)
   if (absent !== undefined) return missing(dialog, `"${absent}"`)
   const wrong = dialog.options.findIndex((o) => o !== other && !o.submit && o.checked !== undefined && o.checked !== pick.labels.some((l) => same(l, o.label)))
   if (wrong !== -1) return wrong === dialog.at ? press(keys.toggle, keys.toggle) : toward(dialog, wrong, keys)
-  if (other && (pick.other ?? '') !== other.text) {
+  if (other && !reads(other.text!, pick.other ?? '')) {
     const index = dialog.options.indexOf(other)
     return index === dialog.at ? typeInto(other, pick.other ?? '', keys) : toward(dialog, index, keys)
   }
@@ -326,7 +338,7 @@ const oneMove = (pick: Pick, dialog: Dialog, table: AskTable, final: boolean): M
     if (other?.notes && other.text && keys.open !== undefined && keys.close !== undefined) return press(keys.close, keys.open + other.text)
     return onto(dialog, pick.labels[0], keys, () => done)
   }
-  if (!other) return refuse('not_offered', 'This question takes no answer of your own')
+  if (!other) return dialog.clipped ? refuse('not_shown', NOT_SHOWN) : refuse('not_offered', 'This question takes no answer of your own')
   return typed(dialog, other.label, pick.other, keys, () => done)
 }
 
@@ -341,7 +353,7 @@ const pickMove = (answer: Extract<Answer, { t: 'pick' }>, dialog: Dialog, table:
   if (answer.answers.length !== count) return refuse('no_option', `The dialog asks ${count} question${count === 1 ? '' : 's'}: give ${count} answer${count === 1 ? '' : 's'}`)
   if (tabs && !tabs.unreviewed && tabs.at === tabs.count - 1) {
     const review = dialog.review ?? []
-    const wrong = answer.answers.findIndex((pick, i) => review[i] === undefined || !same(review[i], reviewed(pick)))
+    const wrong = answer.answers.findIndex((pick, i) => review[i] === undefined || !reads(review[i], reviewed(pick)))
     if (wrong !== -1) return refuse('mismatch', `The review reads "${review[wrong] ?? ''}" for question ${wrong + 1}, not "${reviewed(answer.answers[wrong])}": nothing was sent`)
     const keys = table.keys.question
     const send = dialog.options.findIndex((o) => o.submit)
@@ -352,8 +364,6 @@ const pickMove = (answer: Extract<Answer, { t: 'pick' }>, dialog: Dialog, table:
   const final = !tabs || (tabs.unreviewed === true && tabs.at === tabs.count - 1)
   return dialog.several ? severalMove(pick, dialog, table, final) : oneMove(pick, dialog, table, final)
 }
-
-const squeezed = (text: string) => text.replace(/\s+/g, '')
 
 /** Why the dialog on screen isn't the one that asks `asked`, where it says which question it shows. */
 export const otherQuestion = (dialog: Dialog | undefined, asked: BoardAskCall | undefined): Move | undefined => {
