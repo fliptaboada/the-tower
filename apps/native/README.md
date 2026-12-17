@@ -155,10 +155,10 @@ schema refuses shows its reason under the field. **Details** opens the Tower pag
 
 ## Keys
 
-Tower Native answers the Tower page's keymap, with the `keys` in the config, so a chord you rebind
-there changes in both, the menus' shortcuts included. Its own keys (the dock, browser tabs, the
-split, Quick Open, text size and the rest) are commands in that keymap too, so you can rebind or
-unbind them the same way: `docs/config.md` lists each with its default. The Tower page's keys win
+Shared shortcuts follow the config's `keys` in both the app and the page. To rebind the dock,
+browser tabs, split, Quick Open or text size, use `renderers.page.settings.nativeKeys` and reopen the app.
+[Keys](../../docs/config.md#keys) lists the defaults, precedence and how to move earlier overrides.
+The menus follow the same bindings. The Tower page's keys win
 where the two once differed: the worker tabs are **⌃⇧1** to **⌃⇧3**, the next wait is **⌥J**, and
 Settings and New Worker have no chord until you give them one, such as `"settings": "Meta+Comma"`.
 

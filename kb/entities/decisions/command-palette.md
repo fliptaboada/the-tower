@@ -21,7 +21,7 @@ same palette, and only the drawing is a renderer's.
 **How.**
 - Three kinds of entries ([`paletteEntries`](ref:hub/src/shared/palette.ts#paletteEntries)): **go to** (every worker
   on duty by callsign, task and floor; floors; shelf entries; the items of each collection that asks to be listed, `palette`, as drafts does and a
-  user's own may, grouped under its label and titled as the renderer read them, `itemTitle`, [[collections]]), **do** (the global keymap commands but the Mac app's own ([[keymap]]) by their
+  user's own may, grouped under its label and titled as the renderer read them, `itemTitle`, [[collections]]), **do** (the global keymap commands by their
   `label` with their chords; what the selected worker and its earlier conversations offer, its processes one entry,
   "End <n> processes…", which asks with each listed and is offered only once the worker has stopped (in a turn, or
   watching, its processes are its own work in flight); every floor's verbs; what extensions add to the selected worker, the floors, the board and each floor's items, verbs and

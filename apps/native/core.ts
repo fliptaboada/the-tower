@@ -9,7 +9,8 @@ import { extensionsInOrder } from '/lib/extensions-panel.js'
 import type { BoardMsg, ChangeMsg } from '/lib/client.js'
 import { terminalTheme } from '/lib/design.js'
 import { checkoutDirs, mediaTypeOf, repoName } from '/lib/files.js'
-import { addedCommandOf, commandOf, isAppCommand, keysLabel, PANES, type Focus, type KeyPress, type Keys } from '/lib/keys.js'
+import { addedCommandOf, commandOf, keysLabel, PANES, type Focus, type KeyPress, type Keys } from '/lib/keys.js'
+import { nativeKeys, nativeReader, windowKeys } from './keys.ts'
 import { actionId, actionWords, addedActions, badgeGlyphOf, drawnEntry, exemptionsOf, glyphOf, hashOf, headRanked, isCommand, lineId, offeredIn, ordered as layoutOrdered, pickView, rankedActions, rankedBadges, rankedLines, shownTabHref, viewsOf, type Layout } from '/lib/layout.js'
 import { loop } from '/lib/machine.js'
 import { changesHandlers, changesPath, noChanges, type ChangesEvent } from '/lib/changes.js'
@@ -210,7 +211,7 @@ function menuWait({ id, key, since, call, asked }: Board['waiting'][number]) {
 /** The region of a worker's tabs, as the Tower page declares it. */
 const PANES_REGION: Parameters<typeof offeredIn>[1] = { id: 'card.panes', subject: 'card', holds: ['views'], scale: 'pane' }
 
-function windowOf(board: Board, viewer: string, layout: Layout) {
+function windowOf(board: Board, viewer: string, layout: Layout, local: { keys: Keys; problem?: string }) {
   const dock = board.extensions.find(e => e.provides === 'dock' && e.state === 'started')
   const available = viewsOf(board)
   const views = available.filter(v => v.cap !== 'tower' || ['tower/brief', 'tower/changes', 'tower/shown'].includes(v.id))
@@ -264,7 +265,7 @@ function windowOf(board: Board, viewer: string, layout: Layout) {
       shell: shell && { route: shell[0], body: shell[1] }, menu: floorMenu(board, f), cards, rows }
   })
   return {
-    floors, adds, keys: board.keys, waiting: board.waiting.map(menuWait),
+    floors, adds, keys: windowKeys(board.keys, local.keys), waiting: board.waiting.map(menuWait),
     shells: board.shells.map(({ id, cwd }) => ({ id, cwd })), shellHistory: SHELL_SCROLLBACK,
     askKeys: board.asks.map(a => a.key),
     pins: sidebarPins(board, available),
@@ -286,7 +287,7 @@ function windowOf(board: Board, viewer: string, layout: Layout) {
     titles: Object.fromEntries(board.extensions.map(e => [e.provides, e.title])),
     dock: dock && { id: dock.id, settings: dock.settings },
     runtimes: Object.entries(board.runtimes).map(([id, r]) => ({ id, label: r.label })),
-    problem: !board.hostUp ? 'Host offline. Run tower up in a terminal.' : undefined,
+    problem: !board.hostUp ? 'Host offline. Run tower up in a terminal.' : local.problem,
   }
 }
 
@@ -325,13 +326,19 @@ export const terminalPalette = () => {
 export const glyphs = () => ICON
 
 /** The command a key press runs where focus is (`board.keys`, the config's overrides in it), as the page matches
- * them: the keymap's, then an extension's. A pane's command comes back as its view; a terminal's editing command
+ * them: shared commands, the window's own, then extensions. A pane's command comes back as its view; a terminal's editing command
  * as the bytes it types; `app`, whether it is the Mac app's own, which it runs over a renderer's page too. */
 export function keyReader(keys: Keys) {
+  const local = nativeReader(keys)
   return (event: KeyPress, focus: Focus) => {
-    const id = commandOf(keys, event, focus) ?? addedCommandOf(keys, event, focus)
+    const shared = commandOf(keys, event, focus)
+    if (!shared) {
+      const command = local(event, focus)
+      if (command) return { command, app: true }
+    }
+    const id = shared ?? addedCommandOf(keys, event, focus)
     if (!id) return {}
-    return { command: PANES.find(p => p.command === id)?.view ?? id, bytes: terminalBytes(id), app: isAppCommand(id) }
+    return { command: PANES.find(p => p.command === id)?.view ?? id, bytes: terminalBytes(id), app: false }
   }
 }
 
@@ -551,6 +558,7 @@ function sheetSources(board: () => Board | undefined) {
 export function boardReader(viewer: string) {
   let held: Board | undefined
   let layout: Layout = {}
+  let local: { keys: Keys; problem?: string } = { keys: nativeKeys({}, {}) }
   const [major, minor] = REQUIRED_API.split('.').map(Number)
   const sources = sheetSources(() => held)
   /** The new-worker sheet reads the snapshot this connection holds: `form` is JSON, or null as it opens. */
@@ -558,8 +566,14 @@ export function boardReader(viewer: string) {
     JSON.stringify(held ? spawnSheet(held, project, form === null ? undefined : JSON.parse(form), sources.from(), sources.of) : { gone: 'Waiting for the board.' })
   return Object.assign((line: string | null, settings: string) => {
     if (line === null) {
-      layout = JSON.parse(settings)
-      return held ? JSON.stringify(windowOf(held, viewer, layout)) : null
+      const config = JSON.parse(settings)
+      try {
+        local = { keys: nativeKeys(config.nativeKeys, config.legacy) }
+      } catch (error) {
+        local = { keys: local.keys, problem: String(error) }
+      }
+      layout = config.layout
+      return held ? JSON.stringify(windowOf(held, viewer, layout, local)) : null
     }
     const msg: BoardMsg | ChangeMsg = JSON.parse(line)
     const [speaks, version] = msg.v.split('.').map(Number)
@@ -568,7 +582,7 @@ export function boardReader(viewer: string) {
     if ('change' in msg && !held) throw new Error('A board change arrived before its snapshot.')
     held = 'board' in msg ? msg.board : changedBoard(held!, msg.change)
     sources.prune(held)
-    return JSON.stringify(windowOf(held, viewer, layout))
+    return JSON.stringify(windowOf(held, viewer, layout, local))
   }, { spawn, serve: sources.serve, forgetSource: sources.forget, openSource: sources.open, keepUnsent: sources.keep })
 }
 
