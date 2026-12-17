@@ -61,9 +61,12 @@ if needed. Closing the app leaves workers running.
   paths), a new worktree with its name, branch and base, an existing worktree or a main checkout, the
   callsign, runtime, command, model, effort and any extension’s fields. The line above **Start Worker**
   says what starting will do, and a taken callsign or bad worktree name is named before you press it.
-  **⌘↩** starts; **Esc** cancels and keeps a typed prompt as a draft when the floor has drafts.
-  **Drafts** beside the floor opens a kept draft in the sheet: what you typed is kept as a draft first,
-  Esc keeps your edits in that draft, and starting a worker deletes it, as on the Tower page.
+  **⌘↩** starts; **Esc** cancels and hands a typed prompt to whatever keeps unsent words (drafts keeps
+  it as a draft), saying what each did; when nothing could keep it the sheet stays open saying why, and a
+  second **Esc** lets it go. **Drafts** beside the floor (or **Kept**, when several collections ask for the
+  palette) lists their markdown and text items and opens one in the sheet, what you typed handed over
+  first. The header names what it is on, and the worker starts from it: drafts then deletes a draft its
+  worker took, and Esc keeps your edits in it, as on the Tower page.
 - **⌘R** reloads the selected view. **⌘=**, **⌘−** and **⌘0** change or reset text size in
   Terminal, Changes and Files.
 

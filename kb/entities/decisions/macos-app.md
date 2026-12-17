@@ -6,7 +6,7 @@
   "in": "tower",
   "status": "accepted",
   "date": "2026-10-09",
-  "reviewed": "2026-12-16",
+  "reviewed": "2026-12-17",
   "refs": ["hub/src/app.ts#openApp", "hub/src/app.ts#infoPlist", "hub/src/app.ts#renderIcon", "hub/apps/macos/icon.svg", "hub/src/cli.ts", "hub/apps/macos/Sources/Tower.swift#Tower", "hub/apps/macos/Sources/Tower.swift#defaultRenderer", "hub/apps/macos/Sources/App.swift#start", "hub/apps/macos/Sources/App.swift#TowerWebView", "hub/apps/macos/Sources/App.swift#AppDelegate", "hub/apps/macos/Sources/App.swift#webViewDidRequestPointerLock", "hub/apps/macos/Sources/Find.swift#FindBar", "hub/apps/macos/Sources/App.swift#TowerWindow", "hub/apps/macos/Sources/Attention.swift#Attention", "hub/src/shared/waits.ts#heededWaits", "hub/src/shared/waits.ts#transitions",
     "hub/apps/macos/Sources/Browser.swift#Browser", "hub/apps/macos/Sources/BrowserSocket.swift#BrowserSocket",
     "hub/apps/native/Sources/ChromeListing.swift#ChromeListing", "hub/apps/native/Sources/ChromePackage.swift#ChromePackage",
@@ -130,10 +130,13 @@ The floor list shows the badge as a pin beside the callsign, keeping the card th
 The [New Worker sheet](ref:hub/apps/native/Sources/NewWorker.swift#NewWorker) offers what the page’s
 form does, read from [the shared form](ref:hub/apps/native/core.ts#spawnSheet) over the held board:
 where it starts, the callsign, runtime, command, model, effort and extensions’ fields, the summary,
-the refusals and the exact call it sends. Swift lays the sheet out and sends that call. Drafts go
-through [the drafts extension's own client](ref:hub/apps/native/core.ts#sheetDrafts), bundled in the
-core, its collection calls and reads carried out by [the reader](ref:hub/apps/native/Sources/Workspace.swift#serve):
-the sheet opens on a kept draft, keeps an unsent prompt in it or a new one, and deletes it once a worker starts.
+the refusals and the exact call it sends. Swift lays the sheet out and sends that call. It knows no
+extension: [its sources](ref:hub/apps/native/core.ts#sheetSources) list the markdown and text items of the
+collections that ask for the palette, open one through `spawnSource` as the page's form does, name it in
+the spawn as `startedFrom`, and hand an unsent prompt to `spawn/unsent`, saying what each keeper did and
+staying open once when none could; calls and reads are carried out by [the reader](ref:hub/apps/native/Sources/Workspace.swift#serve).
+What becomes of a source a worker took is its keeper's: drafts deletes its draft from its own server
+([[collection-trays]]).
 [Settings](ref:hub/apps/native/Sources/Settings.swift#SettingsDialogs) has the Tower page's settings
 dialog's tabs, then native's own pages (the local tower, browser extensions). [Each tab](ref:hub/apps/native/Sources/SettingsTabs.swift#SettingsTab)
 draws the sections of `tower.prefs` the shared `PREF_GROUPS` puts on it, in `PREF_SECTIONS`' words, with a
