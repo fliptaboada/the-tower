@@ -82,7 +82,9 @@ The rules a renderer keeps when it draws:
   side, while still beside its element, and over the area only where nothing else fits. Mark what the page can't draw
   over: the box `mountBrowserTab` lays a Tower.app page on carries it, so no tip lands on a page and needs its picture.
 - **Frames:** a key pressed in a frame never reaches the page around it. A dialog or popover holding a frame of the
-  tower's origin calls `passEscapeOut(frame)` of `/lib/chrome.js` once per frame, so an Escape inside closes it.
+  tower's origin calls `passEscapeOut(frame)` of `/lib/chrome.js` once per frame, so an Escape inside closes it as one
+  pressed beside the frame does. A native `<dialog>` opened with `showModal()` is asked to close (`requestClose()`, since
+  2.91), so one whose `cancel` you prevent stays open, as does one whose key your own handler takes.
 
 **Redrawing.** `morph(el, html)` of `/lib/morph.js` makes `el`'s children what `html` describes and keeps every node
 that still matches, so text typed, a caret, a selection, focus and scroll survive; `morphPanel(el, html)` of
@@ -351,7 +353,7 @@ threads' format, and `/x/policies/policies.js` a policy's rule and slots in word
 tower types .
 ```
 
-It writes `<dir>/.tower/`: the declarations TypeScript emits for the library, the markdown editor and the bundled
+It writes `<dir>/.tower/`: the declarations TypeScript emits for the library, the elements and the bundled
 extensions' clients, those of every package they name (zod and xterm today), and a `tsconfig.json` to extend. Add this
 to the folder's own `tsconfig.json`, which `tower types` also prints:
 
@@ -359,13 +361,16 @@ to the folder's own `tsconfig.json`, which `tower types` also prints:
 { "extends": "./.tower/tsconfig.json" }
 ```
 
-- **What it maps:** `/lib/*.js`, `/lib-ui/*.js` (the markdown editor with its types; every other element imports and
-  types nothing, since its declarations name the UI SDK's internal types, so cast it to use its properties),
+- **What it maps:** `/lib/*.js`, `/lib-ui/*.js` (importing an element's module also types its tag, in
+  `document.createElement('tower-menu')` and `querySelector('tower-menu')`; one found another way takes its module's type,
+  as `import type { TowerMenuElement } from '/lib-ui/menu.js'`; both since 2.91),
   `/tower.js` (`window.tower`, with its `tower` global) and `/x/<cap>/*.js` for each bundled
   extension's client, so an extension that `wants` drafts is typed against drafts' client.
 - **The `tower` global** has a type once a file of yours imports `/tower.js`, which a page loads with a `<script>`. Take
   the type alone, in one file: `import type {} from '/tower.js'`, or in JavaScript `/** @import {} from '/tower.js' */`.
-- **What you bring:** `@types/node`, in the folder. Server code needs it anyway, and the tsconfig names it.
+- **What you bring:** `@types/node`, in the folder, when it holds server code: an extension whose `extension.json` names
+  a `server`, or a folder with no `extension.json`. The tsconfig names it there and nowhere else, so run `tower types`
+  again once an extension gains a server.
 - **`paths` of your own** replace the ones you extend, as a tsconfig's `paths` always do. `tower types` warns when your
   tsconfig has them and prints the lines to copy in.
 - **Refreshing:** run it again after the tower moves. `.tower/types/stamp.json` names the API version the folder was

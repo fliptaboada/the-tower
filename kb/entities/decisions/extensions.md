@@ -331,7 +331,10 @@ extension can't be enters the core, in the order [[renderer-is-disposable]] give
 - **The author's loop and the contract file.** `tower extensions check <dir>`
   ([`checkFolder`](ref:hub/src/extension-check.ts#checkFolder)) reads a folder as the tower would, resolves it
   against the running tower's registry, and starts it in a throwaway process with a ctx that reaches nothing to report
-  `mismatch`; a manifest that loads gets a `lands` line per command and fold contribution, where each renderer the
+  `mismatch`, then runs its folds there on the running tower's board through `foldBoard`
+  ([`foldProblems`](ref:hub/src/fold-check.ts#foldProblems)), what it requires and wants standing in with the parts the
+  board holds: a part the tower would refuse is an error, a throw a warning, since the empty ctx and stores may be its
+  cause; a manifest that loads gets a `lands` line per command and fold contribution, where each renderer the
   config declares and the CLI draw it ([`landing`](ref:hub/src/shared/regions.ts#landing), [[renderers-in-config]]).
   `tower extensions freeze <dir>` ([`freezeFolder`](ref:hub/src/extension-check.ts#freezeFolder)) writes
   `contract.json`, the names dependents build on at its major
@@ -463,5 +466,5 @@ extension can't be enters the core, in the order [[renderer-is-disposable]] give
   the second puts every extension's text in every session.
 
 **Impact.** The core holds the mechanism and what extensions stand on; drafts, policies, quota, reviews, autotidy,
-floors, guides, pins, the phone and Tower 3D are bundled extensions, and `examples/extensions/` holds folders to copy. Every addition to the manifest or ctx
+floors, guides, pins, session exports, the phone and Tower 3D are bundled extensions, and `examples/extensions/` holds folders to copy. Every addition to the manifest or ctx
 is an API minor, recorded by `x-since` and `CTX_SINCE`. No host change.
