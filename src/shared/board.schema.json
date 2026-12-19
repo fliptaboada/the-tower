@@ -2729,6 +2729,12 @@
             },
             "description": {
               "type": "string"
+            },
+            "files": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
             }
           },
           "required": [
@@ -4643,7 +4649,8 @@
         "not_shown",
         "no_option",
         "not_offered",
-        "mismatch"
+        "mismatch",
+        "not_attached"
       ]
     }
   }

@@ -1,6 +1,7 @@
 import type { LogEvent, ModEvent, SessionHeader } from '../shared/model.ts'
 import type { AskCall, AskTable } from './asks.ts'
 import type { RateLimit, Tokens } from './facts.ts'
+import type { ScreenGrid } from './grid.ts'
 
 /** What an ask waits on the user for: a tool's permission, a question tool's answers, or a plan's approval. */
 export type AskKind = 'permission' | 'question' | 'plan'
@@ -47,7 +48,8 @@ export type Neutral =
   | { t: 'prompt'; origin: string; text: string; id?: string }
   | { t: 'command'; origin?: string }
   | { t: 'turn.started'; agent?: string }
-  | { t: 'turn.step'; agent?: string; model: string; effort?: string; answer?: string; tokens?: Tokens }
+  /** `stopReason`: why the model stopped, as the runtime names it (Claude's `tool_use` is the only one that asks for tool calls). */
+  | { t: 'turn.step'; agent?: string; model: string; effort?: string; answer?: string; stopReason?: string; tokens?: Tokens }
   /** The text a step said, for a runtime that logs it apart from the step: the last one before a turn ends is its answer. */
   | { t: 'said'; agent?: string; text: string }
   | { t: 'turn.ended'; agent?: string; reason: string; answer?: string }
@@ -62,9 +64,10 @@ export type Neutral =
   | { t: 'turn.stopped'; agent?: string; wakes: boolean }
   /**
    * How the call reads in words is the runtime's `ToolFormat`, derived where it is drawn. `askable`: the runtime may
-   * ask about it with no check saying so first (Codex's sandbox decides as the call runs).
+   * ask about it with no check saying so first (Codex's sandbox decides as the call runs). `folder`: the folder the
+   * runtime resolves the call's relative paths against, as it names it (Codex's hook `cwd`, its realpath).
    */
-  | { t: 'tool.call'; agent?: string; id: string; tool: string; input: Record<string, unknown>; askable?: true }
+  | { t: 'tool.call'; agent?: string; id: string; tool: string; input: Record<string, unknown>; askable?: true; folder?: string }
   | { t: 'tool.started'; agent?: string }
   | { t: 'tool.checked'; id: string; result: Record<string, unknown> }
   | { t: 'tool.result'; agent?: string; id: string; deny?: unknown; isError?: unknown }
@@ -79,6 +82,7 @@ export type Neutral =
   | { t: 'permission.requested'; agent?: string; kind: AskKind; queued?: true; call?: string; request?: string; asked?: { tool: string; input: Record<string, unknown> } }
   /** A permission check that may be resolved automatically. Only a dialog makes it an ask. */
   | { t: 'permission.review'; request: string }
+  /** The runtime showed the dialog of the oldest permission check still under review (`permission.review`). */
   | { t: 'ask.shown' }
   /** The user answered an ask: `once`, `always`, `reject`, or a question's answer (`answered`); `request`, which one. */
   | { t: 'permission.answered'; agent?: string; reply: string; request?: string }
@@ -138,13 +142,24 @@ export type ToolFormat = {
 }
 
 /**
+ * A composer as its screen draws it: its text, rows joined with nothing between, and the highest number of the image
+ * attachments it shows (0 for none), which grows with each image the runtime takes, whatever scrolled out of view.
+ */
+export type Composer = { text: string; image: number }
+
+/** A runtime's composer read off its screen, `undefined` where the screen doesn't draw it. */
+export type ComposerRead = (grid: ScreenGrid) => Composer | undefined
+
+/**
  * A runtime as the bridge reads it: its log, its tool calls in words, a tool call as the ask about it
- * (`askCall`, read from its own input fields, `undefined` for a question or plan whose input doesn't hold one), and its
- * dialogs, answered by keys, for a runtime the tower answers them on.
+ * (`askCall`, read from its own input fields, `undefined` for a question or plan whose input doesn't hold one), its
+ * dialogs, answered by keys, for a runtime the tower answers them on, and its composer read off the screen
+ * (`undefined` where it isn't drawn), for a runtime that takes a pasted image after the keys that follow it.
  */
 export type RuntimeReader = {
   normalizer: (header: SessionHeader) => Normalizer
   tools: (header: SessionHeader) => ToolFormat
   askCall: (tool: string, input: Record<string, unknown>) => AskCall | undefined
   asks?: AskTable
+  composer?: ComposerRead
 }

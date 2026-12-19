@@ -62,20 +62,24 @@ const COMPOSER = 'AskCodextodoanything'
 
 /**
  * What Codex's terminal writes as its state changes, by the program status protocol (OSC 7501, `ESC ] 7501 ;
- * state=<state>:app=codex ST`). Each is read within one output event: an escape the terminal's reads cut in two is
- * missed.
+ * state=<state>:app=codex ST`). Each is read within one output event, which the log's readers hand whole an escape
+ * the terminal's reads cut in two (`statedLines`).
  */
 export const STATE = '\x1b]7501;state='
 
-/** The state Codex's work fails in: missed, the session reads as working until its next event. */
+/** The state Codex's work fails in. */
 const FAILED = `${STATE}error:app=codex`
 
 /**
- * Codex can settle a PermissionRequest automatically. Only a blocked state after the
- * hook shows a dialog. The next state closes it, even when the allowed call runs for minutes. A queued
- * question has no such states. A missed close leaves the ask to its call's end.
+ * Codex can settle a PermissionRequest automatically. Only a blocked state naming a permission (`kind=permission`),
+ * after the hook, shows its dialog; a question's dialog is its call's own ask. The next state that isn't blocked closes
+ * the dialog, even when the allowed call runs for minutes. A queued question has no such states. A missed close leaves
+ * the ask to its call's end.
  */
-const DIALOG = /\x1b\]7501;state=([a-z]+):app=codex/g
+const DIALOG = /\x1b\]7501;state=([a-z]+):app=codex(?::kind=([a-z]+))?/g
+
+const dialogOf = ([, state, kind]: RegExpMatchArray): Happening[] =>
+  state !== 'blocked' ? [{ t: 'ask.closed' }] : kind === 'permission' ? [{ t: 'ask.shown' }] : []
 
 type Usage = { input_tokens: number; cached_input_tokens: number; cache_write_input_tokens: number; output_tokens: number }
 
@@ -83,11 +87,12 @@ type Usage = { input_tokens: number; cached_input_tokens: number; cache_write_in
 const tokensOf = (u: Usage): Tokens => ({ input: u.input_tokens - u.cached_input_tokens, output: u.output_tokens, cacheRead: u.cached_input_tokens, cacheWrite: u.cache_write_input_tokens })
 
 /**
- * What a permission asks about, as the call it holds would end with it: its tool and its input without the
- * `description` Codex adds to the request. Its dialog closing answers it, else its call's end.
+ * What a permission asks about, as the call it holds would end with it: its tool and its input without what Codex adds
+ * to the request, a `description` and, since 0.179.0, the `sandbox_permissions` it asks for (`require_escalated`). Its
+ * dialog closing answers it, else its call's end.
  */
 const calledOf = (input: unknown): Record<string, unknown> => {
-  const { description: _, ...called } = input as Record<string, unknown>
+  const { description: _, sandbox_permissions: __, ...called } = input as Record<string, unknown>
   return called
 }
 
@@ -118,7 +123,7 @@ const happeningsOf = (hook: ModEvent): Happening[] => {
           ...queuedCalls(hook).flatMap(({ id, input }): Happening[] => [{ t: 'tool.call', id, tool: QUEUED_TOOL, input }, { t: 'permission.requested', kind: 'question', queued: true, call: id, request: id }]),
         ]
       }
-      const call = { t: 'tool.call', id: String(hook.tool_use_id), tool: String(hook.tool_name), input: hook.tool_input as Record<string, unknown> } as const
+      const call = { t: 'tool.call', id: String(hook.tool_use_id), tool: String(hook.tool_name), input: hook.tool_input as Record<string, unknown>, ...(typeof hook.cwd === 'string' && { folder: hook.cwd }) } as const
       return hook.tool_name === QUESTION_TOOL
         ? [call, { t: 'tool.started' }, { t: 'permission.requested', kind: 'question', call: String(hook.tool_use_id) }]
         : [{ ...call, askable: true }, { t: 'tool.started' }]
@@ -151,7 +156,7 @@ const happeningsOf = (hook: ModEvent): Happening[] => {
  */
 const outputOf = (output: string): Happening[] => [
   ...(screenText(output).includes(COMPOSER) ? [{ t: 'composer.drawn' } as const] : []),
-  ...Array.from(output.matchAll(DIALOG), ([, state]) => ({ t: state === 'blocked' ? 'ask.shown' : 'ask.closed' }) as const),
+  ...Array.from(output.matchAll(DIALOG)).flatMap(dialogOf),
   ...(output.includes(FAILED) ? [{ t: 'turn.ended', reason: 'error' } as const] : []),
 ]
 
@@ -206,8 +211,17 @@ type CodexQuestion = { id: string; header?: string; question: string; options: {
 
 const TOUCHES = [['command', 'command']] as const
 
-/** A Codex tool call as the ask about it. */
+const PATCH_TOOL = 'apply_patch'
+
+/** The headers of a patch that name a file: one it adds, updates or deletes, and where an update moves it to. */
+const PATCH_FILE = /^\*\*\* (?:Add File|Update File|Delete File|Move to): (.*)$/
+
+/** The files a patch names, in its order, each as its header writes it. */
+export const patchFiles = (patch: string): string[] => patch.split('\n').flatMap((line) => PATCH_FILE.exec(line)?.[1] ?? [])
+
+/** A Codex tool call as the ask about it: a patch's with the files it names. */
 export const codexAskCall = (tool: string, input: Record<string, unknown>): AskCall | undefined => {
+  if (tool === PATCH_TOOL && typeof input.command === 'string') return { ...permissionAsk(tool, input, TOUCHES), files: patchFiles(input.command) }
   if (tool === QUEUED_TOOL) return { t: 'question', questions: (input.questions as QueuedQuestion[]).map((q) => ({ text: q.title, options: (q.options ?? []).map((label) => ({ label })), many: false, typed: true })) }
   return tool !== QUESTION_TOOL
     ? permissionAsk(tool, input, TOUCHES)

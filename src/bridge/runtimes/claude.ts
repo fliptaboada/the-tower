@@ -5,6 +5,7 @@
 import type { ClaudeHookInput, LogEvent, ModEvent, SessionHeader } from '../../shared/model.ts'
 import { askOption, listsQuestions, permissionAsk, withWrites, type AskCall, type WritesFields } from '../asks.ts'
 import { claudeAsks } from './claude-asks.ts'
+import { readClaudeComposer } from './claude-composer.ts'
 import { towerFactOf, type AskKind, type Happening, type Normalizer, type RuntimeReader, type ToolFormat } from '../events.ts'
 import type { RateLimit, Tokens } from '../facts.ts'
 
@@ -140,11 +141,12 @@ const happeningOf = (hook: Hook): Happening => {
     case 'turn.start':
       return { t: 'turn.started', ...agent }
     case 'turn.step': {
-      const { answer, usage } = hook.result as { answer?: string; usage?: Usage }
+      const { answer, usage, stopReason } = hook.result as { answer?: string; usage?: Usage; stopReason?: string | null }
       return {
         t: 'turn.step', ...agent, model: String(hook.model),
         ...(hook.effort !== undefined && { effort: hook.effort as string }),
         ...(answer !== undefined && { answer }),
+        ...(typeof stopReason === 'string' && { stopReason }),
         ...(usage && { tokens: tokensOf(usage) }),
       }
     }
@@ -239,4 +241,4 @@ export const claudeAskCall = (tool: string, input: Record<string, unknown>): Ask
   }
 }
 
-export const claude: RuntimeReader = { normalizer: normalizeClaude, tools: claudeTools, askCall: claudeAskCall, asks: claudeAsks }
+export const claude: RuntimeReader = { normalizer: normalizeClaude, tools: claudeTools, askCall: claudeAskCall, asks: claudeAsks, composer: readClaudeComposer }
