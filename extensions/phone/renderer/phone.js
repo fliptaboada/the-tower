@@ -14,20 +14,20 @@
 import '/lib-ui/drawer.js'
 import '/lib-ui/popover.js'
 import '/lib-ui/toolbar.js'
-import { callOf, can, cardSubject, runVerb, sentHome, shownSubject, subjectAt } from '/lib/board.js'
+import { callOf, can, cardSubject, parentOf as subjectParent, runVerb, sentHome, shownSubject, subjectAt } from '/lib/board.js'
 import { answerCss, answerIn, refusalSaid } from '/lib/answer.js'
 import { archivedCard, archivesMoved, archiveWant, lampOf, sendHomeAsk, shelfKind, shownTitle, statusWord, verbLabel, wordsOf } from '/lib/cards.js'
 import { closableNoticer, toaster, toastsCss, watchTips } from '/lib/chrome.js'
 import { clientOf } from '/lib/client.js'
 import { placeIn, pushOnLinks } from '/lib/history.js'
-import { actionRegion, actionWords, addedActions, busOf, declaredLayout, isCommand, layoutKey, layoutOf, offeredIn, ordered, pickView, regionsOf, runActionOn, runCommandWith, usableConfigLayout, viewsOf } from '/lib/layout.js'
+import { actionId, actionRegion, actionWords, addedActions, busOf, declaredLayout, dialogLabel, isCommand, layoutKey, layoutOf, offeredIn, ordered, pickView, regionsOf, runActionOn, runCommandWith, usableConfigLayout, viewsOf } from '/lib/layout.js'
 import { failureOf, heldHandlers, loop, noReads, reading, valueOf } from '/lib/machine.js'
 import { markdownCss } from '/lib/markdown.js'
 import { closedIn, spawnIn, spawnSource } from '/lib/spawn.js'
 import { allFloorsRow, componentsLayer, copyTelling, floorPickCss, floorPickHtml, floorRows, floorSheet, ICON, itemListCss, morphPanel, mountItemList, panelsCss, viewHost, writeSince } from '/lib/view.js'
 import { esc } from '/lib/words.js'
 import { clearAsk, inboxHtml, inboxLine, TERMINAL } from './inbox.js'
-import { confirmHtml, menuHtml, phoneMenu, shownMenu, workerMenu } from './menu.js'
+import { addedMenu, confirmHtml, menuHtml, phoneMenu, workerMenu } from './menu.js'
 import { collectionRows, docHash, libraryHtml, listHash, listOfDoc, neighbours, rowHash, shelfRows, viewHash } from './library.js'
 import { goneRowsHtml, needsLook, onDuty, workersHtml, workersLine } from './workers.js'
 
@@ -107,6 +107,11 @@ const declared = /** @type {Renderer} */ ((await tower.get('renderers')).rendere
 const SCREEN = /** @type {Region} */ ((declared.regions ?? []).find((r) => r.id === 'board.main'))
 /** The region a worker's screens are, its segments: its Brief first, and every other view on its card the layout keeps. */
 const PANES = /** @type {Region} */ ((declared.regions ?? []).find((r) => r.id === 'card.panes'))
+/** The region over the screen: a view display asks for there, drawn in a tall sheet. */
+const DIALOG = /** @type {Region} */ ((declared.regions ?? []).find((r) => r.id === 'board.dialog'))
+/** The worker's ⋯ sheet, and a shown document's: what extensions offer on each, above the phone's own entries. */
+const CARD_HEAD = /** @type {Region} */ ((declared.regions ?? []).find((r) => r.id === 'card.head'))
+const SHOWN_HEAD = /** @type {Region} */ ((declared.regions ?? []).find((r) => r.id === 'shown.head'))
 const LAYOUT_KEY = layoutKey('phone')
 const CONFIG_LAYOUT = usableConfigLayout(declared)
 /** @type {Layout | undefined} */
@@ -254,11 +259,18 @@ const hrefOf = (at) => {
  */
 const afterClose = (fn) => (closing ? void arrivals.push(fn) : fn())
 
-/** Displays a subject on its screen; one the phone has no screen for is said so. @param {Subject | string} subject @param {DisplayOpts} [opts] */
+/**
+ * Displays a subject: in the sheet over the screen, where `opts` names a view the sheet offers on it or a subject it is
+ * of; else on its screen, the sheet closed first. One the phone has no screen for is said so.
+ * @param {Subject | string} subject @param {DisplayOpts} [opts]
+ */
 const display = (subject, opts) =>
   afterClose(() => {
+    const over = overFor(subject, opts)
+    if (over) return void openOver(over.view, over.subject, opts?.options).catch((/** @type {Error} */ err) => toast(err.message))
     const hash = screenOf(subject, opts)
-    if (hash === undefined) toast('The phone has no screen for this: open it in the tower page.')
+    if (hash === undefined) return toast('The phone has no screen for this: open it in the tower page.')
+    if (place.entry().sheet === 'dialog') void moving(() => place.closeSheet()).then(() => place.push(hash))
     else place.push(hash)
   })
 
@@ -282,7 +294,7 @@ const goTo = (at) => {
 /** What the phone lends the commands it runs and the views it hosts. @type {CommandKit & Required<Pick<Kit, 'displays' | 'go' | 'href'>>} */
 const kit = {
   display,
-  displays: (subject, opts) => screenOf(subject, opts) !== undefined,
+  displays: (subject, opts) => overFor(subject, opts) !== undefined || screenOf(subject, opts) !== undefined,
   toast: (text, action) => toast(text, action),
   notice: (text, action) => notice(text, action, () => {}),
   confirm: (text, verb) => confirm(text, verb),
@@ -417,7 +429,7 @@ const barHtml = (r) => {
   if (r.t === 'doc' && r.view !== undefined && r.arg !== undefined) return `${BACK}${titleHtml(decodeURIComponent(r.arg.split('/').pop() ?? r.arg), '')}`
   if (s?.kind === 'shown') {
     const shown = /** @type {CardShown} */ (s.value)
-    const more = shownMenu(board(), s).length ? `<button class="more" type="button" data-menu="${esc(s.key)}" aria-label="More on ${esc(shownTitle(shown))}">${ICON.more}</button>` : ''
+    const more = addedMenu(board(), SHOWN_HEAD, layout(), s).length ? `<button class="more" type="button" data-menu="${esc(s.key)}" aria-label="More on ${esc(shownTitle(shown))}">${ICON.more}</button>` : ''
     return `${BACK}${titleHtml(shownTitle(shown), `shown by ${esc(cardOf(shown.session)?.callsign ?? 'a worker')}`, more)}`
   }
   const row = of && lists.get(of.list)?.rows.find((x) => x.key === of.row)
@@ -700,7 +712,7 @@ const drawMenu = () => {
   const s = menuShown()
   const own = place.entry().sheet === 'menu'
   if (!own && !c && !s) return void (menu.open && shut(menu))
-  morphPanel(menu.body, menuHtml(c ? workerMenu(c) : s ? shownMenu(board(), s) : phoneMenu(tower.scheme())))
+  morphPanel(menu.body, menuHtml(c ? [...addedMenu(board(), CARD_HEAD, layout(), cardSubject(c)), ...workerMenu(c)] : s ? addedMenu(board(), SHOWN_HEAD, layout(), s) : phoneMenu(tower.scheme())))
   if (menu.open) return
   menu.setAttribute('label', c ? c.callsign : s ? shownTitle(/** @type {CardShown} */ (s.value)) : 'The phone')
   delete menu.dataset.shutting
@@ -762,10 +774,25 @@ const menuAct = (act) => {
   const s = menuShown()
   if (c && act === 'send-home') return void sendHomeFrom(c)
   if (act === 'scheme') return void flipScheme()
+  const on = c ? cardSubject(c) : s
+  if (on && act.startsWith('added:')) return void moving(() => place.closeSheet()).then(() => runAdded(on, act.slice('added:'.length))).catch((/** @type {Error} */ err) => toast(err.message))
   place.closeSheet()
   if (c && act === 'copy-id') void copyTelling(c.id, 'its id', toast)
-  const action = s && addedActions(board(), s).find((a) => !isCommand(a) && `verb:${a.verb}` === act)
-  if (action && !isCommand(action)) void runVerb(action).then((reply) => toast(/** @type {{ said?: string }} */ (reply)?.said ?? actionWords(board(), action).label), (/** @type {Error} */ err) => toast(err.message))
+}
+
+/**
+ * Runs what an extension offers on `s` by its id, as its entry in a ⋯ sheet does: a destructive one once confirmed, a
+ * command with what the phone lends it, a verb said done.
+ * @param {Subject} s @param {string} id
+ */
+const runAdded = async (s, id) => {
+  const action = addedActions(board(), s).find((a) => actionId(a) === id)
+  if (!action) return toast('It no longer offers that.')
+  const words = actionWords(board(), action)
+  if (words.destructive && !(await confirm(`${words.label}?`, words.label))) return
+  if (isCommand(action)) return void (await runCommandWith(board(), action, s, kit))
+  const reply = /** @type {{ said?: string } | undefined} */ (await runVerb(action))
+  toast(reply?.said ?? words.label)
 }
 
 /**
@@ -776,6 +803,81 @@ const flipScheme = async () => {
   tower.prefs.set({ scheme: tower.scheme() === 'dark' ? 'light' : 'dark' })
   await moving(() => place.closeSheet())
   location.reload()
+}
+
+/** The sheet over the screen (`board.dialog`), an entry of its own (`dialog`): Back, a swipe down or a press outside closes it. */
+const dialogSheet = sheetDrawer('dialog-drawer')
+/** The view the sheet holds, while it holds one, on the subject of `key`. @type {{ key: string, view: string, root: HTMLElement, hosted: Hosted } | undefined} */
+let over
+
+/** A subject by key as the sheet finds it: a worker that went home too, from its floor's archive. @param {string} key */
+const overSubject = (key) => {
+  const c = key.startsWith('card:') ? cardOf(key.slice('card:'.length)) : undefined
+  return subjectOf(key) ?? (c && cardSubject(c))
+}
+
+/**
+ * Where the sheet draws the view `view` on `subject`: on it, or on the nearest subject up its chain the sheet offers
+ * that view on; nothing when it offers it on none.
+ * @param {Subject} subject @param {string} view @returns {{ view: View, subject: Subject } | undefined}
+ */
+const overAt = (subject, view) => {
+  const offered = offeredIn(viewsOf(board()), DIALOG, layout(), declared.kit ?? [], subject).find((v) => v.id === view)
+  if (offered) return { view: offered, subject }
+  const up = subjectParent(subject)
+  const above = up === undefined ? undefined : overSubject(up)
+  return above && overAt(above, view)
+}
+
+/** Where display puts `subject` in the sheet: only where `opts` names a view. @param {Subject | string} subject @param {DisplayOpts} [opts] */
+const overFor = (subject, opts) => {
+  const s = opts?.view === undefined ? undefined : typeof subject === 'string' ? overSubject(subject) : subject
+  return s && overAt(s, /** @type {string} */ (opts?.view))
+}
+
+/**
+ * Opens the sheet on `view` drawing `subject` with `options` over the layout's, taking the place of any other sheet; the
+ * view already there is kept when it is the same, and handed `options` when given.
+ * @param {View} view @param {Subject} subject @param {Record<string, unknown>} [options]
+ */
+const openOver = async (view, subject, options) => {
+  const laid = layout()[DIALOG.id]?.options?.[view.id] ?? {}
+  if (over?.view === view.id && over.key === subject.key) return void (options && over.hosted.options({ ...laid, ...options }))
+  const sheet = place.entry().sheet
+  if (sheet !== undefined && sheet !== 'dialog') await moving(() => place.closeSheet())
+  dropOver()
+  const root = Object.assign(document.createElement('div'), { className: 'view-root' })
+  dialogSheet.body.append(root)
+  dialogSheet.setAttribute('label', dialogLabel(view, subject))
+  over = { key: subject.key, view: view.id, root, hosted: hosting.mountView(view, root, subject, { scale: 'dialog', options: { ...laid, ...options } }) }
+  if (place.entry().sheet === 'dialog') draw()
+  else place.openSheet('dialog')
+}
+
+/** Closes the view the sheet holds. */
+const dropOver = () => {
+  const was = over
+  over = undefined
+  if (!was) return
+  was.hosted.close()
+  was.root.remove()
+}
+
+/**
+ * The sheet as the entry stood on names it: open on its view while the entry is its own, closed and its view with it
+ * once the entry leaves it; an entry naming a sheet that no longer stands (a reload), or whose subject left the board,
+ * is stepped off.
+ */
+const drawOver = () => {
+  const on = place.entry().sheet === 'dialog'
+  if (on && !over && !closing) return void ((closing = true), place.closeSheet())
+  if (!on || !over) return void (dialogSheet.open && shut(dialogSheet), dropOver())
+  const at = overSubject(over.key)
+  if (!at) return void (closing || ((closing = true), place.closeSheet()))
+  over.hosted.update(at)
+  if (dialogSheet.open) return
+  delete dialogSheet.dataset.shutting
+  dialogSheet.open = true
 }
 
 /** The drawer a confirm opens in. */
@@ -979,6 +1081,7 @@ function draw() {
   drawSpawn()
   drawFloors()
   drawViewSheet()
+  drawOver()
   followBarColour()
   tick()
 }

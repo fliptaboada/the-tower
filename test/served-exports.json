@@ -1846,6 +1846,9 @@
     "/lib/design.js": {
       "runtime": "generic",
       "values": {
+        "designCss": {
+          "since": "2.97"
+        },
         "documentCss": {
           "since": "2.0"
         },
@@ -1932,6 +1935,9 @@
         "drawerHtml": {
           "since": "2.71"
         },
+        "listboxHtml": {
+          "since": "2.93"
+        },
         "menuHtml": {
           "since": "2.44"
         },
@@ -1979,6 +1985,12 @@
         "DrawerSide": {
           "since": "2.71"
         },
+        "Listbox": {
+          "since": "2.93"
+        },
+        "ListboxEntry": {
+          "since": "2.93"
+        },
         "PopoverPlace": {
           "since": "2.44"
         },
@@ -1990,6 +2002,9 @@
     "/lib/extension.js": {
       "runtime": "server",
       "values": {
+        "READ_BYTES_LIMIT": {
+          "since": "2.94"
+        },
         "apiError": {
           "since": "2.0"
         },
@@ -2057,6 +2072,9 @@
         },
         "RateLimitsReading": {
           "since": "2.0"
+        },
+        "ReadBytes": {
+          "since": "2.94"
         },
         "Reduce": {
           "since": "2.0"
@@ -2321,6 +2339,10 @@
         },
         "declaredLayout": {
           "since": "2.0"
+        },
+        "dialogLabel": {
+          "since": "2.101",
+          "stability": "provisional"
         },
         "displayed": {
           "since": "2.0",
@@ -2663,6 +2685,70 @@
         }
       },
       "types": {}
+    },
+    "/lib/modules.js": {
+      "runtime": "server",
+      "values": {
+        "bare": {
+          "since": "2.98"
+        },
+        "bundleGraph": {
+          "since": "2.98"
+        },
+        "entity": {
+          "since": "2.98"
+        },
+        "importsOf": {
+          "since": "2.98"
+        },
+        "isModule": {
+          "since": "2.98"
+        },
+        "mapped": {
+          "since": "2.98"
+        },
+        "moduleEntries": {
+          "since": "2.98"
+        },
+        "moduleScripts": {
+          "since": "2.98"
+        },
+        "scriptSafe": {
+          "since": "2.98"
+        },
+        "tagsOf": {
+          "since": "2.98"
+        }
+      },
+      "types": {
+        "Body": {
+          "since": "2.98"
+        },
+        "Left": {
+          "since": "2.98"
+        },
+        "ModuleEntry": {
+          "since": "2.98"
+        },
+        "ModuleGraph": {
+          "since": "2.98"
+        },
+        "ModulePlace": {
+          "since": "2.98"
+        },
+        "ModuleSource": {
+          "since": "2.98"
+        },
+        "Tag": {
+          "since": "2.98"
+        },
+        "Unresolved": {
+          "since": "2.98"
+        },
+        "Where": {
+          "since": "2.98"
+        }
+      }
     },
     "/lib/morph.js": {
       "runtime": "browser",
@@ -3039,10 +3125,6 @@
         },
         "Spawning": {
           "since": "2.0",
-          "stability": "provisional"
-        },
-        "Where": {
-          "since": "2.90",
           "stability": "provisional"
         }
       }
@@ -3776,6 +3858,50 @@
           },
           "opened": {
             "since": "2.77"
+          }
+        },
+        "states": {}
+      }
+    },
+    "/lib-ui/listbox.js": {
+      "tower-listbox": {
+        "attributes": {
+          "disabled": {
+            "since": "2.93"
+          },
+          "label": {
+            "since": "2.93"
+          },
+          "multiple": {
+            "since": "2.93"
+          },
+          "options": {
+            "since": "2.93"
+          },
+          "value": {
+            "since": "2.93"
+          }
+        },
+        "properties": {
+          "api": {
+            "since": "2.93"
+          },
+          "focusOn": {
+            "since": "2.93"
+          },
+          "reveal": {
+            "since": "2.93"
+          },
+          "value": {
+            "since": "2.93"
+          }
+        },
+        "events": {
+          "highlight": {
+            "since": "2.93"
+          },
+          "valuechange": {
+            "since": "2.93"
           }
         },
         "states": {}

@@ -54,6 +54,7 @@ export {
   /** @provisional */ locationOf,
   /** @provisional */ offeredIn,
   /** @provisional */ openable,
+  /** @provisional */ dialogLabel,
   /** @provisional */ ordered,
   /** @provisional */ paneShows,
   /** @provisional */ pickView,

@@ -13,7 +13,7 @@ import type { Restored } from './launch.ts'
  * a read, a stream. The major moves, and the minor returns to 0, when a change breaks a renderer: a rename, a removal, a
  * changed meaning; the release's notes say why.
  */
-export const API_VERSION = '2.92'
+export const API_VERSION = '2.102'
 
 const id = z.string().min(1)
 
@@ -274,7 +274,7 @@ export const VERBS = {
         by: actor('named in the session\'s log as `tower.keys`, as the keys it types are.'),
       })
       .describe(
-        "Answer what a worker asks, by keys into its dialog, as its user would at its terminal: each key is chosen by reading its screen again, and the key that sends the answer is pressed only once the screen shows the answer picked and the worker still waits on `call`. Refused, with what was typed undone (never by Esc, which answers): `moved` when it no longer waits on `call`, `not_shown` when its screen doesn't draw the dialog in full (widen its terminal), `no_option` when the dialog offers no option the answer names (the message says which it offers), `not_offered` for an answer its runtime can't give by keys (a reason with an opencode denial), `mismatch` when the screen doesn't come to show the answer. @since 2.63",
+        "Answer what a worker asks, by keys into its dialog, as its user would at its terminal: each key is chosen by reading its screen again, and the key that sends the answer is pressed only once the screen shows the answer picked and the worker still waits on `call`. Refused, with what was typed undone (never by Esc, which answers): `moved` when it no longer waits on `call`, `not_shown` when its screen doesn't draw the dialog in full (widen its terminal), `no_option` when the dialog offers no option the answer names (the message says which it offers), `not_offered` for an answer its runtime can't give by keys (a reason with an opencode denial), `mismatch` when the screen doesn't come to show the answer, or when the permission dialog on screen isn't about the command the ask names (Codex's, @since 2.99) or the files its edits name (Codex's `apply_patch`: every one of the ask's `files`, in order, a relative one resolved against the worker's folder; refused too while another permission check is pending, @since 2.100). @since 2.63",
       ),
     reply: ok,
   },
@@ -603,7 +603,8 @@ export const TRANSPORT = {
 /** `not_at_prompt`, `composer_holds`, `moved`: why a prompt was not submitted (`submit/at-prompt`). @since 1.134. `not_plain`: its text opens as a command. @since 1.136 */
 /** `changed`: the config's value at the key is no longer the `was` the caller read (`config/set`, `config/remove`): read it again. @since 1.147 */
 /** `not_shown`, `no_option`, `not_offered`, `mismatch`: why an ask was not answered (`ask/answer`, `ask/trust`). @since 2.63 */
-export const ERROR_CODES = ['invalid', 'not_found', 'refused', 'unavailable', 'exists', 'would_lose', 'lost', 'offline', 'worktree_failed', 'config', 'limited', 'internal', 'not_at_prompt', 'composer_holds', 'moved', 'not_plain', 'changed', 'not_shown', 'no_option', 'not_offered', 'mismatch'] as const
+/** `not_attached`: the runtime did not take an image pasted in the prompt, which waits unsent in its composer (`submit`, `submit/at-prompt`). @since 2.102 */
+export const ERROR_CODES = ['invalid', 'not_found', 'refused', 'unavailable', 'exists', 'would_lose', 'lost', 'offline', 'worktree_failed', 'config', 'limited', 'internal', 'not_at_prompt', 'composer_holds', 'moved', 'not_plain', 'changed', 'not_shown', 'no_option', 'not_offered', 'mismatch', 'not_attached'] as const
 /** An error's shape, checked: its type is what the API answers, branch on `code`, show `message`. */
 export const ApiError = z.object({ t: z.literal('error'), code: z.enum(ERROR_CODES), message: z.string() })
 
@@ -633,6 +634,7 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   no_option: 409,
   not_offered: 409,
   mismatch: 409,
+  not_attached: 409,
 }
 
 /** An error as the API answers it. */

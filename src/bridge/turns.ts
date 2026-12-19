@@ -1,7 +1,7 @@
 import type { SessionLog } from '../shared/model.ts'
 import type { Happening, ToolFormat } from './events.ts'
 import { askCallOf, readableEvents, toolFormatOf } from './normalize.ts'
-import type { AskCall } from './asks.ts'
+import { withFilesIn, type AskCall } from './asks.ts'
 import { chainsOf, continuations, lineage, namer, resumes, threads, type Chains, type SessionRef, type Thread } from './chains.ts'
 import { USER_ORIGINS, type Conversation } from './conversation.ts'
 import { digestOf, type Session, type Shown } from './facts.ts'
@@ -112,7 +112,7 @@ type LineOf = ToolFormat['line']
 
 /**
  * A turn's steps from its work: a step's words come before the calls it made, which Claude logs first since they run
- * while it streams; the turn's answer, its last words, is left out. A turn that ended aborted (an Esc, a denial)
+ * while it streams, or after the step when a call waits for another to end; the turn's answer, its last words, is left out. A turn that ended aborted (an Esc, a denial)
  * abandoned the calls it left running, for a runtime that names none as it interrupts (Codex). A message to another worker is a `sent` step and
  * its `SendMessage` call is not drawn again; one to a subagent is the call, its address no worker's.
  */
@@ -135,8 +135,10 @@ const stepsOf = ({ work, answer }: Opened, agents: Agents, lineOf: LineOf): Step
         return pending.length ? { done, pending: [...pending, shown] } : { done: [...done, shown], pending }
       }
       case 'turn.step': {
-        const text = happening.answer
-        return { done: [...done, ...(text ? [{ t: 'text' as const, at, text }] : []), ...pending], pending: [] }
+        const text = happening.answer ? [{ t: 'text' as const, at, text: happening.answer }] : []
+        // A step that stopped for anything but tool calls asked for none: what is pending is an earlier step's, its calls run after that step ended.
+        const callsNone = happening.stopReason !== undefined && happening.stopReason !== 'tool_use'
+        return { done: callsNone ? [...done, ...pending, ...text] : [...done, ...text, ...pending], pending: [] }
       }
       case 'said':
         return { done: [...done, ...pending, ...(happening.text ? [{ t: 'text' as const, at, text: happening.text }] : [])], pending: [] }
@@ -239,7 +241,8 @@ export const toolCallOf = (log: SessionLog, id: string): ToolCall | undefined =>
   readableEvents(log).reduce<ToolCall | undefined>((call, [, code, happening]) => {
     if (code !== 'e' || !happening.t.startsWith('tool.') || !('id' in happening) || happening.id !== id) return call
     if (happening.t === 'tool.call') {
-      const ask = askCallOf(log.header, happening.tool, happening.input)
+      const read = askCallOf(log.header, happening.tool, happening.input)
+      const ask = read && happening.folder !== undefined ? withFilesIn(read, happening.folder) : read
       return { tool: happening.tool, input: happening.input, ...(ask && { ask }), outcome: 'running' }
     }
     if (!call) return call

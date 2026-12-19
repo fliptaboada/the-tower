@@ -58,6 +58,9 @@ const SESSION = '20261004-210927-2c96'
 /** A worker with a saved conversation in the hub's main checkout, whose work a reviewer can be hired on. */
 const LAB_AUTHOR = '20261004-211500-a7e1'
 const SHOWN = path.join(HUB, 'report', 'index.html')
+/** A worker that showed a markdown report among links and a FIFO, and an html page beside a link out of its folder. */
+const REPORTER = '20261004-212000-5d3b'
+const NOTES = path.join(ROOT, 'notes')
 const FIXTURES = path.join(REPO, 'test', 'fixtures', 'extensions')
 /** The extensions run from copies in the root, so a test edits their code. */
 const EXTENSIONS = path.join(ROOT, 'extensions')
@@ -253,7 +256,29 @@ function seed(port: number) {
     [0.4, 'x', { exitCode: 0 }],
   ]
   writeFileSync(path.join(ROOT, 'sessions', `${LAB_AUTHOR}.jsonl`), authored.map((line) => JSON.stringify(line)).join('\n') + '\n')
+  seedNotes(header)
   writeConfig(port)
+}
+
+/** The notes a worker showed: a report and a page, beside links that stay in their folder and links that leave it. */
+function seedNotes(header: { cwd: string; argv: string[]; cols: number; rows: number }) {
+  for (const dir of [path.join(NOTES, 'img'), path.join(NOTES, '.hidden'), path.join(NOTES, 'page')]) mkdirSync(dir, { recursive: true })
+  writeFileSync(path.join(ROOT, 'secret.txt'), 'not for the tower')
+  writeFileSync(path.join(NOTES, 'report.md'), '# Report\n\n![in](img/in.png)\n')
+  writeFileSync(path.join(NOTES, 'img', 'in.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47]))
+  writeFileSync(path.join(NOTES, '.hidden', 'key.png'), 'hidden')
+  symlinkSync(path.join(NOTES, 'img', 'in.png'), path.join(NOTES, 'linked.png'))
+  symlinkSync(path.join(ROOT, 'secret.txt'), path.join(NOTES, 'out.png'))
+  symlinkSync(path.join(NOTES, '.hidden', 'key.png'), path.join(NOTES, 'hid.png'))
+  execFileSync('mkfifo', [path.join(NOTES, 'pipe.png'), path.join(NOTES, 'pipe.md')])
+  writeFileSync(path.join(NOTES, 'page', 'index.html'), '<!doctype html><title>page</title>')
+  symlinkSync(path.join(ROOT, 'secret.txt'), path.join(NOTES, 'page', 'asset.png'))
+  mkdirSync(path.join(ROOT, 'elsewhere'))
+  writeFileSync(path.join(ROOT, 'elsewhere', 'moved.md'), '# Elsewhere\n')
+  symlinkSync(path.join(ROOT, 'elsewhere'), path.join(NOTES, 'swapped'))
+  const shown = ['report.md', 'pipe.md', 'page/index.html', 'swapped/moved.md'].map((file, i) => [0.1 + i / 10, 'h', { hook_event_name: 'tower.show', kind: 'file', target: path.join(NOTES, file) }])
+  const lines = [{ ...header, id: REPORTER, startedAt: Date.now() - 20_000 }, ...shown, [0.6, 'x', { exitCode: 0 }]]
+  writeFileSync(path.join(ROOT, 'sessions', `${REPORTER}.jsonl`), lines.map((line) => JSON.stringify(line)).join('\n') + '\n')
 }
 
 function writeConfig(port: number) {
@@ -913,6 +938,7 @@ test('server: an extension the config adds is started as x:<cap>, after the core
     ],
     reads: [
       { path: 'page/<project>/<file...>', scope: 'project', description: 'A page of its own, below its pages folder.' },
+      { path: 'stamp/<project>', scope: 'project', description: "Bytes it makes: the floor's name between two markers." },
       { path: 'beats/<project>', scope: 'project', description: 'How often it beats on the floor, and the word it beats with.' },
       { path: 'kept/<project>', scope: 'project', description: "What it keeps on the floor as the tower folds it: its beats stream reduced, its items parsed, and a session's beat facts." },
     ],
@@ -1048,14 +1074,16 @@ test("server: an extension's verb is called for the caller the CLI's headers cla
   assert.equal(errorCode(await post('pulse/nothing', {})), 'not_found')
 })
 
-test("server: an extension's ctx.read of a core read answers as over HTTP: a text file's text as written", async () => {
+test("server: an extension's ctx.read of a core read answers as over HTTP: a text file's text as written, any other file's bytes", async () => {
   const peek = async (read: string, params: Record<string, string>) => {
     const answered = await post('pulse/peek', { read, params })
     assert.equal(answered.status, 200, answered.body)
     return (JSON.parse(answered.body) as { answer: unknown }).answer
   }
   assert.equal(await peek('tower/shelf/<project>/<n>/<file>', { project: 'lab', n: '0', file: 'report/index.html' }), readFileSync(SHOWN, 'utf8'), 'an html shelf file, unframed')
-  assert.equal((await peek('tower/shelf/<project>/<n>/<file>', { project: 'lab', n: '0', file: 'report/chart.png' }) as { code: string }).code, 'invalid', 'a file that is no text, whose bytes are left to HTTP')
+  // The verb's reply is JSON, which writes a Uint8Array as an object of its bytes by index.
+  const png = await peek('tower/shelf/<project>/<n>/<file>', { project: 'lab', n: '0', file: 'report/chart.png' }) as { t: string; type: string; bytes: Record<string, number> }
+  assert.deepEqual({ t: png.t, type: png.type, bytes: Object.values(png.bytes) }, { t: 'bytes', type: 'image/png', bytes: [0x89, 0x50, 0x4e, 0x47] }, 'a file that is no text, as its bytes')
 })
 
 test("server: an extension's read answers by its path, and its deprecated verb says so in RFC 9745's headers", async () => {
@@ -1078,6 +1106,14 @@ test("server: an extension's read that serves a file serves the path its handler
   assert.equal(errorCode(await get('/pulse/page/lab/..%2Fserver.ts')), 'refused')
   assert.equal(errorCode(await get('/pulse/page/lab/gone.html')), 'not_found')
   assert.equal(errorCode(await get('/pulse/page/lab')), 'not_found', 'a rest param takes one segment at least')
+})
+
+test("server: an extension's read that serves bytes sends the bytes its handler made, with their type, sandboxed", async () => {
+  const res = await fetch(`${base}/pulse/stamp/lab`)
+  assert.equal(res.status, 200)
+  assert.deepEqual([res.headers.get('content-type'), res.headers.get('content-security-policy')?.startsWith('sandbox')], ['application/x-pulse', true])
+  assert.deepEqual([...new Uint8Array(await res.arrayBuffer())], [0, 0x6c, 0x61, 0x62, 0xff])
+  assert.equal(JSON.parse((await get('/schema')).body).reads['pulse/stamp/<project>'].kind, 'bytes')
 })
 
 test('server: an extension reaches only the core and what it declares', async () => {
@@ -1606,9 +1642,106 @@ test('server: a body declared past 28 MB is refused as invalid', async () => {
   assert.equal(errorCode(reply), 'invalid')
 })
 
+/** A stream on its own `/mux` connection: each message it sends, awaited in order, and its close. */
+const muxStream = async (stream: string) => {
+  const said: unknown[] = []
+  let wake = () => {}
+  let mux: string | undefined
+  let close = () => {}
+  const opened = new Promise<void>((resolve, reject) => {
+    const req = http.get(`${base}/mux`, { agent: false }, (res) => {
+      let text = ''
+      res.setEncoding('utf8').on('data', (chunk) => {
+        text += chunk
+        for (let line = /^data: (.*)\n/m.exec(text); line; line = /^data: (.*)\n/m.exec(text)) {
+          text = text.slice(line.index + line[0].length)
+          const event = JSON.parse(line[1]) as { id?: string; key?: string; data?: unknown }
+          if (mux === undefined && event.id) (mux = event.id, resolve())
+          else if (event.key === 'v') (said.push(event.data), wake())
+        }
+      })
+    })
+    req.on('error', reject)
+    close = () => req.destroy()
+  })
+  await opened
+  assert.equal((await post('mux/watch', { mux, key: 'v', path: stream })).status, 200)
+  const next = async (ms = 5000): Promise<unknown> => {
+    const deadline = Date.now() + ms
+    while (!said.length && Date.now() < deadline) await new Promise<void>((resolve) => ((wake = resolve), setTimeout(resolve, 50)))
+    assert.ok(said.length, `${stream} said nothing in ${ms} ms`)
+    return said.shift()
+  }
+  return { next, close: () => close() }
+}
+
+test('server: a shown page draws again when a module bundled into it changes, is deleted, is written back, or loses its folder', async () => {
+  const dir = path.join(NOTES, 'page', 'live')
+  mkdirSync(path.join(dir, 'lib'), { recursive: true })
+  writeFileSync(path.join(dir, 'lib', 'deep.js'), 'export const d = 1')
+  writeFileSync(path.join(dir, 'index.html'), '<!doctype html><script type="module" src="main.js"></script>')
+  writeFileSync(path.join(dir, 'main.js'), 'import { n } from "./store.js"\nimport { d } from "./lib/deep.js"\nwindow.n = n + d')
+  writeFileSync(path.join(dir, 'store.js'), 'export const n = 1')
+  const versions = await muxStream(`version/shown/${REPORTER}${path.join(dir, 'index.html')}`)
+  try {
+    const at = (msg: unknown) => (msg as { t: string; modifiedAt: number | null }).modifiedAt
+    const first = at(await versions.next())
+    assert.equal(typeof first, 'number')
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    writeFileSync(path.join(dir, 'store.js'), 'export const n = 2')
+    const edited = at(await versions.next())
+    assert.ok(edited! > first!, 'an edit to a module two files down is a version')
+    rmSync(path.join(dir, 'store.js'))
+    const left = at(await versions.next())
+    assert.ok(left! < edited!, 'a deleted module leaves the latest of the rest')
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    writeFileSync(path.join(dir, 'store.js'), 'export const n = 3')
+    const back = at(await versions.next())
+    assert.ok(back! > edited!, 'a module written back is a version: its path is still watched')
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    writeFileSync(path.join(dir, 'index.html'), '<!doctype html><script type="module" src="main.js"></script>\n')
+    const touched = at(await versions.next())
+    rmSync(path.join(dir, 'store.js'))
+    assert.notEqual(at(await versions.next()), touched, 'a module older than the page deleted is a version, by a time not said last')
+    writeFileSync(path.join(dir, 'store.js'), 'export const n = 4')
+    await versions.next()
+    rmSync(path.join(dir, 'lib'), { recursive: true })
+    const folderGone = await versions.next() as { t: string }
+    assert.equal(folderGone.t, 'version', 'a module\'s folder removed is a change, not an error of the page')
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    mkdirSync(path.join(dir, 'lib'))
+    writeFileSync(path.join(dir, 'lib', 'deep.js'), 'export const d = 2')
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    writeFileSync(path.join(dir, 'store.js'), 'export const n = 5')
+    assert.equal((await versions.next() as { t: string }).t, 'version', 'the next change to the page follows the module again')
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    writeFileSync(path.join(dir, 'lib', 'deep.js'), 'export const d = 3')
+    assert.equal((await versions.next() as { t: string }).t, 'version', 'the module back in its folder is watched again')
+  } finally {
+    versions.close()
+  }
+})
+
 test('server: no hidden file is served below a shown page or a renderer', async () => {
   assert.equal(errorCode(await get(`/shown/${SESSION}${path.join(HUB, 'report', '.secret')}`)), 'not_found')
   assert.equal(errorCode(await get('/r/plain/.secret')), 'not_found')
+})
+
+test("server: a shown report pulls in regular files of its own real folder alone; a shown page follows its links", async () => {
+  const shown = (file: string) => get(`/shown/${REPORTER}${path.join(NOTES, file)}`)
+  assert.equal((await shown('img/in.png')).status, 200)
+  assert.equal((await shown('linked.png')).status, 200, 'a link that stays in the folder')
+  const out = await shown('out.png')
+  assert.equal(errorCode(out), 'refused', 'a link out of the folder')
+  assert.match(out.body, /secret\.txt/, 'the refusal says where the link leads')
+  assert.equal(errorCode(await shown('hid.png')), 'refused', 'a link into a hidden folder')
+  assert.equal(errorCode(await shown('pipe.png')), 'refused', 'a FIFO beside the report')
+  assert.equal(errorCode(await shown('pipe.md')), 'refused', 'a shown FIFO')
+  assert.equal(errorCode(await shown('swapped/moved.md')), 'refused', 'a shown file whose folder became a link')
+  assert.equal(errorCode(await shown('gone.png')), 'not_found')
+  assert.equal((await shown('page/asset.png')).body, 'not for the tower', "a page's link is followed")
+  const titles = JSON.parse((await get(`/titles/shown/${REPORTER}`)).body) as Reads['titles/shown/<id>']
+  assert.match((titles.find((t) => t.id === path.join(NOTES, 'pipe.md')) as { refused: string }).refused, /FIFO/)
 })
 
 

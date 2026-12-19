@@ -14,7 +14,7 @@ import { nativeKeys, nativeReader, windowKeys } from './keys.ts'
 import { actionId, actionWords, addedActions, badgeGlyphOf, drawnEntry, exemptionsOf, glyphOf, hashOf, headRanked, isCommand, lineId, offeredIn, ordered as layoutOrdered, pickView, rankedActions, rankedBadges, rankedLines, shownTabHref, viewsOf, type Layout } from '/lib/layout.js'
 import { loop } from '/lib/machine.js'
 import { changesHandlers, changesPath, noChanges, type ChangesEvent } from '/lib/changes.js'
-import { branchPlaceholder, callsignRefusal, cutNameOf, cutWhy, defaultWhere, effortsOn, formFields, joinable, modelNote, promptPlaceholder, spawnCall, spawnDefaults, spawnSource, spawnSummaryHtml, type SpawnForm, type SpawnSource, type Where } from '/lib/spawn.js'
+import { branchPlaceholder, callsignRefusal, cutNameOf, cutWhy, defaultWhere, effortsOn, formFields, joinable, modelNote, promptPlaceholder, spawnCall, spawnDefaults, spawnSource, spawnSummaryHtml, type SpawnForm, type SpawnSource } from '/lib/spawn.js'
 import { SHELL_SCROLLBACK, terminalBytes, termHandlers, termOpening, type TermEffect, type TermEvent } from '/lib/terminal.js'
 import { BRIEF_CHOICES, PREF_GROUPS, PREF_SECTIONS, settingUnset, settingWrite, type OfferedSetting } from '/lib/settings.js'
 import { GENERIC_FACES, PREFS_DEFAULT } from '/lib/viewer.js'
@@ -374,7 +374,7 @@ function fitted(board: Board, f: Board['floors'][number], given: SpawnForm | und
   const commands = declared.commands ?? []
   const command = runtime === given.runtime && commands.includes(given.command) ? given.command : f.runtimes[runtime]?.command ?? ''
   const offered = given.where === 'new' ? can(f, 'cut') : given.where === 'worktree' ? joinable(f).length > 0 : given.where === 'main'
-  const where: Where = offered ? given.where : defaultWhere(f)
+  const where: SpawnForm['where'] = offered ? given.where : defaultWhere(f)
   const worktree = joinable(f).some(w => w.repos[0].path === given.worktree) ? given.worktree : fresh.worktree
   const checkout = [f.hub, ...f.repos].includes(given.checkout) ? given.checkout : fresh.checkout
   const fields = formFields(board, f)
