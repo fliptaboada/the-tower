@@ -511,11 +511,16 @@ const collectionOf = (board: Board, floor: Floor, name: string): KeptIn => {
   return collection
 }
 
-const readItem = async ({ project, id: collection }: KeptIn, id: string): Promise<string> => {
+const itemResponse = async ({ project, id: collection }: KeptIn, id: string): Promise<Response> => {
   const res = await fetch(`${towerAt()}/collection/${project}/${collection}/${encodeURIComponent(id)}`)
   if (!res.ok) throw new CliError(`The tower answered ${res.status} for ${collection}/${id}: ${await res.text()}`)
-  return res.text()
+  return res
 }
+
+const readItem = async (collection: KeptIn, id: string): Promise<string> => (await itemResponse(collection, id)).text()
+
+/** An item's bytes as the collection holds them: what `tower read` writes, whatever the item's type. */
+const itemBytes = async (collection: KeptIn, id: string): Promise<Uint8Array> => new Uint8Array(await (await itemResponse(collection, id)).arrayBuffer())
 
 /** The command that reads the conversation an item was kept in, by the keeper's session: its callsign may name a later worker. */
 const keptInLine = ({ session, conversation }: KeptBy) => `    kept in \`tower agent ${session}${conversation ? ` ${conversation}` : ''}\``
@@ -617,18 +622,35 @@ const keepArgs = (args: string[]): { file?: string; name?: string } => {
   return { file, name: at === -1 ? undefined : args.slice(at + 1).join(' ') }
 }
 
-/** What an item is made of. `name`: a file's base name, or the title of markdown on stdin. */
-const keepContent = async (file: string | undefined): Promise<{ ext: string; content: string; name: string | undefined }> => {
+/** UTF-8 that refuses an invalid sequence and keeps a byte order mark: a file it reads is text, byte for byte. */
+const UTF8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
+
+/** A file's text, `undefined` when its bytes aren't UTF-8. */
+const textOf = (bytes: Uint8Array): string | undefined => {
+  try {
+    return UTF8.decode(bytes)
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * What an item is made of, as `collection/create` takes it: a text file's or stdin's markdown as `content`, any other
+ * file's bytes as `data`. `name`: a file's base name, or the markdown's title. `text`: what the item reads as, for its title.
+ */
+const keepContent = async (file: string | undefined): Promise<{ ext: string; held: { data: string } | { content: string }; text: string; name: string | undefined }> => {
   if (file) {
     const resolved = path.resolve(file)
     if (!existsSync(resolved)) throw new CliError(`No file at ${resolved}`)
     const ext = path.extname(resolved).slice(1)
     if (!ext) throw new CliError(`${resolved} has no extension: the item's type is its extension`)
-    return { ext, content: readFileSync(resolved, 'utf8'), name: path.basename(resolved, `.${ext}`) }
+    const bytes = readFileSync(resolved)
+    const text = textOf(bytes)
+    return { ext, held: text === undefined ? { data: bytes.toString('base64') } : { content: text }, text: text ?? bytes.toString('utf8'), name: path.basename(resolved, `.${ext}`) }
   }
   if (!textOnStdin()) throw new CliError(KEEP_USAGE)
   const content = await readStdin()
-  return { ext: 'md', content, name: titleIn('stdin.md', content) }
+  return { ext: 'md', held: { content }, text: content, name: titleIn('stdin.md', content) }
 }
 
 const HIRE_USAGE = `${usageLine('hire')}, the prompt on stdin when no item names it`
@@ -952,10 +974,10 @@ export const WORKER_RUNS: Record<VerbOf<'worker'>, Run> = {
     }
     const collection = collectionOf(board, floor, collectionName)
     const args = keepArgs(rest)
-    const { ext, content, name } = await keepContent(args.file)
-    const { id } = await command<{ id: string }>('collection/create', { project: collection.project, collection: collection.id, name: args.name ?? name, ext, content })
+    const { ext, held, text, name } = await keepContent(args.file)
+    const { id } = await command<{ id: string }>('collection/create', { project: collection.project, collection: collection.id, name: args.name ?? name, ext, ...held })
     const announced = await ask('fact', { name: 'keep', value: { project: collection.project, collection: collection.id, id } })
-    const title = titleIn(id, content)
+    const title = titleIn(id, text)
     console.log(`Kept ${title ? `"${title}" ` : ''}in ${collection.label} ${collection.project === TOWER_WIDE ? '(tower-wide)' : `on ${floorTitle(floor)}`} as ${tagOf(id)}: ${collection.dir}/${id}`)
     if (isFailure(announced)) throw new CliError(`The item is kept, but its card won't name you as its keeper: ${refusedLine('fact', announced)}`, 'it needs no second keep: `tower kept` lists it')
   },
@@ -987,7 +1009,7 @@ export const WORKER_RUNS: Record<VerbOf<'worker'>, Run> = {
     const board = await readBoard()
     const floor = ownFloor(board, me)
     const { collection, item } = itemNamed(floor, keptIn(board, floor), tagOrId)
-    process.stdout.write(await readItem(collection, item.id))
+    process.stdout.write(await itemBytes(collection, item.id))
   },
   own: async ([tagOrId]) => {
     if (!tagOrId) throw new CliError(usageLine('own'))

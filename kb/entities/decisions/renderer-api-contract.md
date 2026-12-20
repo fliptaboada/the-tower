@@ -41,7 +41,8 @@ went wrong, and know which changes can break it.
   renderer, not requests, and have no call. `actions` is the one shape; 2.0 removed the `verbs` and `calls` that
   repeated it apart.
 - **The contract is served.** `GET /schema` answers the verbs' input and reply schemas, every GET route as a read
-  and the error as JSON Schema ([`apiSchema`](ref:hub/src/tower/http.ts#apiSchema), [[tower-server]]), and its `streams`: the board's message as the JSON Schema of
+  (with its reply's schema where [`READ_REPLIES`](ref:hub/src/shared/api.ts#READ_REPLIES) declares one, as for
+  [[board-summary]]) and the error as JSON Schema ([`apiSchema`](ref:hub/src/tower/http.ts#apiSchema), [[tower-server]]), and its `streams`: the board's message as the JSON Schema of
   the TypeScript type `BoardMsg`, JSDoc as descriptions. `npm run schema:board`
   ([`board-schema.ts`](ref:hub/scripts/board-schema.ts)) writes the committed `src/shared/board.schema.json` from the
   type, and [`board-schema.test.ts`](ref:hub/test/board-schema.test.ts) fails when it is stale. `tower api board`
