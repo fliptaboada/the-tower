@@ -21,7 +21,7 @@ import { $, byStart, toast, told } from './kit.js'
  *   termFont: () => TermFont,
  *   run: (id: string, e: KeyboardEvent) => boolean,
  *   showMode: (el: HTMLElement, mode: TermMode) => void,
- *   closeOthers: () => void,
+ *   unstage: () => void,
  * }} ShellsDeps
  */
 
@@ -31,7 +31,7 @@ import { $, byStart, toast, told } from './kit.js'
  * @param {ShellsDeps} deps
  */
 export function shells(deps) {
-  const { board, floorInView, paint, floorOf, termFont, run, showMode, closeOthers } = deps
+  const { board, floorInView, paint, floorOf, termFont, run, showMode, unstage } = deps
 
   /** The shell open in the dock: its id and terminal view. @type {{ id: string, view: TermViewHandle } | undefined} */
   let shell
@@ -66,7 +66,7 @@ export function shells(deps) {
 
   /** @param {string} id */
   function openShell(id) {
-    closeOthers()
+    unstage()
     closeShell()
     $('shell-pane').style.cssText = paint(board().shells.find((sh) => sh.id === id)?.project)
     $('main').classList.add('shell-open')
@@ -96,7 +96,7 @@ export function shells(deps) {
   const toggleShell = (id) => (id === shell?.id ? closeShell() : openShell(id))
 
   /** Focuses the shell `id`, opened in the dock unless it is the one open there. @param {string} id */
-  const focusShell = (id) => (id === shell?.id ? shell.view.term()?.focus() : openShell(id))
+  const focusShell = (id) => (id === shell?.id ? (unstage(), shell.view.term()?.focus()) : openShell(id))
 
   /** The id of the shell open in the dock. */
   const openShellId = () => shell?.id

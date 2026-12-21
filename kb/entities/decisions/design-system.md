@@ -7,7 +7,7 @@
   "status": "accepted",
   "date": "2026-10-03",
   "reviewed": "2026-12-20",
-  "refs": ["hub/src/shared/design.ts", "hub/src/shared/design.ts#size", "hub/src/shared/design.ts#space", "hub/src/shared/design.ts#controls", "hub/src/shared/design.ts#iconSize", "hub/src/shared/design.ts#roles", "hub/src/shared/design.ts#character", "hub/src/shared/icons.ts#ICON", "hub/src/shared/icons.ts#withIcons", "hub/src/shared/design.ts#fonts", "hub/src/shared/design.ts#terminalTheme", "hub/src/shared/design.ts#terminalThemeOn", "hub/src/shared/design.ts#ansi", "hub/src/shared/term-view.ts", "hub/src/shared/design.ts#designCss", "hub/src/shared/design.ts#skyAt", "hub/src/shared/design.ts#documentCss", "hub/src/bridge/board.ts", "hub/src/tower/http.ts#design", "hub/renderers/page/index.html", "hub/renderers/page/page.js", "hub/src/tower/tower.js", "hub/extensions/tower3d/renderer/src/outside.ts", "hub/extensions/tower3d/renderer/src/cards.ts#WORLD", "hub/extensions/tower3d/renderer/src/ui.ts", "hub/extensions/tower3d/renderer/src/toon.ts#loadFaces", "hub/src/shared/design.ts#projectTones", "hub/extensions/tower3d/renderer/src/sign.ts#paintSign", "hub/extensions/tower3d/renderer/src/palette.ts#floorPalette", "hub/scripts/contrast.ts"]
+  "refs": ["hub/src/shared/design.ts", "hub/src/shared/design.ts#size", "hub/src/shared/design.ts#space", "hub/src/shared/design.ts#controls", "hub/src/shared/design.ts#iconSize", "hub/src/shared/design.ts#roles", "hub/src/shared/design.ts#character", "hub/src/shared/icons.ts#ICON", "hub/src/shared/icons.ts#withIcons", "hub/src/shared/design.ts#fonts", "hub/src/shared/design.ts#terminalTheme", "hub/src/shared/design.ts#terminalThemeOn", "hub/src/shared/design.ts#ansi", "hub/src/shared/term-view.ts", "hub/src/shared/design.ts#designCss", "hub/src/shared/design.ts#skyAt", "hub/src/shared/design.ts#documentCss", "hub/src/bridge/board.ts", "hub/src/tower/http.ts#design", "hub/renderers/page/index.html", "hub/renderers/page/page.js", "hub/src/tower/tower.js", "hub/extensions/tower3d/renderer/src/outside.ts", "hub/extensions/tower3d/renderer/src/cards.ts#WORLD", "hub/extensions/tower3d/renderer/src/ui.ts", "hub/extensions/tower3d/renderer/src/toon.ts#loadFaces", "hub/src/shared/design.ts#projectTones", "hub/extensions/tower3d/renderer/src/sign.ts#paintSign", "hub/extensions/tower3d/renderer/src/palette.ts#floorPalette", "hub/scripts/contrast.ts", "hub/scripts/tells.ts", "hub/examples/extensions/tower-design/skills/design/SKILL.md"]
 }
 ---
 **Problem.** The tower page and Tower 3D looked generic and unlike each other, every status colour equally loud,
@@ -58,14 +58,19 @@ terminal that is a block of the ink colour.
 - **Project tones are mixed, never stored**: from the config colour in CSS (`color-mix` in oklab with ink or panel),
   and for canvas and WebGL by [`projectTones`](ref:hub/src/shared/design.ts#projectTones), the same mix in JS, so
   Tower 3D's signs ([`paintSign`](ref:hub/extensions/tower3d/renderer/src/sign.ts#paintSign)) are the page's sign in `WORLD`.
-  A floor sign is a plate tinted by its project, following the scheme like any panel.
+  A floor's colour names the floor in one place, the number on its sign: every `projectMix` is 0 (since API 2.112), so
+  the sign is a header row in `heading`, its name, shelf and pinned commands in the page's own tones.
 - **Diffs and code**: `added` and `removed` are text colours, with per-scheme washes behind a changed line, gutters
   behind its numbers and a deeper shade behind the words it changed ([[changes-view]]); code's syntax has its own
   `syn*` colours per scheme, which [[shared-panels]] maps highlight.js onto.
 - **Contrast**: every pair the renderers draw reaches WCAG AA in both schemes (4.5:1 for text, 3:1 for a field's edge
   and a focus ring). The attention colours are fills, each with a text tone of its hue and a text on it; `deco` is
   for what is never read. Every pair is data in [`contrast.ts`](ref:hub/scripts/contrast.ts): `npm run tool:contrast`
-  fails on one under AA, so a token change, or a new use of a token as text, is re-measured before it lands. Shifts are made in oklab, which keeps
+  fails on one under AA, so a token change, or a new use of a token as text, is re-measured before it lands.
+  The design's rules, each with the anti-pattern it stops, are a skill a worker can be given, the example extension
+  [`tower-design`](ref:hub/examples/extensions/tower-design/skills/design/SKILL.md), off unless the config names it;
+  the first of them, no bar down one side of a box, is checked in CI by [`tool:tells`](ref:hub/scripts/tells.ts),
+  which fails on a side border wider than a quote's 2px rule in `--line` or an inset shadow offset sideways. Shifts are made in oklab, which keeps
   each hue.
 - **Type, space and corners**: a type scale in rem ([`size`](ref:hub/src/shared/design.ts#size), `--fs-*`), so every
   panel follows the browser's text size times the viewer's Text size (terminals and Tower 3D's canvas keep their
@@ -82,13 +87,15 @@ terminal that is a block of the ink colour.
   (callsigns, `--name-weight`, `--name-tracking`) and labels (`.eyebrow`, menu group labels, the heads of lists, chips
   and pills: small, `--label-weight`, `--label-case`, `--label-tracking`), one label style wherever a label is drawn,
   with the brand at `--brand-weight` and body text at `--body-tracking` and `--body-leading`; a floor sign's character
-  (the emitted `--p-plate-mix`, `--p-plate-edge-mix` and `--p-plate-text-mix`, its inset `--sign-bar` and its number's
+  (the emitted `--p-plate-mix`, `--p-plate-edge-mix` and `--p-plate-text-mix`, all `0%`, `--sign-bar`, `0px` and read
+  by nothing, and its number's
   `--sign-badge`); the frame's elevation (the sidebar's
   `--side-surface` and `--side-rule`, the main pane's `--main-surface`, `--main-inset`, `--main-radius` and
   `--main-shadow`, so a theme can float the main pane over one ground, as Arc and Lobby do, with its foot, the
   shells' strip, in `--dock-surface` and rounded with it, and what it holds `--main-pad` from its sides and foot, `0px`
   running it edge to edge in a raised pane); and a worker card's status
-  edge (`--status-edge`, and `--status-ring-mix`, a percent of the status colour in its other sides, since a colour
+  edge (`--status-edge` and `--status-ring-mix`, `0px` and `0%` and read by nothing since 2.112: a card's status is its
+  lamp and word, and only a card that needs the user tints its border; once a percent of the status colour, since a colour
   token set on the root would resolve there, where no card's status is); and emphasis on what is active, a glow
   (`--card-glow`, its `-hover` and `-active` states, and `--main-glow` with its `-active` state while focus is in the
   main pane), each a blur and a percent of the card's status colour or the accent, by the same reasoning, drawn by a
@@ -101,7 +108,12 @@ terminal that is a block of the ink colour.
   ([`withIcons`](ref:hub/src/shared/icons.ts#withIcons)). Two icon sizes in rem
   ([`iconSize`](ref:hub/src/shared/design.ts#iconSize)); one least control size
   ([`controls`](ref:hub/src/shared/design.ts#controls), `--control`, WCAG 2.5.8's target), `.icon-btn` for every
-  close; one selected look for cards and tabs (`--selected`, an inset ink ring that keeps the attention edge). Tower
+  close; one selected look for cards, rows, tabs and nav entries, `--selected-fill`, ink at 7% over the card's
+  surface, so selected is a fill and focus a ring (`--selected`, once an inset ink ring, is `none`). No box draws a bar
+  down one side, for status or selection: a box that must shout (the board error, a needs card) takes a full tinted
+  border. Buttons are quiet by default, with `.primary` for a surface's one emphasized action and `.secondary` for a
+  dialog footer's other choices; capitals are the brand's alone (`--brand-case`), labels and headings in sentence case
+  by default. Tower
   3D's HTML panels draw the same icons ([`ui.ts`](ref:hub/extensions/tower3d/renderer/src/ui.ts)); what it paints into
   textures keeps its own text.
 

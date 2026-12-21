@@ -24,10 +24,10 @@ change that has to break one says so in its pull request and changes the rule an
 ## State
 
 - **Observe, don't store.** Three kinds of stored state, nothing else: the config (intent), the logs (facts, one
-  writer each: the host's `sessions/`, the jobs daemon's `jobs/`, the tower's `streams/`) and the collections (files
-  kept for later). Anything computable from them is computed. A diff that persists anything else is wrong, unless it
-  is a cache: keyed by the code that made it, never authoritative, safe to delete. (`logs-are-facts`,
-  `fold-checkpoints`, `jobs-own-daemon`)
+  writer each: the host's `sessions/`, the jobs daemon's `jobs/`, the tower's `streams/` and `messaging/`) and the
+  collections (files kept for later). Anything computable from them is computed. A diff that persists anything else
+  is wrong, unless it is a cache: keyed by the code that made it, never authoritative, safe to delete.
+  (`logs-are-facts`, `fold-checkpoints`, `jobs-own-daemon`, `messaging-log`)
 - **The config holds no credentials.** Workers read it all the time and it reaches every client through the board
   and `GET /config`, extension settings included. An integration that needs a key keeps it in the script or command
   its settings name. (`no-credentials`)
@@ -74,5 +74,6 @@ change that has to break one says so in its pull request and changes the rule an
 - **Every environment passed to a child goes through the parent-session scrub.** A child that inherits a parent
   session's variables saves no transcript. (`env-scrub`)
 - **The API grows by addition.** `API_VERSION` is `major.minor`: an addition an older renderer reads past moves the
-  minor; a rename, removal or changed meaning is a major, and says why and what to use instead. The served modules
-  and `tower.js` are part of the contract. (`renderer-api-contract`)
+  minor; a rename, removal or a changed meaning a renderer would misread is a major, and says why and what to use
+  instead; a changed meaning every renderer still reads right moves the minor. The served modules and `tower.js` are
+  part of the contract. (`renderer-api-contract`)

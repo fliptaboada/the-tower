@@ -3840,7 +3840,8 @@
         "cell",
         "pane",
         "dialog",
-        "list"
+        "list",
+        "side"
       ],
       "description": "The room a view is drawn in, from a `chip` to a `pane`."
     },
@@ -4650,7 +4651,8 @@
         "no_option",
         "not_offered",
         "mismatch",
-        "not_attached"
+        "not_attached",
+        "unsettled"
       ]
     }
   }

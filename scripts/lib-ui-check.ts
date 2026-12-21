@@ -3,14 +3,17 @@
  * (`renderers/playground/`), each drawn alone in one frame over the whole window: `<tower-combobox>` redrawn through
  * the morph every 100 ms as a view redraws it, typing into it and choosing from it, its Enter and ⌘↵ kept from the page
  * while open and passed on while closed, one named by a label drawn apart (`labelledby`), one taking text typed
- * (`custom`) by Enter alone; `<tower-menu>` opened by a right-click on a `<tower-menu-area>` and by Enter on a
+ * (`custom`) by Enter alone; `<tower-trigger-menu>` opened by `@` at a word's start and not inside one, narrowed by
+ * typing, chosen by Enter without its form hearing it, closed by Escape; `<tower-menu>` opened by a right-click on a `<tower-menu-area>` and by Enter on a
  * `<tower-menu-button>`, its submenu, its action, its focus coming back and its subject said again on an opening for
  * the same one, and one opened from a button of the page's own by ↓ and ↑, typing, a checkbox item keeping it open;
  * `<tower-split>` stepped by its keys, its size written back and held as it narrows and widens, its grip naming its
  * sized pane; `<tower-dialog>` holding a frame, closed by an Escape pressed inside the frame (`passEscapeOut`);
  * a `<tower-menu>` inside a `<tower-dialog>`, one Escape closing the menu alone though its `openchange` bubbles
  * through the dialog, a second the dialog; and `<tower-popover>` beside a button redrawn the same way, opened by Enter and by a click, closed by Escape, its button
- * again, a press into a frame with no script, of another origin or of its own, and a press outside; `<tower-toolbar>` redrawn the same way, one tab stop
+ * again, a press into a frame with no script, of another origin or of its own, and a press outside; `<tower-worker-card>`
+ * opened on a name by keyboard focus and by the pointer resting on it, Tab into it and Escape out, its Allow answering the
+ * permission waited on and its action fired; `<tower-toolbar>` redrawn the same way, one tab stop
  * whose arrows move and wrap, its buttons' tips standing on the side its `data-tip-side` names, Tab leaving it and Shift+Tab coming back to the button focused last, Enter pressing it;
  * `<tower-collapsible>` redrawn the same way, folded
  * and unfolded by Enter and by a click on its button, folded from code with focus inside and unfolded from code; a plain
@@ -47,7 +50,7 @@
  * This script serves the playground itself, with no tower behind it (`?alone`): the scenes in the default look only,
  * which the page says. Every theme the page is offered is drawn on a tower, the sandbox's at `/r/playground/`.
  *
- * `--shots` saves a PNG of the open combobox, the menu with its submenu, the menu a button opened, the split, the
+ * `--shots` saves a PNG of the open combobox, the trigger menu's narrowed list, the menu with its submenu, the menu a button opened, the split, the
  * dialog holding a frame, the menu open inside a dialog, the open popover, the toolbar with a tip above it and below it, the unfolded collapsible, the toasts, the choice, the listbox, the tabs, the markdown editor with its toolbar and its slash list, and a document outside the page, as `<dir>/<engine>-<name>.png`. The menu scene places its rows exactly
  * (`rowPoint`), and `?bare` puts its frame at the window's top left, so a right-click lands on a row in either engine
  * without reading the page first.
@@ -61,6 +64,7 @@ import { designCss, fonts } from '../src/shared/design.ts'
 import { servedModule } from '../src/tower/served.ts'
 import { rowPoint, SUBJECTS } from '../renderers/playground/scenes/menu.js'
 import { POINTS } from '../renderers/playground/scenes/popover.js'
+import { POINTS as CARD_POINTS } from '../renderers/playground/scenes/worker-card.js'
 import { POINTS as FOLD_POINTS } from '../renderers/playground/scenes/collapsible.js'
 import { POINTS as CHOICE_POINTS } from '../renderers/playground/scenes/choice.js'
 import { POINTS as LISTBOX_POINTS } from '../renderers/playground/scenes/listbox.js'
@@ -980,7 +984,107 @@ const DOCUMENT = (shots: (name: string) => Step[]): Step[] => {
   return [READY, d('ready'), d('subjects'), ...shots('document')]
 }
 
-const RUNS = { combobox: COMBOBOX, menu: MENU, split: SPLIT, 'escape-out': ESCAPE_OUT, 'menu-in-dialog': MENU_IN_DIALOG, popover: POPOVER, toolbar: TOOLBAR, collapsible: COLLAPSIBLE, toasts: TOASTS, choice: CHOICE, listbox: LISTBOX, tabs: TABS, 'markdown-editor': MARKDOWN_EDITOR, settings: SETTINGS, document: DOCUMENT, defined: DEFINED, brief: BRIEF }
+/**
+ * `<tower-trigger-menu>`: `@` typed at a word's start opens the list above the caret, a letter narrows it, ↓ moves the
+ * highlight and Enter chooses without the form hearing it; Enter again sends; Escape closes a list and keeps the text;
+ * an `@` inside a word opens nothing, and Enter sends a message ending in an `@word` no item matches.
+ */
+const TRIGGER_MENU = (shots: (name: string) => Step[]): Step[] => {
+  const t = (step: string, ...args: unknown[]) => act('trigger-menu', step, ...args)
+  return [
+    READY,
+    t('focus'),
+    t('insert', 'Ask @'),
+    { wait: 300 },
+    t('listing', ['HERMES-43', 'HOLMES-42', 'ODIN-07'], 'HERMES-43'),
+    { key: 't' },
+    { wait: 300 },
+    t('listing', ['TYR-12'], 'TYR-12'),
+    { key: 'Backspace' },
+    { wait: 300 },
+    t('listing', ['HERMES-43', 'HOLMES-42', 'ODIN-07'], 'HERMES-43'),
+    { key: 'o' },
+    { wait: 300 },
+    t('listing', ['HOLMES-42', 'ODIN-07'], 'HOLMES-42'),
+    { key: 'ArrowDown' },
+    { wait: 200 },
+    t('listing', ['HOLMES-42', 'ODIN-07'], 'ODIN-07'),
+    ...shots('trigger-menu'),
+    { key: 'Enter' },
+    { wait: 300 },
+    t('closed', 'Ask @ODIN-07 ', []),
+    { key: 'Enter' },
+    { wait: 200 },
+    t('closed', '', ['Ask @ODIN-07 ']),
+    t('insert', 'hi @'),
+    { wait: 300 },
+    { key: 'Escape' },
+    { wait: 300 },
+    t('closed', 'hi @', ['Ask @ODIN-07 ']),
+    t('insert', ' mail a@'),
+    { wait: 300 },
+    t('closed', 'hi @ mail a@', ['Ask @ODIN-07 ']),
+    { key: 'Enter' },
+    { wait: 200 },
+    t('insert', 'bump to @node-24'),
+    { wait: 300 },
+    { key: 'Enter' },
+    { wait: 300 },
+    t('closed', '', ['Ask @ODIN-07 ', 'hi @ mail a@', 'bump to @node-24']),
+  ]
+}
+
+/**
+ * `<tower-worker-card>`: keyboard focus on a mention opens HUGIN-02's card after its delay, and on the author takes it
+ * over for ODIN-07's, which holds the form answering its permission, and a worker the board no longer holds takes it
+ * over with no form; Tab moves into the card and Escape closes it, focus back on the name; Allow sends one `ask/answer`
+ * for the call waited on, and with the card open again, its form goes once the board says nothing waits; Open fires
+ * `act` and closes the card. In Chrome, the pointer resting on a name opens its card too. Safari's Tab skips buttons
+ * unless the viewer asks it not to, so a key is pressed in the scene's frame, which makes its focus the keyboard's, and
+ * the step moves it to the name, as Option+Tab would.
+ */
+const WORKER_CARD = (shots: (name: string) => Step[]): Step[] => {
+  const w = (step: string, ...args: unknown[]) => act('worker-card', step, ...args)
+  return [
+    READY,
+    w('focusName', 'author'),
+    { key: 'ArrowDown' },
+    w('focusName', 'mention'),
+    { wait: 1000 },
+    w('opened', 'HUGIN-02', 'trigger-focus', false),
+    w('focusName', 'author'),
+    { wait: 1000 },
+    w('opened', 'ODIN-07', 'trigger-focus', true),
+    ...shots('worker-card'),
+    w('focusName', 'gone'),
+    { wait: 1000 },
+    w('stray'),
+    w('focusName', 'author'),
+    { wait: 1000 },
+    w('opened', 'ODIN-07', 'trigger-focus', true),
+    { key: 'Tab' },
+    { wait: 200 },
+    w('inside'),
+    { key: 'Escape' },
+    { wait: 500 },
+    w('closed', 'author', 'escape-key'),
+    w('press', '[data-answer="allow"]'),
+    { wait: 100 },
+    w('answered'),
+    w('focusName', 'mention'),
+    { wait: 1000 },
+    w('focusName', 'author'),
+    { wait: 1000 },
+    w('opened', 'ODIN-07', 'trigger-focus', true),
+    w('moved'),
+    w('press', '[data-wc-act="open"]'),
+    w('acted', 'open', 'key-odin-07'),
+    { chrome: [{ hover: CARD_POINTS.mention }, { wait: 1000 }, w('opened', 'HUGIN-02', 'trigger-hover', false)] },
+    w('errors'),
+  ]
+}
+
+const RUNS = { combobox: COMBOBOX, 'trigger-menu': TRIGGER_MENU, menu: MENU, split: SPLIT, 'escape-out': ESCAPE_OUT, 'menu-in-dialog': MENU_IN_DIALOG, popover: POPOVER, 'worker-card': WORKER_CARD, toolbar: TOOLBAR, collapsible: COLLAPSIBLE, toasts: TOASTS, choice: CHOICE, listbox: LISTBOX, tabs: TABS, 'markdown-editor': MARKDOWN_EDITOR, settings: SETTINGS, document: DOCUMENT, defined: DEFINED, brief: BRIEF }
 
 /** Serves the playground, the design and every module it reaches. */
 async function serve() {

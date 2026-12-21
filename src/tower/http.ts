@@ -41,7 +41,7 @@
  *   GET  /shell/<id>    SSE: a snapshot of the shell's screen, then its output, from the terms daemon
  *   GET  /job/<id>/screen  SSE: a snapshot of the job's screen, then its output and its end, from the jobs daemon while it keeps it
  *   GET  /jobs          every job the jobs log holds, newest first, each in its state (src/bridge/jobs.ts `jobsNow`)
- *   GET  /mux           SSE: screen, terminal, shell, job and version streams multiplexed on one connection; POST /mux/watch {mux, key, path},
+ *   GET  /mux           SSE: screen, terminal, shell, job, version and messaging streams multiplexed on one connection; POST /mux/watch {mux, key, path},
  *                       /mux/unwatch {mux, key}
  *   GET  /shelf/<project>/<n>          the files of the project's nth shelf entry, relative to its hub (an item entry's: its id, while its collection holds it)
  *   GET  /shelf/<project>/<n>/<file>   one of them, or a file beside or below an html entry's page
@@ -128,6 +128,7 @@ import { fileVersions } from '../file-versions.ts'
 import { placedOn } from '../bridge/board.ts'
 import { briefConfig, callsignsOf, ConfigError, outsideProject, projectDirs, sessionDirs, shelfItem, towerHosts, worktreeName, type Config, type Project, type LogEvent, type Renderer, type SessionLog, type ShelfEntry } from '../shared/model.ts'
 import type { Reads, ScreenMsg, TerminalMsg, VersionMsg } from '../shared/shelf-page.ts'
+import type { MessagingMsg } from '../messaging/reads.ts'
 import type { ShellStream } from '../shared/terms.ts'
 import { MEDIA_TYPES, mediaTypeOf, THUMBNAIL_TYPES, UNKNOWN_TYPE } from '../shared/media.ts'
 import { tagOf } from '../shared/tags.ts'
@@ -146,7 +147,7 @@ import type { ExtensionsResource } from './extensions.ts'
 import type { PublisherResource } from './publisher.ts'
 import type { ScreensResource } from './screens.ts'
 import { clientModule, CORE_VIEWS_DIR, FRAME_KEYS, FRAME_PICKS, hashedUrl, importMap, moduleGraph, moduleScripts, servedModule, towerClient, unhashedUrl, withImportMap, withPreloads } from './served.ts'
-import type { ConfigResource, SystemResource } from './spine.ts'
+import type { ConfigResource, MessagingResource, SystemResource } from './spine.ts'
 
 /**
  * The bytes a `Range` header asks of a body this long: one range, inclusive, or `unsatisfiable` when it starts past
@@ -170,7 +171,7 @@ const problemPage = (title: string, detail: string, fix: string): string => `<!d
 <link rel="stylesheet" href="/design.css">
 <style>
 body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: var(--wall); color: var(--ink); font: var(--fs-xl)/1.5 var(--ui); }
-main { max-width: 640px; margin: var(--sp-xl); padding: var(--sp-2xl) var(--sp-3xl); background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--broken); border-radius: var(--radius); }
+main { max-width: 640px; margin: var(--sp-xl); padding: var(--sp-2xl) var(--sp-3xl); background: var(--panel); border: 1px solid var(--broken); border-radius: var(--radius); }
 h1 { margin: 0 0 var(--sp-l); font: 800 var(--fs-2xl)/1.2 var(--display); }
 pre { margin: var(--sp-l) 0; padding: var(--sp-l); white-space: pre-wrap; overflow-wrap: anywhere; font: var(--fs-m)/1.5 var(--mono); background: var(--panel-2); border-radius: var(--radius); }
 code { font: var(--fs-m) var(--mono); overflow-wrap: anywhere; }
@@ -194,12 +195,13 @@ type Deps = {
   'core:dispatch': DispatchResource
   'core:extensions': ExtensionsResource
   'core:screens': ScreensResource
+  'core:messaging': MessagingResource
 }
 
 /** The server on the config's port as it is at start: it serves there until it is halted. */
 export const httpServer = defineResource({
-  dependencies: ['core:config', 'core:system', 'core:publisher', 'core:dispatch', 'core:extensions', 'core:screens'],
-  start: async ({ 'core:config': { paths, read: readConfig, port: configPort, served: servedNow }, 'core:system': system, 'core:publisher': { board: boardOf, everyCard, archivedCards, streamBoard, streamChanges }, 'core:dispatch': dispatch, 'core:extensions': extensions, 'core:screens': mirrors }: Deps) => {
+  dependencies: ['core:config', 'core:system', 'core:publisher', 'core:dispatch', 'core:extensions', 'core:screens', 'core:messaging'],
+  start: async ({ 'core:config': { paths, read: readConfig, port: configPort, served: servedNow }, 'core:system': system, 'core:publisher': { board: boardOf, everyCard, archivedCards, streamBoard, streamChanges }, 'core:dispatch': dispatch, 'core:extensions': extensions, 'core:screens': mirrors, 'core:messaging': messaging }: Deps) => {
     const PORT = configPort()
 
     const STATIC: Record<string, [file: string, type: string]> = {
@@ -572,7 +574,8 @@ export const httpServer = defineResource({
       return apiError('not_found', `No read at "${read}" serves a file`)
     }
 
-    const streamAt = (path: string, send: (msg: ScreenMsg | TerminalMsg | ShellStream | JobStream | VersionMsg) => void, caller: Caller): Promise<Stop | ApiError | undefined> => {
+    const streamAt = (path: string, send: (msg: ScreenMsg | TerminalMsg | ShellStream | JobStream | VersionMsg | MessagingMsg) => void, caller: Caller): Promise<Stop | ApiError | undefined> => {
+      if (path === 'messaging/live') return Promise.resolve(messaging.live(send))
       const version = /^version\/(.+)$/.exec(path)?.[1]
       if (version) return versionStream(version, send, caller)
       const screen = /^screen\/([\w-]+)$/.exec(path)?.[1]
@@ -1289,7 +1292,16 @@ export const httpServer = defineResource({
         read: "GET /board/changes is SSE: its first event is /board's envelope with the whole `board`, and so is any event that starts the chain again (after the tower could not build a board, or once a client that fell behind has caught up); every other is `{v, served, change}`, the board before it with `change` applied, its shape in src/shared/board-patch.ts. Takes /board's `viewer` and `renderer`.",
       }, { path: /^\/board\/changes$/, serve: ({ req, res, search }) => boardStream(req, res, search, streamChanges) }),
       apiRead('board/summary', { path: /^\/board\/summary$/, answer: ({ query }) => summaryRead(query) }),
-      streamRead({ description: 'The screen, terminal, shell, job and version streams on one connection; POST /mux/watch {mux, key, path} adds one, /mux/unwatch {mux, key} drops it.' }, { path: /^\/mux$/, serve: ({ req, res }) => openMux(req, res) }),
+      apiRead('messaging/pending', { path: /^\/messaging\/pending$/, answer: async ({ query, caller }) => json(await messaging.reads['messaging/pending'](query, caller)) }),
+      apiRead('messaging/sent', { path: /^\/messaging\/sent$/, answer: async ({ query, caller }) => json(await messaging.reads['messaging/sent'](query, caller)) }),
+      apiRead('messaging/thread/<m>', { path: /^\/messaging\/thread\/(?<m>m?\d+)$/, answer: async ({ params, query }) => json(await messaging.reads['messaging/thread/<m>'](params.m!, query)) }),
+      apiRead('messaging/history', { path: /^\/messaging\/history$/, answer: async ({ query, caller }) => json(await messaging.reads['messaging/history'](query, caller)) }),
+      apiRead('messaging/facts', { path: /^\/messaging\/facts$/, answer: ({ query }) => json(messaging.reads['messaging/facts'](query)) }),
+      apiRead('messaging/channels', { path: /^\/messaging\/channels$/, answer: () => json(messaging.reads['messaging/channels']()) }),
+      apiRead('messaging/follows', { path: /^\/messaging\/follows$/, answer: async ({ query, caller }) => json(await messaging.reads['messaging/follows'](query, caller)) }),
+      apiRead('messaging/followers', { path: /^\/messaging\/followers$/, answer: ({ query }) => json(messaging.reads['messaging/followers'](query)) }),
+      apiRead('messaging/notice', { path: /^\/messaging\/notice$/, answer: ({ caller }) => json(messaging.reads['messaging/notice'](caller)) }),
+      streamRead({ description: 'The screen, terminal, shell, job, version and messaging streams on one connection; POST /mux/watch {mux, key, path} adds one, /mux/unwatch {mux, key} drops it.' }, { path: /^\/mux$/, serve: ({ req, res }) => openMux(req, res) }),
       plain('schema', { path: /^\/schema$/, serve: ({ res }): void => void res.writeHead(200, { 'content-type': 'application/json' }).end(apiSchema()) }),
       apiRead('origins', { path: /^\/origins$/, answer: () => origins() }),
       apiRead('config', { path: /^\/config$/, answer: () => json(readConfigFile(paths.config) satisfies Reads['config']) }),
@@ -1343,6 +1355,7 @@ export const httpServer = defineResource({
     const describeStreams = (reads: readonly Read[]): Record<string, StreamDoc> => ({
       ...Object.fromEntries(reads.flatMap((entry) => ('stream' in entry && entry.stream ? [[keyOf(entry), entry.stream]] : []))),
       'terminal/<id>': { description: 'The screen stream as an interactive terminal opens it (`TerminalMsg`).' },
+      'messaging/live': { description: "Messaging as it is written (`MessagingMsg`): the log's last `n` once watching, then each fact as it is written, a message's and a reaction's with their thread's `root` and `home`. A reader reads `messaging/facts` from its own cursor up to that `n`, so a reconnect loses nothing; `tower.messaging` does both. A reader is no board viewer. @since 2.107" },
       'version/<read>': { description: 'The version of the file a read serves (`shown/<id>/<path>`, a shelf file, a kept item) once watching, then on each change to the file at its path (for a shown html page, to a module file bundled into it too: its version is the latest of theirs): `VersionMsg`, `modifiedAt` in epoch ms or null while there is none. `tower.versions` reads it.' },
     })
 
@@ -1523,6 +1536,8 @@ export const httpServer = defineResource({
         resolve()
       })
     })
+    /** Messaging's one writer opens only now: a second tower on the same root never holds the port. */
+    messaging.open()
 
     /** Every connection closed, and its streams stopped with it. */
     const stop = async () => {

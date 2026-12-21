@@ -41,7 +41,7 @@ answering, it is the plain unknown verb. The handlers stay beside their
 logic, keyed by the table's names: the user's in [`USER_RUNS`](ref:hub/src/cli.ts#USER_RUNS), the workers' in
 [`WORKER_RUNS`](ref:hub/src/directory.ts#WORKER_RUNS), each typed to hold exactly the verbs of its `of`, so a verb without
 a handler, a handler without a verb or two verbs of one name fail the typecheck. `src/cli.ts` dispatches; importing
-the table or the directory runs nothing.
+the table or the directory runs nothing. `tower m` runs messaging's words, the core's own table read by the same word machinery ([[messaging-log]]).
 
 It does not use [[live-system]]: each command reads the logs it needs and exits. `ls` and `kill` fold every log from
 its checkpoint on ([`readSessions`](ref:hub/src/cli.ts#readSessions), [[fold-checkpoints]]). `spawn` and `resume`
@@ -67,7 +67,8 @@ append `tower.kill` to a running target's log, naming the worker that runs it. `
 terminal at a session (its live screen, your keyboard); Ctrl-] detaches. `up` and `down` take daemons by name
 ([[bring-up]]). `init` and `doctor`: [[setup]]. `update` moves the checkout to the newest release (a branch it descends from is fast-forwarded) and restarts
 the tower, never the host, and refuses while the tower or the jobs daemon runs from another checkout ([[releases]]). `app` builds the Mac app from this checkout when its source changed and opens it
-([[macos-app]]).
+([[macos-app]]). `codex` is not typed: it is what the host runs for a Codex worker behind its own app-server
+([[codex]]).
 
 `types <dir>` ([`writeTypes`](ref:hub/src/types.ts#writeTypes)) needs no daemon: it builds the library's declarations
 with the checkout's own TypeScript into `cache/types/` and copies them to `<dir>/.tower/`, so an extension outside the

@@ -9,7 +9,7 @@ import type { Board, Card } from '/lib/board.js'
 import { workerKeyOf } from '/lib/board.js'
 import { apiError, type CallCtx, type FoldCtx, type Part, type Start } from '/lib/extension.js'
 import { inboxOf } from './client/inbox.ts'
-import { answerRead, clearingInputOf, clearingOf, itemsOf, needsYou, noteKeysOf, type Clearing, type InboxItem } from './inbox.ts'
+import { answerRead, clearingInputOf, clearingOf, itemsOf, mailItemsOf, mailOf, needsYou, noteKeysOf, withMail, type Clearing, type InboxItem, type Mail } from './inbox.ts'
 import { baselineOf, isNews, MARKS, NO_MARKS, step, unreadOf, type Marks } from './marks.ts'
 import { forgottenOf, type Pinned } from './retention.ts'
 
@@ -31,20 +31,51 @@ const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
 const lineOf = (board: Board, item: InboxItem) => {
   const card = board.floors.flatMap((f) => f.cards).find((c) => item.subject === `card:${c.id}` || item.subject.startsWith(`shown:${c.id}/`))
   const who = item.t === 'note' ? `${item.author} on ${item.subject.split('/').slice(-1)[0]}` : (card?.callsign ?? item.subject)
+  if (item.t === 'mail') return `! ${item.author}  m${item.m}: ${item.text.split('\n')[0]}  ${item.key}`
   const what = item.t === 'answer' ? `${plural(item.unread, 'answer')} unread` : item.t === 'note' ? `note n${item.n}` : item.t
   return `${needsYou(item) ? '!' : ' '} ${who}  ${what}  ${item.key}`
 }
 
+type ApiErrorValue = { t: 'error'; code: string; message: string }
+
+const isError = (value: unknown): value is ApiErrorValue => (value as ApiErrorValue | undefined)?.t === 'error'
+
+/** The user's pending messages, read from messaging as `c`'s caller; why not, when messaging can't answer now. */
+const userMail = async (c: CallCtx): Promise<Mail[] | ApiErrorValue> => {
+  const got = await c.read('messaging/pending', {}, { worker: '@user' })
+  return isError(got) ? got : (got as { messages: Mail[] }).messages
+}
+
 /**
  * The first fact ever written: every worker now on the board seen up to its turns, and every review note now on it done
- * with, so a tower that never ran the extension starts with an Inbox holding only what needs the viewer.
+ * with, so a tower that never ran the extension starts with an Inbox holding only what needs the viewer. Then the
+ * places' baseline, the first `h` fact, holding no place: what messaging held before it is no news.
  */
 const baseline = async (ctx: Parameters<Start>[0]) => {
-  for await (const _ of ctx.streams.read(MARKS, {})) return
-  const board = ctx.board()
-  await ctx.streams.append(MARKS, {}, 's', baselineOf(board))
-  const notes = noteKeysOf(board)
-  if (notes.length) await ctx.streams.append(MARKS, {}, 'd', { keys: notes })
+  const codes = new Set<string>()
+  for await (const [, code] of ctx.streams.read(MARKS, {})) codes.add(code)
+  if (!codes.size) {
+    const board = ctx.board()
+    await ctx.streams.append(MARKS, {}, 's', baselineOf(board))
+    const notes = noteKeysOf(board)
+    if (notes.length) await ctx.streams.append(MARKS, {}, 'd', { keys: notes })
+  }
+  if (!codes.has('h')) await ctx.streams.append(MARKS, {}, 'h', { homes: {} })
+}
+
+/**
+ * Why `home` names no place of messaging, as `messaging/history` takes one: a channel, a document's or a path's home,
+ * or `@<worker key>` for the direct messages with a worker. None when it does.
+ */
+const placeProblem = (home: string) =>
+  /^(channel:\d+|doc:.+|path:.+|@.+)$/.test(home)
+    ? undefined
+    : apiError('invalid', `${home} is no place of messaging: name it as \`tower m log\` gives homes (channel:2, doc:…, path:…) or @<worker key> for the direct messages with a worker; \`tower m channels\` gives a channel's key`)
+
+/** The number of messaging's last fact, or why messaging can't say now. */
+const lastFact = async (c: CallCtx): Promise<number | ApiErrorValue> => {
+  const got = await c.read('messaging/facts', {}, { after: '0', limit: '1' })
+  return isError(got) ? got : (got as { last: number }).last
 }
 
 /**
@@ -64,7 +95,10 @@ const start: Start = (ctx) => {
     reduce: { [MARKS]: { init: NO_MARKS, step } },
     folds: {
       card: (card: Card, { own }: FoldCtx): Part => ({ x: { unread: unreadOf(own.streams[MARKS] as Marks, card) } }),
-      board: (board: Board, { own, cards, now, settings }: FoldCtx): Part => ({ x: { items: itemsOf(board, own.streams[MARKS] as Marks, forgottenOn(board, cards(), now, settings)) } }),
+      board: (board: Board, { own, cards, now, settings }: FoldCtx): Part => {
+        const marks = own.streams[MARKS] as Marks
+        return { x: { items: itemsOf(board, marks, forgottenOn(board, cards(), now, settings)), ...(marks.homes && { homes: marks.homes }) } }
+      },
     },
     verbs: {
       seen: async ({ session, turns }: { session: string; turns: number }, c: CallCtx) => {
@@ -75,18 +109,48 @@ const start: Start = (ctx) => {
         await c.streams.append(MARKS, {}, 's', { workers: { [workerKeyOf(card)]: turns } })
         return { said: `${card.callsign} is seen up to ${plural(turns, 'turn')}` }
       },
-      done: async ({ keys }: { keys: string[] }, c: CallCtx) => {
+      'seen-home': async ({ home, through }: { home: string; through: number }, c: CallCtx) => {
+        const wrong = placeProblem(home)
+        if (wrong) return wrong
+        const last = await lastFact(c)
+        if (isError(last)) return last
+        if (through > last) return apiError('invalid', `Messaging's log ends at ${last}, before ${through}: see a place up to a message its history read gave`)
+        if (through <= (marks().homes?.seen[home] ?? 0)) return { said: `${home} was already seen up to m${through}` }
+        await c.streams.append(MARKS, {}, 'h', { homes: { [home]: through } })
+        return { said: `${home} is seen up to m${through}` }
+      },
+      mute: async ({ home }: { home: string }, c: CallCtx) => {
+        const wrong = placeProblem(home)
+        if (wrong) return wrong
+        if (marks().homes?.muted.includes(home)) return { said: `${home} was already muted` }
+        await c.streams.append(MARKS, {}, 'm', { home })
+        return { said: `${home} is muted: nothing there is new to the user, and what reaches them there still waits` }
+      },
+      unmute: async ({ home }: { home: string }, c: CallCtx) => {
+        if (!marks().homes?.muted.includes(home)) return { said: `${home} wasn't muted` }
+        await c.streams.append(MARKS, {}, 'u', { home })
+        return { said: `${home} is unmuted` }
+      },
+      done: async ({ keys: asked }: { keys: string[] }, c: CallCtx) => {
+        const messages = asked.flatMap((key) => mailOf(key) ?? [])
+        const keys = asked.filter((key) => mailOf(key) === undefined)
         const inbox = new Map(inboxOf(c.board()).map((i) => [i.key, i]))
         const turnsOf = new Map(c.cards().map((card) => [workerKeyOf(card), card.turns]))
         const unknown = keys.filter((key) => !inbox.has(key) && !answerHeld(answerRead(key), turnsOf))
         if (unknown.length) return apiError('not_found', `${unknown.join(', ')} ${unknown.length === 1 ? 'is' : 'are'} in no Inbox item: done already, over, or never one; \`tower x inbox list\` lists each item's key`)
+        if (messages.length && c.caller.t !== 'user')
+          return apiError('refused', `${messages.map((m) => `mail:${m}`).join(', ')} ${messages.length === 1 ? 'is a message' : 'are messages'} to the user: only the user acknowledges their messages, here or with \`tower m ack\` as themself`)
         const offers = keys.filter((key) => inbox.get(key)?.t === 'offer')
         if (offers.length) return apiError('refused', `${offers.join(', ')} ${offers.length === 1 ? 'is an ask' : 'are asks'} of an extension, which leave by their own actions: answer them there`)
+        if (messages.length) {
+          const acked = await c.call('messaging/ack', { ids: messages })
+          if (isError(acked)) return acked
+        }
         const answers = keys.flatMap((key) => answerRead(key) ?? []).filter((a) => (marks().read[a.worker]?.turns ?? 0) < a.turns)
         const rest = keys.filter((key) => !answerRead(key))
         if (answers.length) await c.streams.append(MARKS, {}, 'a', { workers: Object.fromEntries(answers.map((a) => [a.worker, a.turns])) })
         if (rest.length) await c.streams.append(MARKS, {}, 'd', { keys: rest })
-        return { said: `${plural(keys.length, 'item')} done` }
+        return { said: [keys.length ? `${plural(keys.length, 'item')} done` : '', messages.length ? `${plural(messages.length, 'message')} acknowledged` : ''].filter(Boolean).join(', ') }
       },
       clear: async ({ workers: seeing = {}, notes: closing = [] }: Partial<Clearing>, c: CallCtx) => {
         const board = c.board()
@@ -105,10 +169,14 @@ const start: Start = (ctx) => {
       },
     },
     reads: {
-      list: (_req: unknown, c: CallCtx) => {
+      list: async (_req: unknown, c: CallCtx) => {
         const board = c.board()
-        const items = inboxOf(board)
-        return { items, clears: clearingInputOf(board, items.filter((i) => !needsYou(i))), said: items.length ? items.map((i) => lineOf(board, i)).join('\n') : 'The Inbox is empty: nothing waits on the user, and nothing is new to them' }
+        const mail = await userMail(c)
+        const items = withMail(inboxOf(board), isError(mail) ? [] : mailItemsOf(mail, c.cards()))
+        const empty = isError(mail) ? 'Nothing else waits on the user, and nothing is new to them' : 'The Inbox is empty: nothing waits on the user, and nothing is new to them'
+        const lines = items.length ? items.map((i) => lineOf(board, i)) : [empty]
+        const unlisted = isError(mail) ? [`The user's messages aren't listed: ${mail.message}`] : []
+        return { items, clears: clearingInputOf(board, items.filter((i) => !needsYou(i))), said: [...unlisted, ...lines].join('\n') }
       },
     },
   }

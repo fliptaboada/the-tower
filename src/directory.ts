@@ -21,6 +21,7 @@ import { callerHeaders, type Replies } from './shared/api.ts'
 import type { Flow, OpenStage, Stage } from './shared/flows.ts'
 import { nextSlot, ruleWords, slotWords } from './shared/slots.ts'
 import { capabilityOf, FACT_DOOR, type Deprecated, type ExtensionView } from './shared/extensions.ts'
+import { MESSAGING_WORDS, printed, requestOf, wordHelp, wordsHelp } from './messaging/words.ts'
 import { helpLines, jsonArgument, jsonRefusal, missingLine, parseWord, printedOf, readUrl, unknownWordLines, usageOf, wordNamed, type Word } from './shared/cli-words.ts'
 import { renderersOf } from './renderers.ts'
 import { contributedIn } from './extensions.ts'
@@ -39,6 +40,8 @@ import { isMidTurn } from './bridge/status.ts'
 import { CliError } from './cli-error.ts'
 import { checkFolder, freezeFolder } from './extension-check.ts'
 import { plural, when } from './shared/format.ts'
+import { workerKeyOf } from './shared/crews.ts'
+import type { MessagingReads } from './messaging/reads.ts'
 import { usageLine, type Run, type VerbOf, type WordOwner } from './cli-verbs.ts'
 import { SHELF_KINDS } from './shelf.ts'
 import { recentJobs, type Job } from './bridge/jobs.ts'
@@ -65,6 +68,9 @@ export const readStdin = async (): Promise<string> => {
   return Buffer.concat(chunks).toString('utf8')
 }
 
+/** A fetch no tower took: nothing listens at its address. */
+const isRefused = (err: { cause?: { code?: string } }) => err.cause?.code === 'ECONNREFUSED'
+
 const noTower = (err: { cause?: { code?: string }; message: string }) => new CliError(`No tower answers at ${towerAt()} (${err.cause?.code ?? err.message})`, 'the user starts it with `tower up`')
 
 const towerGet = (route: string): Promise<Response> =>
@@ -75,7 +81,7 @@ const towerGet = (route: string): Promise<Response> =>
 /** Every extension and its words, as `tower x` reads them; none when no tower listens, or one too old to read them. */
 export const wordOwners = async (): Promise<WordOwner[] | undefined> => {
   const res = await fetch(`${towerAt()}/extensions`, { headers: callerHeaders(me) }).catch((err) => {
-    if (err.cause?.code === 'ECONNREFUSED') return undefined
+    if (isRefused(err)) return undefined
     throw noTower(err)
   })
   return res?.ok ? ((await res.json()) as Reads['extensions']).extensions : undefined
@@ -100,13 +106,13 @@ const readBoard = async (): Promise<Board> => {
 
 const floorTitle = (floor: Floor) => `${floor.name} (floor "${floor.id}")`
 
-/** How another worker reaches this one: its messaging name, or, on a runtime with no messages between workers, its prompt. */
+/** How another worker reaches this one now: its SendMessage name, or, on a runtime with none, the tower's mail or a prompt. */
 const reachWords = (runtimes: Board['runtimes'], card: Card): string => {
   if (card.peer) return `message as "${card.peer}"`
   const runtime = runtimes[card.runtime]
   if (!card.live) return `not reachable: its ${runtime.label} is not running`
   return runtime.absent.includes('peers')
-    ? `no messages between workers on ${runtime.label}: \`tower submit ${card.id} <text>\` types a prompt to it`
+    ? `no SendMessage on ${runtime.label}: \`tower m send @${card.callsign} <text>\` mails it, \`tower submit ${card.id} <text>\` types a prompt to it`
     : `not reachable yet: its ${runtime.label} is not up`
 }
 
@@ -164,7 +170,7 @@ const ownCard = (board: Board, me: string | undefined): Card => {
 const peerLine = (runtime: Board['runtimes'][string], card: Card): string => {
   if (card.peer) return `Other Claude sessions message you as "${card.peer}".`
   return runtime.absent.includes('peers')
-    ? `${runtime.label} has no messages between workers: others reach you with \`tower submit ${card.id} <text>\`, which types a prompt to you.`
+    ? `${runtime.label} has no SendMessage: others mail you with \`tower m send @${card.callsign} <text>\`, or type a prompt to you with \`tower submit ${card.id} <text>\`.`
     : `Your ${runtime.label} session name is not known to the tower yet.`
 }
 
@@ -437,7 +443,9 @@ type Failure = { t: 'error'; code: string; message: string }
 
 /** POSTs are taken only from the tower's own origin. */
 const ask = async <T>(verb: string, body: unknown): Promise<T | Failure> => {
-  const res = await fetch(`${towerAt()}/${verb}`, { method: 'POST', headers: { origin: towerAt(), 'content-type': 'application/json', ...callerHeaders(me) }, body: JSON.stringify(body) })
+  const res = await fetch(`${towerAt()}/${verb}`, { method: 'POST', headers: { origin: towerAt(), 'content-type': 'application/json', ...callerHeaders(me) }, body: JSON.stringify(body) }).catch((err) => {
+    throw isRefused(err) ? noTower(err) : err
+  })
   return (await res.json()) as T | Failure
 }
 
@@ -484,6 +492,50 @@ const runWord = async (cap: string, word: Word, input: unknown): Promise<void> =
   const reply: unknown = await res.json()
   if (isFailure(reply)) throw new CliError(refusedLine(`${cap}/${word.name}`, reply))
   printReply(word, reply)
+}
+
+/**
+ * A message the tower may have written though its answer never came back: said so, never sent again on its own. A
+ * tower that refused the connection wrote nothing.
+ */
+const sent = async (verb: string, body: unknown): Promise<unknown> => {
+  let reply: unknown
+  try {
+    reply = await ask(verb, body)
+  } catch (err) {
+    if (err instanceof CliError) throw new CliError(`${err.message}, so nothing was sent`, err.fix)
+    throw new CliError('Send unconfirmed. Check `tower m sent` before sending again. A second send may post twice.')
+  }
+  if (isFailure(reply)) throw new CliError(refusedLine(verb, reply))
+  return reply
+}
+
+/** How many messages still wait for a card's worker, or why messaging can't say; its mail stays when it leaves. */
+const pendingCount = async (card: Card): Promise<number | Failure> => {
+  const reply = (await (await towerGet(`/messaging/pending?worker=${workerKeyOf(card)}`)).json()) as MessagingReads['messaging/pending'] | Failure
+  return isFailure(reply) ? reply : reply.messages.length
+}
+
+/**
+ * What a leaver still has pending, said once the home is done: nothing when it has none, and a refused read said as a
+ * line, since the home stands whatever messaging answers.
+ */
+const leftPendingLine = (card: Card, n: number | Failure, mine: boolean): string | undefined => {
+  if (typeof n !== 'number') return `${mine ? 'Your' : `${card.callsign}'s`} pending messages can't be counted: ${n.message}`
+  if (!n) return undefined
+  const they = n === 1 ? 'it stays' : 'they stay'
+  return mine
+    ? `You still have ${plural(n, 'pending message')} (\`tower m pending\`): ${they} after you leave, so pass on before this turn ends what someone else should answer.`
+    : `${card.callsign} still has ${plural(n, 'pending message')}: ${they}, and \`tower m pending --worker @${card.callsign}\` lists ${n === 1 ? 'it' : 'them'}.`
+}
+
+/** A reply's body acking the message it answers, when that message waits in the caller's pending. */
+const withReplyAck = async (body: Record<string, unknown>): Promise<Record<string, unknown>> => {
+  const reply: unknown = await (await towerGet('/messaging/pending')).json()
+  if (isFailure(reply)) throw new CliError(refusedLine('tower m reply', reply))
+  const waiting = (reply as { messages: { n: number }[] }).messages.some((m) => m.n === body.re)
+  const ack = (body.ack as number[] | undefined) ?? []
+  return waiting && !ack.includes(body.re as number) ? { ...body, ack: [...ack, body.re] } : body
 }
 
 const isFailure = (reply: unknown): reply is Failure => (reply as Failure).t === 'error'
@@ -697,9 +749,10 @@ const hiredLines = (board: Board, floor: Floor, reply: Replies['spawn'], form: S
     : `in ${form.where === 'worktree' ? form.worktree : form.checkout}, beside whoever works there`
   return [
     `Hired ${who}, session ${reply.id}, on ${floorTitle(floor)}, ${place}.`,
+    `\`tower agent ${who}\` follows its work, and \`tower m send @${who} <text>\` mails it on any runtime.`,
     board.runtimes[form.runtime].absent.includes('peers')
-      ? `\`tower agent ${who}\` follows its work; ${board.runtimes[form.runtime].label} has no messages between workers, so it can't be messaged.`
-      : `\`tower agent ${who}\` follows its work; once its ${board.runtimes[form.runtime].label} is up, \`tower agents\` names how to message it.`,
+      ? `${board.runtimes[form.runtime].label} has no SendMessage: \`tower submit ${reply.id} <text>\` types a prompt to it.`
+      : `Once its ${board.runtimes[form.runtime].label} is up, \`tower agents\` names its SendMessage name.`,
   ]
 }
 
@@ -939,16 +992,46 @@ export const WORKER_RUNS: Record<VerbOf<'worker'>, Run> = {
       const { message, fix } = jsonRefusal(cap, word, json.body)
       throw new CliError(message, fix)
     }
-    const parsed = parseWord(cap, word, args)
+    const parsed = parseWord(`tower x ${cap}`, word, args)
     if (parsed.t === 'bad') throw new CliError(parsed.message, parsed.fix)
     if (parsed.t === 'help') {
-      console.log(helpLines(cap, word).join('\n'))
+      console.log(helpLines(`tower x ${cap}`, word).join('\n'))
       return
     }
     const input = (await withCallerFloor(word, await withStdin(word, parsed.input))) as Record<string, unknown>
-    const missing = missingLine(cap, word, input)
+    const missing = missingLine(`tower x ${cap}`, word, input)
     if (missing) throw new CliError(missing)
     await runWord(cap, word, input)
+  },
+  m: async ([name, ...args]) => {
+    if (!name || name === '--help' || name === '-h') {
+      console.log(wordsHelp(usageOf))
+      return
+    }
+    const word = MESSAGING_WORDS.find((w) => w.word === name)
+    if (!word) {
+      const { fix } = unknownWordLines('m', MESSAGING_WORDS, name)
+      throw new CliError(`tower m has no word "${name}"`, fix.replace('`tower x m`', '`tower m`'))
+    }
+    const parsed = parseWord('tower m', word, args)
+    if (parsed.t === 'bad') throw new CliError(parsed.message, parsed.fix)
+    if (parsed.t === 'help') {
+      console.log(wordHelp(helpLines('tower m', word)))
+      return
+    }
+    const input = await withStdin(word, parsed.input)
+    const missing = missingLine('tower m', word, input)
+    if (missing) throw new CliError(missing)
+    const request = requestOf(word, input, process.cwd())
+    if (request.t === 'bad') throw new CliError(request.message, request.fix)
+    if (request.t === 'read') {
+      const reply: unknown = await (await towerGet(request.path)).json()
+      if (isFailure(reply)) throw new CliError(refusedLine(`tower m ${name}`, reply))
+      console.log(printed(word, reply, Date.now(), input))
+      return
+    }
+    const body = word.name === 'reply' && !input.keep ? await withReplyAck(request.body) : request.body
+    console.log(printed(word, await sent(request.verb, body), Date.now(), input))
   },
   show: showOrOpen('show'),
   open: showOrOpen('open'),
@@ -1081,6 +1164,8 @@ export const WORKER_RUNS: Record<VerbOf<'worker'>, Run> = {
       await command('fact', { name: 'leave' })
       const crew = crewOf(board.floors.flatMap((f) => f.cards), card).filter((c) => c.live)
       console.log(`You go home when this turn ends${crew.length ? `, with ${crew.map((c) => c.callsign).join(', ')} under you` : ''}; your last answer is kept, and you can be resumed. The user typing to you before then keeps you on duty.`)
+      const line = leftPendingLine(card, await pendingCount(card), true)
+      if (line) console.log(line)
       return
     }
     const calls = callOf(card, 'send-home')
@@ -1088,6 +1173,10 @@ export const WORKER_RUNS: Record<VerbOf<'worker'>, Run> = {
     for (const [verbName, body] of calls) await command(verbName, { ...body, by: me })
     const sent = [card, ...crewOf(board.floors.flatMap((f) => f.cards), card)].filter((c) => calls.some(([, { id }]) => id === c.id))
     console.log(`Sent home ${sent.map((c) => c.callsign).join(', ')}: ${sent.length === 1 ? 'its session ended, and it can' : 'their sessions ended, and each can'} be resumed.`)
+    for (const c of sent) {
+      const line = leftPendingLine(c, await pendingCount(c), false)
+      if (line) console.log(line)
+    }
   },
   'let-go': async ([callsign]) => {
     if (!callsign) throw new CliError(usageLine('let-go'))

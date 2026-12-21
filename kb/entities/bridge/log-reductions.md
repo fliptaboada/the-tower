@@ -4,7 +4,7 @@
   "name": "Log reductions",
   "summary": "Pure functions over session logs and streams: status, facts, screens, conversations, briefs, resume chains, messages, leftovers and peer names, rate-limit readings, stats, and the board that gathers them for every renderer.",
   "in": "bridge",
-  "reviewed": "2026-12-18",
+  "reviewed": "2026-12-20",
   "refs": ["hub/src/bridge/defaults.ts#runtimeDefaults", "hub/src/bridge/defaults.ts#reportedModels", "hub/src/bridge/status.ts#nextState", "hub/src/bridge/status.ts#Ask", "hub/src/bridge/status.ts#tied", "hub/src/bridge/status.ts#identityOf", "hub/src/bridge/blocked.ts#blockedBy", "hub/src/bridge/facts.ts#factsAfter", "hub/src/bridge/rate-limits.ts#accountLimits", "hub/src/bridge/stats.ts#stats", "hub/src/bridge/messages.ts#deliveries", "hub/src/bridge/messages.ts#delivered", "hub/src/bridge/messages.ts#receipts", "hub/test/stats.test.ts", "hub/src/bridge/screen.ts#snapshot", "hub/src/bridge/screen.ts#lastFrame", "hub/src/bridge/status.ts#withLiveness", "hub/src/bridge/turns.ts#briefOf", "hub/src/bridge/screen.ts#mirrorOf", "hub/src/bridge/screen.ts#headlessTerminal", "hub/test/screen.test.ts", "hub/src/bridge/conversation.ts#conversationsAfter", "hub/src/bridge/chains.ts#threads", "hub/src/bridge/resources.ts#resources", "hub/src/bridge/resources.ts#sessionClaudes", "hub/src/bridge/resources.ts#registrationFile", "hub/src/bridge/board.ts#board", "hub/src/bridge/folds.ts#foldBoard", "hub/src/bridge/life.ts#lifeOf", "hub/src/bridge/verbs.ts", "hub/src/bridge/checkouts.ts", "hub/src/bridge/worktrees.ts", "hub/src/bridge/retention.ts", "hub/src/bridge/landed.ts", "hub/src/bridge/screen.ts#serializer"]
 }
 ---
@@ -63,7 +63,15 @@ never a runtime's raw fields ([[runtime-normalizers]]):
   `tower.asked` the model and effort a spawn asked its runtime for (every spawn logs it, as only Claude's argv says
   them), `tower.started-from` the subject a spawn's prompt came from ([[extensions]]), `tower.prompt` makes a worker's typed prompt `peer`, `tower.keys` and `tower.kill`
   name who typed or killed ([[worker-prompts]]), `tower.leave` a worker asking to go home ([[leave]]). A stop while
-  idle counts no turn, and a manual compaction opens no turn span. `ran` notes the runtime showed it runs (output, or
+  idle counts no turn, and a manual compaction opens no turn span. `stoppedBy` says who stopped the main
+  loop's last turn that ended aborted, until its next turn starts ([`stoppedByAfter`](ref:hub/src/bridge/facts.ts#stoppedByAfter),
+  [[runtime-normalizers]]): `user` only where the runtime's event said its interrupt key did and no call it asked
+  permission about (`reviewed`, Codex's `permission.review`) was in flight, and no worker typed keys into the turn
+  (`tower.keys`, whose Esc the runtime can't tell from the user's); absent, it is not known. `tower.wake`, the tower's
+  wake of a worker for its messages, and `tower.noticed`, the mod's or plugin's word that its runtime took or refused
+  the notice, fold beside `tower.letGo`, never `heardAt`, as does `tower.notice-failed`: into the wake that is
+  `outstanding` and what the session's notices cover, taken ones settled when the main loop's turn ends and undone by
+  the user's stop, refused ones uncovered by the next prompt; `userStopHolds` marks a user's stop until the user's next prompt ([[messaging-wakes]]). `ran` notes the runtime showed it runs (output, or
   an event of its own, not a tower fact); a session that exited non-zero by itself before that gets the card's
   `startFailure`, naming the command and `tower doctor`, as a command that isn't installed does. While a session stands `failed`,
   the card's `failure` says why, clipped, and the failed turn's `error` in the Brief says it whole, for a runtime whose log

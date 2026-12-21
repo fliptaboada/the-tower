@@ -140,8 +140,20 @@ export const speechOf = (c: Card): string[] => (c.status === 'working' && !c.bro
 /** The mark before a gist, by its kind. */
 export const GIST_MARK: Record<Gist['kind'], string> = { broken: '×', blocked: '⚠', asks: '⚠', compacts: '≡', runs: '⚙', answer: '↳', prompt: '❯' }
 
-/** The gist as plain text, its mark first; `''` for a worker with nothing to say yet. */
+const gistPrefix = (c: Card, gist: Gist) => gist.kind === 'prompt' && c.status !== 'working' ? 'Prompt:' : ''
+
+/** The gist as plain text. A prompt shown outside a working turn starts with `Prompt:`; an absent gist is empty. */
 export const gistLine = (c: Card) => {
   const gist = gistOf(c)
-  return gist ? `${GIST_MARK[gist.kind]} ${gist.text}` : ''
+  if (!gist) return ''
+  const prefix = gistPrefix(c, gist)
+  return prefix ? `${prefix} ${gist.text}` : gist.text
+}
+
+/** The escaped gist as HTML, with a muted prefix on a prompt shown outside a working turn. */
+export const gistLineHtml = (c: Card) => {
+  const gist = gistOf(c)
+  if (!gist) return ''
+  const prefix = gistPrefix(c, gist)
+  return prefix ? `<span style="color: var(--faint)">${prefix}</span> ${esc(gist.text)}` : esc(gist.text)
 }

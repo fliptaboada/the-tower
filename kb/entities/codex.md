@@ -4,10 +4,11 @@
   "name": "Codex",
   "summary": "The Codex CLI's TUI, the tower's third runtime: one session per worker in a real PTY, configured by -c overrides alone and read through hooks the tower declares and trusts per session.",
   "in": "tower",
-  "reviewed": "2026-12-19",
-  "refs": ["hub/src/shared/codex.ts#CODEX_TESTED", "hub/src/shared/launch-codex.ts", "hub/src/shared/launch-codex.ts#codexHookHash", "hub/src/codex.ts#codexModelsFact", "hub/src/shared/launch-codex.ts#skillsBlock", "hub/src/bridge/runtimes/codex.ts#normalizeCodex", "hub/src/bridge/runtimes/codex.ts#STATE", "hub/src/bridge/runtimes/codex-lines.ts#statedLines", "hub/src/bridge/runtimes/codex-asks.ts#codexAsks", "hub/src/bridge/runtimes/codex-asks.ts#readCodexDialog", "hub/src/bridge/asks.ts#otherPermission", "hub/src/bridge/asks.ts#pendingBeside", "hub/src/bridge/asks.ts#withFilesIn", "hub/src/bridge/runtimes/codex.ts#patchFiles", "hub/src/bridge/status.ts#Ask", "hub/src/bridge/board.ts#DECLARED", "hub/src/config-check.ts#codexPlugins", "hub/scripts/runtime-check.codex.scenarios.ts", "hub/test/codex.test.ts"],
+  "reviewed": "2026-12-20",
+  "refs": ["hub/src/shared/codex.ts#CODEX_TESTED", "hub/src/shared/launch-codex.ts", "hub/src/shared/launch-codex.ts#viaAppServer", "hub/src/shared/launch-codex.ts#appServerLaunch", "hub/src/shared/codex.ts#runsAppServer", "hub/src/codex-session.ts#codexSession", "hub/src/codex-rpc.ts#connectCodex", "hub/src/shared/paths.ts#codexSocketPath", "hub/src/shared/launch-codex.ts#codexHookHash", "hub/src/codex.ts#codexModelsFact", "hub/src/shared/launch-codex.ts#skillsBlock", "hub/src/bridge/runtimes/codex.ts#normalizeCodex", "hub/src/bridge/runtimes/codex.ts#STATE", "hub/src/bridge/runtimes/codex-lines.ts#statedLines", "hub/src/bridge/runtimes/codex-asks.ts#codexAsks", "hub/src/bridge/runtimes/codex-asks.ts#readCodexDialog", "hub/src/bridge/asks.ts#otherPermission", "hub/src/bridge/asks.ts#pendingBeside", "hub/src/bridge/asks.ts#withFilesIn", "hub/src/bridge/runtimes/codex.ts#patchFiles", "hub/src/bridge/status.ts#Ask", "hub/src/bridge/board.ts#DECLARED", "hub/src/config-check.ts#codexPlugins", "hub/scripts/runtime-check.codex.scenarios.ts", "hub/test/codex.test.ts"],
   "links": [
-    { "to": "host-daemon", "verb": "posts to", "carries": "every hook event Codex raises, by the same curl command Claude's hooks use, on the hooks socket" }
+    { "to": "host-daemon", "verb": "posts to", "carries": "every hook event Codex raises, by the same curl command Claude's hooks use, on the hooks socket" },
+    { "to": "messaging-wakes", "verb": "takes", "carries": "the tower's notice, as a turn its wrapper starts on its app-server, under runtimes.codex.appServer" }
   ]
 }
 ---
@@ -50,6 +51,25 @@ conversation too. The overrides:
 - **The model**, `--model`, and its effort, `model_reasoning_effort`; the first prompt is the positional argument,
   after `--`. A resume runs `codex resume <thread>` with the same overrides.
 
+**Behind its own app-server** (config `runtimes.codex.appServer`, off by default). The session runs as
+`tower codex <socket> <n> <argv…>` ([`viaAppServer`](ref:hub/src/shared/launch-codex.ts#viaAppServer)), the
+command line above whole, its first `n` words the config's command. The wrapper
+([`codexSession`](ref:hub/src/codex-session.ts#codexSession)) splits it
+([`appServerLaunch`](ref:hub/src/shared/launch-codex.ts#appServerLaunch)): `codex app-server --listen unix://<socket>`
+gets every `-c`, `--enable` and `--disable`, so hooks, trust and brief apply to every turn the server runs (Codex
+files them as the session-flags layer the trust hashes against); the TUI gets `--remote` (`resume --remote <thread>`
+on a resume), the model, the prompt and any other flag; `--no-daemon` is dropped. The config's command starts both, so
+a wrapper of the user's own still runs. The socket is a cache under `<root>/cache/codex/`
+([`codexSocketPath`](ref:hub/src/shared/paths.ts#codexSocketPath)). The server, the TUI and the wrapper share the PTY's
+process group: the tower's kill, the kernel's hang-up after a hard kill of the wrapper, and the wrapper's end when the
+TUI exits all stop the server; the session ends as the TUI did (`signal: 1` on the tower's kill, as plain Codex). The
+host knows nothing of it. The tower marks the wrapper `TOWER_LAUNCHER`, which it passes to neither child, so the
+server and the TUI aren't counted as left running ([[leftover]]). Through the socket the wrapper gives the tower's
+notice ([[messaging-wakes]]). The header says which topology a session ran
+([`runsAppServer`](ref:hub/src/shared/codex.ts#runsAppServer)), and a resume composes again from the config, so
+a worker moves either way on its next resume. Codex labels the app-server experimental; on 0.179.0 `/exit` leaves
+"Disconnected… To reconnect, run: codex --remote unix://…" as the last screen, and a hard kill leaves no socket.
+
 The `tower` command comes from the PATH every runtime inherits (`npm link` at setup): Codex has no plugin to put the
 mod's `bin` on it. Codex's sandbox and approvals stay the user's: by default a worker asks before a command that
 writes outside its folder or reaches the network, `tower` among them, which the sandbox stops at the tower's
@@ -69,7 +89,11 @@ while it boots). A positional prompt starts the conversation as Codex boots. Its
 conversation a resume continues. `UserPromptSubmit` opens a turn. A sampling `PostModelRequest` gives the step and
 its model even when `token_usage` is null. That step leaves token totals and the last context reading unchanged.
 A compaction's request belongs to the compaction. `Stop` ends the turn with its final answer.
-`Interrupt` (Esc, or a denied permission) ends it idle, and the calls it cut off read abandoned in the Brief.
+`Interrupt` (Esc, or a denied permission) ends it idle, and the calls it cut off read abandoned in the Brief. A
+denial and Esc after an approval, while the approved call runs, raise the same hooks: `PermissionRequest`, the dialog
+shown and closed, `Interrupt`, and no `PostToolUse` ([`codex-interrupt`](ref:hub/test/fixtures/codex-interrupt.jsonl));
+only the screen's words differ. So an `Interrupt` is the user's stop only with no such call in flight
+([[runtime-normalizers]]).
 `PreCompact` and `PostCompact` bound a compaction, manual or
 automatic. The models a spawn can name are those `codex debug models` lists, logged as a fact as each session starts
 ([`codexModelsFact`](ref:hub/src/codex.ts#codexModelsFact)); with their context windows, a step's tokens give its
@@ -147,7 +171,7 @@ turn ends. An ask that stops the loop (a permission) comes before it. Answering 
 the terminal raises no hook, so it reads as asked until the turn ends; one with no suggested answers, or scrolled, is
 answered in the terminal.
 
-**What it can't offer** ([`DECLARED`](ref:hub/src/bridge/board.ts#DECLARED)): no `watching` status; no rate limits; no messages between workers; no callsign in its TUI; no slash commands in the log (a worker starts on a skill by a sentence naming it); a model list that may
+**What it can't offer** ([`DECLARED`](ref:hub/src/bridge/board.ts#DECLARED)): no `watching` status; no rate limits; no SendMessage between sessions (`tower m` mail reaches it all the same); no callsign in its TUI; no slash commands in the log (a worker starts on a skill by a sentence naming it); a model list that may
 miss the user's own providers (`modelList`); the commentary between tool calls, only the final
 answer (`commentary`); who sent a prompt (`promptOrigin`); and subagents, not yet recorded (`subagents`). Codex names its thread itself, in its own store, which the tower doesn't read.
 `runtimes.codex.plugins` is refused by the config check ([`codexPlugins`](ref:hub/src/config-check.ts#codexPlugins)):

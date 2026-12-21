@@ -11,6 +11,7 @@
       "get",
       "keys",
       "landing",
+      "messaging",
       "onBoardError",
       "onChange",
       "onScheme",
@@ -74,6 +75,8 @@
       "--backdrop",
       "--body-leading",
       "--body-tracking",
+      "--brand-case",
+      "--brand-tracking",
       "--brand-weight",
       "--broken",
       "--broken-text",
@@ -161,6 +164,7 @@
       "--radius-pill",
       "--radius-primary",
       "--radius-s",
+      "--rail-surface",
       "--ready",
       "--ready-text",
       "--removed",
@@ -168,6 +172,7 @@
       "--removed-wash",
       "--removed-word",
       "--selected",
+      "--selected-fill",
       "--shadow",
       "--shadow-card",
       "--shadow-head",
@@ -243,10 +248,12 @@
       ".pick",
       ".picks",
       ".pill",
+      ".primary",
       ".provider",
       ".quiet",
       ".ready",
       ".refused",
+      ".secondary",
       ".setup",
       ".sign",
       ".some",
@@ -466,6 +473,7 @@
     ],
     "ctx": [
       "call.caller.id",
+      "call.caller.of",
       "call.caller.t",
       "call.caller.via",
       "call.caller.within",
@@ -527,6 +535,7 @@
       "adds.tidy",
       "bundled.autotidy",
       "bundled.chat",
+      "bundled.comms",
       "bundled.drafts",
       "bundled.exports",
       "bundled.floors",
@@ -594,6 +603,7 @@
       "reserved.kill",
       "reserved.landing",
       "reserved.let-go",
+      "reserved.messaging",
       "reserved.mux",
       "reserved.open",
       "reserved.opencode",
@@ -839,6 +849,10 @@
         "projectOfKey": {
           "since": "2.0"
         },
+        "rendererSubject": {
+          "since": "2.112",
+          "stability": "provisional"
+        },
         "runVerb": {
           "since": "2.0"
         },
@@ -886,6 +900,10 @@
         },
         "webSubject": {
           "since": "2.90",
+          "stability": "provisional"
+        },
+        "workerCardOf": {
+          "since": "2.122",
           "stability": "provisional"
         },
         "workerIn": {
@@ -1369,6 +1387,9 @@
         },
         "gistLine": {
           "since": "2.0"
+        },
+        "gistLineHtml": {
+          "since": "2.118"
         },
         "gistOf": {
           "since": "2.0"
@@ -2307,6 +2328,18 @@
           "since": "2.0",
           "stability": "provisional"
         },
+        "RAIL_PLACES_KEY": {
+          "since": "2.112",
+          "stability": "provisional"
+        },
+        "RAIL_REGION": {
+          "since": "2.112",
+          "stability": "provisional"
+        },
+        "RENDERER_VIEW": {
+          "since": "2.112",
+          "stability": "provisional"
+        },
         "actionId": {
           "since": "2.0"
         },
@@ -2448,6 +2481,26 @@
           "since": "2.35",
           "stability": "provisional"
         },
+        "railCurrent": {
+          "since": "2.112",
+          "stability": "provisional"
+        },
+        "railEntries": {
+          "since": "2.112",
+          "stability": "provisional"
+        },
+        "railHome": {
+          "since": "2.112",
+          "stability": "provisional"
+        },
+        "railHost": {
+          "since": "2.112",
+          "stability": "provisional"
+        },
+        "railPlacesKey": {
+          "since": "2.116",
+          "stability": "provisional"
+        },
         "rankedActions": {
           "since": "2.0"
         },
@@ -2460,6 +2513,14 @@
         },
         "regionsOf": {
           "since": "2.47"
+        },
+        "rendererGlyphOf": {
+          "since": "2.115",
+          "stability": "provisional"
+        },
+        "rendererLocation": {
+          "since": "2.112",
+          "stability": "provisional"
         },
         "runActionOn": {
           "since": "2.89"
@@ -2547,6 +2608,14 @@
         },
         "Overflow": {
           "since": "2.0",
+          "stability": "provisional"
+        },
+        "RailEntry": {
+          "since": "2.112",
+          "stability": "provisional"
+        },
+        "RailPlaces": {
+          "since": "2.112",
           "stability": "provisional"
         },
         "Ranked": {
@@ -2662,6 +2731,9 @@
         },
         "markdownKept": {
           "since": "2.21"
+        },
+        "markdownMentions": {
+          "since": "2.117"
         },
         "relativeHref": {
           "since": "2.0",
@@ -3311,6 +3383,9 @@
         "attachHtml": {
           "since": "2.79"
         },
+        "base64Of": {
+          "since": "2.120"
+        },
         "byMonth": {
           "since": "2.71"
         },
@@ -3470,6 +3545,9 @@
         },
         "typeAtCaret": {
           "since": "2.79"
+        },
+        "uploadRefusal": {
+          "since": "2.120"
         },
         "viewCss": {
           "since": "2.0"
@@ -4079,6 +4157,36 @@
         "states": {}
       }
     },
+    "/lib-ui/rail.js": {
+      "tower-rail": {
+        "attributes": {
+          "label": {
+            "since": "2.112"
+          }
+        },
+        "properties": {
+          "foot": {
+            "since": "2.112"
+          },
+          "located": {
+            "since": "2.112"
+          },
+          "tell": {
+            "since": "2.114"
+          }
+        },
+        "events": {
+          "reselect": {
+            "since": "2.112"
+          }
+        },
+        "states": {
+          "empty": {
+            "since": "2.112"
+          }
+        }
+      }
+    },
     "/lib-ui/split.js": {
       "tower-split": {
         "attributes": {
@@ -4184,6 +4292,77 @@
       },
       "tower-toolbar-button": {
         "attributes": {},
+        "properties": {},
+        "events": {},
+        "states": {}
+      }
+    },
+    "/lib-ui/trigger-menu.js": {
+      "tower-trigger-menu": {
+        "attributes": {
+          "char": {
+            "since": "2.119"
+          },
+          "empty": {
+            "since": "2.119"
+          },
+          "items": {
+            "since": "2.119"
+          },
+          "side": {
+            "since": "2.119"
+          }
+        },
+        "properties": {
+          "open": {
+            "since": "2.119"
+          }
+        },
+        "events": {
+          "itemselect": {
+            "since": "2.119"
+          },
+          "openchange": {
+            "since": "2.119"
+          }
+        },
+        "states": {}
+      }
+    },
+    "/lib-ui/worker-card.js": {
+      "tower-worker-card": {
+        "attributes": {
+          "acts": {
+            "since": "2.122"
+          },
+          "id": {
+            "since": "2.122"
+          }
+        },
+        "properties": {
+          "worker": {
+            "since": "2.122"
+          }
+        },
+        "events": {
+          "act": {
+            "since": "2.122"
+          },
+          "openchange": {
+            "since": "2.122"
+          }
+        },
+        "states": {}
+      },
+      "tower-worker-card-trigger": {
+        "attributes": {
+          "for": {
+            "since": "2.122"
+          },
+          "payload": {
+            "since": "2.122"
+          }
+        },
         "properties": {},
         "events": {},
         "states": {}

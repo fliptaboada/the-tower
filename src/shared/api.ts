@@ -11,9 +11,10 @@ import type { Restored } from './launch.ts'
 /**
  * `<major>.<minor>`. The minor moves when the API adds something an older renderer reads past: a board field, a verb,
  * a read, a stream. The major moves, and the minor returns to 0, when a change breaks a renderer: a rename, a removal, a
- * changed meaning; the release's notes say why.
+ * changed meaning a renderer would misread; the release's notes say why. A changed meaning that leaves every renderer's
+ * reading right moves the minor, such as a verb that now also clears what a read lists, which the read then lists less.
  */
-export const API_VERSION = '2.104'
+export const API_VERSION = '2.123'
 
 const id = z.string().min(1)
 
@@ -204,7 +205,95 @@ const configReply = <T extends string>(t: T) => z.object({ t: z.literal(t), key:
 const CONFIG_WRITE =
   "Refused (`config`) when the config after it would have a problem `tower config check` names, a warning included, that it didn't have before, each named at its key; problems it already had don't hold an edit back. The file is rewritten as JSON indented by two spaces, and the tower reads it again before the reply."
 
+const messageNumber = z.number().int().positive()
+
+const refs = z
+  .array(
+    z.discriminatedUnion('t', [
+      z.strictObject({ t: z.literal('message'), m: messageNumber, quote: z.string().optional() }),
+      z.strictObject({ t: z.literal('subject'), id, quote: z.string().optional(), where: z.string().optional() }),
+      z.strictObject({ t: z.literal('link'), href: z.string().url() }),
+    ]),
+  )
+  .optional()
+  .describe('What the message points at, quoted or not: another message, a subject by its key, a link. A reference adds nobody to its audience.')
+
+const carried = {
+  text: z.string().min(1).describe('The words, as written: they never change. A mention in them, `@CALLSIGN`, `@user` or `@<worker key>` at the start of a word outside code and links, addresses that worker as `to` does, and one that names no worker, or several, refuses the write (since 2.117).'),
+  refs,
+  to: z.array(id).optional().describe('Who it is addressed to: `@CALLSIGN` (the one worker on duty holding it, else the one worker that ever held it), `@user`, or a worker key. Each gets it in their pending.'),
+  ack: z.array(messageNumber).optional().describe("Messages of the caller's own pending this one clears, published with it or not at all. One already cleared is no error; one that never reached the caller is."),
+  x: z.record(z.string(), z.unknown()).optional().describe('Data by extension, carried and never read by the tower.'),
+}
+
+/** Who a message reached, by worker: its name now, whether it is on duty and whether its session runs, so a sender sees mail to a worker that isn't running for what it is. */
+const reachedParty = z.object({ w: z.string(), name: z.string(), onDuty: z.boolean(), live: z.boolean().describe('Its session runs. On duty and not live: it reads its mail once it is resumed. @since 2.109') })
+
+const followTarget = id.describe('A thread by any message number of its root (`m412`, `412`, `thread:412`), `#<channel>`, an absolute path (its document), or a home key. Never an inbox: its mail reaches its owner already.')
+
+const messageWritten = z.object({ t: z.literal('written'), n: messageNumber.describe("The fact's number in the messaging log: a message's id, `m<n>`.") })
+
+const followWritten = messageWritten.extend({
+  on: z.string().describe('The home or thread followed, by its key (`channel:3`, `thread:412`). @since 2.109'),
+  name: z.string().describe('The same as a person names it: `#releases`, `thread m412`, `./kb/x.md`. @since 2.109'),
+})
+
+/** Messaging's verbs (decision `messaging-log`): each writes one fact, durable before it answers. @since 2.105 */
+const MESSAGING_VERBS = {
+  'messaging/channel': {
+    input: z.strictObject({ name: z.string().regex(/^[a-z0-9][a-z0-9-]*$/, 'lowercase letters, digits and dashes').describe('Unique among channels now.'), about: z.string().describe('What the channel is for.') }).describe('Open a channel: a tower-wide place to discuss, `channel:<n>`. @since 2.105'),
+    reply: messageWritten,
+  },
+  'messaging/describe': {
+    input: z.strictObject({ channel: messageNumber.describe("The channel's number."), name: z.string().regex(/^[a-z0-9][a-z0-9-]*$/), about: z.string() }).describe("Rename or redescribe a channel. @since 2.105"),
+    reply: messageWritten,
+  },
+  'messaging/post': {
+    input: z
+      .strictObject({
+        home: id.describe(
+          'Where the thread opens: `#<channel>`, `@CALLSIGN` or `@user` (their inbox), a worker key, an absolute path (its document), or a home key (`channel:3`, `inbox:<key>`, `doc:…`, `path:…`). The user naming a worker by callsign or key writes to it from their own inbox, `inbox:user`, the worker in `to` (since 2.110).',
+        ),
+        ...carried,
+      })
+      .describe("Open a thread with a message. It reaches the home's followers, an inbox's owner and each `to`, never its author. A worker or the user opening it at a channel, a document or a path follows its thread (since 2.110). @since 2.105"),
+    reply: messageWritten.extend({
+      reached: z.array(reachedParty),
+      followed: z.string().optional().describe('The thread its author now follows (`thread:<n>`), when it opened at a channel or a document. @since 2.110'),
+    }),
+  },
+  'messaging/reply': {
+    input: z
+      .strictObject({ re: messageNumber.describe('The message it answers; its author gets it.'), ...carried })
+      .describe("Answer a message in its thread. Acks the reply names are published with it, or not at all. The user replying in a thread at a channel, a document or a path follows it (since 2.110). @since 2.105"),
+    reply: messageWritten.extend({
+      reached: z.array(reachedParty),
+      followed: z.string().optional().describe('The thread the user now follows (`thread:<root>`), when they replied in one at a channel, a document or a path they didn\'t follow. @since 2.110'),
+    }),
+  },
+  'messaging/ack': {
+    input: z.strictObject({ ids: z.array(messageNumber).min(1) }).describe("Clear messages from the caller's own pending. @since 2.105"),
+    reply: messageWritten,
+  },
+  'messaging/react': { input: z.strictObject({ m: messageNumber, emoji: z.string().min(1) }).describe("React to a message: a public symbol, which also clears it from the caller's own pending as an ack does, and from no one else's; taking it back clears nothing again. Since 2.123 a reaction clears, past ones included. @since 2.105"), reply: messageWritten },
+  'messaging/unreact': { input: z.strictObject({ m: messageNumber, emoji: z.string().min(1) }).describe("Take the caller's reaction back. A message the reaction cleared from the caller's pending stays cleared. @since 2.105"), reply: messageWritten },
+  'messaging/follow': {
+    input: z.strictObject({ on: followTarget }).describe("Follow a home or a thread: every message there reaches the caller's worker until it unfollows or its assignment ends. Following again records the newer session. @since 2.106"),
+    reply: followWritten,
+  },
+  'messaging/unfollow': { input: z.strictObject({ on: followTarget }).describe("Stop following a home or a thread the caller's worker follows. @since 2.106"), reply: followWritten },
+  'messaging/retire': {
+    input: z
+      .strictObject({ worker: id.describe('`@CALLSIGN` (the one worker on duty holding it, else the one worker that ever held it) or a worker key.') })
+      .describe(
+        "End a worker's assignment by hand: the follows its sessions made end, its pending mail stays. For follows a session left behind with no end the tower saw (a host stop, a lost session); an exit or a let-go ends them on its own. Refused while the worker's session is live. @since 2.106",
+      ),
+    reply: messageWritten.extend({ ends: z.array(z.string()).describe('The follows it ended.') }),
+  },
+}
+
 export const VERBS = {
+  ...MESSAGING_VERBS,
   spawn: {
     input: SPAWN_FIELDS
       .refine((s) => s.cwd === undefined || s.cut === undefined, { message: 'A spawn takes `cwd` or `cut`, not both', path: ['cut'] })
@@ -618,11 +707,45 @@ export type CardSummary = FloorSummary['cards'][number]
 /** The reads whose reply the API declares as a schema, served at `/schema` as the read's `reply`. */
 export const READ_REPLIES = { 'board/summary': BOARD_SUMMARY }
 
+const page = {
+  before: z.coerce.number().int().positive().optional().describe('Only messages before this number, the latest of them.'),
+  after: z.coerce.number().int().nonnegative().optional().describe('Only messages after this number, the earliest of them; the latest page when neither is given.'),
+  limit: z.coerce.number().int().min(1).max(500).default(50).describe('At most this many.'),
+}
+
+const worker = id.optional().describe("Whose: `@CALLSIGN`, `@user` or a worker key; the caller's when left out.")
+
+/** Messaging's reads (decision `messaging-log`). @since 2.105 */
+const MESSAGING_QUERIES = {
+  'messaging/pending': z.object({ worker }).describe('What a worker still has, oldest first, each message with why it reached them. @since 2.105'),
+  'messaging/sent': z.object({ worker, ...page }).describe('A worker\'s own messages, each with who it reached and who still has it. @since 2.105'),
+  'messaging/thread/<m>': z.object(page).describe('The thread of a message, its root first, and who the message reached and who still has it. @since 2.105'),
+  'messaging/history': z
+    .object({ home: id.describe('`#<channel>`, `@CALLSIGN` or `@user` (the direct messages between the caller and them; the caller naming themself, their whole inbox), an absolute path, or a home key.'), ...page })
+    .describe('Every message at a home, or between the caller and a worker, in order. @since 2.105'),
+  'messaging/facts': z
+    .object({
+      after: z.coerce.number().int().nonnegative().default(0).describe('The cursor: facts after this number.'),
+      limit: z.coerce.number().int().min(1).max(1000).default(500),
+      home: z.string().optional().describe('Only messages and reactions at homes starting with this.'),
+    })
+    .describe("The log's facts in order, a message's and a reaction's with their thread's `root` and `home`. @since 2.105"),
+  'messaging/channels': z.object({}).describe('Every channel, with its current name and description. @since 2.105'),
+  'messaging/follows': z.object({ worker }).describe('What a worker follows, each with the session that followed it last. @since 2.106'),
+  'messaging/followers': z.object({ on: followTarget }).describe('The workers following a home or a thread. @since 2.106'),
+  'messaging/notice': z
+    .object({})
+    .describe(
+      "The calling worker session's notice of waiting messages while its latest wake (`tower.wake`) is outstanding and it still has mail no notice covers: `notice`, its `through` (the worker's last pending message as read), `wake` (the wake's number in the session, to post back with `tower.noticed`, @since 2.111) and the tower's fixed text, which quotes no message; `{}` with none, and while the user's stop holds. The tower mod, the opencode plugin and the Codex wrapper read it. @since 2.108",
+    ),
+}
+
 /**
  * The reads that take a query, GET `/<read>?<query>`: each query parsed by its schema, served at `/schema` beside the
  * verbs. Times are epoch ms.
  */
 export const QUERIES = {
+  ...MESSAGING_QUERIES,
   'board/summary': z
     .object({ project: id.optional().describe('Only this floor, `not_found` when the board has none of its id.') })
     .describe('The board as a summary: the health, and each floor with its counts and compact cards (@since 2.103).'),
@@ -670,8 +793,9 @@ export const TRANSPORT = {
 /** `not_at_prompt`, `composer_holds`, `moved`: why a prompt was not submitted (`submit/at-prompt`). @since 1.134. `not_plain`: its text opens as a command. @since 1.136 */
 /** `changed`: the config's value at the key is no longer the `was` the caller read (`config/set`, `config/remove`): read it again. @since 1.147 */
 /** `not_shown`, `no_option`, `not_offered`, `mismatch`: why an ask was not answered (`ask/answer`, `ask/trust`). @since 2.63 */
+/** `unsettled`: not yet, and the same call a moment later may succeed: the caller's session hasn't settled into a worker, or messaging is still opening. @since 2.105 */
 /** `not_attached`: the runtime did not take an image pasted in the prompt, and the prompt was not sent (`submit`, `submit/at-prompt`). @since 2.102. The tower clears what it typed of it from a composer that held nothing before, and the message says what waits there when it can't. @since 2.104 */
-export const ERROR_CODES = ['invalid', 'not_found', 'refused', 'unavailable', 'exists', 'would_lose', 'lost', 'offline', 'worktree_failed', 'config', 'limited', 'internal', 'not_at_prompt', 'composer_holds', 'moved', 'not_plain', 'changed', 'not_shown', 'no_option', 'not_offered', 'mismatch', 'not_attached'] as const
+export const ERROR_CODES = ['invalid', 'not_found', 'refused', 'unavailable', 'exists', 'would_lose', 'lost', 'offline', 'worktree_failed', 'config', 'limited', 'internal', 'not_at_prompt', 'composer_holds', 'moved', 'not_plain', 'changed', 'not_shown', 'no_option', 'not_offered', 'mismatch', 'not_attached', 'unsettled'] as const
 /** An error's shape, checked: its type is what the API answers, branch on `code`, show `message`. */
 export const ApiError = z.object({ t: z.literal('error'), code: z.enum(ERROR_CODES), message: z.string() })
 
@@ -702,6 +826,7 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   not_offered: 409,
   mismatch: 409,
   not_attached: 409,
+  unsettled: 503,
 }
 
 /** An error as the API answers it. */

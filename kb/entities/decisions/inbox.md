@@ -6,7 +6,7 @@
   "in": "tower",
   "status": "accepted",
   "date": "2026-12-04",
-  "reviewed": "2026-12-19",
+  "reviewed": "2026-12-20",
   "refs": [
     "hub/extensions/inbox/extension.json",
     "hub/extensions/inbox/server.ts",
@@ -18,6 +18,13 @@
     "hub/extensions/inbox/retention.ts#homeAt",
     "hub/extensions/inbox/client/inbox.ts#inboxOf",
     "hub/extensions/inbox/client/inbox.ts#doneCall",
+    "hub/extensions/inbox/client/inbox.ts#homesSeenOn",
+    "hub/extensions/inbox/client/inbox.ts#homeSeenCall",
+    "hub/extensions/comms/client/model.ts#unreadIn",
+    "hub/extensions/inbox/client/inbox.ts#muteCall",
+    "hub/extensions/inbox/inbox.ts#mailItemsOf",
+    "hub/extensions/inbox/inbox.ts#withMail",
+    "hub/extensions/phone/renderer/inbox.js",
     "hub/src/shared/extensions.ts#BUNDLED"
   ],
   "links": [
@@ -72,6 +79,21 @@ kinds of state.
   ([`baselineOf`](ref:hub/extensions/inbox/marks.ts#baselineOf)), every worker then on the board seen and every review
   note on it done, written by the server's start when the stream is empty: without it, "nothing marked" has to mean
   "read up to now", and now slides forward so nothing is ever unread.
+- **Places of messaging seen**: `h` facts mark a place (a channel, a document's or path's home, `@<worker key>` for the
+  direct messages with a worker, each as `messaging/history` takes it) seen up to a message's number; a mark never
+  moves back, and there is one per place, never one number for all of messaging. The first `h` fact is their baseline,
+  holding no place, written by the server's start when the stream has none: a message written before it is no news,
+  so a tower that had messaging before the mark doesn't open with every channel unread. The board part carries them
+  as `homes` ([`homesSeenOn`](ref:hub/extensions/inbox/client/inbox.ts#homesSeenOn)); `seen-home {home, through}`
+  writes one, refusing a number past messaging's log
+  ([`homeSeenCall`](ref:hub/extensions/inbox/client/inbox.ts#homeSeenCall)). Messages (`comms`) marks the place open
+  in front of the user and counts what is new in each place's latest messages
+  ([`unreadIn`](ref:hub/extensions/comms/client/model.ts#unreadIn)): messages by others past its mark and after the
+  baseline. The Inbox lists none of it: what waits on the user there is already their pending mail.
+- **Places muted**: `m` and `u` facts mute a place and unmute it (verbs `mute` and `unmute`,
+  [`muteCall`](ref:hub/extensions/inbox/client/inbox.ts#muteCall)), folded into `homes.muted`. In a muted place
+  nothing is news; what reaches the user there still waits, since muting decides only what counts as new and
+  following what reaches them. Two facts, not one with a flag: each is what the user did.
 - **The derivation** ([`itemsOf`](ref:hub/extensions/inbox/inbox.ts#itemsOf)) is the board fold's: waits (`ask`,
   `failed`, key the wait's), then `stranded` workers on duty, then news newest first: `answer` (unread turns, left out
   while the worker waits on the user, key `answer:<worker>@<turns>`), `shown` (shown after its worker was last seen),
@@ -81,6 +103,14 @@ kinds of state.
 - **The extensions' asks** (`board.asks`) are built beside the folds, so no board fold sees them:
   [`inboxOf`](ref:hub/extensions/inbox/client/inbox.ts#inboxOf) in `/x/inbox/inbox.js` adds them after the waits, as
   `offer` items. They leave by their own actions or `until`, so `done` refuses them.
+- **The user's messages** are messaging's, not the board's: a post must not rebuild the board ([[messaging-log]]), so
+  no board fold sees them. What waits on the user there is what `messaging/pending` holds for `@user`, read apart:
+  [`mailItemsOf`](ref:hub/extensions/inbox/inbox.ts#mailItemsOf) makes each a `mail` item (key `mail:<m>`, its
+  author, its words, opening its author's card), and [`withMail`](ref:hub/extensions/inbox/inbox.ts#withMail) puts them
+  among what needs the user, after the asks and stranded workers. The `list` read joins them itself, and says so when
+  messaging can't answer; a renderer reads the pending read and reads it again on each fact of `tower.messaging`, as
+  the phone's Inbox does. Done on one acknowledges it in messaging (`messaging/ack`, the user's call alone: a worker's would clear its own copy of a message that reached it too), which keeps
+  what is pending: the Inbox writes no mark of its own for it, so `tower m pending` and the Inbox never disagree.
 - **Verbs**: `seen {session, turns}`, the turns the viewer saw, writes only when it tells something new; `clear {workers, notes}`
   clears the news the viewer saw at once ([`clearingOf`](ref:hub/extensions/inbox/inbox.ts#clearingOf)): every worker
   in it seen up to the turns they saw as one `s`, every review note in it done as one `d`, so a first look at a
@@ -109,7 +139,9 @@ kinds of state.
 **Alternatives considered.** Marks per browser in `tower.store` (built first, superseded: no crossing devices); a
 server-kept viewer record (a fourth kind of state); marks as a collection file (bends what collections are); the core's
 Inbox reading `x.reviews` (the first core module coupled to an extension's shape); a fold `adds` kind any extension feeds
-(more API than one consumer needs today). For forgetting, a test "the branch was absorbed" in place of a retention (reviewers' branches never land; absorbed-detection has gaps
+(more API than one consumer needs today). For the user's messages, a board fold fed by messaging (every post reaching the user would rebuild the board), and a
+Done mark of the Inbox's own beside messaging's ack (two stores saying whether one message still waits). For places
+seen, `tower.store` (one browser's), and one global "read through" number (opening one channel would clear them all). For forgetting, a test "the branch was absorbed" in place of a retention (reviewers' branches never land; absorbed-detection has gaps
 of its own); a fact written when the retention passes (a rule derived on read needs none and covers the past).
 
 **Impact.** The marks are the user's, not one renderer's: Done on the phone clears the desktop. The page's own wait

@@ -6,7 +6,7 @@
  * through `call` too, with its own verb in the caller's `within`, so whatever guards a verb sees every act of it.
  */
 import { defineResource, type StartedResource } from 'braided'
-import { existsSync, realpathSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { archiveLog, archiveStream, monthPath } from '../archive.ts'
 import { firstAskOf, occupantsOf, placedOn, type TidyPlan } from '../bridge/board.ts'
@@ -30,7 +30,9 @@ import { apiError, isApiError, ITEM_EXT, refusal, ROUTES, VERBS, type ApiError, 
 import { callsignRefused, freshId, nameIn, typedCallsign } from '../shared/callsign.ts'
 import { callOf, can, hireRefusal, workerNamed } from '../shared/cards.ts'
 import { uploadRefusal } from '../shared/uploads.ts'
-import { hostSpawn, newSessionId, restoredPrompt, worktreeBrief, type HostStart, type Launch, type Place, type SpawnLaunch } from '../shared/launch.ts'
+import { viaAppServer } from '../shared/launch-codex.ts'
+import { LAUNCHER } from '../bridge/resources.ts'
+import { hostSpawn, newSessionId, restoredPrompt, TOWER_URL, worktreeBrief, type HostStart, type Launch, type Place, type SpawnLaunch } from '../shared/launch.ts'
 import { resumeRequest, skillLinks, skillPrompt, spawnRequest } from '../shared/launches.ts'
 import { skillId, type Skill, type SkillCall } from '../shared/skills.ts'
 import { codexModelsFact } from '../codex.ts'
@@ -55,6 +57,7 @@ import {
   RUNTIMES,
   sessionCommand,
   sessionDirs,
+  towerUrl,
   worktreeName,
   worktreePath,
   worktreesConfig,
@@ -65,7 +68,8 @@ import {
   type Project,
   type Runtime,
 } from '../shared/model.ts'
-import { keptPaths, sessionLogPath } from '../shared/paths.ts'
+import { codexSocketPath, keptPaths, sessionLogPath } from '../shared/paths.ts'
+import { realPath } from '../shared/real-path.ts'
 import { HOST_PROTOCOL, imagePaste, promptPastes, promptPieces, sessionKeys, type FromHost, type PromptPiece, type ToHost } from '../shared/protocol.ts'
 import { STATUS_NAME } from '../shared/status-words.ts'
 import { SHELL_SIZE, type FromTerms, type ToTerms } from '../shared/terms.ts'
@@ -77,12 +81,15 @@ import { chainCalls, hookDeadline } from './chains.ts'
 import { UnsettledError, type ExtensionsResource } from './extensions.ts'
 import { PUBLISH_DEBOUNCE_MS, type PublisherResource } from './publisher.ts'
 import type { ScreensResource } from './screens.ts'
-import type { ConfigResource, SystemResource } from './spine.ts'
+import type { ConfigResource, MessagingResource, SystemResource } from './spine.ts'
 import { moveOf, otherPermission, otherQuestion, pendingBeside, trustMove, type Answer as AskAnswer, type Dialog, type Move, type ScreenGrid } from '../bridge/asks.ts'
 import { asksOf, composerOf } from '../bridge/normalize.ts'
 
 /** The tower mod (`src/mod`), loaded by every session the tower starts: it posts Claude's events to the host. */
 const MOD_DIR = path.join(import.meta.dirname, '..', 'mod')
+
+/** This checkout's `tower` command, which a Codex session behind its own app-server runs under (`viaAppServer`). */
+const TOWER_BIN = path.join(MOD_DIR, 'bin', 'tower')
 
 /** The tower's own skills, which every worker is given: one it can't read is the tower's bug, so it doesn't start. */
 const modSkills = (): Skill[] => {
@@ -127,6 +134,7 @@ type Deps = {
   'core:publisher': PublisherResource
   'core:extensions': ExtensionsResource
   'core:screens': ScreensResource
+  'core:messaging': MessagingResource
 }
 
 const isVerb = (name: string): name is Verb => Object.hasOwn(VERBS, name)
@@ -150,8 +158,8 @@ const queue = () => {
 type Spawn = { runtime: Runtime; fields: Map<string, Record<string, unknown>>; facts: ModEvent[]; by?: string; hire: boolean; prompt?: string; within: Caller }
 
 export const dispatch = defineResource({
-  dependencies: ['core:config', 'core:system', 'core:publisher', 'core:extensions', 'core:screens'],
-  start: ({ 'core:config': { paths, read: readConfig }, 'core:system': system, 'core:publisher': { board: boardOf, everyCard, viewerActive, viewerSelected }, 'core:extensions': holder, 'core:screens': screens }: Deps) => {
+  dependencies: ['core:config', 'core:system', 'core:publisher', 'core:extensions', 'core:screens', 'core:messaging'],
+  start: ({ 'core:config': { paths, read: readConfig }, 'core:system': system, 'core:publisher': { board: boardOf, everyCard, viewerActive, viewerSelected }, 'core:extensions': holder, 'core:screens': screens, 'core:messaging': messaging }: Deps) => {
 
     /** The branches a verb kept, each with why, when it kept any. */
     const keptOf = (kept: string[]) => (kept.length ? { kept } : {})
@@ -205,9 +213,15 @@ export const dispatch = defineResource({
       const refused = hostRefused('start a session')
       if (refused) return refused
       if (s.runtime === 'opencode') await sweepOpencodeStates(paths)
-      const command = sessionCommand(readConfig(), s.runtime, s.command)
+      const config = readConfig()
+      const command = sessionCommand(config, s.runtime, s.command)
       const facts = s.runtime === 'codex' ? [...s.facts, ...(await codexModels(command))] : s.facts
-      return host(hostSpawn({ ...s, facts }, command))
+      const spawn = hostSpawn({ ...s, facts, env: { ...s.env, [TOWER_URL]: towerUrl(config) } }, command)
+      return host(
+        s.runtime === 'codex' && config.runtimes.codex?.appServer === true
+          ? { ...spawn, argv: viaAppServer(spawn.argv, command.argv, TOWER_BIN, codexSocketPath(paths, s.id)), env: { ...spawn.env, [LAUNCHER]: '1' } }
+          : spawn,
+      )
     }
 
     /**
@@ -230,7 +244,7 @@ export const dispatch = defineResource({
     /** Where a session finds the tower mod, its own state dir and its skills, read and linked now; its folder may not be cut yet. */
     const placeOf = ({ id, cwd, project, runtime }: Pick<SpawnLaunch, 'id' | 'cwd' | 'project' | 'runtime'>): Place => {
       const skills = skillsOn(project)
-      return { mod: MOD_DIR, state: opencodeStateDir(paths, id), skills, links: linkedSkills(paths, skillLinks(runtime, skills)), real: real(cwd) }
+      return { mod: MOD_DIR, state: opencodeStateDir(paths, id), skills, links: linkedSkills(paths, skillLinks(runtime, skills)), real: realPath(cwd) }
     }
 
     /** The first prompt of a worker of `runtime` that starts on the skill `call` names, refused when the project's workers aren't given it. */
@@ -1117,16 +1131,13 @@ export const dispatch = defineResource({
       return rel === '' || (rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel))
     }
 
-    /** A path with its links followed, so `/tmp/x` and `/private/tmp/x` are one: a missing path's nearest existing folder's. */
-    const real = (p: string): string => (existsSync(p) || p === path.dirname(p) ? realpathSync(p) : path.join(real(path.dirname(p)), path.basename(p)))
-
     /** Why the system doesn't name `target`, if it doesn't: it names its projects' dirs, its root and the files workers showed. */
     const unnamed = (target: string): string | undefined => {
-      const file = real(target)
+      const file = realPath(target)
       const named =
-        Object.values(readConfig().projects).some((p) => projectDirs(p).some((dir) => isWithin(real(dir), file))) ||
-        isWithin(real(path.dirname(paths.config)), file) ||
-        system.sessions().some((s) => s.facts.shown.some((shown) => shown.kind === 'file' && real(shown.target) === file))
+        Object.values(readConfig().projects).some((p) => projectDirs(p).some((dir) => isWithin(realPath(dir), file))) ||
+        isWithin(realPath(path.dirname(paths.config)), file) ||
+        system.sessions().some((s) => s.facts.shown.some((shown) => shown.kind === 'file' && realPath(shown.target) === file))
       return named ? undefined : `"${target}" is inside no project directory nor the system root, and no worker showed it`
     }
 
@@ -1309,6 +1320,7 @@ export const dispatch = defineResource({
       })
 
     const HANDLERS: { [R in Verb]: (input: RouteInput[R], caller: Caller) => Answer | Promise<Answer> } = {
+      ...messaging.verbs,
       spawn: ({ project, cwd, cut, callsign, runtime = 'claude', model, effort, prompt: typed, skill, command, x, startedFrom, by, hire }, caller) => {
         const fields = spawnFields(project, x ?? {})
         if ('t' in fields) return fields

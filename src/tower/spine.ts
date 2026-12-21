@@ -6,6 +6,8 @@
  *                   tower started on (`servedNow`)
  *   core:system     the live view of every log, stream, collection and daemon (src/system.ts), and who hears it change
  *   core:publisher  the board, and the clients of `GET /board` (publisher.ts)
+ *   core:messaging  the messaging log's one writer and its verbs and reads (src/messaging/desk.ts)
+ *   core:wakes      the wake engine: a worker's session logs a wake when messages arrive for it (wakes.ts)
  *   core:screens    the sessions' screens: running ones' mirrors, ended ones' last frames (screens.ts)
  *   core:dispatch   every verb's handler (dispatch.ts)
  *   core:slots      the slot loop: the extensions' slots, the policies' among them (src/slots.ts)
@@ -19,12 +21,14 @@ import { towerPort } from '../shared/model.ts'
 import { configPath, systemPaths } from '../shared/paths.ts'
 import { extensionSlots, runSlots } from '../slots.ts'
 import { readConfig, takenConfig, watchSystem } from '../system.ts'
+import { messagingDesk } from '../messaging/desk.ts'
 import { dispatch } from './dispatch.ts'
 import { extensions, type ExtensionsResource } from './extensions.ts'
 import { httpServer } from './http.ts'
 import { publisher, type PublisherResource } from './publisher.ts'
 import { screens } from './screens.ts'
 import { servedNow } from './served.ts'
+import { wakes } from './wakes.ts'
 
 /**
  * The config is read again on every call: the user edits it at any time, and every read sees the edit. The port is
@@ -58,6 +62,17 @@ export const system = defineResource({
 })
 export type SystemResource = StartedResource<typeof system>
 
+type MessagingDeps = { 'core:config': ConfigResource; 'core:system': SystemResource; 'core:publisher': PublisherResource }
+
+/** Messaging's desk: closed until the http server, holding the port, opens it (decision `messaging-log`). */
+export const messaging = defineResource({
+  dependencies: ['core:config', 'core:system', 'core:publisher'],
+  start: ({ 'core:config': { paths, read }, 'core:system': system, 'core:publisher': { everyCard } }: MessagingDeps) =>
+    messagingDesk({ paths, readConfig: read, sessions: system.sessions, session: system.session, until: system.until, cards: () => everyCard(Date.now()), now: () => new Date(), onChange: system.onChange }),
+  halt: (desk) => desk.close(),
+})
+export type MessagingResource = StartedResource<typeof messaging>
+
 type SlotsDeps = { 'core:config': ConfigResource; 'core:publisher': PublisherResource; 'core:extensions': ExtensionsResource }
 
 export const slots = defineResource({
@@ -72,6 +87,8 @@ export const tower = () => ({
   'core:system': system,
   'core:extensions': extensions,
   'core:publisher': publisher,
+  'core:messaging': messaging,
+  'core:wakes': wakes,
   'core:screens': screens,
   'core:dispatch': dispatch,
   'core:slots': slots,

@@ -60,6 +60,7 @@ export const RESERVED = [
   ...['ask', 'asks', 'adds', 'subject', 'subjects', 'command', 'commands'],
   ...['runtime', 'runtimes', 'claude', 'codex', 'opencode'],
   ...['item', 'card', 'floor', 'conversation'],
+  ...['messaging'],
 ] as const
 
 /**
@@ -70,7 +71,7 @@ export const RESERVED = [
  * policy that tidies, a fold that kills), arrives at an API major. A view that draws, and sends only on the user's
  * press, doesn't act: it arrives at a minor.
  */
-export const BUNDLED = ['reviews', 'policies', 'quota', 'drafts', 'autotidy', 'floors', 'guides', 'pins', 'themes', 'chat', 'inbox', 'phone', 'tower3d', 'exports'] as const
+export const BUNDLED = ['reviews', 'policies', 'quota', 'drafts', 'autotidy', 'floors', 'guides', 'pins', 'themes', 'chat', 'inbox', 'phone', 'tower3d', 'exports', 'comms'] as const
 
 
 /** Every problem an extension can have, by what it is. */
@@ -366,6 +367,8 @@ export type ParsedItem = Item & { parsed: unknown }
 export type Caller = {
   t: 'user' | 'worker' | 'extension' | 'tower' | (string & {})
   id?: string
+  /** A `tower` caller's extension, by the capability it provides: a slot's or a board trigger's. @since 2.107 */
+  of?: string
   via: 'http' | 'cli' | 'ctx' | 'loop' | (string & {})
   within: string[]
 }
@@ -660,7 +663,7 @@ export type AnswerHandler = (payload: any, ctx: CallCtx) => unknown
  */
 export type Slot = { name: string; at: number; project?: string; key?: string }
 
-/** What fires at a slot, called as the tower (`{t: 'tower', id: 'slot', via: 'loop'}`). */
+/** What fires at a slot, called as the tower for its extension (`{t: 'tower', id: 'slot', of: <capability>, via: 'loop'}`). */
 export type SlotHandler = (slot: Slot, ctx: CallCtx) => void | Promise<void>
 
 /** A call a trigger asks for: a verb by its qualified name, and its input. */
@@ -748,7 +751,7 @@ export const CTX_SINCE: {
     runtime: SINCE,
     commands: SINCE,
   },
-  call: { caller: { t: SINCE, id: SINCE, via: SINCE, within: SINCE }, cards: SINCE },
+  call: { caller: { t: SINCE, id: SINCE, of: '2.107', via: SINCE, within: SINCE }, cards: SINCE },
   fold: { now: SINCE, settings: SINCE, board: SINCE, callsignOf: SINCE, cards: '2.75', own: { streams: SINCE, collections: SINCE, facts: SINCE } },
   launch: { settings: SINCE, read: SINCE, collections: { list: SINCE, read: SINCE } },
 }
@@ -815,11 +818,12 @@ const Chords = z.array(
 const MediaTypes = z.array(z.string().regex(/^[a-z]+\/([a-z0-9][a-z0-9.+-]*|\*)$/, 'a media type, text/markdown, or a top-level type\'s every subtype, image/*')).min(1)
 /**
  * A viewer subject's kind, which only a renderer page holds (a file of a worker's checkout, lines picked in its
- * Changes, a brief's prompt or answer, a document's section or sub-section, text picked in a document, a tab of the settings dialog)
+ * Changes, a brief's prompt or answer, a document's section or sub-section, text picked in a document, a tab of the settings dialog,
+ * a renderer the tower serves, framed on the page's stage)
  * or one command's limits, which the board carries with no place for a fold's part: views, commands and regions are on
  * one, and no fold is.
  */
-const ViewerKind = z.union([since(z.literal('file')), since(z.literal('lines')), since(z.enum(['said', 'section'])), since(z.literal('passage')), sinceAt('2.47')(z.literal('settings')), sinceAt('2.73')(z.literal('subsection')), sinceAt('2.84')(z.literal('limits'))])
+const ViewerKind = z.union([since(z.literal('file')), since(z.literal('lines')), since(z.enum(['said', 'section'])), since(z.literal('passage')), sinceAt('2.47')(z.literal('settings')), sinceAt('2.73')(z.literal('subsection')), sinceAt('2.84')(z.literal('limits')), sinceAt('2.114')(z.literal('renderer'))])
 /** A kind a view or a command is on: a board subject's or a viewer subject's. */
 const OnKind = z.union([SubjectKind, z.literal('item.*'), ViewerKind])
 const Kinds = z.array(OnKind).min(1)
@@ -1041,7 +1045,7 @@ const View = z.strictObject({
   on: since(Kinds.describe('The subject kinds it mounts on: a region offers it on these, at a scale it has.')),
   shows: since(Kinds.optional().describe('The kinds it is handed through show while mounted on an ancestor, never mounted on.')),
   accepts: since(MediaTypes.optional().describe("The media types of a file-bearing subject it draws, matched against the subject's value.type.")),
-  scales: since(z.array(z.enum(SCALES)).min(1).describe('The room it can draw in: chip, row, cell, pane, dialog (2.31: over the page, modal; list pane too, for a renderer that draws no dialog), list (2.32: a section in a stack of them, under a heading with its tally).')),
+  scales: since(z.array(z.enum(SCALES)).min(1).describe('The room it can draw in: chip, row, cell, pane, dialog (2.31: over the page, modal; list pane too, for a renderer that draws no dialog), list (2.32: a section in a stack of them, under a heading with its tally), side (2.114: a sidebar column, what a rail entry draws, listing the places it opens in the main pane).')),
   needs: since(z.array(z.enum(KIT_MEMBERS)).optional().describe("The kit members it can't draw without: a renderer whose kit lacks one doesn't offer it.")),
   regions: since(z.array(z.string()).optional().describe("The regions it declares inside it, each one of the manifest's regions.")),
   options: since(Schema.optional().describe("Its options' JSON Schema, as a region's layout sets them.")),

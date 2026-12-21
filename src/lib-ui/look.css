@@ -6,7 +6,7 @@
  */
 
 @layer tower.design {
-  :where(tower-menu, tower-menu-button, tower-combobox, tower-dialog, tower-drawer, tower-popover, tower-choice, tower-tabs, tower-listbox) {
+  :where(tower-menu, tower-menu-button, tower-combobox, tower-dialog, tower-drawer, tower-popover, tower-choice, tower-tabs, tower-listbox, tower-trigger-menu, tower-worker-card) {
     --ui-background: var(--panel);
     --ui-foreground: var(--ink);
     --ui-muted: var(--panel-2);
@@ -29,7 +29,7 @@
 }
 
 @layer tower.elements {
-  :where(tower-combobox) {
+  :where(tower-combobox, tower-trigger-menu) {
     display: block;
   }
 
@@ -42,11 +42,11 @@
     -webkit-touch-callout: none;
   }
 
-  :is(tower-menu, tower-menu-button, tower-combobox, tower-dialog, tower-drawer, tower-popover, tower-collapsible, tower-tabs) [data-slot][hidden]:not([hidden="until-found"]) {
+  :is(tower-menu, tower-menu-button, tower-combobox, tower-dialog, tower-drawer, tower-popover, tower-collapsible, tower-tabs, tower-trigger-menu, tower-worker-card) [data-slot][hidden]:not([hidden="until-found"]) {
     display: none;
   }
 
-  :is(tower-menu, tower-combobox) :is([data-slot="menu-content"], [data-slot="combobox-content"]) {
+  :is(tower-menu, tower-combobox, tower-trigger-menu) :is([data-slot="menu-content"], [data-slot="combobox-content"], [data-slot="trigger-menu-content"]) {
     box-sizing: border-box;
     min-width: 12rem;
     max-width: min(26rem, calc(100vw - 16px));
@@ -64,11 +64,15 @@
     outline: none;
   }
 
+  tower-trigger-menu [data-slot="trigger-menu-content"] {
+    max-height: min(var(--available-height), calc(8 * (1.4em + 2 * var(--ui-spacing)) + 2 * var(--ui-spacing) + 2px));
+  }
+
   tower-combobox [data-slot="combobox-content"] {
     min-width: var(--anchor-width);
   }
 
-  :is(tower-menu, tower-combobox) :is([data-slot="menu-item"], [data-slot="menu-checkbox-item"], [data-slot="menu-radio-item"], [data-slot="menu-content"] [data-slot="menu-trigger"], [data-slot="combobox-item"]) {
+  :is(tower-menu, tower-combobox, tower-trigger-menu) :is([data-slot="menu-item"], [data-slot="menu-checkbox-item"], [data-slot="menu-radio-item"], [data-slot="menu-content"] [data-slot="menu-trigger"], [data-slot="combobox-item"], [data-slot="trigger-menu-item"]) {
     display: flex;
     align-items: center;
     gap: calc(var(--ui-spacing) * 2);
@@ -255,6 +259,23 @@
     }
   }
 
+  /* A suggestion's hint, its floor, sits at the row's end in the muted ink, on the same line as its name. */
+  tower-trigger-menu [data-slot="trigger-menu-item"] > small {
+    margin-inline-start: auto;
+    color: var(--ui-muted-foreground);
+    font-size: inherit;
+  }
+
+  tower-trigger-menu [data-slot="trigger-menu-status"] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  tower-trigger-menu [data-slot="trigger-menu-empty"]:not(:empty),
   tower-combobox [data-slot="combobox-empty"]:not(:empty) {
     padding: var(--ui-spacing) calc(var(--ui-spacing) * 1.5);
     color: var(--ui-muted-foreground);
@@ -494,7 +515,7 @@
   }
 
   /* A pane fills its panel, which the SDK sizes. */
-  tower-split [data-slot="resizable-panel"] {
+  tower-split > [data-slot="resizable"] > [data-slot="resizable-panel"] {
     display: grid;
     grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   }
@@ -503,7 +524,7 @@
    * The grip takes no room: an 8px box over the panes' edge, its margins taking back its size, so a pointer over it is
    * over the grip (its tip shows), and a line drawn in its middle.
    */
-  tower-split [data-slot="resizable-handle"] {
+  tower-split > [data-slot="resizable"] > [data-slot="resizable-handle"] {
     position: relative;
     z-index: 2;
     outline: none;
@@ -544,15 +565,15 @@
   }
 
   /* Off, the sized pane takes its content's size over the SDK's inline one, and the grip is gone. */
-  tower-split[disabled] [data-slot="resizable-handle"] {
+  tower-split[disabled] > [data-slot="resizable"] > [data-slot="resizable-handle"] {
     display: none;
   }
 
-  tower-split[disabled] [data-tower-split="sized"] {
+  tower-split[disabled] > [data-slot="resizable"] > [data-tower-split="sized"] {
     flex: 0 0 auto !important;
   }
 
-  tower-split[disabled] [data-tower-split="rest"] {
+  tower-split[disabled] > [data-slot="resizable"] > [data-tower-split="rest"] {
     flex: 1 1 0 !important;
   }
 
@@ -594,6 +615,210 @@
     overflow: auto;
     overscroll-behavior: contain;
     padding: var(--sp-l);
+  }
+
+  /* Like a popover, the card opens in the top layer; its triggers lay out as if they weren't there. */
+  :where(tower-worker-card) {
+    position: fixed;
+    text-align: start;
+  }
+
+  :where(tower-worker-card-trigger) {
+    display: contents;
+  }
+
+  tower-worker-card [data-slot="hover-card-content"] {
+    box-sizing: border-box;
+    width: min(22rem, calc(100vw - 16px));
+    max-height: var(--available-height);
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border: 1px solid var(--ui-border);
+    border-radius: var(--radius-card);
+    background: var(--ui-background);
+    box-shadow: var(--ui-shadow);
+    color: var(--ui-foreground);
+    font: var(--fs-m)/1.4 var(--ui);
+    outline: none;
+  }
+
+  tower-worker-card [data-tower-worker-card="body"] {
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: var(--sp-l);
+    display: grid;
+    gap: var(--sp-m);
+    --answer-ground: var(--ui-background);
+  }
+
+  tower-worker-card :is(.wc-about, .wc-acts):empty,
+  tower-worker-card .wc-ask:not(:has(.answer-form)) {
+    display: none;
+  }
+
+  tower-worker-card .wc-about {
+    display: grid;
+    gap: var(--sp-xs);
+    min-width: 0;
+  }
+
+  tower-worker-card .wc-about p {
+    margin: 0;
+    min-width: 0;
+  }
+
+  tower-worker-card .wc-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--sp-l);
+  }
+
+  tower-worker-card .wc-name {
+    position: relative;
+  }
+
+  tower-worker-card .wc-call {
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: none;
+    color: inherit;
+    cursor: pointer;
+    font: var(--name-weight) var(--fs-xl)/1.2 var(--display);
+    letter-spacing: var(--name-tracking);
+  }
+
+  tower-worker-card .wc-call:hover {
+    text-decoration: underline;
+  }
+
+  tower-worker-card .wc-call:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  tower-worker-card .wc-copy-tip:not(:empty) {
+    position: absolute;
+    inset-inline-start: 0;
+    top: 100%;
+    z-index: 1;
+    padding: var(--sp-2xs) var(--sp-s);
+    border: 1px solid var(--ui-border);
+    border-radius: var(--radius-control);
+    background: var(--ui-background);
+    color: var(--ui-foreground);
+    font: var(--fs-s)/1.4 var(--ui);
+    white-space: nowrap;
+    pointer-events: none;
+  }
+
+  tower-worker-card .wc-state {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-s);
+    color: var(--muted);
+    font-size: var(--fs-s);
+    white-space: nowrap;
+  }
+
+  tower-worker-card .wc-where {
+    color: var(--muted);
+    font-size: var(--fs-s);
+    overflow-wrap: anywhere;
+  }
+
+  tower-worker-card .wc-where .icon {
+    width: 12px;
+    height: 12px;
+    vertical-align: -1px;
+  }
+
+  tower-worker-card .wc-about .wc-gist {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--sp-s);
+    margin-top: var(--sp-xs);
+  }
+
+  tower-worker-card .wc-gist > span {
+    min-width: 0;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+  }
+
+  tower-worker-card .wc-gist .icon {
+    flex: none;
+    width: 14px;
+    height: 14px;
+    margin-top: 2px;
+    color: var(--muted);
+  }
+
+  tower-worker-card .wc-ctx {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-s);
+    color: var(--muted);
+    font-size: var(--fs-s);
+    font-variant-numeric: tabular-nums;
+  }
+
+  tower-worker-card .wc-meter {
+    width: 48px;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--panel-2);
+    overflow: hidden;
+  }
+
+  tower-worker-card .wc-meter i {
+    display: block;
+    height: 100%;
+    background: var(--muted);
+  }
+
+  tower-worker-card :is(.wc-note, .wc-none) {
+    color: var(--muted);
+  }
+
+  tower-worker-card .wc-ask .answer-form {
+    padding-top: var(--sp-m);
+    border-top: 1px solid var(--line);
+  }
+
+  tower-worker-card .wc-acts {
+    display: flex;
+    gap: var(--sp-xs);
+    margin: 0 calc(-1 * var(--sp-m)) calc(-1 * var(--sp-xs));
+  }
+
+  tower-worker-card .wc-act {
+    min-height: 28px;
+    padding: 0 var(--sp-m);
+    border: 0;
+    border-radius: var(--radius-control);
+    background: none;
+    color: var(--muted);
+    font: var(--fs-m)/1 var(--ui);
+    cursor: pointer;
+  }
+
+  tower-worker-card .wc-act:hover {
+    background: var(--hover);
+    color: var(--ink);
+  }
+
+  tower-worker-card .wc-act:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
   }
 
   /* Its buttons in a row that wraps where it is narrower than they are; each lays out as if its host weren't there. */
@@ -780,7 +1005,6 @@
 
     &[data-selected] {
       background: var(--listbox-tint);
-      box-shadow: inset 3px 0 0 var(--accent);
     }
 
     &[data-selected]:not([data-selected] + &) {
@@ -910,4 +1134,36 @@
   tower-zoom-frame:active { cursor: grabbing; }
   tower-zoom-frame [data-zoom-world] { position: absolute; left: 0; top: 0; width: max-content; transform-origin: 0 0; }
   tower-zoom-frame [data-zoom-world] > img { display: block; max-width: none; max-height: none; -webkit-user-drag: none; }
+}
+
+@layer tower.elements {
+  /* The rail: a column of entries, each its mark in a rounded square and its label under it; the one open is a fill. */
+  :where(tower-rail) {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    width: var(--rail-w, 64px);
+    min-height: 0;
+    padding: 0 var(--sp-2xs) var(--sp-m);
+    box-sizing: border-box;
+    background: var(--rail-surface);
+    color: var(--muted);
+  }
+  :where(tower-rail):state(empty) { display: none; }
+  /* The entries scroll, which clips what leaves their box: the top padding sits inside it, so the first tally is whole. */
+  tower-rail .rail-entries { display: flex; flex-direction: column; align-items: stretch; gap: var(--sp-m); min-height: 0; padding-top: var(--sp-m); overflow-y: auto; scrollbar-width: none; }
+  tower-rail .rail-foot { margin-top: auto; display: flex; flex-direction: column; align-items: center; gap: var(--sp-s); padding-top: var(--sp-m); }
+  tower-rail .rail-foot:empty { display: none; }
+  tower-rail .rail-entry { display: flex; flex-direction: column; align-items: center; gap: var(--sp-2xs); color: inherit; text-decoration: none; outline: none; }
+  tower-rail .rail-mark { position: relative; display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--radius-card); color: var(--ink); transition: background .12s; }
+  tower-rail .rail-mark .icon { width: 20px; height: 20px; }
+  tower-rail .rail-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-xs); line-height: 1.2; }
+  tower-rail .rail-entry:hover .rail-mark { background: var(--hover); }
+  tower-rail .rail-entry:hover .rail-label { color: var(--ink); }
+  tower-rail .rail-entry:focus-visible .rail-mark { box-shadow: 0 0 0 2px var(--accent); }
+  tower-rail .rail-entry[aria-current='page'] .rail-mark { background: var(--primary); color: var(--on-primary); }
+  tower-rail .rail-entry[aria-current='page'] .rail-label { color: var(--ink); font-weight: 700; }
+  /* The tally's ring is the rail's ground, or the wall under a rail that has none (a transparent sidebar's). */
+  tower-rail .rail-tally { position: absolute; top: -5px; right: -7px; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; border-radius: var(--radius-pill); background: var(--panel-2); color: var(--ink); box-shadow: 0 0 0 2px var(--rail-surface), 0 0 0 2px var(--wall); font: 700 var(--fs-xs)/16px var(--ui); text-align: center; font-variant-numeric: tabular-nums; }
+  tower-rail .rail-tally.loud { background: var(--needs); color: var(--on-needs); }
 }

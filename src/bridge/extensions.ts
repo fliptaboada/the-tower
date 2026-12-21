@@ -315,6 +315,15 @@ const CORE_READS: string[] = Object.keys({
   'thumbnail/<id>/<path>': true,
   'titles/shown/<id>': true,
   extensions: true,
+  'messaging/pending': true,
+  'messaging/sent': true,
+  'messaging/thread/<m>': true,
+  'messaging/history': true,
+  'messaging/facts': true,
+  'messaging/channels': true,
+  'messaging/follows': true,
+  'messaging/followers': true,
+  'messaging/notice': true,
 } satisfies Record<keyof Reads | Query | 'board', true>)
 
 /** The doors that read a store: each names a read. The rest act on it: each names a verb of its owner's. */
