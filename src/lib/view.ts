@@ -1,7 +1,9 @@
 /** The library's `/lib/view.js`: a view's types and chrome, the host that mounts views, the clipboard, panels drawn and kept, controls pressed, files and items, picking a floor, attaching files to a field, icons, highlighted code. */
 export {
+  clearCopyStatus,
   copyTelling,
   copyText,
+  copyWithStatus,
 } from '../shared/clipboard.ts'
 export {
   fileButtonsHtml,
@@ -81,6 +83,7 @@ export {
   writeSince,
 } from '../shared/panel-kit.ts'
 export {
+  /** @provisional */ badgeCss,
   panelsCss,
 } from '../shared/panels-css.ts'
 export {

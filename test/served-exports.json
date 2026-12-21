@@ -17,6 +17,7 @@
       "onScheme",
       "onStale",
       "onThemes",
+      "onVisible",
       "prefs.attributes",
       "prefs.get",
       "prefs.on",
@@ -48,6 +49,7 @@
       "version",
       "versions",
       "viewer",
+      "visible",
       "watch"
     ],
     "/design.css": [
@@ -1329,8 +1331,16 @@
         "archivedCard": {
           "since": "2.0"
         },
+        "archivedWorker": {
+          "since": "2.126",
+          "stability": "provisional"
+        },
         "archivesMoved": {
           "since": "2.0",
+          "stability": "provisional"
+        },
+        "archivesSettled": {
+          "since": "2.126",
           "stability": "provisional"
         },
         "askTransitions": {
@@ -1484,8 +1494,16 @@
         "pastMatching": {
           "since": "2.0"
         },
+        "pastReadsOf": {
+          "since": "2.126",
+          "stability": "provisional"
+        },
         "pastSize": {
           "since": "2.0"
+        },
+        "placeParts": {
+          "since": "2.124",
+          "stability": "provisional"
         },
         "reapAsk": {
           "since": "2.0"
@@ -1628,6 +1646,10 @@
         "ArchiveReads": {
           "since": "2.0"
         },
+        "ArchiveSource": {
+          "since": "2.126",
+          "stability": "provisional"
+        },
         "Attended": {
           "since": "2.0",
           "stability": "provisional"
@@ -1649,6 +1671,10 @@
         },
         "PastCrew": {
           "since": "2.0"
+        },
+        "PastReads": {
+          "since": "2.126",
+          "stability": "provisional"
         },
         "Ring": {
           "since": "2.0"
@@ -2357,6 +2383,14 @@
         },
         "badgeGlyphOf": {
           "since": "2.33",
+          "stability": "provisional"
+        },
+        "badgeHtml": {
+          "since": "2.124",
+          "stability": "provisional"
+        },
+        "badgeHtmlWith": {
+          "since": "2.124",
           "stability": "provisional"
         },
         "badgesOf": {
@@ -3383,11 +3417,18 @@
         "attachHtml": {
           "since": "2.79"
         },
+        "badgeCss": {
+          "since": "2.124",
+          "stability": "provisional"
+        },
         "base64Of": {
           "since": "2.120"
         },
         "byMonth": {
           "since": "2.71"
+        },
+        "clearCopyStatus": {
+          "since": "2.127"
         },
         "closeHtml": {
           "since": "2.0"
@@ -3403,6 +3444,9 @@
         },
         "copyText": {
           "since": "2.5"
+        },
+        "copyWithStatus": {
+          "since": "2.127"
         },
         "dateInName": {
           "since": "2.71"
@@ -4303,6 +4347,9 @@
           "char": {
             "since": "2.119"
           },
+          "chars": {
+            "since": "2.131"
+          },
           "empty": {
             "since": "2.119"
           },
@@ -4340,6 +4387,9 @@
           }
         },
         "properties": {
+          "shown": {
+            "since": "2.126"
+          },
           "worker": {
             "since": "2.122"
           }

@@ -170,7 +170,7 @@ seams. Its routes, its `tower m` words and its extension access come in later pa
   its session runs (`live`), read now, never stored; `post` and `reply` answer who they reached, so mail to an
   off-duty worker, or to one whose session isn't running, says it waits. Each read that mentions homes or follow targets carries
   `names`, each key as a person types it (`#releases`, `@HOLMES-42`, `./kb/x.md`, `thread m412`), so `tower m` prints
-  those with the key beside them.
+  those with the key beside them. A thread read also supplies the direct pair for a one-to-one inbox conversation (API 2.124), so the CLI names its participants from the caller’s perspective.
 - *Extensions* reach the verbs and reads by messaging's own names (`ctx.call('messaging/post')`) with nothing
   declared. Start code, a slot and a board trigger write as the extension, `x:<cap>`: a slot's and a board trigger's
   caller is the tower's carrying `of`, its extension, and a tower caller without `of` is refused. A handler writes as
@@ -208,20 +208,39 @@ seams. Its routes, its `tower m` words and its extension access come in later pa
   mention that addressed someone as one, through
   [`markdownMentions`](ref:hub/src/shared/markdown.ts#markdownMentions) and
   [`mentionedIn`](ref:hub/extensions/comms/client/model.ts#mentionedIn), and an `@` that addressed nobody as written.
+- Messages suggests channels when the composer sees `#` at the start of a word. It orders channels by recent
+  message time and reads their latest messages when the channel picker opens after activity changes. A channel
+  mention in rendered prose links to the existing channel. Code and existing links keep their text, and channel
+  mentions add nobody to the message's audience.
 - *Attachments are paths in the text.* A file pasted, dropped or picked into a Messages composer waits there, drawn
   and removable, across navigation for the page’s lifetime. On send, Messages keeps it in the comms extension’s tower-wide collection
   `comms.attachments` ([[collections]]) through `collection/create`, and the message's text names it by its path,
   markdown's image for an image and a link for any other file
   ([`attachmentLine`](ref:hub/extensions/comms/client/model.ts#attachmentLine)). The fact keeps one shape and every
   reader, on any runtime, reads a path; Messages draws an image or link whose path is in that collection from the
-  tower (`/collection/_tower/comms.attachments/<id>`), an image inline as a button that opens a fitted image in a tower dialog with pan and zoom, and any other file as a named link. It leaves
+  tower (`/collection/_tower/comms.attachments/<id>`). Consecutive images share a preview row. A single image keeps its proportions within the column width and half the
+  conversation pane height. A pair shares one height within the same limit, with widths proportional to the images.
+  Three or more use square previews that wrap. Each is a button that opens the full image in a tower dialog with pan and zoom. Other attachments are
+  named links. Messages leaves
   every other path as markdown drew it, since the page reads no file outside a route. The collection, not
   `upload`'s temp folder, because a message outlives what the OS clears there. A send the tower refuses keeps what
   it already kept, so sending again writes no second copy. An attachments field on the post was rejected: a second
   shape of message every reader would have to learn, for what a path already says.
-- The channel header in Messages opens a dialog prefilled with the current name and about. Saving calls
-  `messaging/describe` with the channel number; a refusal stays in the dialog alongside the typed fields
-  ([`mount`](ref:hub/extensions/comms/client/home.ts#mount)).
+- Messages draws the head of the place being read (a channel, a document, the direct messages, Messages for you) as one
+  row across the top, over the list and the open thread, so resizing the split between them never moves it; the
+  thread keeps its own small head in its pane. In each conversation list, the date sticks at the top of its day
+  group until the next group reaches it. The channel head's edit button opens a dialog prefilled with the
+  current name and about. Saving calls `messaging/describe` with the channel number; a refusal stays in the dialog
+  alongside the typed fields ([`mount`](ref:hub/extensions/comms/client/home.ts#mount)). Follow and Following say
+  what following does in their tip: new posts come to the user; a channel's still count as unread without it while
+  the Inbox keeps marks, and a document stays among Documents while followed. After each worker's name and time come
+  the badges extensions give it, drawn as the page draws them, less those marked `usual` (the default role), so a
+  coordinator or a reviewer stands out among plain workers without opening a card, whose hover card says them all.
+- Messages with reactions show the Add reaction button beside the chips. It opens the message's reaction picker
+  from that button. The message actions can also open the same picker.
+- Pressing a message id in Messages copies the bare id (such as `m789`) for use with `tower m read`
+  and briefly shows the result beside it. The worker card’s callsign button uses the same
+  [`copyWithStatus`](ref:hub/src/shared/clipboard.ts#copyWithStatus) helper.
 - *`tower m`.* Its words are data ([`MESSAGING_WORDS`](ref:hub/src/messaging/words.ts#MESSAGING_WORDS)) parsed by the
   CLI's word machinery ([[cli-words]]), each one call ([`requestOf`](ref:hub/src/messaging/words.ts#requestOf)), its
   reply printed with times in the machine's zone and how long ago. `reply` acks the message it answers when it is

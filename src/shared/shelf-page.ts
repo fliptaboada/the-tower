@@ -201,6 +201,8 @@ export type ShelfSelf = { project: string; n: number }
 /** What a page framed by the tower posts to it. */
 export type FromPage =
   | { t: 'hello' }
+  /** The answer to `prove`, carrying the page's token and echoing its `nonce`: the document the tower framed is still the one there (@since 2.126). */
+  | { t: 'here'; nonce: string }
   /** `id` is the page's own, echoed on the answer or on each event of a watch. */
   | { t: 'call'; id: number; verb: keyof Verbs; body: Verbs[keyof Verbs] }
   | { t: 'get'; id: number; path: string }
@@ -232,6 +234,12 @@ export type FromPage =
 
 export type ToPage =
   /**
+   * Sent with no token after each load of the frame, which WebKit fires on a same-document hash change too, with a
+   * `nonce` new to that load: the page answers `here` echoing it and the relay goes on; a document the frame navigated to can't, and the relay stays paused (@since
+   * 2.126).
+   */
+  | { t: 'prove'; nonce: string }
+  /**
    * Sent after `hello`, then whenever the board changes: the board, or why the tower can't build it, and the code the
    * tower serves as the board said it (`BoardMsg`); `self`, the shelf entry the page is, left out for a renderer the
    * tower page frames on its own (since 2.114).
@@ -249,6 +257,11 @@ export type ToPage =
   | { t: 'scheme'; scheme: SchemeChoice }
   /** The viewer's whole appearance (`tower.prefs`): sent after `hello`, then whenever it changes. */
   | { t: 'prefs'; prefs: Prefs }
+  /**
+   * Whether the frame is shown where the framing page put it, false while that page keeps it hidden (`tower.visible`):
+   * sent after `hello`, then whenever it changes. @since 2.133
+   */
+  | { t: 'visible'; visible: boolean }
   /** Clear the page's selection: what was picked in it is let go. Heard by `/frame-picks.js`. @since 1.170 */
   | { t: 'unpick' }
   /**
@@ -346,8 +359,17 @@ export type Tower = {
   /** `on` hears each key this page sets, a page it relays included. @since 1.108 */
   store: { set(key: string, value: unknown): void; get(key: string): Promise<unknown>; on(fn: (key: string) => void): () => void }
   ui<V extends TowerVerb['verb']>(verb: V, fields?: Omit<Extract<TowerVerb, { verb: V }>, 'verb'>): void
-  /** A shelf page framed by this page, given the board and the API: `ui` is this page's own view, `stored` hears each key it sets in `store`. */
-  relay(frame: HTMLIFrameElement, url: string, opts: { self?: ShelfSelf; ui: RelayedUi; stored(key: string): void }): { close(): void }
+  /**
+   * A shelf page framed by this page, given the board and the API: `ui` is this page's own view, `stored` hears each
+   * key it sets in `store`; `visible` tells the page whether its frame is shown (@since 2.133).
+   */
+  relay(frame: HTMLIFrameElement, url: string, opts: { self?: ShelfSelf; ui: RelayedUi; stored(key: string): void }): { close(): void; visible(on: boolean): void }
+  /**
+   * Whether the page is shown: its document visible and, framed, its frame shown where the framing page put it, not
+   * kept hidden there. `onVisible` is called whenever that changes; returns unsubscribe. @since 2.133
+   */
+  visible(): boolean
+  onVisible(fn: (visible: boolean) => void): () => void
   /** The viewer's appearance, on the root before the page paints. */
   prefs: { get(): Prefs; set(patch: Partial<Prefs>): void; on(fn: (prefs: Prefs) => void): () => void; attributes(): string }
   scheme(): Scheme

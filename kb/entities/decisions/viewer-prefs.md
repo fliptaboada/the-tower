@@ -6,7 +6,7 @@
   "in": "tower-core",
   "status": "accepted",
   "date": "2026-10-08",
-  "reviewed": "2026-12-20",
+  "reviewed": "2026-12-21",
   "refs": [
     "hub/src/shared/prefs.ts",
     "hub/src/shared/prefs.ts#PREFS_DEFAULT",
@@ -145,7 +145,7 @@ they are written once in shared code and a next renderer gets them by importing 
   ([`ATTENTION_MEANS`](ref:hub/src/shared/status-words.ts#ATTENTION_MEANS),
   [`statusLegendHtml`](ref:hub/src/shared/status-words.ts#statusLegendHtml), [`hostState`](ref:hub/src/shared/health.ts#hostState),
   [`HOST_MEANS`](ref:hub/src/shared/health.ts#HOST_MEANS)), read by their tooltips and the `?` sheet alike.
-- *The sidebar's sections, per screen*: the settings dialog's Layout tab sets each section Open, Folded or Off in
+- *The sidebar's sections, per screen*: the settings dialog's Layout tab sets each section Open, Collapsed or Off in
   the viewer's layer of the layout (`layout.<renderer>` in `tower.store`), over the config's default
   ([[sidebar-regions]]). `tower.store.on` hears another window's writes too, so a choice or a dismissal made in one
   window reaches the next.

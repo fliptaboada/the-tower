@@ -4,23 +4,30 @@
  * it, and `<tower-worker-card-trigger>`, around the page's own button that names a worker. One card serves every name on
  * a page: each trigger says the worker it names by its key, and the card draws whichever opened it.
  *
- * The card says what the worker's head says: its callsign, its status, where it works, what it is on or waits on, and
- * how full its context is. While the worker waits on a permission, the card holds the form that answers it
+ * The card says what the worker's head says: its callsign, its status, the badges extensions give it (its role, whose
+ * work it reviews), where it works, who hired it, what it is on or waits on, and how full its context is. While the worker waits on a permission, the card holds the form that answers it
  * (`/lib/answer.js`), saying what it asks; any other ask is answered where the worker is. Under that, the actions its
  * `acts` names, each fired as `act` for the page to do, since where a worker opens is the renderer's.
+ *
+ * A worker that went home says so, with where it worked and when it left, and offers only `open`, to its past
+ * conversation. One the board left out is found in its floor's archive, read through the page's past reads
+ * (`pastReadsOf`) as the card first opens on it, a failed read said and not read again; one the archive no longer holds
+ * says that its conversation is gone.
  *
  * It reads the board and answers through `window.tower`, so a page writes the tags and nothing else. Opening on hover
  * and focus, the delays, Escape, Tab into the card and out, and placement beside the name are the SDK's hover card's. A
  * touch screen has no hover: there a tap on a name opens the card in place of the press, whose own action the card's
  * `open` offers.
  */
-import { type Board, type Card, workerCardOf } from '/lib/board.js'
+import { type Board, type Card, cardSubject, workerCardOf } from '/lib/board.js'
 import { answerCss, answerIn, answerKind, type AnswerForm } from '/lib/answer.js'
-import { gistLineHtml, gistOf, lampOf, statusName, whereLineOf } from '/lib/cards.js'
+import { archivedWorker, archivesSettled, gistLineHtml, gistOf, lampOf, pairLineOf, type PastReads, pastReadsOf, placeParts, statusName } from '/lib/cards.js'
+import { failureOf } from '/lib/machine.js'
+import { badgeHtml, rankedBadges } from '/lib/layout.js'
 import type { Tower } from '/lib/client.js'
 import { morph } from '/lib/morph.js'
-import { componentsLayer, copyText, GIST_ICON, withIcons } from '/lib/view.js'
-import { esc } from '/lib/words.js'
+import { badgeCss, clearCopyStatus, componentsLayer, copyWithStatus, GIST_ICON, withIcons } from '/lib/view.js'
+import { esc, when } from '/lib/words.js'
 import { createParts, hoverCard, wrappedButton } from './sdk.ts'
 import type { ElementContract } from './contract.d.ts'
 
@@ -29,13 +36,14 @@ export const elements = {
   'tower-worker-card': {
     attributes: {
       id: 'Required: the name its triggers give in `for`.',
-      acts: 'The actions it offers, space-separated, in order: `open` (go to the worker) and `message` (write to it). Absent, it offers none.',
+      acts: 'The actions it offers, space-separated, in order: `open` (go to the worker) and `message` (write to it). Absent, it offers none. A worker off duty is offered `open` alone.',
     },
     properties: {
       worker: 'The key of the worker it shows (`workerKeyOf`), as the trigger that opened it last named it; undefined before it first opens.',
+      shown: 'The worker it shows as it last drew it: its session on the board, or the latest one its floor’s archive holds; undefined while it is not found.',
     },
     events: {
-      act: '`detail.act`: the action pressed (`open` or `message`), `detail.worker`: the key of the worker it shows. Bubbles. The card closes as it fires.',
+      act: '`detail.act`: the action pressed (`open` or `message`), `detail.worker`: the key of the worker it shows, `detail.card`: its card as drawn (`shown`), which a renderer displays whole for a worker the board left out. Bubbles. The card closes as it fires.',
       openchange: '`detail.value`: whether it opens or closes, `detail.reason` why (`trigger-hover`, `trigger-focus`, `trigger-press` for a tap on a touch screen, `escape-key`, `focus-out`, `outside-press`). `preventDefault()` keeps it as it is.',
     },
     states: {},
@@ -57,7 +65,10 @@ export type WorkerAct = 'open' | 'message'
 const ACT_LABEL: Record<WorkerAct, string> = { open: 'Open', message: 'Message' }
 
 /** A `<tower-worker-card>` as a script uses it. */
-export type TowerWorkerCardElement = HTMLElement & { readonly worker: string | undefined }
+export type TowerWorkerCardElement = HTMLElement & { readonly worker: string | undefined; readonly shown: Card | undefined }
+
+/** What a card's `act` says: the action, the key of the worker and its card as drawn. */
+export type WorkerActDetail = { act: WorkerAct; worker: string; card: Card }
 
 declare global {
   interface HTMLElementTagNameMap {
@@ -86,18 +97,46 @@ const TAP_CLICK_MS = 800
 /** `window.tower`, from `/tower.js`, when the page loaded it. */
 const towerOf = () => (globalThis as unknown as { tower?: Tower }).tower
 
-const floorOf = (board: Board, card: Card) => board.floors.find((f) => f.cards.includes(card))
+const floorOf = (board: Board, card: Card) => board.floors.find((f) => f.id === card.project)
+
+/** The callsign, a button that copies it, and what state it is in. */
+const headHtml = (card: Card, lamp: string, state: string) =>
+  `<div class="wc-head"><span class="wc-name"><button type="button" class="wc-call" aria-label="Copy callsign ${esc(card.callsign)}">${esc(card.callsign)}</button><span class="tower-copy-status" role="status" data-owned="children"></span></span><span class="wc-state ${lamp}"><span class="lamp"></span>${esc(state)}</span></div>`
+
+const badgesHtml = (board: Board, card: Card) => {
+  const badges = rankedBadges(board, cardSubject(card))
+  return badges.length ? `<div class="badges">${badges.map(badgeHtml).join('')}</div>` : ''
+}
+
+const whereHtml = (board: Board, card: Card) => `<p class="wc-where">${withIcons(esc(placeParts(card, floorOf(board, card)).map((part) => part.text).join(' · ')))}</p>`
+
+/** A worker off duty: who it was, where it worked, and when it went home, as it last entered its status. */
+const wentHomeHtml = (board: Board, card: Card) => {
+  const pair = pairLineOf(card, undefined)
+  return `${headHtml(card, 'quiet', 'went home')}
+${badgesHtml(board, card)}
+${whereHtml(board, card)}
+${pair ? `<p class="wc-pair">${esc(pair)}</p>` : ''}
+<p class="wc-ended">Left ${esc(when(card.enteredAt))}</p>`
+}
+
+/** A worker the board left out, while its floor's archive is read, and once neither holds it. */
+const lookingHtml = '<p class="wc-none">Looking for this worker…</p>'
+const goneHtml = (failure: string | undefined) => `<p class="wc-none">${failure ? esc(failure) : 'This worker’s conversation is no longer kept.'}</p>`
 
 /**
- * What the card says of the worker above the form: its head, where it works, what it is on, its context. While the form
- * says what it asks, `asking`, the gist, which would say it again, is left out.
+ * What the card says of the worker above the form: its head, the badges extensions give it (its role, whose work it
+ * reviews), where it works, who hired it, what it is on, its context. While the form says what it asks, `asking`, the
+ * gist, which would say it again, is left out.
  */
-const aboutHtml = (board: Board, worker: string, card: Card | undefined, asking: boolean) => {
-  if (!card) return `<p class="wc-none">${esc(worker)} is not on the board.</p>`
+const aboutHtml = (board: Board, card: Card, asking: boolean) => {
   const gist = asking ? undefined : gistOf(card)
   const ctx = card.context
-  return `<div class="wc-head"><span class="wc-name"><button type="button" class="wc-call" aria-label="Copy callsign ${esc(card.callsign)}">${esc(card.callsign)}</button><span class="wc-copy-tip" role="status" data-owned="children"></span></span><span class="wc-state ${lampOf(card)}"><span class="lamp"></span>${esc(statusName(card))}</span></div>
-<p class="wc-where">${withIcons(esc(whereLineOf(card, floorOf(board, card), undefined)))}</p>
+  const pair = pairLineOf(card, undefined)
+  return `${headHtml(card, lampOf(card), statusName(card))}
+${badgesHtml(board, card)}
+${whereHtml(board, card)}
+${pair ? `<p class="wc-pair">${esc(pair)}</p>` : ''}
 ${gist ? `<p class="wc-gist">${GIST_ICON[gist.kind]}<span>${gistLineHtml(card)}</span></p>` : ''}
 ${ctx === undefined ? '' : `<p class="wc-ctx"><span class="wc-meter" aria-hidden="true"><i style="width:${ctx}%"></i></span>${ctx}% of its context</p>`}`
 }
@@ -119,7 +158,6 @@ class TowerWorkerCard extends HTMLElement implements TowerWorkerCardElement {
   #inner?: Inner
   #about?: HTMLElement
   #acts?: HTMLElement
-  #copyTimer?: ReturnType<typeof setTimeout>
   #form?: AnswerForm
   /** Whether it is open, as its last `openchange` that went through said. */
   #open = false
@@ -130,6 +168,8 @@ class TowerWorkerCard extends HTMLElement implements TowerWorkerCardElement {
   #followed?: Card
   #board?: Board
   #worker?: string
+  #shown?: Card
+  #past?: PastReads
   /** Its triggers' parts that registered before it built its SDK root. */
   #early = new Set<Part>()
   #offs: (() => void)[] = []
@@ -141,7 +181,7 @@ class TowerWorkerCard extends HTMLElement implements TowerWorkerCardElement {
     if (!this.id) throw new Error('<tower-worker-card> needs an id: its triggers name it with for="<id>"')
     if (!styled) {
       const sheet = new CSSStyleSheet()
-      sheet.replaceSync(componentsLayer(answerCss))
+      sheet.replaceSync(componentsLayer(answerCss + badgeCss))
       document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]
       styled = true
     }
@@ -168,21 +208,15 @@ class TowerWorkerCard extends HTMLElement implements TowerWorkerCardElement {
       const button = (e.target as Element).closest<HTMLButtonElement>('.wc-call')
       if (!button) return
       const callsign = button.textContent!
-      const worker = this.#worker
-      const tip = button.parentElement!.querySelector<HTMLElement>('.wc-copy-tip')!
-      const tell = (text: string) => {
-        if (!this.#open || worker !== this.#worker || !tip.isConnected) return
-        this.#clearCopyTip()
-        tip.textContent = text
-        this.#copyTimer = setTimeout(() => { tip.textContent = '' }, 1400)
-      }
-      void copyText(callsign).then(() => tell('Copied'), () => tell('Could not copy'))
+      const tip = button.parentElement!.querySelector<HTMLElement>('.tower-copy-status')!
+      void copyWithStatus(callsign, tip)
     })
     this.#acts.addEventListener('click', (e) => {
       const act = (e.target as Element).closest<HTMLElement>('[data-wc-act]')?.dataset.wcAct
-      if (!act || !this.#worker) return
+      if (!act || !this.#worker || !this.#shown) return
       inner.api.close()
-      this.dispatchEvent(new CustomEvent('act', { detail: { act, worker: this.#worker }, bubbles: true }))
+      const detail: WorkerActDetail = { act: act as WorkerAct, worker: this.#worker, card: this.#shown }
+      this.dispatchEvent(new CustomEvent('act', { detail, bubbles: true }))
     })
     const root = this.getRootNode() as Document | ShadowRoot
     const lifted = (e: Event) => this.#lifted(e as PointerEvent)
@@ -193,7 +227,12 @@ class TowerWorkerCard extends HTMLElement implements TowerWorkerCardElement {
     const tower = towerOf()
     if (!tower) throw new Error('<tower-worker-card> reads the board from window.tower: load /tower.js first')
     this.#form = answerIn(this.querySelector<HTMLElement>('.wc-ask')!, { tower, terminal: 'its terminal' })
+    const past = pastReadsOf(tower)
+    this.#past = past
     this.#offs.push(
+      past.subscribe((_e, effects) => {
+        if (this.#open && effects.length) this.#draw()
+      }),
       tower.subscribe((board) => {
         this.#board = board
         if (this.#open) this.#draw()
@@ -257,10 +296,13 @@ class TowerWorkerCard extends HTMLElement implements TowerWorkerCardElement {
     return this.#worker
   }
 
+  get shown() {
+    return this.#shown
+  }
+
   #clearCopyTip() {
-    clearTimeout(this.#copyTimer)
-    const tip = this.#about?.querySelector('.wc-copy-tip')
-    if (tip) tip.textContent = ''
+    const tip = this.#about?.querySelector<HTMLElement>('.tower-copy-status')
+    if (tip) clearCopyStatus(tip)
   }
 
   #show(worker: string | undefined) {
@@ -275,18 +317,29 @@ class TowerWorkerCard extends HTMLElement implements TowerWorkerCardElement {
   }
 
   /**
-   * Draws the worker it shows as the board has it, the form following its wait. Only while it is open, and as it opens:
-   * a board changing under a closed card costs nothing.
+   * Draws the worker it shows as the board has it, the form following its wait, or as its floor's archive has it once
+   * read. Only while it is open, and as it opens: a board changing under a closed card costs nothing.
    */
   #draw() {
     const board = this.#board
     const worker = this.#worker
     if (!board || !worker) return
-    const card = workerCardOf(board, worker)
+    const onBoard = workerCardOf(board, worker)
+    const card = onBoard?.onDuty ? onBoard : undefined
     const wait = card && (card.status === 'needs_input' || card.status === 'blocked') ? board.waiting.find((w) => w.id === card.id) : undefined
     const permission = card && wait && answerKind(card, wait) === 'permission'
-    const acts = card ? this.#actsNamed() : []
-    morph(this.#about!, aboutHtml(board, worker, card, !!permission) + (wait && !permission ? elsewhereHtml(acts) : ''))
+    const past = this.#past!
+    const gone = onBoard ?? archivedWorker(past.state(), worker)
+    this.#shown = card ?? gone
+    const named = this.#actsNamed()
+    const acts = card ? named : gone ? named.filter((act) => act === 'open') : []
+    if (card) morph(this.#about!, aboutHtml(board, card, !!permission) + (wait && !permission ? elsewhereHtml(acts) : ''))
+    else if (gone) morph(this.#about!, wentHomeHtml(board, gone))
+    else if (archivesSettled(past.state(), board)) morph(this.#about!, goneHtml(board.floors.map((f) => failureOf(past.state().held[f.id])).find(Boolean)))
+    else {
+      morph(this.#about!, lookingHtml)
+      past.wantAll(board)
+    }
     const followed = card ?? this.#followed
     if (followed) this.#form!.follow(followed, permission ? wait : undefined)
     this.#followed = followed

@@ -91,10 +91,13 @@ whose waits ring for nobody is the one on screen while the window has the viewer
 tower as the page's selection ([[active-viewer]]). Views are mounted in
 `#view-host` by [`regions`](ref:hub/renderers/page/regions.js#regions), over the library's view host ([[ui-model]]), with the page's kit, updated on each board
 and closed as the location leaves, but for the workers left most recently, kept drawn and hidden
-([`CARDS_KEPT`](ref:hub/renderers/page/regions.js#CARDS_KEPT));
+([`CARDS_KEPT`](ref:hub/renderers/page/regions.js#CARDS_KEPT)). A view mounted afresh arrives unseen while the one
+left stays drawn, inert, until the new mount settles (`Hosted.settled`: mounted, failed or closed, no timer), so the
+pane never shows a view still empty between two places (a thread opened in Messages);
 [`display`](ref:hub/renderers/page/page.js#display) places a subject through `/lib/layout.js` onto a view or one of the
 page's routes. A worker the page doesn't hold, opened by a link, a hash or a view, is looked up in the floors' archives
-first: the machine holds it as `looking` until the reads land, at the location asked for last, and any way the viewer
+(read through [`pastReadsOf`](ref:hub/src/shared/past.ts#pastReadsOf), the page's one reader of them, which the worker card and
+Messages share) first: the machine holds it as `looking` until the reads land, at the location asked for last, and any way the viewer
 goes meanwhile, the history's Back included, but to that worker, cancels it ([`viewed`](ref:hub/renderers/page/page.js#viewed), [`lookedUp`](ref:hub/renderers/page/page.js#lookedUp)),
 so a slow read never takes the viewer back. Found, the page goes to it; not found, the page stays where it is and a
 toast says the worker is gone. What the open view shows leaving what the page holds takes the page home, but for a
@@ -179,7 +182,9 @@ head has no ⋯ of its own beside the subject menu: its region's ⋯ is the subj
 `renderer.json` labels can be kept on screen or in the menu only ([[region-overflow]]): the extensions' buttons on a
 floor's sign, a floor, a worker's row and head and beside a showing's tabs, a floor's trays, and the groups of the page's
 own buttons declared as regions holding nothing (`floor.dirs`, `floor.shelf`, `card.row-verbs`, `card.head-verbs`, the
-last tucking the head's `data-tuck` controls whole). The viewer chooses in the settings dialog's "Buttons on screen" (its Layout tab, [[viewer-prefs]]) and
+last tucking the head's `data-tuck` controls whole). `card.row-verbs` is a stopped worker's resume, an icon in its row's
+head beside the ⋯, so it never covers the row's badges: shown while the pointer or the focus is on the row (on a screen
+with no hover only the focus, since a tap selects the card and the bar has it), and left to the bar on the selected card; its let go is in the ⋯. The viewer chooses in the settings dialog's "Buttons on screen" (its Layout tab, [[viewer-prefs]]) and
 in a "Show on screen" group at the end of a Pin to… submenu, the menu's written by
 [`screenIn`](ref:hub/renderers/page/page.js#screenIn) to their layer of the layout, both through
 [`withOnScreen`](ref:hub/src/shared/layout-choices.ts#withOnScreen). A floor's asks and every region's badges always stay, and a floor set to Menu lists the views its section opens in its ⋯. A ⋯-opened menu is anchored to its button, which the SDK

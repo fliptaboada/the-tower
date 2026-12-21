@@ -702,16 +702,19 @@
     outline-offset: 2px;
   }
 
-  tower-worker-card .wc-copy-tip:not(:empty) {
-    position: absolute;
+  tower-worker-card .tower-copy-status {
     inset-inline-start: 0;
     top: 100%;
+  }
+
+  .tower-copy-status:not(:empty) {
+    position: absolute;
     z-index: 1;
     padding: var(--sp-2xs) var(--sp-s);
-    border: 1px solid var(--ui-border);
+    border: 1px solid var(--ui-border, var(--line));
     border-radius: var(--radius-control);
-    background: var(--ui-background);
-    color: var(--ui-foreground);
+    background: var(--ui-background, var(--panel));
+    color: var(--ui-foreground, var(--ink));
     font: var(--fs-s)/1.4 var(--ui);
     white-space: nowrap;
     pointer-events: none;
@@ -726,10 +729,14 @@
     white-space: nowrap;
   }
 
-  tower-worker-card .wc-where {
+  tower-worker-card :is(.wc-where, .wc-pair, .wc-ended) {
     color: var(--muted);
     font-size: var(--fs-s);
     overflow-wrap: anywhere;
+  }
+
+  tower-worker-card .wc-about .badges {
+    margin: 0;
   }
 
   tower-worker-card .wc-where .icon {
@@ -760,6 +767,10 @@
     height: 14px;
     margin-top: 2px;
     color: var(--muted);
+  }
+
+  tower-worker-card .wc-ended {
+    font-variant-numeric: tabular-nums;
   }
 
   tower-worker-card .wc-ctx {
@@ -1118,10 +1129,11 @@
 }
 
 @layer tower.elements {
-  tower-zoom { display: flex; }
+  tower-zoom { display: flex; flex-direction: column; }
   tower-zoom-frame {
     flex: 1;
     min-width: 0;
+    min-height: 0;
     padding: var(--zoom-padding, 0);
     position: relative;
     overflow: clip;
@@ -1134,6 +1146,66 @@
   tower-zoom-frame:active { cursor: grabbing; }
   tower-zoom-frame [data-zoom-world] { position: absolute; left: 0; top: 0; width: max-content; transform-origin: 0 0; }
   tower-zoom-frame [data-zoom-world] > img { display: block; max-width: none; max-height: none; -webkit-user-drag: none; }
+
+  /* The controls under the frame, centred in one row that wraps where the frame is narrower than they are. */
+  tower-zoom [data-zoom-bar] {
+    flex: none;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: var(--sp-2xs) var(--sp-xs);
+    padding: var(--sp-xs);
+  }
+  tower-zoom [data-zoom-bar] ui-slider {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-s);
+    flex: 0 1 9rem;
+    min-width: 5rem;
+  }
+  tower-zoom [data-slot="slider-control"] {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    height: var(--control);
+    cursor: pointer;
+    touch-action: none;
+  }
+  tower-zoom [data-slot="slider-track"] {
+    position: relative;
+    flex: 1;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--line);
+  }
+  tower-zoom [data-slot="slider-indicator"] {
+    position: absolute;
+    height: 100%;
+    border-radius: 2px;
+    background: var(--accent);
+  }
+  tower-zoom [data-slot="slider-thumb"] {
+    position: absolute;
+    top: 50%;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--accent);
+    translate: -50% -50%;
+
+    &:has(:focus-visible) {
+      outline: 2px solid var(--ui-ring);
+      outline-offset: 2px;
+    }
+  }
+  tower-zoom [data-slot="slider-value"] {
+    min-width: 4.5ch;
+    color: var(--muted);
+    font-size: var(--fs-s);
+    font-variant-numeric: tabular-nums;
+    text-align: end;
+  }
 }
 
 @layer tower.elements {
