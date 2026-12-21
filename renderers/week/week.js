@@ -16,7 +16,7 @@ import { componentsLayer } from '/lib/view.js'
 /** One worker's week, summed over its sessions. @typedef {{ project: string, callsign: string, sessions: number, turns: number, agentHours: number, spend: number, latest: Card }} Worker */
 /** A local day of the hourly series. @typedef {ReturnType<typeof daysOf>[number]} Day */
 /** A conversation Claude answered. @typedef {Card['conversations'][number] & { answer: string }} Said */
-/** One superlative drawn. @typedef {{ title: string, who?: string, color?: string, value: string, more: string }} Superlative */
+/** One superlative drawn. @typedef {{ title: string, who?: string, value: string, more: string }} Superlative */
 
 const DAY = 86400_000
 const WEEK = 7 * DAY
@@ -119,8 +119,8 @@ function holderOf(shares, cards, pick) {
 function didLine(worker) {
   const said = latestSaid(worker.latest)
   if (said) return caption(plain(said.answer))
-  const asked = [...worker.latest.conversations].sort((a, b) => b.startedAt - a.startedAt).find((c) => c.prompt)
-  return asked ? `Asked: ${caption(plain(/** @type {string} */ (asked.prompt)))}` : ''
+  const latestPrompt = [...worker.latest.conversations].sort((a, b) => b.startedAt - a.startedAt).find((c) => c.prompt)
+  return latestPrompt ? `Prompt: ${caption(plain(/** @type {string} */ (latestPrompt.prompt)))}` : ''
 }
 
 /** The hourly series as local days, each with its 24 hours' turns (`null` outside the week) and its totals. @param {Stats} stats */
@@ -157,7 +157,7 @@ function superlatives(stats, floors, days, workers, cards) {
   if (landed) {
     const [id, p] = landed
     const floor = floors.find((f) => f.id === id)
-    said.push({ title: 'Most commits landed', who: floor?.name ?? id, color: floor?.color,
+    said.push({ title: 'Most commits landed', who: floor?.name ?? id,
       value: `${count(p.summary.git.commits)} commits`, more: `+${count(p.summary.git.added)} −${count(p.summary.git.removed)} lines` })
   }
   const busiest = days.filter((d) => d.turns > 0).sort((a, b) => b.spend - a.spend)[0]
@@ -167,7 +167,7 @@ function superlatives(stats, floors, days, workers, cards) {
     const held = holderOf(stats.sessions, cards, pick)
     if (!held) return
     const floor = floors.find((f) => f.id === held.card.project)
-    said.push({ title, who: `${held.card.callsign}, ${floor?.name ?? held.card.project}`, color: floor?.color,
+    said.push({ title, who: `${held.card.callsign}, ${floor?.name ?? held.card.project}`,
       value: duration(held.lasted.seconds), more: `${dayName(held.lasted.at)}, ${clock(held.lasted.at)}; ${median}` })
   }
   longest('Longest single turn', (s) => s.longestTurn, `the median turn took ${duration(summary.turnSeconds.p50)}`)
@@ -175,7 +175,7 @@ function superlatives(stats, floors, days, workers, cards) {
   const hardest = [...workers].sort((a, b) => b.agentHours - a.agentHours)[0]
   if (hardest?.agentHours > 0) {
     const floor = floors.find((f) => f.id === hardest.project)
-    said.push({ title: 'Most worker-hours', who: `${hardest.callsign}, ${floor?.name ?? hardest.project}`, color: floor?.color,
+    said.push({ title: 'Most worker-hours', who: `${hardest.callsign}, ${floor?.name ?? hardest.project}`,
       value: hours(hardest.agentHours), more: `${count(hardest.turns)} turns, ${usd(hardest.spend)} spent` })
   }
   const owl = stats.buckets.map((at, i) => ({ at, turns: stats.all.series.turns[i], hour: new Date(at).getHours() }))
@@ -203,13 +203,8 @@ function quoteOf(workers, stats) {
     .sort((a, b) => commits(b.w.project) - commits(a.w.project) || b.at - a.at)[0]
 }
 
-/** @param {string} hex */
-const textOn = (hex) => {
-  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.55 ? '#1d1a14' : '#fffaf0'
-}
 /** @param {string | undefined} color */
-const floorStyle = (color) => (color ? `--floor:${color};--on-floor:${textOn(color)}` : '')
+const floorStyle = (color) => (color ? `--floor:${color}` : '')
 
 /** @param {Week} week @param {Stats} stats */
 function coverHtml(week, stats) {
@@ -231,11 +226,10 @@ function coverHtml(week, stats) {
   </section>`
 }
 
-/** @param {Worker} worker @param {string | undefined} color */
-function tileHtml(worker, color) {
+/** @param {Worker} worker */
+function tileHtml(worker) {
   const line = didLine(worker)
-  return `<li class="tile" style="${floorStyle(color)}">
-    <span class="face" aria-hidden="true">${esc(worker.callsign.slice(0, 2))}</span>
+  return `<li class="tile">
     <span class="name">${esc(worker.callsign)}${worker.sessions > 1 ? ` <small>×${worker.sessions}</small>` : ''}</span>
     <span class="did" title="${esc(line)}">${esc(line) || '<i>no words saved</i>'}</span>
     <span class="tally">${worker.turns ? `${count(worker.turns)} ${worker.turns === 1 ? 'turn' : 'turns'} · ${usd(worker.spend)}` : 'no turns this week'}</span>
@@ -251,8 +245,8 @@ function photoHtml(workers, floors) {
   return `<section><h2>The class photo</h2>${groups.map(({ f, ws }) => `
     <div class="floor" style="${floorStyle(f.color)}">
       <h3><span class="swatch"></span>${esc(f.name)} <small>${ws.length} ${ws.length === 1 ? 'worker' : 'workers'}</small></h3>
-      <ul class="tiles">${ws.slice(0, PHOTO_ROWS).map((w) => tileHtml(w, f.color)).join('')}</ul>
-      ${ws.length > PHOTO_ROWS ? `<details><summary>and ${ws.length - PHOTO_ROWS} more</summary><ul class="tiles">${ws.slice(PHOTO_ROWS).map((w) => tileHtml(w, f.color)).join('')}</ul></details>` : ''}
+      <ul class="tiles">${ws.slice(0, PHOTO_ROWS).map((w) => tileHtml(w)).join('')}</ul>
+      ${ws.length > PHOTO_ROWS ? `<details><summary>and ${ws.length - PHOTO_ROWS} more</summary><ul class="tiles">${ws.slice(PHOTO_ROWS).map((w) => tileHtml(w)).join('')}</ul></details>` : ''}
     </div>`).join('')}</section>`
 }
 
@@ -282,7 +276,7 @@ function rhythmHtml(days) {
 
 /** @param {Superlative[]} said */
 const superlativesHtml = (said) => said.length ? `<section><h2>Superlatives</h2><ul class="awards">${said.map((s) => `
-  <li class="award" style="${floorStyle(s.color)}">
+  <li class="award">
     <span class="eyebrow">${esc(s.title)}</span>
     <b>${esc(s.value)}</b>
     ${s.who ? `<span class="who">${esc(s.who)}</span>` : ''}
@@ -293,7 +287,7 @@ const superlativesHtml = (said) => said.length ? `<section><h2>Superlatives</h2>
 const quoteHtml = (quote, floors) => {
   if (!quote) return ''
   const floor = floors.find((f) => f.id === quote.w.project)
-  return `<section class="quote" style="${floorStyle(floor?.color)}"><h2>Quote of the week</h2>
+  return `<section class="quote"><h2>Quote of the week</h2>
     <blockquote class="md">${markdownHtml(quote.text)}</blockquote>
     <p class="by">— ${esc(quote.w.callsign)}, ${esc(floor?.name ?? quote.w.project)}, ${esc(dayName(quote.at))}</p>
     <p class="note">The latest short answer from the floor that landed the most commits.</p>
@@ -306,6 +300,8 @@ const book = /** @type {HTMLElement} */ (document.getElementById('book'))
 const range = /** @type {HTMLElement} */ (document.getElementById('range'))
 const earlier = /** @type {HTMLButtonElement} */ (document.getElementById('earlier'))
 const later = /** @type {HTMLButtonElement} */ (document.getElementById('later'))
+const back = /** @type {HTMLAnchorElement} */ (document.querySelector('.masthead .back'))
+back.hidden = tower.framed
 document.head.append(Object.assign(document.createElement('style'), { textContent: componentsLayer(markdownCss) }))
 
 /** @param {Board} board */

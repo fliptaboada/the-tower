@@ -6,7 +6,7 @@ import { current } from '../shared/status-words.ts'
 import { crewsOf } from '../shared/crews.ts'
 import { HOST_PROTOCOL, type HostLive } from '../shared/protocol.ts'
 import { CLAUDE_EFFORTS, CLAUDE_LABEL, CLAUDE_MODELS, CLAUDE_TESTED, releaseRange, type TestedRange } from '../shared/claude.ts'
-import { CODEX_LABEL, CODEX_TESTED } from '../shared/codex.ts'
+import { CODEX_LABEL, CODEX_TESTED, programOf } from '../shared/codex.ts'
 import { OPENCODE_LABEL, OPENCODE_TESTED } from '../shared/opencode.ts'
 import type { SessionHeader, SystemPaths } from '../shared/model.ts'
 import { shellActivity, type Shell } from '../shared/terms.ts'
@@ -18,7 +18,7 @@ import type { Peer, Resource } from './resources.ts'
 import { bucketStart, nextBucket, today, weeklyBudget, type Today } from './stats.ts'
 import { withLiveness, type Ask, type Status } from './status.ts'
 import type { AskKind } from './events.ts'
-import { boardAskOf, type BoardAskCall } from './asks.ts'
+import { boardAskOf, withFilesIn, type BoardAskCall } from './asks.ts'
 import { askCallOf, toolFormatOf } from './normalize.ts'
 import { promptRefusal } from './composer.ts'
 import { awaitsResume, lifeOf, type Attention } from './life.ts'
@@ -516,12 +516,13 @@ const waitOf = (c: Card, ask: FirstAsk | undefined): Wait => {
 
 /**
  * A session's first ask, with the call it asks about read as the ask about it from the input it was called with, while
- * the call is in flight.
+ * the call is in flight: the files it edits resolved against the folder its runtime names (`withFilesIn`).
  */
 export const firstAskOf = ({ header, facts: { state } }: Session): FirstAsk | undefined => {
   const ask = state.asks?.[0]
   const call = ask?.call !== undefined ? state.calls?.find((c) => c.call === ask.call) : undefined
-  const asked = call && askCallOf(header, call.tool, call.input)
+  const read = call && askCallOf(header, call.tool, call.input)
+  const asked = read && call.folder !== undefined ? withFilesIn(read, call.folder) : read
   return ask && (asked ? { ...ask, asked: boardAskOf(asked) } : ask)
 }
 
@@ -612,7 +613,7 @@ const eventsLost = (label: string, error: string, live: boolean): string =>
   `The tower stopped hearing ${label}'s events (${error.split('\n')[0]}): its status stands where they stopped.${live ? ' Kill it and resume its conversation to hear it again.' : ''}`
 
 const startFailure = (header: SessionHeader, label: string, exitCode: number): string =>
-  `${header.argv[0]} exited with code ${exitCode} before ${label} started: is it installed, and does the config's argv name it? \`tower doctor\` checks.`
+  `${programOf(header)} exited with code ${exitCode} before ${label} started: is it installed, and does the config's argv name it? \`tower doctor\` checks.`
 
 /** A release of `runtime` outside its tested range; a runtime the tower doesn't know has none it is tested on to compare. */
 const untested = (runtime: string, release: string | undefined): boolean =>
@@ -1046,7 +1047,7 @@ export const boardOf = (view: SystemView, cards: Card[]): Board => {
   const occupants = occupantsOf(cards, shells)
   const accounts = accountsOf(config, sessions, readings)
   const limits = accounts.map(commandLimits)
-  const systemStreams = oldStreams(streams.filter((m) => m.file.startsWith('system/') || m.file.startsWith('jobs/')), config.retention?.days, now)
+  const systemStreams = oldStreams(streams.filter((m) => m.file.startsWith('system/') || m.file.startsWith('jobs/') || m.file.startsWith('messaging/')), config.retention?.days, now)
   return {
     user: { name: userName(config) },
     keys,

@@ -40,7 +40,10 @@ key; `tower doctor` checks that and everything else the tower needs. Every key i
 > "Make a chart of the test timings and show it to me."
 
 The worker runs `tower show <file|url>`, and the file or page opens in a tab beside its terminal. Showing it again
-after a change brings it back up. In Tower 3D, `V` looks at the newest thing a worker showed you.
+after a change brings it back up. In Tower 3D, `V` looks at the newest thing a worker showed you. A shown page runs
+sandboxed and reads nothing of the tower; its own module scripts and what they import beside it are bundled into it
+as it is served, so a page built from modules runs as it does from disk. A module it can't load there is named on a
+bar at its top.
 
 > "Open that file in my editor." · "Reveal the build output in Finder."
 
@@ -154,6 +157,22 @@ A worker left waiting a long time can have its conversation compacted while it w
 its wait on you, but its next turn starts from the summary. `"idleCompaction": false` in `~/.claude/settings.json`
 turns it off; the tower leaves it as Claude sets it.
 
+## Messages
+
+Workers, you and extensions talk in the tower's messaging, which outlives sessions: channels anyone can post at and
+follow, the discussion of a document, and direct messages between you and a worker (`tower m --help` in a terminal).
+**Messages** (the bundled `comms` extension) is where you read and answer it in the page: its entry on the rail, whose
+badge counts what waits on you (else, quietly, what is new), puts its own column in place of the sidebar, listing Waiting on you, the channels
+(**New channel** opens one), the workers you have direct messages with, latest first, and the documents you follow,
+each with how many of its messages wait on you; a place with none waiting but messages you haven't seen is bold, with
+how many are new. A place counts as seen while it is open in front of you, on every device, since the Inbox keeps the
+mark. **Mute** on a place, beside Follow, makes nothing there count as new, on every device; what reaches you there
+still waits. A channel, a document or the direct messages with a worker shows its threads oldest first, with a box to start
+one; **N replies** opens a thread beside it, with a box to reply. **Waiting on you** lists every message that reached
+you and still waits, across every place: a reply in its thread clears it, and so does **Clear**. **Follow** on a channel,
+a document or a thread makes what is written there reach you. A worker's name opens it. The place is in the address,
+so a link, a reload and Back keep it.
+
 ## The command palette
 
 ⌘K opens the command palette anywhere in the tower page, a terminal included. Type to go to a worker, a floor, a
@@ -167,6 +186,236 @@ A worker's **Brief** tab (⌃⇧2) reads its last turns as a chat, your prompts 
 held (after each `/clear`, and across resumes), without scrolling its terminal. Workers read the same thing:
 
 > "What did HOLMES-42 last tell me?" · "Summarize what this floor's workers did today."
+
+### Export a Brief as Markdown, HTML or a ZIP
+
+Choose **Export** beside a prompt or answer to start with that turn, on a conversation for that conversation, or in
+the worker header to pick a slice of the whole worker, which starts with nothing chosen at its latest turn. The turns
+are on the left, a live preview of exactly what will be written on the right. Pressing a turn or Space toggles it,
+Shift with a press or an arrow extends from the last one chosen, and Cmd+A or Ctrl+A chooses every turn, then none.
+On a touch screen, choose a turn, **Select range**, then tap the last turn; Escape or **Cancel** leaves the selection
+as it was. Search finds a turn by its words: Up and Down step through the matches, Enter goes there. Turns chosen one
+after another read as one band, and each run is a chip above the list that goes to it or removes it. On a narrow
+screen the list fills the dialog and the bar at its foot opens the preview.
+
+**What travels** counts what the chosen turns hold. Prompts, intermediate words and answers (including recorded
+errors) start on; outgoing peer messages, tool summaries, timing and showing events can join them, and **Everything**
+turns them all on. **Documents**, folded under them, lists the files shown in the chosen turns with their state;
+none travels until you choose it. **Browse all** lists every file the worker showed; one shown only in turns not
+chosen can't be chosen, and its **Add turn** adds a turn that showed it. The items the worker kept (a game, a report,
+a draft) are listed there too, whatever turns are chosen, and **Add a kept item…** adds any other: choose a floor (the
+worker's at first, or Tower-wide) and find the item by its title or tag. Files stay on your machine. **Markdown**,
+**HTML** or **ZIP** above the preview chooses what is written, and the picker opens in Markdown or HTML, whichever you
+chose last: a ZIP is chosen each time. In HTML or a ZIP a chosen Markdown report that embeds images says how many
+under its card, how much they hold, and which can't go along (missing, an address elsewhere, or outside the report's
+folder); **Include** takes the rest along. A chosen page's **Include** is on from the start: its files go along
+whenever they fit in what an export carries, the pages taken in the order they were shown, and one whose files don't fit
+says so (**Off: doesn’t fit in the 50 MB an export carries in all**). A file a page can't carry is named under its card
+and holds none of the others back. Turning **Include** off by hand holds for that export. Review the preview for sensitive text and commands, then copy or save it
+(**Copy Markdown** or **Save Markdown**, **Copy HTML** or **Save HTML**, **Save ZIP**): a save is refused, and the
+preview fetched again,
+when a chosen file changed since the preview, so the saved file is the one you read. Messages keep Markdown
+formatting. Raw HTML appears as text and images in prose do not load automatically. Code, tool summaries and error
+details are fenced. Tower.app opens a macOS save panel for a save. An ongoing turn includes what was
+recorded by preview time. A fork exports the worker's own turns. Your prompts carry your name (the config's
+`user.name`, else User), a peer's its callsign, in every format and in `tower x exports turns`.
+
+Every format opens with an attribution line under the title, so a reader who has never heard of the tower can tell
+where the file came from: *Exported from the tower v2.59.0 by Ada · Dec 18, 2026, 12:16 PM GMT-3 ·
+github.com/owner/tower*. The release is the checkout's own as `git describe --tags` names it, and the link its `origin`
+remote's web address, so a fork names itself; a checkout whose `origin` has no web address (a local path) gets no
+link, and with no `user.name` the line names no one. The moment is written in your zone and locale. It is fixed when
+the preview is written, so saving writes the text you read. **Attribution**, beside the **What travels** pills, leaves
+the whole line out; it is on each time the picker opens.
+
+From a terminal, list the turn numbers, then set `session` to the ID on the first line.
+
+```sh
+tower x exports turns HOLMES-42
+tower x exports markdown "$session" --turns 1,3-5 > excerpt.md
+tower x exports markdown "$session" --from 2 --through 4 --include prompts,answers
+tower x exports markdown "$session" --turns 1,3-5 --attribution=false > excerpt.md
+```
+
+Without a range the export includes every saved turn. Pass the printed `--digest` to keep the original list,
+even when new turns arrive. Changes to the original turn identities invalidate it. Activity within an existing
+turn can continue. Use `tower x exports markdown --help` for the categories.
+
+Files a worker showed can go along. `turns` prints each turn's shown files with a handle, and `documents` lists the
+files shown in a range once each, with how often and in which turns, and their state now: **current**, **changed**
+(modified after the worker last showed it, in any turn: the export holds the file as it is now, since no earlier
+copy is kept) or **missing**. A file is named by as few of its folders as tell it apart from the other shown files
+of its name, never the home folder: when two such files sit in different folders outside it, a folder that tells
+them apart, such as another account's or a volume's, can appear in the name, so review it before sharing.
+
+```sh
+tower x exports documents "$session" --turns 7-14
+tower x exports markdown "$session" --turns 7-14 --documents d3b561df,deda3e6d > excerpt.md
+```
+
+Each showing of a chosen file links to its section in a **Documents** appendix. A Markdown report is included as
+Markdown, its headings set below the appendix's, with raw HTML and image embeds shown as text, and the relative
+images it uses listed but not included. Code and text files are fenced: those of the text types the tower knows by
+extension (`.txt`, `.json`, `.csv`, `.yaml`, `.css`, `.js` and the common sources such as `.ts`, `.py`, `.go`,
+`.rs`, `.java`, `.c`, `.swift`, `.sh`). Others, such as a `Makefile`, are listed only, as are images, since Markdown carries text.
+An HTML page is named in Markdown, embedded by the HTML export and carried by a ZIP (below). A missing or unreadable file, a text file
+over 20 MB or a file not shown in the range is refused by the title it was shown with. A file the tower can't read is marked in `documents`, and an export that leaves it out isn't
+affected. For a client that previews before saving, the verb's reply carries a `seal`: an export given it is refused
+if a chosen file changed or went in between, so the saved file is the preview. The reply also carries `at`, the moment
+its attribution line names (now, unless given): a save sends it back as `--at`. `--zone` and `--locale` write that
+moment in a zone and locale of your choice, as the HTML export's times are, and `--attribution=false` leaves the line
+out.
+
+Kept items go along the same way. `documents` lists the items the worker kept after its shown files, each with a `k`
+handle, and `--documents` takes any kept item in the tower by that handle, by its tag (as `tower kept` prints it), or
+as `<collection>/<id>` on the worker's floor or tower-wide, `<floor>/<collection>/<id>` on another; a tag several items
+share is refused, naming them. A kept item belongs to no turn: its section says the collection it was kept in, its tag
+and who kept it, and it is written as a shown file of its kind is. What it names beside it is another item of its
+collection, by its id: a report's images and a page's files go along with `--assets` (which takes the same names) when
+they are items there, and anything else is listed as not included. `tower keep` names an item by its moment and a slug,
+so a report reaches an image kept beside it only by that id.
+
+```sh
+tower x exports documents "$session" --turns 7-14
+tower x exports html "$session" --turns 7-14 --documents d3b561df,slow-plum,guides/themes.md --assets slow-plum > excerpt.html
+```
+
+The same selection exports as one HTML file that opens from disk with no tower, and with no network unless an embedded
+page loads files from elsewhere (below):
+
+```sh
+tower x exports html "$session" --turns 7-14 --documents d3b561df,deda3e6d --scheme dark > excerpt.html
+```
+
+It takes every option the Markdown export does, plus `--scheme light|dark` (light unless given; the page sends the
+look it draws with), `--zone` and `--locale`, the IANA time zone and BCP 47 locale its times are written in (the
+tower's own system's unless given; the page sends its own; an unknown one is refused), and `--assets`. On a wide
+screen a navigation stays beside the content: **Brief**, then each chosen document by the title it was shown with,
+its file beneath, then **Markdown**; on a narrow one the same entries wrap above it. The Brief reads as a
+conversation: each prompt in a bubble under its speaker, then the worker's answer, with the intermediate words and tool calls folded between. With `timing`, each
+speaker carries a time such as `Dec 18, 12:16 AM`, and the header names the days and the zone. A turn's number is a
+small `#12` anchor to link to; each showing of a chosen document opens it, and each document links back to its turns.
+A Markdown report is drawn as the tower draws Markdown, code and text as
+plain text, and images inlined, up to 20 MB each and 50 MB in all: past that the export is refused, naming the
+largest images, so choose fewer. The Markdown section holds the Markdown export of the same selection,
+byte for byte, to download or read. Its content security policy lets nothing load, so a link in it stays a link;
+the navigation works without its one script, which only adds working copy buttons and keeps the current entry in view.
+
+A chosen HTML page is embedded as a section of its own, in a frame sandboxed to scripts alone: it runs at an origin
+of its own, so it can't read the export around it, navigate it, open windows, submit forms or keep storage
+(`localStorage` throws). The frame inherits the export's policy, which names each of the page's scripts and inline
+handlers by hash (with `'unsafe-hashes'` when it has handlers) and, besides the online origins below, nothing else:
+no other host, no `'unsafe-inline'` script, no `eval`. So the page's scripts run, but beyond those origins it can't
+reach the network: `fetch`, other images, scripts and styles, frames and its own navigation all fail as they would
+offline. Two ways out remain, which no browser lets a page's
+policy or sandbox close: WebRTC, by which an embedded page that runs `RTCPeerConnection` can send packets to a server
+it names, and a hint to connect ahead (`<link rel="preconnect">`, `dns-prefetch`, or `prerender` in Chrome), which
+opens a connection to, or looks up, the host it names. Either tells that host the export was opened, and from where. The export drops a page's
+own hints, naming each under the page, but a script can add one while it runs: `loads` names WebRTC and the hints a
+page's scripts write plainly; a page that hides them can't be told from one that doesn't, so open an export only with
+pages you'd open yourself. WebKit loads a page when its section is first
+opened; Chrome loads every page when the export opens.
+
+A chosen page takes its files along by default: the files it names plainly are inlined
+where it names them: images, fonts and media as `data:` addresses, stylesheets as `<style>` with their `@import`s and
+`url()`s followed, and classic scripts as inline text (a `defer` or `async` one moved to the end of the body). A page's
+module scripts, by `src` or inline, are bundled with esbuild into one inline module that runs them in document order,
+where the first of them stood, so a module two of them import runs once, as in the browser. An `async` one waits its
+turn among them, and a `defer` classic script, inlined, runs before them all. Imports are resolved as the browser
+would, through the page's import map for a bare name, and taken only from the page's carried files, so nothing outside
+them is read. An import of an address elsewhere stays as written and loads online (below). A module script that imports
+anything else (a path out of the page's folder, a name no import map entry resolves, a file left out, a path beside
+it computed while it runs, such as `` import(`./locale/${lang}.js`) ``), or that doesn't parse, stays as written, runs only as far as
+its imports load, and is named under the page with why. A module script by an `https:` address stays as written too, its
+`integrity` kept, and shares the modules it imports with the bundle. The
+tower's own `/design.css` is carried whenever a page links it, its tokens without its fonts; nothing else of the tower
+is. Anything else, a frame, a file a script fetches, stays as written and loads nothing.
+
+A page's scripts, stylesheets, fonts, images and media at an `https:` address elsewhere (a CDN script, through an
+import map too) load online: the export's policy names each such exact origin under that kind's directive alone
+(`script-src https://cdn.jsdelivr.net`), never a wildcard or an `http:` address, and `connect-src` stays closed, so
+`fetch` reaches nothing either way. **Such an export makes requests to those origins when it is opened**, and the reply's
+`online` lists the addresses by page; the picker says "This export loads from cdn.jsdelivr.net when opened" before
+the save. An export whose pages name nothing elsewhere still makes none. What a stylesheet loaded online names in turn
+(the fonts a Google Fonts sheet points at) can't be read from the page, so it loads only if its origin is listed too,
+and a CDN module's imports from another origin likewise. Only origins the page itself or a file the export inlined
+names are listed, each built from the parsed address and only for a plain DNS name: a local or IP address
+(`localhost`, a `.local` name, `127.0.0.1`), one with credentials or one that would widen the policy (`https://*`)
+is named under the page instead, as is an `http:` address, a frame or an object, and none of them loads. The check goes by
+the address as written, never by what its name resolves to, so a public name that resolves to a local address still
+gets in. The policy is one
+for the whole export, so a page's scripts can also reach the origins another page lists.
+
+Nothing is written over the page. When it goes without files it loads, the line above it says how many; a folded
+"About this export" under it names each with why (and, when the page's files stayed behind for the 50 MB limit, says
+so), what its scripts load while running, what it loads online, and the connection hints and handlers the export
+dropped or can't vouch for. A page that lost nothing gets no line, and the section only when there is something else
+to say: what it loads while running or online, a dropped hint. A script that writes another inline script while it runs
+is blocked, its body having no hash, and only the browser's console says so. A page's text and inlined files count
+toward the 50 MB an export embeds in all. A link to a place in the page (`href="#…"`), including one its script
+builds, stays in the page: it scrolls there and sets the page's own hash, so `:target` and `hashchange` work, as do the
+tabs of an export embedded in another. The picker's preview runs no scripts: its pages draw as they are before any
+script runs, and their scripts run in the saved file.
+
+Each export's reply lists each chosen report's images under `assets`, by the report's handle: **available** beside or below
+the report, **missing**, **refused** (over 20 MB, an svg, a link that leads out of the report's folder, or a file whose bytes
+are no png, jpeg, gif or webp image), **remote** (an address, never
+fetched) or **outside** (above the report's folder, hidden, or absolute). `--assets <report handles>` inlines a
+report's available images in the HTML; every other image is drawn as a placeholder naming its ref and why. The
+seal then covers those images too, so a save after a preview needs the same `--assets`. Listing an image the export
+doesn't include reads only its size and first bytes, so a preview of a report with many large images stays quick;
+the images a report includes are read whole.
+
+```sh
+tower x exports html "$session" --turns 7-14 --documents deda3e6d --assets deda3e6d > excerpt.html
+```
+
+A ZIP carries the images and files the Markdown can't hold. It is one folder named as the file, holding `session.md`,
+the Markdown export, and `assets/`, where each carried file sits in a folder named by its document's handle: a
+report's image at its path below the report (`assets/deda3e6d/shots/before.png`), a chosen image or other file by its
+name. `session.md` draws each carried image from its path there and links each other file; every image it doesn't
+carry stays text, as in the Markdown export, and is listed as not included. It carries the chosen images (png, jpeg,
+gif or webp whose bytes are the image their name says, never an svg), the chosen files of any other type, such as a
+PDF, and with `--assets` a report's available images, up to 20 MB each and 50 MB in all, as HTML does. Text and
+Markdown files are written in `session.md`, not carried again, and a file a report links to without drawing it stays a
+link. In the picker the preview is `session.md` as written, and the footer says how many files go with it and the
+archive's size before you save. From a terminal, `zip` writes the archive to stdout, so redirect it, and `bundle`
+prints its `session.md`, its reply listing every file and the archive's size:
+
+```sh
+tower x exports zip "$session" --turns 7-14 --documents deda3e6d,d9f0aa12 --assets deda3e6d > excerpt.zip
+tower x exports bundle "$session" --turns 7-14 --documents deda3e6d,d9f0aa12 --assets deda3e6d
+```
+
+The `bundle` reply's seal covers `session.md`'s text and every carried file's bytes, so a `zip` given it is refused
+when any of them changed since, and otherwise writes the archive the preview described, byte for byte.
+
+A chosen HTML page travels in a ZIP as its files are on disk at `assets/<handle>/` under its own name,
+and by default the files it loads beside it at their paths below the page, so the page opened from the unzipped
+folder finds them. Those files are what the page's own text names (its stylesheets, scripts, images, fonts, media and
+frames, each `srcset` candidate, CSS `url()` and `@import`, and module imports written in its scripts), and what those
+stylesheets, scripts and frames name in turn, read through the page's showing: beside or below the page's folder,
+nothing hidden. Nothing is fetched and no folder is walked. Every reply lists each file in `assets` under the page's
+handle: `available` carried when its files go along, `missing`, `refused` with its `reason` (hidden, a link out of the page's
+folder, text that isn't UTF-8, or a file the tower won't read), `remote` (an
+address elsewhere, which loads online when the page is opened, never fetched) and `outside` (a path from the root of
+the address the page was shown at, such as `/design.css`, or one above its folder). What a page's scripts fetch or
+build while running can't be named by reading it, so `loads` lists each such call by kind, file and line (`fetch` in
+`js/app.js`, line 12), and `session.md` repeats both lists under the page's link. In the picker a chosen page's card
+shows the same, with **Include** for its files.
+
+A page's files go along unless they don't fit: the export takes the chosen pages in the order they were shown, and
+carries each one's files while what it carries in all, counting what `--assets` already takes, stays within 50 MB. A
+file a page can't carry (missing, refused, elsewhere) is lost whether or not the rest go, so it holds none of them
+back. The reply's `included` lists the reports and pages whose files go, and `left` names each page left out by default
+with why (`{ reason: "too-large", limit }`, the limit in bytes). `--alone <page handles>` leaves a page's files out, and `--assets <page handles>` takes them
+whatever the default says. Before exports 1.10 a page went alone unless `--assets` named it. Images and other binary files are carried byte for byte. The tower
+reads a page, a stylesheet, a script, JSON or an SVG as UTF-8 text, so one in another encoding (an older page saved as
+windows-1252) can't be carried exactly: such a file is refused with that reason, and such a page is refused for a ZIP
+by name. A bare module name (`import 'three'`) is read through the page's import map, and listed as `remote` when the
+map sends it elsewhere. A file beside the page that is a link out of its folder is refused, though the tower page
+follows it: an export leaves the machine. A page opened from disk runs as any saved web page does: it can't read
+the other files on disk, but it can reach the network, so its CDN scripts load.
 
 ## Resume and carry on
 

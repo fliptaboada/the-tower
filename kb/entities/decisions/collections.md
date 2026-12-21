@@ -6,7 +6,7 @@
   "in": "tower",
   "status": "accepted",
   "date": "2026-10-04",
-  "reviewed": "2026-12-17",
+  "reviewed": "2026-12-21",
   "refs": ["hub/src/shared/items.ts#traysInOrder", "hub/extensions/drafts/client/editor.ts#mount", "hub/extensions/guides/extension.json", 
     "hub/src/shared/model.ts#CollectionType",
     "hub/src/shared/model.ts#projectCollections",
@@ -17,7 +17,7 @@
     "hub/src/bridge/board.ts#FloorCollection",
     "hub/src/bridge/verbs.ts#cardVerbs",
     "hub/src/shared/protocol.ts#promptPastes",
-    "hub/src/machine.ts#submitText",
+    "hub/src/tower/dispatch.ts#typePrompt",
     "hub/src/shared/shelf-page.ts",
     "hub/src/shared/titles.ts",
     "hub/src/bridge/stores.ts#floorCollections",
@@ -63,16 +63,19 @@ primitives every renderer can reach.
   format is a view's business. A view fetches content (`collection/<project>/<collection>/<item>`, as text with
   `tower.text` whatever its type) and fetches again when `modifiedAt` changes. Undeclared directories stay off the
   board.
-- [[renderer-api]] verbs: `collection/create`, `collection/write` (names the version it edited and is `refused` once
+- [[renderer-api]] verbs: `collection/create` (its `content` text written as UTF-8, or, since 2.104, its `data`
+  base64 bytes written as they are, so an image is kept whole; never both: a link around it that reads `content` meets
+  `data` for an item that isn't text), `collection/write` (names the version it edited and is `refused` once
   the file moved on, [[renderer-api-contract]]; an item that no longer exists is `not_found`, never recreated),
   `collection/delete`, `collection/restore` (an undo of a delete, claimed as a create claims a name, so it never
   overwrites, [[press-feedback]]), and `submit`.
 - `submit` is a card verb ([[board-verbs]]) on a worker at its composer (idle, working, watching, done or failed): a
   booting worker may be on a startup dialog, and one needing input on a question, so keys there would answer them,
   and the tower refuses it there too ([[submit-at-prompt]]).
-  [`submitText`](ref:hub/src/machine.ts#submitText) types the text as the user would, over one host connection:
-  bracketed pastes small enough to land as typed text ([`promptPastes`](ref:hub/src/shared/protocol.ts#promptPastes),
-  whose comment says why), then Enter as its own write once the host has written the last paste.
+  [`typePrompt`](ref:hub/src/tower/dispatch.ts#typePrompt) types the text as the user would: bracketed pastes small
+  enough to land as typed text ([`promptPastes`](ref:hub/src/shared/protocol.ts#promptPastes), whose comment says why),
+  each image path pasted alone and waited on ([[prompt-images]]), then Enter as its own write once the host has
+  written the last paste.
 - An extension may declare collections too, named by its capability ([[extensions]]): they join the floors it is on
   ([`floorCollections`](ref:hub/src/bridge/stores.ts#floorCollections)). One declared with `scope: "system"` (since
   2.13) is a tower-wide collection instead, on no floor: its items are at `collections/_tower/<collection>/`, the board
@@ -104,6 +107,8 @@ primitives every renderer can reach.
   `items`, each a markdown file with a `# Title` line and a json header, read by its view `guides/center` and by the
   `tower:guide` skill's tour. Every bundled extension that offers a gesture ships its own guides that way, a `guides/`
   folder named by `items` beside a `wants` on guides, so turning guides off leaves it running.
+- `comms.attachments` is the bundled Messages extension's tower-wide collection: the files attached to messages, each
+  named by its path in a message's text ([[messaging-log]]), written by Messages through `collection/create`.
 - A collection may ask for a place on a renderer's surfaces, in an extension's manifest or the config alike: `palette`,
   its items listed in the palette by title, and `order`, where its tray sorts among its floor's
   ([`traysInOrder`](ref:hub/src/shared/items.ts#traysInOrder)). The board carries both and keeps its own list in its

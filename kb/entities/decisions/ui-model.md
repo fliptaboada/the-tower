@@ -6,7 +6,7 @@
   "in": "tower",
   "status": "accepted",
   "date": "2026-10-26",
-  "reviewed": "2026-12-17",
+  "reviewed": "2026-12-21",
   "refs": ["hub/src/shared/spawn.ts#spawnSource", "hub/src/shared/view-host.ts#viewHost", "hub/src/shared/view-host.ts#hostedHandlers", "hub/src/shared/views.ts#CORE_VIEWS", "hub/renderers/page/page.js#paintStrip", "hub/renderers/page/page.js#overPage", "hub/renderers/page/regions.js#dialog", "hub/src/shared/views.ts#viewsOf", "hub/src/shared/views.ts#layoutOf", "hub/src/shared/views.ts#declaredLayout", "hub/src/shared/views.ts#offeredIn", "hub/src/shared/views.ts#pickView", "hub/src/shared/views.ts#displayed", "hub/src/shared/views.ts#openable", "hub/src/shared/views.ts#hashOf", "hub/src/shared/views.ts#locationOf", "hub/src/shared/views.ts#viewOn", "hub/src/shared/views.ts#Kit", "hub/src/shared/views.ts#CommandKit", "hub/src/shared/views.ts#ViewCtx", "hub/src/shared/views.ts#Mounted", "hub/src/shared/extensions.ts#Manifest", "hub/src/shared/extensions.ts#ExtensionViewEntry", "hub/src/shared/extensions.ts#ViewerKind", "hub/src/bridge/extensions.ts#resolve", "hub/src/bridge/extensions.ts#withRendererLayouts", "hub/src/shared/keymap.ts#addedKeys", "hub/src/shared/keymap.ts#addedCommandOf", "hub/src/bridge/board.ts#boardOf", "hub/src/shared/run-command.ts#runCommandWith", "hub/src/shared/run-command.ts#NO_KIT", "hub/src/shared/regions.ts#landing", "hub/src/shared/shelf-page.ts#TowerVerb", "hub/renderers/page/view.js#mainViewOf", "hub/renderers/page/regions.js#regions", "hub/renderers/page/regions.js#CARDS_KEPT", "hub/src/views/card.ts#mount", "hub/src/views/terminal.ts#mount", "hub/src/views/brief.ts#mount", "hub/src/views/changes.ts#mount", "hub/src/views/link.ts#mount", "hub/src/shared/subjects.ts#shownSubject", "hub/renderers/page/view.js#hashOf", "hub/src/shared/extensions.ts#LEGACY", "hub/extensions/reviews/client/thread.ts#mount", "hub/src/shared/views.ts#RegionHandle", "hub/src/shared/views.ts#RegionOptions", "hub/src/views/card.ts#CardOptions", "hub/src/shared/views.ts#TabWords", "hub/src/shared/subjects.ts#linesSubject", "hub/src/shared/subjects.ts#fileSubject", "hub/src/shared/subjects.ts#linkedFile", "hub/renderers/page/archive.js#archive", "hub/renderers/page/page.js#display", "hub/renderers/page/page.js#kitRegion", "hub/renderers/page/page.js#focusedSubject", "hub/src/views/skyline.ts#mount", "hub/src/views/stats.ts#mount", "hub/src/views/archive.ts#mount", "hub/src/views/collection.ts#mount", "hub/src/views/shelf.ts#mount", "hub/src/shared/view-item.ts#typeView", "hub/src/views/document.ts#mount", "hub/src/views/video.ts#mount", "hub/src/shared/views.ts#coreViewOf", "hub/src/shared/media.ts#MEDIA_TYPES", "hub/extensions/drafts/client/editor.ts#mount", "hub/extensions/policies/client/view.ts#mount", "hub/src/tower/served.ts#CORE_VIEWS_DIR", "hub/renderers/page/renderer.json", "hub/examples/extensions/grid/extension.json", "hub/examples/extensions/grid/client/grid.js", "hub/examples/extensions/files/extension.json", "hub/examples/extensions/files/client/explorer.js", "hub/test/views.test.ts", "hub/docs/extending/views.md", "hub/extensions/reviews/client/anchors.ts#threadMarks", "hub/extensions/reviews/client/composer.ts#mount", "hub/extensions/reviews/server.ts", "hub/src/shared/adds.ts#marksOf", "hub/src/shared/views.ts#Bus", "hub/src/shared/views.ts#Mark", "hub/src/shared/view-sections.ts#drawSections", "hub/src/shared/toasts.ts#noticer", "hub/src/shared/views.ts#busOf", "hub/src/shared/subjects.ts#saidSubject", "hub/src/shared/subjects.ts#sectionSubject", "hub/src/shared/subjects.ts#subsectionSubject", "hub/src/shared/markdown.ts#sectionsOf", "hub/src/shared/markdown.ts#sectionLabels", "hub/src/shared/markdown.ts#contentsOf", "hub/src/shared/viewer.ts#VIEWER_KEYS", "hub/src/shared/brief.ts#saidOf", "hub/src/shared/view-item.ts#Drawn", "hub/src/shared/view-frame.ts#writeLinks", "hub/renderers/page/page.js#linkHash", "hub/renderers/page/page.js#spawnFor", "hub/renderers/page/page.js#spawnTarget", "hub/renderers/page/page.js#frameKey", "hub/examples/extensions/narrate/extension.json", "hub/src/shared/views.ts#Pane", "hub/src/shared/views.ts#paneShows", "hub/src/shared/views.ts#shownOf", "hub/src/shared/subjects.ts#linesAt", "hub/src/views/tray.ts#mount", "hub/src/shared/items.ts#mountKeptTray", "hub/extensions/drafts/client/tray.ts#mount", "hub/extensions/reviews/client/tray.ts#mount", "hub/extensions/policies/client/tray.ts#mount", "hub/examples/extensions/tabline/extension.json", "hub/src/shared/regions.ts#CLI_REGIONS", "hub/src/shared/regions.ts#LayoutEntry", "hub/src/shared/regions.ts#overflowOf"]
 }
 ---
@@ -22,7 +22,7 @@ and a framed document's section are the same thing.
 
 **How.**
 - *Regions* ([[renderers-in-config]]): a renderer declares, in its `renderer.json`, places for one subject kind
-  (`board.main`, `card.panes`), each holding contributions or views at a scale (`chip`, `row`, `cell`, `pane`, `dialog`, `list`), one at
+  (`board.main`, `card.panes`), each holding contributions or views at a scale (`chip`, `row`, `cell`, `pane`, `dialog`, `list`, `side`: a sidebar column, a rail surface's ([[rail]])), one at
   a time, as tabs, or all of them, each a section of its own ([[sidebar-regions]]). A view declares the regions inside it in its manifest's `regions`; one id has one meaning, and two
   extensions declaring it with other fields are both refused ([`resolve`](ref:hub/src/bridge/extensions.ts#resolve)).
 - *Views* ([`Manifest`](ref:hub/src/shared/extensions.ts#Manifest)'s `views`): a module's export `mount(host, ctx)`
@@ -138,7 +138,8 @@ and a framed document's section are the same thing.
   more until closed, or until its extension restarts: a restart imports every view of it again from the address of its
   new instance ([`startedUrl`](ref:hub/src/shared/adds.ts#startedUrl)) and mounts it afresh, a failed one too.
 - *Viewer subjects* are what a renderer page holds and the board never carries: their kinds are `file`, `lines`,
-  `said`, `section`, `passage` and `settings`, a tab of the settings dialog ([`ViewerKind`](ref:hub/src/shared/extensions.ts#ViewerKind)); views, commands and
+  `said`, `section`, `passage`, `settings`, a tab of the settings dialog, and `renderer`, a renderer the tower serves,
+  which the core's `tower/renderer` frames ([[rail]]) ([`ViewerKind`](ref:hub/src/shared/extensions.ts#ViewerKind)); views, commands and
   regions may be on one, and no fold may. A command's limits (`limits:<command>`, or `limits` alone in a single-command
   system: [`limitsSubject`](ref:hub/src/shared/subjects.ts#limitsSubject)) are of the same kinds, though the board
   carries them, as entries of `board.limits`: an entry has no place for a fold's part.
@@ -248,12 +249,15 @@ and a framed document's section are the same thing.
 - *The dialog region*: the tower page's `board.dialog` is a `dialog` region on the board, drawn in a
   `<tower-dialog>` ([[tower-elements]]) over the page: a view declares it by listing `dialog` in its `scales`, and
   display with that view named opens it there ([`display`](ref:hub/renderers/page/page.js#display), through
-  [`overPage`](ref:hub/renderers/page/page.js#overPage)), titled by the view's label, the main pane and the location
+  [`overPage`](ref:hub/renderers/page/page.js#overPage)), titled by [`dialogLabel`](ref:hub/src/shared/views.ts#dialogLabel)
+  (the view's label, and on a worker its callsign after it), the main pane and the location
   left as they are, so a reload closes it; display of anything else closes it. The region mounts the one view as it
   opens, hands it each board and closes it with the dialog, however that closes
   ([`dialog`](ref:hub/renderers/page/regions.js#dialog)); while it is open the page behind is inert and the page's
   shortcuts don't run. A renderer without the region offers the view at `pane` in its main region, so a dialog view
-  lists `pane` too: the learning center (`guides/center`) is `["dialog", "pane"]`.
+  lists `pane` too: the learning center (`guides/center`) is `["dialog", "pane"]`; one that has no place in a main
+  pane, the exports picker, is `["dialog"]` alone. The phone draws the region as a tall sheet from the screen's foot
+  ([[phone]]).
   [`tower/tray`](ref:hub/src/views/tray.ts#mount) draws any collection
   ([`mountKeptTray`](ref:hub/src/shared/items.ts#mountKeptTray)); the drafts, reviews and policies extensions draw
   their own ([`drafts/tray`](ref:hub/extensions/drafts/client/tray.ts#mount),
@@ -266,8 +270,9 @@ and a framed document's section are the same thing.
   so `;` only starts the pane. A pane ([`Pane`](ref:hub/src/shared/views.ts#Pane)) names its tab's view and subject,
   `shows`, the key of a subject below that one the tab shows (a checkout file in the files example's explorer), and
   `args`, where in it (a link's fragment). A worker's short form, `#<id>` with its tab, is read as its card
-  ([`locationOf`](ref:hub/src/shared/views.ts#locationOf)), and the tower page and Tower.app write it; every other
-  location is written by the grammar.
+  ([`locationOf`](ref:hub/src/shared/views.ts#locationOf)), and the tower page and Tower.app write it; a renderer framed,
+  `#r/<name>[/<its own hash>]`, is `tower/renderer` on `renderer:<name>` with that hash its one arg ([[rail]]); every
+  other location is written by the grammar.
 - *Display* ([`displayed`](ref:hub/src/shared/views.ts#displayed)): the one navigation, `kit.display(subject, { view?,
   options? })`, `options` handed to the view a region over the page opens, or `tower.ui('display')` from a framed page ([`TowerVerb`](ref:hub/src/shared/shelf-page.ts#TowerVerb)). It walks
   the subject's chain outward to the nearest level whose main view hosts the one below as a tab, else the first level
@@ -289,7 +294,7 @@ and a framed document's section are the same thing.
   `said`, Changes a `lines` ([`linesAt`](ref:hub/src/shared/subjects.ts#linesAt)), the files example's explorer a
   `file`. The other way, a view tells the kit what it shows (`kit.showing`): in the tab the location names, the
   location follows in place, so a tree click replaces the history entry, a followed link pushes one, and Back returns
-  to the file left. A hash naming the view in place with other `args` (a shelf entry's other file) mounts it afresh,
+  to the file left. A hash or `kit.go` naming the view in place with other `args` (a shelf entry's other file) mounts it afresh,
   since a view reads its `args` once.
 - *Focus* ([`focusedSubject`](ref:hub/renderers/page/page.js#focusedSubject)): the subject of the innermost region
   holding the document's focus, else the main pane's, a viewer subject read from the bus; chords and `kit.run` resolve

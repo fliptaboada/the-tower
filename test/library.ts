@@ -168,13 +168,13 @@ export const reachNow = (): string[] => [
 /** A source with its comments blanked, so what is read is what runs. */
 const code = (text: string) => text.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*|'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`/g, (m) => (m.startsWith('/') ? '' : m))
 
-/** The imports of the library from inside the core: any by path, and any by URL but a core view's, which is a client. */
+/** The imports of the library from inside the core: any by path, and any by URL but a core view's or an element's, which are clients. */
 export const libraryInCore = (): string[] =>
   sourcesIn('src')
     .filter((file) => !file.startsWith(path.join('src', 'lib') + path.sep))
     .flatMap((file) =>
       specifiersOf(code(readFileSync(path.join(REPO, file), 'utf8')))
-        .filter((specifier) => (specifier.startsWith('.') ? path.resolve(REPO, path.dirname(file), specifier).startsWith(path.join(REPO, 'src', 'lib') + path.sep) : specifier.startsWith('/lib/') && !file.startsWith(path.join('src', 'views') + path.sep)))
+        .filter((specifier) => (specifier.startsWith('.') ? path.resolve(REPO, path.dirname(file), specifier).startsWith(path.join(REPO, 'src', 'lib') + path.sep) : specifier.startsWith('/lib/') && !file.startsWith(path.join('src', 'views') + path.sep) && !file.startsWith(path.join('src', 'lib-ui') + path.sep)))
         .map((specifier) => `${file} -> ${specifier}`),
     )
 
@@ -190,7 +190,7 @@ export async function elementsOf(url: string): Promise<ElementsModule> {
     name: 'no-sdk',
     setup(b) {
       b.onResolve({ filter: /\/(?:sdk|markdown-engine)\.ts$/ }, () => ({ path: 'sdk', namespace: 'no-sdk' }))
-      b.onLoad({ filter: /.*/, namespace: 'no-sdk' }, () => ({ contents: 'export const relay = () => {}; export const createParts = () => {}; export const wrappedButton = () => {}; export const popover = {}; export const collapsible = {}; export const toolbar = {}; export const createEditor = () => {}; export const definePrimitive = () => ({}); export const createViewport = () => ({})', loader: 'js' }))
+      b.onLoad({ filter: /.*/, namespace: 'no-sdk' }, () => ({ contents: 'export const relay = () => {}; export const createParts = () => {}; export const wrappedButton = () => {}; export const popover = {}; export const hoverCard = {}; export const collapsible = {}; export const toolbar = {}; export const createEditor = () => {}; export const definePrimitive = () => ({}); export const createViewport = () => ({})', loader: 'js' }))
     },
   }
   const { outputFiles } = await build({ entryPoints: [urlSource(url)!], bundle: true, format: 'iife', globalName: 'served', write: false, logLevel: 'silent', plugins: [sdk] })

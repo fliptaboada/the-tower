@@ -140,6 +140,8 @@ name, then the read whose path matches.
   problem `cli`. A word's name and shape are names of its `contract.json` (`words.note`, `words.note.--re`,
   `words.note.stdin.body`, `words.note.positional.0.to`, `words.note.print.said`), so a replacement must offer them.
 - **The words are data:** `GET /extensions` carries each extension's `words`, so any client can type them.
+- **A read's reply that isn't JSON** is written to stdout as it is: a file or bytes it serves goes to a file with
+  `> <file>`. One that isn't text is refused when stdout is a terminal, naming that redirect.
 - **Errors say what to do next**: a missing input with an example, a wrong value with the type it wants, an unknown
   word or flag with the nearest there is. `tower x <cap> <word> --help` lists a word's flags.
 
@@ -150,16 +152,45 @@ Teach your words in your `guidance`, which is what workers read: use the flags, 
 **A read that serves a file** declares `"serves": "file"` and no `reply`: its handler answers `{ file }`, an absolute
 path, and the tower serves it as it serves a file a worker showed: by its media type, under the same sandbox headers,
 an html page with the frame keys appended, so the page runs at an origin of its own and reaches nothing of the
-tower's. Which paths it serves is the handler's to confine. A read path's last segment may be a rest param,
+tower's. Which paths it serves is the handler's to confine. **A read that serves bytes** (since 2.95) declares
+`"serves": "bytes"` and no `reply`: its handler answers `ReadBytes`, `{ t: 'bytes', type, bytes }`, bytes it made
+such as an archive or a chart, and the tower sends them as the body with their media type, under the headers a shown
+file of that type gets. A page takes either with `tower.blob('<cap>/<read>?…')`, `tower x` writes either to stdout,
+and `ctx.read` of a bytes read answers the same `ReadBytes`. A read path's last segment may be a rest param,
 `raw/<id>/<file...>`, which takes every segment left (one at least) joined by `/`, so a page loads what lies beside
 it by relative URL.
 
 **Calls.** `ctx.call('tower/spawn', input)` and `ctx.read('tower/conversations/<id>', params, query)` take qualified
 names, the core's under `tower/`, and reach the core, the extension itself, and what it `requires` or `wants`; anything
 else is refused until declared. `ctx.deps.<capability>` holds the same calls as functions. Each answers the reply, or an
-error as a value; a core read that serves a file (`tower/shelf/…`, `tower/collection/…`, `tower/shown/…`) answers its
-text, and refuses a file that isn't text as `invalid`. A handler's `ctx.caller` says who the call is for, and the calls
-it makes carry that caller one step deeper; past 8 deep a call is refused.
+error as a value; a core read that serves a file (`tower/shelf/…`, `tower/collection/…`, `tower/shown/…`) answers a
+text file's text, and any other file as `{ t: 'bytes', type, bytes }`: its media type and its bytes as a `Uint8Array`
+(`ReadBytes`, since 2.94), up to `READ_BYTES_LIMIT` (20 MB); a larger one is refused as `invalid`, naming its size. A handler's `ctx.caller` says who the call is for, and the calls
+it makes carry that caller one step deeper; past 8 deep a call is refused. A slot's and a board trigger's calls are
+the tower's for the extension, `{t: 'tower', of: <capability>}` (`of` since 2.107).
+
+**Messaging** is reachable from every extension (since 2.107), with nothing to declare: `ctx.call('messaging/post',
+…)`, `ctx.read('messaging/facts', {}, { after, home, limit })` and the rest of `tower api messaging`, the same verbs and
+reads as `tower/messaging/…`. Who a message is from follows the caller: start code, a slot and a board trigger write
+as the extension, `x:<capability>`; a verb or read handler writes as whoever called it, the worker or the user, with
+the extension verbs it passed through as the message's `via`. A handler that must speak as the extension calls
+through the `call` it captured at start:
+
+```ts
+const start: Start = (ctx) => {
+  const asSelf = ctx.call
+  return {
+    verbs: {
+      warn: async ({ m }) => asSelf('messaging/reply', { re: m, text: 'noted', refs: [{ t: 'message', m }] }),
+    },
+  }
+}
+```
+
+To catch up after time offline, keep the last `n` you read in a stream of your own and read `messaging/facts` past it
+on `ctx.every`: `through` is your next cursor, the home filter (`home: 'channel:'`) narrowing the facts and not the
+cursor. Derive what you already did from the log, not your cursor: your own messages are `messaging/sent` (a reply's
+`refs` naming what it answered), so a cursor lost or behind never posts twice. Messaging's writes change no board.
 
 **Stores** are declared in the manifest and named by the capability. `collections` join the floors the extension is
 on, or with `"scope": "system"` are one tower-wide collection that `ctx.collections` reaches with the project
@@ -220,7 +251,7 @@ entry was found in (`reviews.thread:floor:<project>/<key>`). `parentOf(subject)`
 `/lib/board.js` walk and find them. `folds` declares, per subject kind, the `x` schema of its own part and the `adds`
 it contributes, both optional; a fold that only contributes declares `adds` alone. `start` returns a fold for each but
 a card's the manifest projects, `(value, ctx) => part`, pure and synchronous over frozen inputs. `value` is the thing
-itself, as the board holds it, not a `Subject` around it: `card: (card, ctx) => ({ badges: [{ text: card.callsign }] })`. After the core's
+itself, as the board holds it, not a `Subject` around it: `card: (card, ctx) => ({ badges: [{ label: card.callsign }] })`. After the core's
 board is built, each running extension folds in dependency order (card, conversations, showings, items, collections,
 shelf entries, floor, its own kinds, board), on floors where it is on, seeing only the parts of what it `requires` or
 `wants`. Its part lands at `subject.x.<cap>`, checked by its schema; its actions, badges, tidy entries, lines and
@@ -273,10 +304,10 @@ declarations:
 <!-- regions: generated by `npm run served:update` from each renderer.json and /schema's cli.regions -->
 | Subject | The tower page (`page`) | Tower 3D (`tower3d`) | The Week (`week`) | The phone (`phone`) | The `tower` command (`cli`) |
 |---|---|---|---|---|---|
-| `card` | `card.row`, the worker's row in the sidebar: badges, lines<br>`card.head`, the worker's header, and the palette: badges, lines, verbs, commands<br>`card.panes`, the worker's tabs (terminal, brief, changes, reviews, shown files): views<br>`card.composer`, at the foot of the worker's Brief, under its latest turn: what writes to the worker: views | `card.desk`, the worker's panel at its desk: badges, lines, verbs | not drawn | `card.panes`, the worker's screens, as segments under its header: its Brief, what it showed, its changes, its review thread, and any view on a card an extension adds: views<br>`card.composer`, at the foot of the worker's Brief, under its latest turn: what writes to the worker: views | `card.whoami`, under the worker in `tower whoami`: lines |
+| `card` | `card.row`, the worker's row in the sidebar: badges, lines<br>`card.head`, the worker's header, and the palette: badges, lines, verbs, commands<br>`card.panes`, the worker's tabs (terminal, brief, changes, reviews, shown files): views<br>`card.composer`, at the foot of the worker's Brief, under its latest turn: what writes to the worker: views | `card.desk`, the worker's panel at its desk: badges, lines, verbs | not drawn | `card.head`, the ⋯ sheet of the worker's header, above its id and Send home: verbs, commands<br>`card.panes`, the worker's screens, as segments under its header: its Brief, what it showed, its changes, its review thread, and any view on a card an extension adds: views<br>`card.composer`, at the foot of the worker's Brief, under its latest turn: what writes to the worker: views | `card.whoami`, under the worker in `tower whoami`: lines |
 | `conversation` | `conversation.head`, the conversation's heading in the Brief: badges, verbs, commands | `conversation.head`, the conversation's heading in the logbook: badges | not drawn | `conversation.head`, the conversation's heading in the Brief: badges, verbs, commands | not drawn |
 | `floor` | `floor.sign`, the floor's sign in the sidebar while the floor is open, and the palette: each command its icon alone, its label and hint the tip: commands<br>`floor.section`, the floor's section in the sidebar, its Tidy and the palette: badges, verbs, asks, tidy | `floor.console`, the floor's Tidy: tidy | not drawn | not drawn | not drawn |
-| `shown` | `shown.head`, beside the worker's tabs while the showing is open: badges, verbs<br>`shown.tab`, inside the showing's tab while it is open, before its ⋯: what is pinned of its menu, an extension's command or one of the menu's own lines (out, a file's reveal and edit, worker; a link's tab no out), each its icon alone, its label and hint the tip; the rest tucked in the ⋯, which pins them: commands | not drawn | not drawn | not drawn | not drawn |
+| `shown` | `shown.head`, beside the worker's tabs while the showing is open: badges, verbs<br>`shown.tab`, inside the showing's tab while it is open, before its ⋯: what is pinned of its menu, an extension's command or one of the menu's own lines (out, a file's reveal and edit, worker; a link's tab no out), each its icon alone, its label and hint the tip; the rest tucked in the ⋯, which pins them: commands | not drawn | not drawn | `shown.head`, the ⋯ sheet of a document a worker showed: verbs, commands | not drawn |
 | `lines` | `lines.acts`, under lines picked in a worker's Changes: what acts on them, a review's note box among them: commands, views | `lines.acts`, under lines picked in a worker's Changes at its desk: what writes a note on them: views | not drawn | not drawn | not drawn |
 | `said` | `said.acts`, beside a prompt's or an answer's copy in the Brief: commands | not drawn | not drawn | `said.acts`, beside a prompt's or an answer's copy in the Brief: commands | not drawn |
 | `section` | `section.acts`, in a menu from a ⋯ level with each section of a markdown document: what acts on that section, as a toolbar: commands, views | not drawn | not drawn | `section.acts`, in a menu from a ⋯ level with each section of a markdown document: what acts on that section, as a toolbar: commands, views | not drawn |
@@ -286,7 +317,7 @@ declarations:
 | `collection` | `floor.trays`, a floor's row of trays in the sidebar, one view for each of its collections: the id names where it sits, its subject is the collection: views | not drawn | not drawn | not drawn | not drawn |
 | `shelf` | not drawn | not drawn | not drawn | not drawn | not drawn |
 | `limits` | `limits.foot`, under each command's rate limits, opened from the sidebar's head: every view offered, stacked: views | `limits.foot`, at the end of the HUD's rate limits, the default command's: every view offered, each a chip: views | not drawn | not drawn | not drawn |
-| `board` | `board.main`, the main pane (a worker, the skyline, a floor's archive, a collection, a shelf entry): views<br>`board.dialog`, over the page, modal: a view to read or act in while the page goes on behind it, opened by display with that view, closed by its close button, Escape or a press outside: views<br>`board.strip`, a strip at the top of the sidebar, its view mounted for as long as the page is open: what an extension keeps in sight, or plays, whatever the main pane shows: views<br>`board.sections`, the sidebar's sections, between the limits and the floors: every view offered, each under a heading with its tally, folded to it or open, in the layout's order: views<br>`board.nav`, the sidebar's row above the floors: Floors first, then an entry per view on the board the main pane draws that asks for the row, each opening it there, marked while it is open; past its budget or its one line, the rest behind More…: views<br>`board.sign`, at the end of the sidebar's entries row, and the palette: commands about no one floor, such as a new floor, each its icon alone, its label and hint the tip: commands<br>`board.skyline`, in the skyline's greeting, the welcome on a new tower included: commands about no one floor, each its icon and label: commands<br>`board.notes`, the notes at the top of the sidebar, for asks about no floor: asks | not drawn | not drawn | `board.main`, the screen a shown file or a shelf entry opens on, in the view the tower picks for its type: a document, an image, a page: views | not drawn |
+| `board` | `board.main`, the main pane (a worker, the skyline, a floor's archive, a collection, a shelf entry): views<br>`board.dialog`, over the page, modal: a view to read or act in while the page goes on behind it, opened by display with that view, closed by its close button, Escape or a press outside: views<br>`board.strip`, a strip at the top of the sidebar, its view mounted for as long as the page is open: what an extension keeps in sight, or plays, whatever the main pane shows: views<br>`board.sections`, the sidebar's sections, between the limits and the floors: every view offered, each under a heading with its tally, folded to it or open, in the layout's order: views<br>`board.nav`, the sidebar's row above the floors: Floors first, then an entry per view on the board the main pane draws that asks for the row, each opening it there, marked while it is open; past its budget or its one line, the rest behind More…: views<br>`board.rail`, the rail, the column beside the sidebar that picks what it and the main pane hold: Floors first, then each view that asks for the rail, drawn in the sidebar while its entry is open and opening its places in the main pane, then every renderer listed, framed over both; the entry open is the one the location names: views<br>`board.sign`, at the end of the sidebar's entries row, and the palette: commands about no one floor, such as a new floor, each its icon alone, its label and hint the tip: commands<br>`board.skyline`, in the skyline's greeting, the welcome on a new tower included: commands about no one floor, each its icon and label: commands<br>`board.notes`, the notes at the top of the sidebar, for asks about no floor: asks | not drawn | not drawn | `board.main`, the screen a shown file or a shelf entry opens on, in the view the tower picks for its type: a document, an image, a page: views<br>`board.dialog`, a tall sheet over the screen, from its foot: a view to read or act in while the screen stays behind it, opened by display with that view, closed by Back, a swipe down or a press outside: views | not drawn |
 <!-- /regions -->
 
 An extension's own kinds are drawn by none of them (`subjectAt` finds one, for a renderer of your own). A renderer

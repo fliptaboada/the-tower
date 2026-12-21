@@ -10,7 +10,8 @@ import type { CollectionItem } from './shared/model.ts'
 import type { SystemPaths } from './shared/model.ts'
 
 /** An item's version: its modification time in whole milliseconds, as the board carries it. */
-const versionOf = (stat: Stats): number => Math.floor(stat.mtimeMs)
+/** A file's version as the tower names it: its modification time in whole milliseconds. */
+export const versionOf = (stat: Stats): number => Math.floor(stat.mtimeMs)
 
 export const itemVersion = (file: string): number => versionOf(statSync(file))
 
@@ -39,7 +40,7 @@ export const itemPath = (paths: SystemPaths, project: string, collection: string
 }
 
 /** Writes `content` beside `file` under a dot name, so the caller can move it into place whole. */
-const staged = (file: string, content: string): string => {
+const staged = (file: string, content: string | Uint8Array): string => {
   const temp = path.join(path.dirname(file), `.${path.basename(file)}.${process.pid}.${Date.now()}`)
   writeFileSync(temp, content)
   return temp
@@ -84,7 +85,7 @@ export const createItem = (
   collection: string,
   name: string | undefined,
   ext: string,
-  content: string,
+  content: string | Uint8Array,
 ): { id: string; modifiedAt: number } => {
   if (!ITEM_EXT.test(ext)) throw new Error(`"${ext}" is not a file extension`)
   const slug = slugOf(name ?? '')

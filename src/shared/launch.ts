@@ -43,6 +43,15 @@ export const HANDBOOK_LINE =
   "tower's API. Load it when the task touches any of them. Don't create or remove " +
   'git worktrees unless the user asks.'
 
+/** How a worker on a runtime with no SendMessage reaches another: by the tower's mail, which reaches every runtime. */
+export const MAIL_REACHING_LINE =
+  '- Reaching another worker: `tower agents` (`--all` for every floor) lists them, and `tower m send @CALLSIGN <text>` ' +
+  'reaches any of them, whatever its runtime: it waits in their pending until they read it.'
+
+export const MESSAGING_LINE =
+  '- Messages that outlive sessions: `tower m pending` shows what waits for you, `tower m reply <m> <text>` answers ' +
+  'and clears one, `tower m send <home> <text>` opens a thread. The tower:messaging skill has the rest.'
+
 const towerBrief = (user: string | undefined) =>
   [
     opening(user, 'Claude Code'),
@@ -53,6 +62,7 @@ const towerBrief = (user: string | undefined) =>
     SHOWING_LINE,
     STOPPING_LINE,
     KEPT_LINE,
+    MESSAGING_LINE,
     HANDBOOK_LINE,
   ].join('\n')
 
@@ -267,6 +277,9 @@ export type Place = { mod: string; state: string; skills: Skill[]; links: string
  * the worker from it, whether or not its runtime's TUI can show a name.
  */
 export const NAMED = 'tower.named'
+
+/** The variable every session the tower starts finds the tower's address in, for its mod or plugin to read from. */
+export const TOWER_URL = 'TOWER_URL'
 
 export const hostStart = (s: Start, args: string[], env: Record<string, string>, command: string | undefined): HostStart => ({
   id: s.id,

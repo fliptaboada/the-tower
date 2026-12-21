@@ -7,8 +7,9 @@ import path from 'node:path'
 import { parseArgs } from 'node:util'
 import { openApp } from './app.ts'
 import { attach } from './attach.ts'
+import { codexSession } from './codex-session.ts'
 import { CliError, reported } from './cli-error.ts'
-import { helpLines, movedLine, unknownLine, usageLine, verbNamed, type Run, type VerbName, type VerbOf } from './cli-verbs.ts'
+import { CLI_VERBS, helpLines, movedLine, unknownLine, usageLine, verbNamed, type CliVerb, type Run, type VerbName, type VerbOf } from './cli-verbs.ts'
 import { readStdin, textOnStdin, WORKER_RUNS, wordOwners } from './directory.ts'
 import { checkConfigFile, CONFIG_DOCS, problemLines } from './config-check.ts'
 import { configErrorFix, configReplyLine, parseConfigArgs, resolveConfigValue, type ConfigReply } from './config-cli.ts'
@@ -238,6 +239,7 @@ const USER_RUNS: Record<VerbOf<'user'>, Run> = {
     console.log(rows.join('\n'))
   },
   app: async () => console.log(await openApp(paths)),
+  codex: (args) => codexSession(args),
   types: async ([dir]) => {
     if (!dir) throw new CliError(usageLine('types'))
     if (!statSync(dir, { throwIfNoEntry: false })?.isDirectory()) throw new CliError(`No folder at ${dir}`, 'name an extension\'s folder: `tower types .` from inside it')
@@ -301,7 +303,7 @@ const main = async ([name, ...args]: string[]): Promise<void> => {
     if (moved) throw new CliError(moved.message, moved.fix)
     throw new CliError(unknownLine(name), '`tower --help` says what each takes and does; the tower:handbook skill says what each is for')
   }
-  if (isHelp(args[0])) {
+  if (isHelp(args[0]) && !(CLI_VERBS[verb] as CliVerb).ownHelp) {
     console.log(usageLine(verb))
     return
   }

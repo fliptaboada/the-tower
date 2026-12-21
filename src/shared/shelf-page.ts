@@ -12,7 +12,7 @@ import type { Stats, StatsQuery } from '../bridge/stats.ts'
 import type { LandingRead } from '../bridge/worktrees.ts'
 import type { Brief, ToolCall } from '../bridge/turns.ts'
 import type { RepoChanges } from './repo-changes.ts'
-import type { API_VERSION, Call, ErrorCode, Replies, Verb, Verbs } from './api.ts'
+import type { API_VERSION, BoardSummary, Call, ErrorCode, Replies, Verb, Verbs } from './api.ts'
 import type { Scheme } from './design.ts'
 import type { ExtensionView } from './extensions.ts'
 import type { Word } from './cli-words.ts'
@@ -22,6 +22,8 @@ import type { Config, Renderer } from './model.ts'
 import type { Prefs } from './prefs.ts'
 import type { ShellStream } from './terms.ts'
 import type { Job } from '../bridge/jobs.ts'
+import type { MessagingReads } from '../messaging/reads.ts'
+import type { Enriched } from '../messaging/fold.ts'
 import type { Subject } from './subjects.ts'
 import type { Location } from './views.ts'
 
@@ -32,7 +34,7 @@ export type SchemeChoice = '' | 'light' | 'dark'
  * GET `/<path>`: reads, JSON as data and anything else as text (`tower.text` reads any of them as text, `tower.blob` as
  * a Blob of its type).
  */
-export type Reads = {
+export type Reads = MessagingReads & {
   'conversations/<id>': Brief[]
   /** One saved conversation of the session as `conversations/<id>` lists it, with every one of its turns: those of the sessions it resumed first. @since 1.133 */
   'conversations/<id>/<conversation>': Brief
@@ -40,6 +42,11 @@ export type Reads = {
   'conversations/<id>/tool/<call>': ToolCall
   /** A project's cards the board leaves out (`onBoard`), newest first: the same cards, read again when `board.archiveAt` or the floor's `archived` moves. */
   'archive/<project>': Card[]
+  /**
+   * The board as a summary, `board/summary?project` (`Queries['board/summary']`): the health, then each floor (the one
+   * named) with its counts and compact cards, every string a worker's turn writes clipped. @since 2.103
+   */
+  'board/summary': BoardSummary
   /** Every job the jobs log holds, newest first, each in its state: `board.jobs` keeps only the recent ones. @since 1.149 */
   jobs: Job[]
   /** What changed in each of the session's repos, as git reads it now, `changes/<id>?scope` (`Queries['changes/<id>']`): all since the base, uncommitted, or one commit. */
@@ -72,12 +79,21 @@ export type Reads = {
   'titles/collection/<project>/<collection>': Headline[]
   /**
    * Each file a worker showed as a list names it, newest first, each once (`Headline`, `id` its absolute path, as
-   * `card.shown` names it); a file since gone is left out. @since 2.78
+   * `card.shown` names it), with its `size` in bytes (@since 2.94); a file since gone is left out, and one the tower
+   * can't read is named by its file name. One it may not even look at (in a folder it may not search, or one macOS
+   * keeps from it) has no time or size, and says why in `refused` (@since 2.94), as does one `shown/<id>/<path>`
+   * refuses (@since 2.96). @since 2.78
    */
-  'titles/shown/<id>': Headline[]
+  'titles/shown/<id>': ((Headline & { size: number }) | (Omit<Headline, 'modifiedAt'> & { refused: string }))[]
   /** One of a collection's files, as text (a `.json` item as data); the board lists them. */
   'collection/<project>/<collection>/<item>': string
-  /** A file a worker showed (`card.shown`, its absolute path), anything beside or below an html one, or an image beside or below a markdown one. */
+  /**
+   * A file a worker showed (`card.shown`, its absolute path), anything beside or below an html one, or an image beside
+   * or below a markdown one, none of it hidden. Refused (`refused`, saying why) when the file at the path is no regular
+   * file, when a shown file's path now leads elsewhere through a link, and when an image only markdown reports pull in leads, through its
+   * links, out of the real folder of each of them or into something hidden there; what an html page pulls in is read
+   * with its links followed. @since 2.96 for the refusals.
+   */
   'shown/<id>/<path>': string
   /**
    * An image a worker showed (as `shown/<id>/<path>` serves it) as a PNG, its longer side at most 480 px, never larger
@@ -173,6 +189,11 @@ export type TowerVerb =
   | { verb: 'display'; subject: Subject | string; view?: string }
   /** Some of the viewer's appearance, kept by the tower page for every page of theirs and sent back as `prefs`. */
   | { verb: 'prefs'; prefs: Partial<Prefs> }
+  /**
+   * Where the framed page now is: its own hash, without its `#`, sent by `/tower.js` once it says hello and on each
+   * change, so the framing page names it in its own location (`#r/<name>/<hash>`). @since 2.114
+   */
+  | { verb: 'at'; hash: string }
 
 /** The shelf entry a page was opened from: the `n`th entry of `project`'s shelf. */
 export type ShelfSelf = { project: string; n: number }
@@ -212,10 +233,11 @@ export type FromPage =
 export type ToPage =
   /**
    * Sent after `hello`, then whenever the board changes: the board, or why the tower can't build it, and the code the
-   * tower serves as the board said it (`BoardMsg`).
+   * tower serves as the board said it (`BoardMsg`); `self`, the shelf entry the page is, left out for a renderer the
+   * tower page frames on its own (since 2.114).
    */
-  | { t: 'board'; v: typeof API_VERSION; served: Served; self: ShelfSelf; board: Board }
-  | { t: 'board'; v: typeof API_VERSION; served: Served; self: ShelfSelf; error: BoardError }
+  | { t: 'board'; v: typeof API_VERSION; served: Served; self?: ShelfSelf; board: Board }
+  | { t: 'board'; v: typeof API_VERSION; served: Served; self?: ShelfSelf; error: BoardError }
   | { t: 'answer'; id: number; data: unknown }
   | { t: 'answer'; id: number; error: string; code: ErrorCode }
   /** One message of a watched stream. */
@@ -237,14 +259,15 @@ export type ToPage =
 
 /** The verbs a framed page moves its framing page's own view with; `go` and `display` (since 1.104) where the framing renderer hosts views. */
 export type RelayedUi = { [V in 'select' | 'home' | 'shelf']: (fields: Extract<TowerVerb, { verb: V }>) => void } & {
-  [V in 'go' | 'display']?: (fields: Extract<TowerVerb, { verb: V }>) => void
+  [V in 'go' | 'display' | 'at']?: (fields: Extract<TowerVerb, { verb: V }>) => void
 }
 
 /**
  * The messages of a version stream, `version/<read>` through `tower.watch`, of a read that serves a file
  * (`shown/<id>/<path>`, `shelf/<project>/<n>/<file>`, `collection/<project>/<collection>/<item>`): its version once
  * watching, then again each time the file at its path changes, written in place, replaced by a rename or deleted;
- * `modifiedAt` its modification time in epoch ms, null while there is no file. `error` ends it, its folder no longer
+ * `modifiedAt` its modification time in epoch ms, null while there is no file. A shown html page's version covers the
+ * module files bundled into it too: a change to one is a version, `modifiedAt` the latest of theirs and the page's. `error` ends it, its folder no longer
  * watched. A change may be said more than once. @since 2.9
  */
 export type VersionMsg = { t: 'version'; modifiedAt: number | null } | { t: 'error'; message: string }
@@ -312,13 +335,19 @@ export type Tower = {
    * it. Returns unwatch. @since 2.9
    */
   versions(read: string, fn: (msg: VersionMsg) => void): () => void
+  /**
+   * Messaging's facts past the cursor `after`, in order and each once: those the log holds (`messaging/facts`), then
+   * each as it is written (`messaging/live`), catching up again after a reconnect; or the error that ends it. Opens no
+   * board. Returns unwatch. @since 2.107
+   */
+  messaging(after: number, fn: (msg: { t: 'fact'; fact: Enriched } | { t: 'error'; message: string }) => void): () => void
   remember(value: unknown): void
   recall(): Promise<unknown>
   /** `on` hears each key this page sets, a page it relays included. @since 1.108 */
   store: { set(key: string, value: unknown): void; get(key: string): Promise<unknown>; on(fn: (key: string) => void): () => void }
   ui<V extends TowerVerb['verb']>(verb: V, fields?: Omit<Extract<TowerVerb, { verb: V }>, 'verb'>): void
   /** A shelf page framed by this page, given the board and the API: `ui` is this page's own view, `stored` hears each key it sets in `store`. */
-  relay(frame: HTMLIFrameElement, url: string, opts: { self: ShelfSelf; ui: RelayedUi; stored(key: string): void }): { close(): void }
+  relay(frame: HTMLIFrameElement, url: string, opts: { self?: ShelfSelf; ui: RelayedUi; stored(key: string): void }): { close(): void }
   /** The viewer's appearance, on the root before the page paints. */
   prefs: { get(): Prefs; set(patch: Partial<Prefs>): void; on(fn: (prefs: Prefs) => void): () => void; attributes(): string }
   scheme(): Scheme

@@ -136,15 +136,18 @@ Modules are imported by their whole address, so a host works in a classic script
 `ask(text, verb)` in `/lib/chrome.js` is a confirm dialog for any renderer (lend it as `confirm: ask`), and `asking()`
 says whether it waits, so your keys stand back.
 
-**Where a view's element stands.** A view at `pane` scale wants an element of a set height that is a flex column, in a
-parent with `position: relative`: `tower/terminal` fills the nearest positioned parent, and the whole page where there
-is none. The place a worker view marks for its tabs' views (`data-holds="views"`) is positioned, so a tab's element
-fills it:
+**Where a view's element stands.** The element you hand to `mountView` is the view's to style: its CSS may set the
+element's own `position` or `display`, and outweighs yours. So give each view an element of its own, and put what
+places, sizes or hides it on a parent of yours. A view at `pane` scale wants that element to be a flex column of a set
+height, in a parent that is positioned: `tower/terminal` fills the nearest positioned parent, and the whole page where
+there is none. The place a worker view marks for its tabs' views (`data-holds="views"`) is positioned, so a tab's body
+fills it, with the view's element in the body:
 
 ```css
-.main { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; } /* the main pane's view */
+.main { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; } /* the main pane */
 .tab-body { position: absolute; inset: 0; display: flex; flex-direction: column; }           /* a tab's, in that place */
 .tab-body[hidden] { display: none; }
+.view { flex: 1; min-height: 0; display: flex; flex-direction: column; }                     /* the view's, in either */
 ```
 
 **What the core's views ask of `run` and `display`.** A view gets no answer it can draw when your kit does nothing, so
@@ -178,8 +181,10 @@ lines (`linesSubject`) Changes at them, of a showing its tab. In Tower.app, a we
 is a `web` page (`webSubject`, a viewer subject: the card and the address), held as Tower.app's tab claimed by its key
 (`claimTab` in `/lib/browser-tab.js`). Each is a tab of its own after the worker's showings, drawn by `tower/link`, while
 the app holds it: the tower page lists the app's tabs claimed `web:<card>/` (`browserTabs`), and a tab's close closes
-the app's (spike). The core's `tower/shown` is offered in `card.panes` too;
-the page's own layout hides it, and naming it in `card.panes`' `order` shows it again.
+the app's (spike). The core's `tower/shown`, a list of what the
+worker showed, is offered in `card.panes` on every worker, one that showed nothing included. The page's own layout hides
+it, since each showing has its tab, and so does Atrium's, where the Brief says what was shown; naming it in
+`card.panes`' `order` shows it again.
 
 **Answering a wait.** While its worker waits on a permission, a question, a plan or the trust screen, the Brief holds
 the form that answers it in its composer's place, with nothing for your renderer to write (since 2.90). The worker view
@@ -234,6 +239,18 @@ offers a `list` view nowhere. An extension's own regions are `one` or `tabs`.
 offers each as "Open <label>". The view's `tab` export is the entry's tally. Its layout's `order`, `hidden`, `pinned`,
 `views` and `overflow` arrange it. A renderer of your own lists the entries with `placedEntries(placing, region)`, and
 `offeredIn` already applies `optIn`.
+
+**The rail.** `board.rail` (since 2.114) is the tower page's left column: Floors, then each surface, then every
+renderer listed. A surface is a view on the board at `side` scale that names it, `"optsInto": ["board.rail"]`: while
+its entry is open it is drawn in place of the sidebar, a column the window's height, and once another opens it is
+told `visible(false)` and kept. Its places are views of your extension on `board.main`. The first one on the board is
+its home, opened when the entry keeps no place: name it `on: ["board"]`, `scales: ["pane"]`, and read where you are from
+the location's `args`. Link with `kit.href` so Back works. The entry is marked while the location's view is one of
+your extension's. Its badge is what the mounted side view's `tab()` says (its `tab` export's, from the board, before it
+mounts), `tone: 'unseen'` drawn loud. A surface's `tab` must stay live while it is hidden: on `visible(false)`, stop
+drawing but keep reading what the tally counts, since the rail shows the badge most while the surface is out of sight. A renderer is framed at
+`#r/<name>/<its hash>`; one served at `/r/<name>/` that loads `tower.js` gets its hash kept there. Any renderer draws the
+same rail with `<tower-rail>` (`/lib-ui/rail.js`).
 
 **Leaving a region.** `optsOut` (since 2.84) on a view or a command names the regions it is not offered in though they
 would draw it, where its extension already has a way in: the policies view is on a floor, which its tray opens, so it
@@ -454,7 +471,10 @@ fires the trigger again changes nothing.
 
 **The author's loop.** `tower extensions check <dir>` reads a folder as the tower would, resolves it against the
 running tower's extensions, and starts it in a throwaway process whose ctx reaches nothing, to say whether `start`
-returns what the manifest declares. `tower extensions freeze <dir>` writes its `contract.json`: its verbs, reads,
+returns what the manifest declares. It then runs the folds `start` returned on the running tower's board, with stores
+nothing was written to, so a fold that returns what the tower would refuse is an error before the tower runs it. One
+that throws is a warning, since the check's empty ctx may be why; one the board has no subject for is a note. With no
+tower running, no fold is run. `tower extensions freeze <dir>` writes its `contract.json`: its verbs, reads,
 facts, stream codes, collections and client modules' exports (`client.<module>#<export>`) at its major. At load, a name
 listed there and gone from the manifest at the same major is a `contract` warning (an error for a bundled extension),
 and an extension replacing a bundled capability must hold every name of the bundled one's `contract.json` at the major

@@ -4,8 +4,8 @@
   "name": "Tower server",
   "summary": "The HTTP server whose routes are the renderer API, and which serves the renderers at /r/<name>/: the board from the live system, commands relayed to the daemons, streams multiplexed per client.",
   "in": "tower-core",
-  "reviewed": "2026-12-17",
-  "refs": ["hub/src/tower/spine.ts#tower", "hub/src/tower/http.ts#sandboxed", "hub/src/tower/http.ts#byteRange", "hub/src/tower/http.ts#handle", "hub/src/tower/http.ts#command", "hub/src/tower/http.ts#READS", "hub/src/tower/http.ts#describeReads", "hub/src/tower/http.ts#describeStreams", "hub/src/tower/http.ts#versionStream", "hub/src/file-versions.ts#fileVersions", "hub/src/tower/http.ts#route", "hub/src/tower/http.ts#readBody", "hub/src/tower/dispatch.ts#HANDLERS", "hub/src/tower/dispatch.ts#inCollection", "hub/src/bridge/board.ts#board", "hub/src/tower/tower.js", "hub/src/tower/http.ts#screenStream", "hub/src/tower/screens.ts#screenMirrors", "hub/src/tower/screens.ts#lastFrames", "hub/src/tower/http.ts#openMux", "hub/src/tower/http.ts#sse", "hub/src/tower/encoding.ts#eventStream", "hub/src/tower/encoding.ts#sendBody", "hub/src/tower/http.ts#run", "hub/src/tower/http.ts#rendered", "hub/src/tower/http.ts#keptFile", "hub/src/tower/http.ts#clientFile", "hub/src/tower/http.ts#served", "hub/src/tower/http.ts#preloaded", "hub/src/tower/served.ts#clientModule", "hub/src/tower/served.ts#moduleGraph", "hub/src/tower/served.ts#importMap", "hub/src/tower/publisher.ts#boardOf", "hub/src/tower/http.ts#home", "hub/src/renderers.ts#renderersOf", "hub/renderers/page/index.html", "hub/renderers/page/page.js", "hub/test/server.test.ts", "hub/src/views/shelf.ts#showPage", "hub/src/views/html.ts#mount", "hub/extensions/tower3d/renderer/src/ui.ts#relayedFrameHtml", "hub/src/tower/publisher.ts#send", "hub/src/tower/publisher.ts#take", "hub/src/shared/board-patch.ts#boardChange"],
+  "reviewed": "2026-12-21",
+  "refs": ["hub/src/tower/spine.ts#tower", "hub/src/tower/http.ts#sandboxed", "hub/src/tower/http.ts#byteRange", "hub/src/tower/http.ts#handle", "hub/src/tower/http.ts#command", "hub/src/tower/http.ts#READS", "hub/src/tower/http.ts#describeReads", "hub/src/tower/http.ts#describeStreams", "hub/src/tower/http.ts#versionStream", "hub/src/tower/http.ts#shownPageVersions", "hub/src/page-versions.ts#followPage", "hub/src/file-versions.ts#fileVersions", "hub/src/tower/http.ts#route", "hub/src/tower/http.ts#readBody", "hub/src/tower/dispatch.ts#HANDLERS", "hub/src/tower/dispatch.ts#inCollection", "hub/src/bridge/board.ts#board", "hub/src/tower/tower.js", "hub/src/tower/http.ts#screenStream", "hub/src/tower/screens.ts#screenMirrors", "hub/src/tower/screens.ts#lastFrames", "hub/src/tower/http.ts#openMux", "hub/src/tower/http.ts#sse", "hub/src/tower/encoding.ts#eventStream", "hub/src/tower/encoding.ts#sendBody", "hub/src/tower/http.ts#run", "hub/src/tower/http.ts#rendered", "hub/src/tower/http.ts#keptFile", "hub/src/tower/http.ts#clientFile", "hub/src/tower/http.ts#served", "hub/src/tower/http.ts#preloaded", "hub/src/tower/served.ts#clientModule", "hub/src/tower/served.ts#moduleGraph", "hub/src/tower/served.ts#importMap", "hub/src/tower/publisher.ts#boardOf", "hub/src/tower/http.ts#home", "hub/src/renderers.ts#renderersOf", "hub/renderers/page/index.html", "hub/renderers/page/page.js", "hub/test/server.test.ts", "hub/src/views/shelf.ts#showPage", "hub/src/views/html.ts#mount", "hub/extensions/tower3d/renderer/src/ui.ts#relayedFrameHtml", "hub/src/tower/publisher.ts#send", "hub/src/tower/publisher.ts#take", "hub/src/shared/board-patch.ts#boardChange"],
   "links": [
     { "to": "live-system", "verb": "uses", "carries": "watchSystem: sessions with facts, live set, shells, leftovers; onChange publishes the board" },
     { "to": "host-daemon", "verb": "calls", "carries": "spawn, write, resize, kill over control.sock" },
@@ -29,7 +29,8 @@ derived by [`board`](ref:hub/src/bridge/board.ts#board), with the running extens
 ([`boardOf`](ref:hub/src/tower/publisher.ts#boardOf): a fold that calls `ctx.board()` throws, since it holds the board), and pushed over SSE, debounced, only when it differs from the board last sent: whole on `GET /board`; on `GET
 /board/changes` whole first, then as a change from the board before it ([`boardChange`](ref:hub/src/shared/board-patch.ts#boardChange)),
 taken once per board for every such client ([`take`](ref:hub/src/tower/publisher.ts#take)), and whole again after a
-board the tower couldn't build ([[renderer-api]]). It carries the present, and
+board the tower couldn't build ([[renderer-api]]). `GET /board/summary` answers the same board once as a small JSON
+cut of how it stands, `?project=` for one floor ([[board-summary]]). It carries the present, and
 every other card is read at [`/archive/<project>`](ref:hub/src/tower/http.ts#archive) ([[board-archive]]). The board's
 `jobs` holds the jobs running or over within the last day, `GET /jobs` every job the log holds, and a job's screen
 streams at `/job/<id>/screen` from the jobs daemon while it keeps it, as a shell's does from terms
@@ -50,11 +51,22 @@ client observes the machine while it holds the board ([[live-system]]); its firs
 that read, so a repo that hangs costs a slow first board, not a blank page, and what isn't read yet comes on later
 boards. A verb that decides from the read, Tidy among them, waits for all of it (`observe`). Screens and shells stream on their own routes or
 multiplexed on one connection per client ([`openMux`](ref:hub/src/tower/http.ts#openMux)). Only `/mux` carries
-`version/<read>` ([`versionStream`](ref:hub/src/tower/http.ts#versionStream)): the read is answered as over HTTP, and
+`messaging/live`, messaging's facts as the writer makes them durable after the log's last `n` as a snapshot
+([[messaging-log]]), and `version/<read>` ([`versionStream`](ref:hub/src/tower/http.ts#versionStream)): the read is answered as over HTTP, and
 the file it serves is watched through its folder, one [`subscribe`](ref:hub/src/subscribe.ts#subscribe) per folder
 however many listen and none once the last leaves ([`fileVersions`](ref:hub/src/file-versions.ts#fileVersions)), its
 subfolders left out; each change sends the file's `mtimeMs`, null while there is no file, so a rename onto the path
-and a write in place both count. A read that answers no file is refused. Requests from
+and a write in place both count. A shown html page's version is the latest of its own and of the module files its
+bundle read or found gone ([`shownPageVersions`](ref:hub/src/tower/http.ts#shownPageVersions),
+[`followPage`](ref:hub/src/page-versions.ts#followPage)), those files found again by the same bundling on each change,
+so an edit to a module draws the page again, and a module deleted and written back keeps its watch by its path as the
+page does. Changes are taken one at a time, and a version is sent only when what the page is made of (each file's time, size and
+presence) differs from when the last was sent, so a save that writes many modules draws the page once; its
+`modifiedAt` is the latest time, or the moment the change was seen when that didn't move. A module's watch ending (its
+folder removed) is a change; only the page's own ends the stream, said with no path. A folder removed is let go a
+second later and watched again only after that ([[parcel-watcher]]), so a module whose folder is written back within
+the second is followed again a second late. A page with no module script
+watches its own file alone. A read that answers no file is refused. Requests from
 any other site are refused.
 
 A viewer that stops reading (a suspended tab, a frozen web view) costs the tower a bounded amount: a board client
@@ -94,7 +106,8 @@ design, the modules, the vendored scripts) is an entry of [`READS`](ref:hub/src/
 reply ([[extensions]]), and pages, streams and the schema are served on the response itself. The typecheck refuses an
 entry naming a read the API doesn't declare and a declared read with no entry. Reads answer their failures as the same `{t: 'error', code, message}` ([[renderer-api-contract]]).
 [`/schema`](ref:hub/src/tower/http.ts#apiSchema) serves every verb's input and reply, every entry of `READS` as a read
-(its path with named params, its kind, its query's schema), and the error, as JSON
+(its path with named params, its kind, its query's schema, and its reply's where the API declares one in
+`READ_REPLIES`), and the error, as JSON
 Schema, derived by [`describeReads`](ref:hub/src/tower/http.ts#describeReads) from the entries themselves, the streams described on their `READS` entries (`/board`, `/mux`) beside `terminal/<id>`, which only `/mux` reaches, and the `board` stream's message as the JSON Schema generated from `BoardMsg` ([[renderer-api-contract]]); `/board` sends `{v, served, board}`, or `{v, served, error}` while the board can't be built ([[board-errors]]), `served` the code the tower started on ([[stale-page]]). A handler
 that throws answers `config` for a [`ConfigError`](ref:hub/src/shared/model.ts#ConfigError), else `internal`
 ([`errorOf`](ref:hub/src/tower/answers.ts#errorOf)), and goes to the log.
@@ -144,8 +157,9 @@ extension's folder while the store holds none of its id; `/titles/collection/…
 collection's or a shelf entry's files by their titles and first lines, [[collection-lists]]), and [`inCollection`](ref:hub/src/tower/dispatch.ts#inCollection)
 changes items only inside a collection the config declares for the project ([[collections]]). A file a worker
 showed (`/shown/<id>/<path>`) is served the same way, and only while that session's log shows it ([[agent-show]]). `/submit` types a prompt
-into a worker's composer through [`submitText`](ref:hub/src/machine.ts#submitText), and `/submit/at-prompt` only while
-it sits at its prompt with nothing in its composer ([[submit-at-prompt]]). A worker's `submit`, `spawn`,
+into a worker's composer through [`typePrompt`](ref:hub/src/tower/dispatch.ts#typePrompt), each image in it taken by
+the runtime before the rest is typed ([[prompt-images]]), and `/submit/at-prompt` only while it sits at its prompt with
+nothing in its composer ([[submit-at-prompt]]). A worker's `submit`, `spawn`,
 `kill` and `keys` (with `by`) are named in the target's log first ([[worker-prompts]]); a `/spawn` with `hire` is
 weighed against the floor's limits by [`hired`](ref:hub/src/tower/dispatch.ts#hired) ([[hiring-limits]]); a worker that
 asked to go home is sent home once its turn completes ([[leave]]). An `item` shelf entry's file is served from its

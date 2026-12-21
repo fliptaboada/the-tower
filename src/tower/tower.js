@@ -50,12 +50,15 @@
  *   tower.versions('shown/<id>/<path>', (msg) => …)   each new version of the file a read serves (a showing, a shelf file, a kept item):
  *                                                   `{ t: 'version', modifiedAt }` as watching begins and on each change, or the `error`
  *                                                   that ends it; returns unwatch
+ *   tower.messaging(after, (msg) => …)             messaging's facts past the cursor `after`, in order and each once, then each as
+ *                                                   it is written: `{ t: 'fact', fact }`, or the `error` that ends it; returns unwatch
  *   tower.ui('select', { id }) / ('home') / ('shelf', { project, n })   the framing tower's own view, when framed
  *   tower.ui('go', { location }) / ('display', { subject, view? })      a location (`hashOf`, /lib/layout.js), or a subject or its key shown
  *                                                   where the framing page's layout puts it
- *   tower.relay(frame, url, { self, ui, stored })   a shelf page framed by this page, given the board and the API: `frame` an
- *                                                   iframe sandboxed without allow-same-origin, loaded with `url`; `self` the
- *                                                   entry it is ({ project, n }); `ui` this page's `select`, `home`, `shelf`, `go`, `display`;
+ *   tower.relay(frame, url, { self, ui, stored })   a page framed by this page, given the board and the API: `frame` an
+ *                                                   iframe sandboxed without allow-same-origin, loaded with `url` (its hash kept); `self` the
+ *                                                   shelf entry it is ({ project, n }), left out for a renderer framed on its own (since 2.114);
+ *                                                   `ui` this page's `select`, `home`, `shelf`, `go`, `display`, and `at`, the framed page's hash;
  *                                                   `stored(key)` called on each key it sets in tower.store; returns { close }
  *   tower.prefs.get()                               the viewer's appearance (`Tower['prefs']`, /lib/client.js): scheme, ui, display and mono
  *                                                   faces, termSize, motion, contrast, waits, scale; on this page's root before it paints
@@ -573,6 +576,9 @@
       }
     })
     send({ t: 'hello' })
+    const sayAt = () => send({ t: 'tower', verb: 'at', hash: location.hash.slice(1) })
+    sayAt()
+    addEventListener('hashchange', sayAt)
     return {
       board: () => {},
       viewer: undefined,
@@ -708,6 +714,50 @@
     })
   }
 
+  /**
+   * Messaging's facts after the cursor `after`, in order and each once: what the log holds past it (`messaging/facts`),
+   * then each fact as it is written (`messaging/live`). After a reconnect it reads from the last fact it handed on, so
+   * none is lost. A failed read hands its error and ends it.
+   * @type {Tower['messaging']}
+   */
+  const messaging = (after, fn) => {
+    let cursor = after
+    let ended = false
+    let queue = Promise.resolve()
+    /** @param {import('../messaging/fold.ts').Enriched} fact */
+    const hand = (fact) => {
+      if (ended || fact.n <= cursor) return
+      cursor = fact.n
+      fn({ t: 'fact', fact })
+    }
+    /** Reads the facts past the cursor until it reaches `last`. @param {number} last */
+    const catchUp = async (last) => {
+      while (!ended && cursor < last) {
+        const read = /** @type {import('../messaging/reads.ts').MessagingReads['messaging/facts']} */ (await api.get(`messaging/facts?after=${cursor}&limit=1000`))
+        read.facts.forEach(hand)
+        if (read.through <= cursor && !read.facts.length) return
+        cursor = Math.max(cursor, read.through)
+      }
+    }
+    /** @param {import('../messaging/reads.ts').MessagingMsg} msg */
+    const take = async (msg) => {
+      if (msg.t === 'error') throw new Error(msg.message)
+      if (msg.t === 'messaging') return catchUp(msg.last)
+      await catchUp(msg.fact.n - 1)
+      hand(msg.fact)
+    }
+    const stop = watch('messaging/live', (streamed) => {
+      const msg = /** @type {import('../messaging/reads.ts').MessagingMsg} */ (/** @type {unknown} */ (streamed))
+      queue = queue.then(() => take(msg)).catch((err) => {
+        if (ended) return
+        end()
+        fn({ t: 'error', message: err.message })
+      })
+    })
+    const end = () => ((ended = true), stop())
+    return end
+  }
+
   /** @typedef {{ id: string, data: string }} Keys */
 
   /**
@@ -819,13 +869,13 @@
     const toPage = (msg) => open && paired && frame.contentWindow?.postMessage(msg, '*')
     const sendBoard = () => {
       if (!latest || !serving) return
-      /** @type {{ t: 'board', v: typeof VERSION, served: Served, self: ShelfSelf }} */
+      /** @type {{ t: 'board', v: typeof VERSION, served: Served, self: ShelfSelf | undefined }} */
       const msg = { t: 'board', v: VERSION, served: serving, self }
       toPage(latest.error ? { ...msg, error: { code: latest.error.code, message: latest.error.message } } : { ...msg, board: latest.board })
     }
     const sendPrefs = () => toPage({ t: 'prefs', prefs })
-    /** Where the page's remembered value is kept: one per shelf entry. */
-    const memoryKey = `shelf-page:${self.project}/${self.n}`
+    /** Where the page's remembered value is kept: one per shelf entry, else one per page framed. */
+    const memoryKey = self ? `shelf-page:${self.project}/${self.n}` : `framed-page:${new URL(url, location.href).pathname}`
     /** @type {Record<string, (msg: any) => unknown>} */
     const requests = {
       call: ({ verb, body }) => api.call(verb, body),
@@ -873,7 +923,9 @@
     addEventListener('message', onMessage)
     frame.addEventListener('load', onLoad)
     const unsubscribe = [window.tower.subscribe(sendBoard), window.tower.onBoardError(sendBoard), window.tower.prefs.on(sendPrefs)]
-    frame.src = `${url}?tower=${token}`
+    const src = new URL(url, location.href)
+    src.searchParams.set('tower', token)
+    frame.src = src.href
     return {
       close() {
         open = false
@@ -930,6 +982,7 @@
     shellKeys: keySender('shell/keys'),
     watch,
     versions,
+    messaging,
     relay,
     ui: api.ui,
     remember: api.remember,

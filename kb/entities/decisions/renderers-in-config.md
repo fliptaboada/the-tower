@@ -6,7 +6,7 @@
   "in": "tower",
   "status": "accepted",
   "date": "2026-10-08",
-  "reviewed": "2026-12-17",
+  "reviewed": "2026-12-21",
   "refs": ["hub/src/shared/model.ts#ShelfEntry", "hub/src/renderers.ts#BUILT_INS", "hub/renderers/doc/doc.js", "hub/renderers/doc/renderer.json", "hub/src/shared/shown-tab.ts#shownTabHref", "hub/src/renderers.ts#renderersOf", "hub/src/renderers.ts#defaultRenderer", "hub/src/renderers.ts#rendererFile", "hub/src/shelf.ts#hiddenBelow", "hub/src/shared/model.ts#RendererConfig", "hub/src/tower/http.ts#rendered", "hub/src/tower/http.ts#home", "hub/src/tower/http.ts#renderersRead", "hub/src/tower/tower.js", "hub/src/shared/shelf-words.ts#renderersHtml", "hub/extensions/tower3d/renderer/src/acts.ts#catName", "hub/src/renderers.ts#declaredAt", "hub/src/shared/regions.ts#Region", "hub/src/shared/regions.ts#landing", "hub/src/shared/regions.ts#CLI_REGIONS", "hub/renderers/page/renderer.json", "hub/extensions/tower3d/renderer/renderer.json", "hub/renderers/week/renderer.json", "hub/src/renderers.ts#layoutProblems", "hub/src/renderers.ts#withLayoutProblems", "hub/src/renderers.ts#rendererRegions", "hub/src/shared/regions.ts#landingLine", "hub/src/bridge/extensions.ts#contributedRenderers", "hub/src/bridge/extensions.ts#heldRenderers", "hub/src/renderers.ts#defaultName", "hub/src/renderers.ts#themesOf"]
 }
 ---
@@ -65,8 +65,8 @@ update of the core never touches it.
   A subject the board no longer holds is said, with a link to the file while the read its location names answers;
   with no location it says what it is for. Its board stream says `renderer=doc`, so the page's viewer stays the page.
 - *Discovery.* `GET /renderers` ([`renderersRead`](ref:hub/src/tower/http.ts#renderersRead)), computed per request:
-  the default and each renderer with its root, entry, `available` and `settings`. The tower page and Tower 3D list
-  them with [`renderersHtml`](ref:hub/src/shared/shelf-words.ts#renderersHtml), each but one whose `renderer.json`
+  the default and each renderer with its root, entry, `available` and `settings`. The tower page lists them on its rail ([[rail]]) and Tower 3D
+  with [`renderersHtml`](ref:hub/src/shared/shelf-words.ts#renderersHtml), each but one whose `renderer.json`
   sets `listed: false` (since 2.55): `doc` does, since it only makes sense opened on a subject from its hash. An
   extension's manifest says the same beside the `root` (since 2.87), for a page whose root's `renderer.json` declares
   for another entry: `tower3d.lab` does, a developer's bench nobody else is offered. The route

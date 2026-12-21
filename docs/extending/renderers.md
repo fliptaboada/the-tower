@@ -63,12 +63,14 @@ Its keys are those a `Renderer` of `/lib/board.js` carries, each region a `Regio
   region whose config entry fails is drawn by its default.
 - `themeSample`: a module in its root whose `sample()` returns `{ html, bodyClass }`, its own parts on sample data,
   which the tower's theme previews frame with each theme. A renderer without one previews the shared parts alone.
-- `themesOf`: another renderer whose themes it draws in, in place of its own (the doc renderer names `page`).
+- `themesOf`: another renderer whose themes it draws in, in place of its own (the doc renderer and The Week name `page`).
 - `listed: false`: left out of the lists of renderers drawn to the user, for one only opened on a subject. An extension's
   manifest says it too (since 2.87), beside the renderer's `root`.
 - `madeFor: "phone"` (since 2.86): sized for a phone's screen. On one, the tower page offers it once, by its `title`
   (since 2.86; its name when left out). Of several that are available it offers the last in `GET /renderers`, so one you
   added comes before one that ships; a viewer who closed the offer isn't asked again, whichever renderer it was.
+- `icon` (since 2.115): its glyph on the rail, one of the core's icons by name (`ICON` of `/lib/view.js`) or an SVG below
+  its root (`icon.svg`), drawn as a mask in the ink around it. Without one the rail draws a plain page.
 - `entry`: the page the file declares for, `index.html` unless set. Two renderers may share a root with different
   entries (`tower3d.lab`, Tower 3D's Lab, is its `out/` with `lab.html`): only the one whose `entry` matches reads the file.
 
@@ -179,11 +181,14 @@ const from = await spawnSource(tower, latest, subject)
 form.dispatch({ type: 'open', project: subject.project, on: undefined, text: from?.text ?? '', from })
 ```
 
-The form brings its own look and sizes itself; the dialog around it is yours, and bare, it has the browser's border and
-background:
+The form brings its own look, its padding included, and sizes itself; the dialog around it is yours, and bare, it has
+the browser's border and background. An extension's command opens dialogs of its own in your page, which count on your
+`dialog` for their look and their padding, so what only the form needs goes on its own dialog, `<dialog class="spawn">`
+here:
 
 ```css
-dialog { padding: 0; width: fit-content; max-width: none; max-height: none; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius-card); box-shadow: var(--shadow-pop); }
+dialog { padding: var(--sp-2xl); background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius-card); box-shadow: var(--shadow-pop); }
+dialog.spawn { padding: 0; width: fit-content; max-width: none; max-height: none; }
 dialog::backdrop { background: var(--backdrop); }
 ```
 
@@ -255,7 +260,9 @@ Every renderer the tower serves at `/r/<name>/` takes its themes, a renderer of 
 `/renderers/<name>/themes.css`, the stylesheet importing them, into the page it serves, and the board carries each
 renderer's themes (`board.themes`, by name) for `/tower.js` to follow. An extension offers a theme to one renderer by
 its name, though, and most are offered to `page`: the bundled two are. Put `"themesOf": "page"` in your `renderer.json`
-to draw in the page's themes, its offers, its config and the viewer's pick, which `tower.theme` then reads and sets.
+to draw in the page's themes, its offers, its config and the viewer's pick, which `tower.theme` then reads and sets. The
+config's keys are then the page's, `renderers.page.theme` and `renderers.page.themes`, and those under your renderer's
+own name change nothing.
 
 **A picker.** The core's view `tower/themes`, on the board at `pane` or `dialog` scale, is one: it previews each theme
 your renderer can draw, `themesOf`'s included (since 2.88), and picks it for the screen or the tower. Host it as any

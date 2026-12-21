@@ -28,16 +28,27 @@ stream, one line each, `tower api <name>` prints one's schema, and `GET /schema`
   comes from `viewer/active` alone). A consumer that wants an answer then can take the one entry of
   `viewers.selected` when it holds exactly one.
 - **Reads**: `GET /board` (SSE: `{v, board}`, again on every change), `GET /board/changes` (the board as changes, which
-  `tower.js` folds), `/renderers`, `/stats` (`Stats` in `/lib/stats.js`), `/changes/<id>`, `/conversations/<id>`,
+  `tower.js` folds), `/board/summary` (the board once, as JSON cut down to how it stands: the health, each floor's
+  counts and compact cards, every string a worker writes clipped; `?project=<id>` for one floor), `/renderers`,
+  `/stats` (`Stats` in `/lib/stats.js`), `/changes/<id>`, `/conversations/<id>`,
   `/archive/<project>` (the floor's cards the board leaves out, the board's `Card` shape), `/collection/…`,
   `/titles/…`, `/thumbnail/<id>/<path>`, `/landing`, `/origins`, `/patterns`, `/extensions`, and the extensions' reads
   (`/reviews/history/<project>`, `/policies/runs/<project>`). `/thumbnail` draws only on macOS and answers
-  `unavailable` elsewhere: draw the type label, or read `/shown/<id><path>`.
+  `unavailable` elsewhere: draw the type label, or read `/shown/<id><path>`. `/shown/<id><path>` answers
+  `refused`, saying why, for a file the tower won't serve though a showing names it: no regular file (a FIFO, a
+  device, a folder), a shown file whose path now leads elsewhere through a link, or an image a markdown report pulls in whose links lead out
+  of the report's real folder or into something hidden there. What a shown html page pulls in is read with its links
+  followed. A file gone is `not_found`.
 - **Streams**: a session's screen, an interactive terminal, a shell (`screen/<id>`, `terminal/<id>`, `shell/<id>`),
   and the version of a file a read serves (`version/<read>`, such as `version/shown/<id>/<path>`), multiplexed on one
   connection, `GET /mux`. `tower.versions(read, fn)` hands `fn` `{t: 'version', modifiedAt}` as the watch begins and
-  each time the file changes, `modifiedAt` null while it is gone: draw the read again on each. The tower watches the
-  file's folder only while someone listens.
+  each time the file changes, `modifiedAt` null while it is gone: draw the read again on each. A shown html page
+  changes with the module files bundled into it too. The tower watches the
+  file's folder only while someone listens. Messaging as it is written (`messaging/live`, `MessagingMsg`) gives the
+  log's last `n` as the watch begins, then each fact as it is written; `tower.messaging(after, fn)` hands `fn` every
+  fact past your cursor `after`, in order and once each, reading `/messaging/facts` up to that `n` first and again after
+  a reconnect. Keep the last `n` you handled as your cursor. Neither opens the board, so a page reading messages is no
+  board viewer.
 - **Errors** are data: `{t: 'error', code, message}`. Branch on `code` (`invalid`, `not_found`, `refused`,
   `unavailable`, `not_at_prompt`…, all of them in `/schema`'s `error`), never on `message`.
 

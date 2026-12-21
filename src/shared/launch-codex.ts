@@ -9,8 +9,9 @@
  * `config.toml` and dropped. The session's folder is trusted the same way, under its realpath, for that session only.
  */
 import { createHash } from 'node:crypto'
+import { APP_SERVER_VERB } from './codex.ts'
 import {
-  HANDBOOK_LINE, hostStart, KEPT_LINE, opening, promptOf, SHOWING_LINE, STOPPING_LINE, WHOAMI_LINE, worktreeLine,
+  flagName, HANDBOOK_LINE, hostStart, MAIL_REACHING_LINE, MESSAGING_LINE, KEPT_LINE, opening, promptOf, SHOWING_LINE, STOPPING_LINE, WHOAMI_LINE, worktreeLine,
   type HostStart, type Place, type ResumeLaunch, type SpawnLaunch, type Start,
 } from './launch.ts'
 import { SKILL_FILE, skillId } from './skills.ts'
@@ -78,12 +79,12 @@ const towerBrief = (user: string | undefined) =>
   [
     opening(user, 'coding agent'),
     WHOAMI_LINE,
-    '- Reaching another worker: `tower agents` (`--all` for every floor) lists them, but this runtime has no messaging ' +
-      'between workers: say what another worker needs in your answer, and the user or the worker that hired you passes it on.',
+    MAIL_REACHING_LINE,
     SHOWING_LINE,
     ASKING_LINE,
     STOPPING_LINE,
     KEPT_LINE,
+    MESSAGING_LINE,
     HANDBOOK_LINE,
   ].join('\n')
 
@@ -117,8 +118,15 @@ const promptArgs = (prompt: string | undefined) => (prompt ? ['--', prompt] : []
 
 const NO_DAEMON = '--no-daemon'
 
+/**
+ * Codex's offer of a newer release, a dialog at startup with "Update now" highlighted, never shows: a prompt typed to a
+ * worker as it boots, by the tower or the phone, would confirm it and upgrade Codex, and Codex reads idle under it.
+ * The user updates Codex by hand.
+ */
+const NO_UPDATE_CHECK = ['-c', 'check_for_update_on_startup=false']
+
 /** What every launch passes, spawn and resume alike, after the contributors' flags. */
-const startArgs = (s: Start, place: Place) => [NO_DAEMON, ...folderArgs(place.real), ...hookArgs(), ...trustArgs(), ...QUESTION_ARGS, ...instructionsArgs(s, place)]
+const startArgs = (s: Start, place: Place) => [NO_DAEMON, ...NO_UPDATE_CHECK, ...folderArgs(place.real), ...hookArgs(), ...trustArgs(), ...QUESTION_ARGS, ...instructionsArgs(s, place)]
 
 /**
  * Codex submits a positional prompt as it boots, which also starts its conversation: a session spawned without one has
@@ -135,3 +143,39 @@ export const codexSpawn = (s: SpawnLaunch, place: Place): HostStart =>
 /** `resume <thread>` opens the conversation from the user's `CODEX_HOME`; Codex keeps the model it last ran on. */
 export const codexResume = (s: ResumeLaunch, place: Place): HostStart =>
   hostStart(s, [...s.contributed.args, 'resume', ...startArgs(s, place), s.conversation, ...promptArgs(s.prompt)], s.contributed.env, s.command)
+
+/**
+ * A Codex session's command line run behind its own app-server: `tower codex <socket> <n> <argv…>`, its argv whole,
+ * the first `n` words the config's command.
+ */
+export const viaAppServer = (argv: string[], command: string[], tower: string, socket: string): string[] => [tower, APP_SERVER_VERB, socket, String(command.length), ...argv]
+
+/** The flags that configure Codex, given to the app-server, which runs every turn: its hooks, their trust, the brief. */
+const SERVER_FLAGS: ReadonlySet<string> = new Set(['-c', '--config', '--enable', '--disable'])
+
+/**
+ * A Codex command line split for its app-server and its TUI: `command`, the config's, starts both, and the rest, as
+ * `codexSpawn` or `codexResume` composes it, is shared out. `server`: the app-server listening on `socket`, with every
+ * flag that configures Codex. `tui`: the TUI connected to it, with every other flag, a spawn's prompt, or a resume's
+ * conversation, which the composer places last before the prompt. `--no-daemon` is dropped: the app-server is the
+ * session's own backend.
+ */
+export const appServerLaunch = ([command, args]: [string[], string[]], socket: string): { server: string[]; tui: string[] } => {
+  const dash = args.indexOf('--')
+  const flags = dash === -1 ? args : args.slice(0, dash)
+  const prompt = dash === -1 ? [] : args.slice(dash)
+  const server: string[] = []
+  const own: string[] = []
+  for (let i = 0; i < flags.length; i++) {
+    if (SERVER_FLAGS.has(flags[i])) server.push(flags[i], flags[++i])
+    else if (SERVER_FLAGS.has(flagName(flags[i]))) server.push(flags[i])
+    else if (flags[i] !== NO_DAEMON) own.push(flags[i])
+  }
+  const listen = `unix://${socket}`
+  const resume = own.indexOf('resume')
+  const tui =
+    resume === -1
+      ? ['--remote', listen, ...own, ...prompt]
+      : ['resume', '--remote', listen, ...own.slice(0, resume), ...own.slice(resume + 1), ...prompt]
+  return { server: [...command, 'app-server', '--listen', listen, ...server], tui: [...command, ...tui] }
+}

@@ -6,8 +6,8 @@
   "in": "tower",
   "status": "accepted",
   "date": "2026-11-05",
-  "reviewed": "2026-12-16",
-  "refs": ["hub/src/lib/words.ts", "hub/src/shared/view-parts.ts", "hub/src/lib/extension.ts", "hub/src/tower/served.ts#LIBRARY", "hub/src/tower/served.ts#SERVER_ONLY", "hub/src/tower/served.ts#serverOnlyModule", "hub/src/lent-modules.ts", "hub/src/types.ts#writeTypes", "hub/test/types.test.ts", "hub/tsconfig.types.json", "hub/test/library.ts#shapeOf", "hub/test/library.ts#reachNow", "hub/test/library.ts#libraryInCore", "hub/test/library.test.ts", "hub/test/runtimes/generic.json"]
+  "reviewed": "2026-12-20",
+  "refs": ["hub/src/lib/words.ts", "hub/src/shared/view-parts.ts", "hub/src/lib/extension.ts", "hub/src/lib/modules.ts", "hub/src/page-modules.ts#bundleGraph", "hub/src/tower/served.ts#LIBRARY", "hub/src/tower/served.ts#SERVER_ONLY", "hub/src/tower/served.ts#serverOnlyModule", "hub/src/lent-modules.ts", "hub/src/types.ts#writeTypes", "hub/test/types.test.ts", "hub/tsconfig.types.json", "hub/test/library.ts#shapeOf", "hub/test/library.ts#reachNow", "hub/test/library.ts#libraryInCore", "hub/test/library.test.ts", "hub/test/runtimes/generic.json"]
 }
 ---
 **Problem.** The contract for code outside the core was whatever `src/shared` happened to export through a barrel:
@@ -52,7 +52,9 @@ contract if authors can find everything they need on it.
   it means, never the `cards.ts` barrel, which reaches browser code. highlight.js's and xterm's types name the DOM's
   library, which would give every module in the same program the DOM's types: the generic check maps highlight.js to a
   small declaration, and fails if it ever reads `lib.dom.d.ts` or node's types.
-- **Server code stays in node.** `/lib/extension.js` answers a browser with a module that throws the reason as it runs
+- **Server code stays in node.** `/lib/extension.js` and `/lib/modules.js` (a page's module scripts bundled with
+  esbuild, [`bundleGraph`](ref:hub/src/page-modules.ts#bundleGraph), which the shown read and the exports extension
+  share) answer a browser with a module that throws the reason as it runs
   ([`serverOnlyModule`](ref:hub/src/tower/served.ts#serverOnlyModule)), still exporting its names so that the browser
   doesn't stop first at a missing name.
 - **Versioned by `API_VERSION`.** `test/served-exports.json`'s `library` holds each module's runtime, each name's
@@ -62,17 +64,19 @@ contract if authors can find everything they need on it.
   declarations; reach, nothing in `extensions/`, `examples/`, `renderers/` and `apps/` importing the core by path, nor through
   its old served modules or a core view's URL (the tower's elements, `/lib-ui/<module>.js` but its internal SDK bundle,
   are reached by URL like the library, [[tower-elements]]); runtimes; direction, nothing in `src/` importing the library by path, and only a core
-  view by URL.
+  view or an element (`<tower-rail>` reads the board through it) by URL.
 - **The old way out is closed.** The modules served before the library answer `not_found`;
   `docs/migrating-to-2.md` maps each, and every 1.x name the library no longer exports, to what replaces it.
 - **Types outside the checkout.** `tower types <dir>` ([`writeTypes`](ref:hub/src/types.ts#writeTypes)) writes the
-  declarations the checkout's TypeScript emits for the library, the markdown editor and the bundled clients
+  declarations the checkout's TypeScript emits for the library, the elements and the bundled clients
   (`tsconfig.types.json`, comments kept so `@deprecated` reaches editors) into `<dir>/.tower/types/`, with a tsconfig to
-  extend that maps `/lib/*.js`, `/lib-ui/markdown-editor.js`, `/tower.js` and `/x/<cap>/*.js`. The other elements' declarations
-  name the UI SDK's types, which are internal, so every element module's declarations but the editor's leave the tree,
-  its engine's and the popover and toolbar it draws among them, with the imports in it that only define them: only its
-  element is contract. Every package the tree names is vendored, worked out from the declarations, and the
-  written tsconfig leaves `skipLibCheck` off, since with it on a missing package turns what it reaches into `any`
+  extend that maps `/lib/*.js`, `/lib-ui/*.js`, `/tower.js` and `/x/<cap>/*.js`. Each element module has a type for its
+  element ([`TowerMenuElement`](ref:hub/src/lib-ui/menu.ts#TowerMenuElement)) that its class implements and
+  `HTMLElementTagNameMap` gives its tag. It names nothing of the UI SDK, megabytes of a beta's types: a menu's items are
+  written out as the tower's own type, and an element's `api`, the SDK's controller, has the members the tower itself
+  calls, the rest reached by a cast. So the bundles the elements stand on (`sdk`, `markdown-engine`) leave the tree.
+  Every package the tree names is vendored, worked out from the declarations. The tsconfig names Node's types only where
+  there is server code to need them: an extension whose manifest names a `server`, or a folder with no manifest. It leaves `skipLibCheck` off, since with it on a missing package turns what it reaches into `any`
   unsaid. A fixture in `test/outside/`,
   importing from every module, typechecks in a temporary folder against that tree alone.
 

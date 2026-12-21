@@ -6,15 +6,15 @@
  * through `call` too, with its own verb in the caller's `within`, so whatever guards a verb sees every act of it.
  */
 import { defineResource, type StartedResource } from 'braided'
-import { existsSync, realpathSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { archiveLog, archiveStream, monthPath } from '../archive.ts'
 import { firstAskOf, occupantsOf, placedOn, type TidyPlan } from '../bridge/board.ts'
 import type { Occupant } from '../bridge/worktrees.ts'
 import { carriesOn, chainsOf, continues, heldBy, heldCallsigns, lineage, resumeName, runsAs } from '../bridge/chains.ts'
-import { AT_COMPOSER, isPlain, promptRefusal } from '../bridge/composer.ts'
+import { AT_COMPOSER, COMPOSER_CLEARED, isPlain, promptRefusal } from '../bridge/composer.ts'
 import { HIRED, KEYED_BY, KILLED_BY, leavesNow, LET_GO, PROMPTED_BY, type Facts, type Session } from '../bridge/facts.ts'
-import { towerFact } from '../bridge/events.ts'
+import { towerFact, type ComposerRead } from '../bridge/events.ts'
 import { hireSettled } from './hires.ts'
 import type { Status } from '../bridge/status.ts'
 import { askedFact, coreFacts, fieldFacts, forkFacts, resumesFact, mergeParts, parsedFields, placeable, promptedFacts, startedFromFacts, takenEnv, takenFlags, withFields, type Contribution, type Merged } from '../bridge/launch.ts'
@@ -25,12 +25,14 @@ import { editConfig, keyName, type ConfigEdit } from '../config-edit.ts'
 import { createItem, deleteItem, itemPath, itemVersion, putItem, restoreItem, writeItem } from '../collections.ts'
 import { logged } from '../logged.ts'
 import { thrownWords } from '../shared/thrown.ts'
-import { hostRequest, jobsRequest, pressSubmit, reap, reveal, runEditor, submitText, termsRequest, typeText, writeUpload } from '../machine.ts'
+import { hostRequest, isUpload, jobsRequest, pressSubmit, reap, reveal, runEditor, termsRequest, typeText, writeUpload } from '../machine.ts'
 import { apiError, isApiError, ITEM_EXT, refusal, ROUTES, VERBS, type ApiError, type Replies, type Route, type RouteInput, type SpawnGate } from '../shared/api.ts'
 import { callsignRefused, freshId, nameIn, typedCallsign } from '../shared/callsign.ts'
 import { callOf, can, hireRefusal, workerNamed } from '../shared/cards.ts'
 import { uploadRefusal } from '../shared/uploads.ts'
-import { hostSpawn, newSessionId, restoredPrompt, worktreeBrief, type HostStart, type Launch, type Place, type SpawnLaunch } from '../shared/launch.ts'
+import { viaAppServer } from '../shared/launch-codex.ts'
+import { LAUNCHER } from '../bridge/resources.ts'
+import { hostSpawn, newSessionId, restoredPrompt, TOWER_URL, worktreeBrief, type HostStart, type Launch, type Place, type SpawnLaunch } from '../shared/launch.ts'
 import { resumeRequest, skillLinks, skillPrompt, spawnRequest } from '../shared/launches.ts'
 import { skillId, type Skill, type SkillCall } from '../shared/skills.ts'
 import { codexModelsFact } from '../codex.ts'
@@ -55,6 +57,7 @@ import {
   RUNTIMES,
   sessionCommand,
   sessionDirs,
+  towerUrl,
   worktreeName,
   worktreePath,
   worktreesConfig,
@@ -65,8 +68,9 @@ import {
   type Project,
   type Runtime,
 } from '../shared/model.ts'
-import { keptPaths, sessionLogPath } from '../shared/paths.ts'
-import { HOST_PROTOCOL, promptPastes, sessionKeys, type FromHost, type ToHost } from '../shared/protocol.ts'
+import { codexSocketPath, keptPaths, sessionLogPath } from '../shared/paths.ts'
+import { realPath } from '../shared/real-path.ts'
+import { HOST_PROTOCOL, imagePaste, promptPastes, promptPieces, sessionKeys, type FromHost, type PromptPiece, type ToHost } from '../shared/protocol.ts'
 import { STATUS_NAME } from '../shared/status-words.ts'
 import { SHELL_SIZE, type FromTerms, type ToTerms } from '../shared/terms.ts'
 import type { FromJobs, ToJobs } from '../shared/jobs.ts'
@@ -77,12 +81,15 @@ import { chainCalls, hookDeadline } from './chains.ts'
 import { UnsettledError, type ExtensionsResource } from './extensions.ts'
 import { PUBLISH_DEBOUNCE_MS, type PublisherResource } from './publisher.ts'
 import type { ScreensResource } from './screens.ts'
-import type { ConfigResource, SystemResource } from './spine.ts'
-import { moveOf, otherQuestion, trustMove, type Answer as AskAnswer, type Dialog, type Move, type ScreenGrid } from '../bridge/asks.ts'
-import { asksOf } from '../bridge/normalize.ts'
+import type { ConfigResource, MessagingResource, SystemResource } from './spine.ts'
+import { moveOf, otherPermission, otherQuestion, pendingBeside, trustMove, type Answer as AskAnswer, type Dialog, type Move, type ScreenGrid } from '../bridge/asks.ts'
+import { asksOf, composerOf } from '../bridge/normalize.ts'
 
 /** The tower mod (`src/mod`), loaded by every session the tower starts: it posts Claude's events to the host. */
 const MOD_DIR = path.join(import.meta.dirname, '..', 'mod')
+
+/** This checkout's `tower` command, which a Codex session behind its own app-server runs under (`viaAppServer`). */
+const TOWER_BIN = path.join(MOD_DIR, 'bin', 'tower')
 
 /** The tower's own skills, which every worker is given: one it can't read is the tower's bug, so it doesn't start. */
 const modSkills = (): Skill[] => {
@@ -127,6 +134,7 @@ type Deps = {
   'core:publisher': PublisherResource
   'core:extensions': ExtensionsResource
   'core:screens': ScreensResource
+  'core:messaging': MessagingResource
 }
 
 const isVerb = (name: string): name is Verb => Object.hasOwn(VERBS, name)
@@ -150,8 +158,8 @@ const queue = () => {
 type Spawn = { runtime: Runtime; fields: Map<string, Record<string, unknown>>; facts: ModEvent[]; by?: string; hire: boolean; prompt?: string; within: Caller }
 
 export const dispatch = defineResource({
-  dependencies: ['core:config', 'core:system', 'core:publisher', 'core:extensions', 'core:screens'],
-  start: ({ 'core:config': { paths, read: readConfig }, 'core:system': system, 'core:publisher': { board: boardOf, everyCard, viewerActive, viewerSelected }, 'core:extensions': holder, 'core:screens': screens }: Deps) => {
+  dependencies: ['core:config', 'core:system', 'core:publisher', 'core:extensions', 'core:screens', 'core:messaging'],
+  start: ({ 'core:config': { paths, read: readConfig }, 'core:system': system, 'core:publisher': { board: boardOf, everyCard, viewerActive, viewerSelected }, 'core:extensions': holder, 'core:screens': screens, 'core:messaging': messaging }: Deps) => {
 
     /** The branches a verb kept, each with why, when it kept any. */
     const keptOf = (kept: string[]) => (kept.length ? { kept } : {})
@@ -205,9 +213,15 @@ export const dispatch = defineResource({
       const refused = hostRefused('start a session')
       if (refused) return refused
       if (s.runtime === 'opencode') await sweepOpencodeStates(paths)
-      const command = sessionCommand(readConfig(), s.runtime, s.command)
+      const config = readConfig()
+      const command = sessionCommand(config, s.runtime, s.command)
       const facts = s.runtime === 'codex' ? [...s.facts, ...(await codexModels(command))] : s.facts
-      return host(hostSpawn({ ...s, facts }, command))
+      const spawn = hostSpawn({ ...s, facts, env: { ...s.env, [TOWER_URL]: towerUrl(config) } }, command)
+      return host(
+        s.runtime === 'codex' && config.runtimes.codex?.appServer === true
+          ? { ...spawn, argv: viaAppServer(spawn.argv, command.argv, TOWER_BIN, codexSocketPath(paths, s.id)), env: { ...spawn.env, [LAUNCHER]: '1' } }
+          : spawn,
+      )
     }
 
     /**
@@ -230,7 +244,7 @@ export const dispatch = defineResource({
     /** Where a session finds the tower mod, its own state dir and its skills, read and linked now; its folder may not be cut yet. */
     const placeOf = ({ id, cwd, project, runtime }: Pick<SpawnLaunch, 'id' | 'cwd' | 'project' | 'runtime'>): Place => {
       const skills = skillsOn(project)
-      return { mod: MOD_DIR, state: opencodeStateDir(paths, id), skills, links: linkedSkills(paths, skillLinks(runtime, skills)), real: real(cwd) }
+      return { mod: MOD_DIR, state: opencodeStateDir(paths, id), skills, links: linkedSkills(paths, skillLinks(runtime, skills)), real: realPath(cwd) }
     }
 
     /** The first prompt of a worker of `runtime` that starts on the skill `call` names, refused when the project's workers aren't given it. */
@@ -300,13 +314,178 @@ export const dispatch = defineResource({
 
     const notAtPrompt = (id: string, status: Status) => apiError('not_at_prompt', `${nameOf(id)} ${NOT_AT_PROMPT[status as keyof typeof NOT_AT_PROMPT]}`)
 
+    /** How long a runtime may take to read a pasted image before the prompt is left unsent. */
+    const ATTACH_TIMEOUT_MS = 15_000
+    const ATTACH_POLL_MS = 40
+
+    const occurrences = (text: string, part: string) => text.split(part).length - 1
+
+    const composerOn = async (id: string, read: ComposerRead) => {
+      const grid = await screens.grid(id)
+      return grid ? read(grid) : undefined
+    }
+
+    /** Why an image wasn't seen taken: its composer wasn't drawn before the paste, or the runtime didn't take it in time. */
+    type Untaken = { t: 'undrawn' } | { t: 'untaken' }
+
+    /**
+     * Pastes an image's path alone, then waits until the session's composer shows an image numbered past any before it, or
+     * the path once more as text, which the runtime keeps when it can't read the file as an image. Keys typed before
+     * then would land ahead of the image, and Enter would submit the prompt without it. `typedAsText` counts the path
+     * in the prompt's text typed before it, which the screen may not have drawn yet when the wait starts.
+     */
+    const attachImage = async (id: string, file: string, typedAsText: number, read: ComposerRead): Promise<Answer | Untaken> => {
+      const before = await composerOn(id, read)
+      if (!before) return { t: 'undrawn' }
+      const asText = Math.max(occurrences(before.text, file), typedAsText)
+      const pasted = await host({ t: 'write', id, data: imagePaste(file) })
+      if (pasted.t === 'error') return pasted
+      const until = Date.now() + ATTACH_TIMEOUT_MS
+      for (;;) {
+        const now = await composerOn(id, read)
+        if (now && (now.image > before.image || occurrences(now.text, file) > asText)) return OK
+        if (Date.now() > until) return { t: 'untaken' }
+        await new Promise((resolve) => setTimeout(resolve, ATTACH_POLL_MS))
+      }
+    }
+
+    /** Backspace deletes the character or attachment before the caret, and nothing in an empty composer. */
+    const BACKSPACE = '\x7f'
+
+    /** How long a composer may take to be drawn empty once the Backspaces that clear it are typed. */
+    const CLEAR_TIMEOUT_MS = 5_000
+
+    /**
+     * Backspaces enough to delete what `pieces` typed into a composer: a press per character, an image's path counted
+     * whole, which the runtime may have kept as text or made one attachment.
+     */
+    const clearingPresses = (pieces: PromptPiece[]) => pieces.reduce((n, piece) => n + [...(piece.t === 'text' ? piece.text : piece.path)].length, 0)
+
+    /** How clearing a composer ended: drawn empty, with a pasted file still being read or not; still holding text; not drawn. */
+    type Cleared = { t: 'cleared'; pasting: boolean } | { t: 'held'; text: string } | { t: 'undrawn' }
+
+    /**
+     * Types `presses` Backspaces into a composer that held nothing before the tower typed into it, once its screen draws
+     * it, then waits until the screen draws it empty. Nothing is pressed while the composer isn't drawn, where the keys
+     * would reach whatever covers it. More presses than it holds land on an empty composer and do nothing. Backspace
+     * neither interrupts a turn nor, as Ctrl+C does on an empty composer, arms the runtime's exit.
+     */
+    const clearComposer = async (id: string, read: ComposerRead, presses: number): Promise<Cleared | ApiError> => {
+      if (!(await composerOn(id, read))) return { t: 'undrawn' }
+      const pressed = await host({ t: 'write', id, data: BACKSPACE.repeat(presses) })
+      if (isApiError(pressed)) return pressed
+      const until = Date.now() + CLEAR_TIMEOUT_MS
+      for (;;) {
+        const now = await composerOn(id, read)
+        if (now?.text === '') return { t: 'cleared', pasting: now.pasting }
+        if (Date.now() > until) return now ? { t: 'held', text: now.text } : { t: 'undrawn' }
+        await new Promise((resolve) => setTimeout(resolve, ATTACH_POLL_MS))
+      }
+    }
+
+    /** The end of a composer's text, short enough for a message. */
+    const tailOf = (text: string) => (text.length > 60 ? `…${text.slice(-60)}` : text)
+
+    /**
+     * Answers a prompt whose image wasn't seen taken, `why`, after clearing what the tower typed of it, `typed`. It
+     * clears only a composer the fold read as empty when the prompt started (`heldSince`, on which `submit/at-prompt`
+     * refuses), that nobody typed into since, and that still has focus; else, and when clearing fails, the message says
+     * what waits there for the user to clear. Once the composer is drawn empty with no pasted file still being read, the
+     * tower logs `tower.composer-cleared`, so the fold reads it empty again and a prompt sent next starts clean.
+     */
+    const unsentPrompt = async (id: string, read: ComposerRead, start: Facts, typed: PromptPiece[], why: string): Promise<Answer> => {
+      const unsent = (what: string) => apiError('not_attached', `${why}: the prompt was not sent, and ${what}`)
+      const byHand = 'clear it in its terminal with Ctrl+C'
+      if (!typed.length) return unsent('nothing of it was typed')
+      if (start.heldSince !== undefined) return unsent('what the tower typed of it waits in its composer, after the text the composer held already: delete it there')
+      const writes = start.typed + writesOf(typed)
+      await system.until(() => system.session(id)!.facts.typed >= writes, TRACK_TIMEOUT_MS)
+      const now = system.session(id)!.facts
+      if (now.typed > writes) return unsent(`someone typed into its terminal meanwhile, so the tower left what it typed in its composer: ${byHand}`)
+      if (!AT_COMPOSER.has(now.state.status)) return unsent(`what the tower typed waits in its composer, which ${nameOf(id)}'s screen now covers: ${byHand} once it is back`)
+      const cleared = await clearComposer(id, read, clearingPresses(typed))
+      if (cleared.t === 'error') return cleared
+      if (cleared.t === 'undrawn') return unsent(`its composer isn't on its screen, so the tower left what it typed there: ${byHand} once it is back`)
+      if (cleared.t === 'held') return unsent(`the tower couldn't clear what it typed: its composer still reads "${tailOf(cleared.text)}": ${byHand}`)
+      if (cleared.pasting)
+        return unsent(
+          `the tower cleared what it typed, but ${nameOf(id)} still reads a pasted image, which it may yet put in its composer. Until Ctrl+C is pressed once at it, in its terminal, the tower reads the composer as holding text and refuses to type a prompt into it (a second Ctrl+C on an empty composer exits)`,
+        )
+      const logged = hostRefused('log that it cleared a composer') ?? (await host({ t: 'fact', id, fact: towerFact(COMPOSER_CLEARED) }))
+      return logged.t === 'error' ? logged : unsent('the tower cleared what it typed of it from its composer')
+    }
+
+    /** A prompt cut into what is typed: text, and the image paths the runtime takes as attachments (`promptPieces`). */
+    const piecesOf = (text: string) => promptPieces(text, isUpload)
+
+    /** How many writes typing `pieces` takes, each one typed input the fold counts. */
+    const writesOf = (pieces: PromptPiece[]) => pieces.reduce((n, piece) => n + (piece.t === 'text' ? promptPastes(piece.text).length : 1), 0)
+
+    /**
+     * Presses Enter on a prompt typed as `pieces`. One holding an image is submitted once its runtime has read the image
+     * again, so the session's next prompt waits until the composer no longer holds it: drawn empty, or not drawn at
+     * all (the turn opened on a dialog). Keys typed before then land in the prompt being submitted, or are lost. A
+     * composer still holding text after the wait is left as it is.
+     */
+    const pressSubmitOf = async (id: string, pieces: PromptPiece[]): Promise<Answer> => {
+      const pressed = await daemon(() => pressSubmit(paths, id))
+      const read = composerOf(system.session(id)!.header)
+      if (pressed.t === 'error' || !read || !pieces.some((piece) => piece.t === 'image')) return pressed
+      const until = Date.now() + ATTACH_TIMEOUT_MS
+      for (;;) {
+        const grid = await screens.grid(id)
+        const text = grid && read(grid)?.text
+        if (!text || Date.now() > until) return pressed
+        await new Promise((resolve) => setTimeout(resolve, ATTACH_POLL_MS))
+      }
+    }
+
+    /**
+     * Types a prompt's pieces in order, each image taken by the runtime before anything after it is typed. A prompt whose
+     * image isn't seen taken is not finished, and what the tower typed of it is cleared where it can be (`unsentPrompt`).
+     */
+    const typePrompt = async (id: string, pieces: PromptPiece[]): Promise<Answer> => {
+      const read = composerOf(system.session(id)!.header)
+      const start = system.session(id)!.facts
+      const images = pieces.filter((piece) => piece.t === 'image').length
+      const typed: PromptPiece[] = []
+      let n = 0
+      let typedText = ''
+      for (const piece of pieces) {
+        if (piece.t === 'text') typedText += piece.text
+        else n++
+        const which = images === 1 ? 'the image' : `image ${n} of ${images}`
+        const done =
+          piece.t === 'text' ? await daemon(() => typeText(paths, id, piece.text))
+          : read ? await attachImage(id, piece.path, occurrences(typedText, piece.path), read)
+          : await host({ t: 'write', id, data: imagePaste(piece.path) })
+        if (read && done.t === 'undrawn') return unsentPrompt(id, read, start, typed, `${nameOf(id)}'s composer isn't on its screen, so the tower can't see it take ${which}`)
+        if (read && done.t === 'untaken') return unsentPrompt(id, read, start, [...typed, piece], `${nameOf(id)} did not take ${which} within ${ATTACH_TIMEOUT_MS / 1000} s`)
+        if (done.t === 'error') return done
+        typed.push(piece)
+      }
+      return OK
+    }
+
+    /**
+     * A session's prompts are typed one at a time, each to its Enter: a prompt typed while another waits on an image
+     * would land inside it.
+     */
+    const prompting = queue()
+
     /** Text typed while a worker asks something or waits on a screen would answer it. */
     const submit = (id: string, text: string, by: string | undefined) =>
-      withSession(id, () => {
-        const { status } = system.session(id)!.facts.state
-        if (!AT_COMPOSER.has(status)) return notAtPrompt(id, status)
-        return namedFirst(id, PROMPTED_BY, by, PROMPT_FROM_WORKER, () => daemon(() => submitText(paths, id, text)))
-      })
+      withSession(id, () =>
+        prompting(id, async () => {
+          const { status } = system.session(id)!.facts.state
+          if (!AT_COMPOSER.has(status)) return notAtPrompt(id, status)
+          return namedFirst(id, PROMPTED_BY, by, PROMPT_FROM_WORKER, async () => {
+            const pieces = piecesOf(text)
+            const typed = await typePrompt(id, pieces)
+            return typed.t === 'error' ? typed : pressSubmitOf(id, pieces)
+          })
+        }),
+      )
 
     const promptRefused = (id: string, { state, heldSince }: Facts) => {
       const refusal = promptRefusal(state.status, heldSince)
@@ -332,23 +511,25 @@ export const dispatch = defineResource({
      */
     const submitAtPrompt = (id: string, text: string, by: string | undefined) =>
       withSession(id, () =>
-        fromWorker(by, async () => {
-          if (!isPlain(text)) return apiError('not_plain', `Claude reads a prompt starting with "${text.trimStart().charAt(0)}" as a command, not a prompt: run it in ${nameOf(id)}'s terminal`)
+        fromWorker(by, () => prompting(id, async () => {
+          const pieces = piecesOf(text)
+          const [first] = pieces
+          if (first?.t === 'text' && !isPlain(first.text)) return apiError('not_plain', `Claude reads a prompt starting with "${first.text.trimStart().charAt(0)}" as a command, not a prompt: run it in ${nameOf(id)}'s terminal`)
           const before = system.session(id)!.facts
           const refused = promptRefused(id, before)
           if (refused) return refused
           const unnamed = by ? hostRefused(PROMPT_FROM_WORKER) : undefined
           if (unnamed) return unnamed
-          const typing = await daemon(() => typeText(paths, id, text))
+          const typing = await typePrompt(id, pieces)
           if (typing.t === 'error') return typing
-          const typed = before.typed + promptPastes(text).length
+          const typed = before.typed + writesOf(pieces)
           await system.until(() => system.session(id)!.facts.typed >= typed, TRACK_TIMEOUT_MS)
           const after = system.session(id)!.facts
           const still = after.state.status === before.state.status && after.state.since === before.state.since && after.typed === typed
           if (!still) return movedWhileTyped(id, before, after, typed)
           const named = by ? await actedBy(id, PROMPTED_BY, by) : OK
-          return named.t === 'error' ? named : daemon(() => pressSubmit(paths, id))
-        }),
+          return named.t === 'error' ? named : pressSubmitOf(id, pieces)
+        })),
       )
 
     /**
@@ -508,7 +689,7 @@ export const dispatch = defineResource({
           const asked = firstAskOf(system.session(id)!)?.asked
           const named = await nameKeys(id, by)
           if (named.t === 'error') return named
-          return keyed(id, (grid) => grid && table.read(ask.kind, grid, asked), (dialog) => otherQuestion(dialog, asked) ?? moveOf(ask.kind, answer, dialog, table), () => askOf(id)?.call === call)
+          return keyed(id, (grid) => grid && table.read(ask.kind, grid, asked), (dialog) => otherQuestion(dialog, asked) ?? otherPermission(dialog, asked) ?? pendingBeside(dialog, system.session(id)!.facts.state.reviews) ?? moveOf(ask.kind, answer, dialog, table), () => askOf(id)?.call === call)
         })),
       )
 
@@ -950,16 +1131,13 @@ export const dispatch = defineResource({
       return rel === '' || (rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel))
     }
 
-    /** A path with its links followed, so `/tmp/x` and `/private/tmp/x` are one: a missing path's nearest existing folder's. */
-    const real = (p: string): string => (existsSync(p) || p === path.dirname(p) ? realpathSync(p) : path.join(real(path.dirname(p)), path.basename(p)))
-
     /** Why the system doesn't name `target`, if it doesn't: it names its projects' dirs, its root and the files workers showed. */
     const unnamed = (target: string): string | undefined => {
-      const file = real(target)
+      const file = realPath(target)
       const named =
-        Object.values(readConfig().projects).some((p) => projectDirs(p).some((dir) => isWithin(real(dir), file))) ||
-        isWithin(real(path.dirname(paths.config)), file) ||
-        system.sessions().some((s) => s.facts.shown.some((shown) => shown.kind === 'file' && real(shown.target) === file))
+        Object.values(readConfig().projects).some((p) => projectDirs(p).some((dir) => isWithin(realPath(dir), file))) ||
+        isWithin(realPath(path.dirname(paths.config)), file) ||
+        system.sessions().some((s) => s.facts.shown.some((shown) => shown.kind === 'file' && realPath(shown.target) === file))
       return named ? undefined : `"${target}" is inside no project directory nor the system root, and no worker showed it`
     }
 
@@ -1142,6 +1320,7 @@ export const dispatch = defineResource({
       })
 
     const HANDLERS: { [R in Verb]: (input: RouteInput[R], caller: Caller) => Answer | Promise<Answer> } = {
+      ...messaging.verbs,
       spawn: ({ project, cwd, cut, callsign, runtime = 'claude', model, effort, prompt: typed, skill, command, x, startedFrom, by, hire }, caller) => {
         const fields = spawnFields(project, x ?? {})
         if ('t' in fields) return fields
@@ -1192,8 +1371,11 @@ export const dispatch = defineResource({
       'shell/kill': ({ id }) => terms({ t: 'kill', id }),
       'job/start': ({ argv, cwd, env, label }, caller) => jobs({ t: 'start', argv, cwd, env, label, owner: ownerOf(caller) }),
       'job/cancel': ({ id }, caller) => jobs({ t: 'cancel', id, by: ownerOf(caller) }),
-      'collection/create': ({ project, collection, name, ext, content }) =>
-        inCollection(project, collection, () => ({ t: 'created', ...createItem(paths, project, collection, name, ext, content) })),
+      'collection/create': (input) =>
+        inCollection(input.project, input.collection, () => ({
+          t: 'created',
+          ...createItem(paths, input.project, input.collection, input.name, input.ext, 'data' in input ? Buffer.from(input.data, 'base64') : input.content),
+        })),
       'collection/write': ({ project, collection, id, content, modifiedAt }) => writeTo(project, collection, id, content, modifiedAt),
       'collection/restore': ({ project, collection, id, content }) =>
         inCollection(project, collection, () => {

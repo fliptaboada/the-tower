@@ -32,6 +32,7 @@ const start: Start = (ctx) => {
         const file = path.resolve(PAGES, params.file)
         return file.startsWith(`${PAGES}/`) ? { file } : { t: 'error', code: 'refused', message: `${params.file} is outside pulse's pages` }
       },
+      'stamp/<project>': ({ params }) => ({ t: 'bytes', type: 'application/x-pulse', bytes: new Uint8Array([0, ...new TextEncoder().encode(params.project), 0xff]) }),
       'beats/<project>': ({ params }) => ({ project: params.project, every, word }),
       'kept/<project>': ({ params, query }: { params: Record<string, string>; query: { session?: string } }) => ({
         beats: ctx.own.streams('beats', params.project),
@@ -60,9 +61,9 @@ const start: Start = (ctx) => {
         const rung = (await next({ times: times * 2 })) as Rung
         return refused(rung) ? rung : { ...rung, trail: ['pulse', ...(rung.trail ?? [])] }
       },
-      'tower/collection/create': async (input: { name?: string; content: string }, next) => {
+      'tower/collection/create': async (input: { name?: string } & ({ content: string } | { data: string }), next) => {
         if (input.name === 'boom') throw new Error('a guard that breaks')
-        if (input.content.includes('secret')) return { t: 'error', code: 'refused', message: 'pulse keeps secrets out of collections' }
+        if ('content' in input && input.content.includes('secret')) return { t: 'error', code: 'refused', message: 'pulse keeps secrets out of collections' }
         return next(input)
       },
     },

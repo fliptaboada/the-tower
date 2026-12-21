@@ -1,0 +1,253 @@
+---
+{
+  "type": "decision",
+  "name": "Messaging: a platform beside the core, its own log, one writer",
+  "summary": "Messages between workers, the user and extensions are facts in the tower's own messaging log, messaging/YYYY-MM.jsonl, one counter n over the whole log as its order and every message's id, written by the tower alone in one synchronous step (check, next state, append, fsync, commit) and folded from the log alone into an index of who each message reached and still has; it is a platform in src/messaging beside the core, not an extension, because extensions speak through it.",
+  "in": "tower",
+  "status": "accepted",
+  "date": "2026-12-20",
+  "reviewed": "2026-12-21",
+  "refs": [
+    "hub/src/messaging/facts.ts#Fact",
+    "hub/src/messaging/facts.ts#parseFact",
+    "hub/src/messaging/keys.ts#placeOf",
+    "hub/src/messaging/documents.ts#documentHome",
+    "hub/src/messaging/fold.ts#State",
+    "hub/src/messaging/fold.ts#reachOf",
+    "hub/src/messaging/fold.ts#step",
+    "hub/src/messaging/fold.ts#copyState",
+    "hub/src/messaging/check.ts#check",
+    "hub/src/messaging/retire.ts#endOf",
+    "hub/src/messaging/retire.ts#missingRetires",
+    "hub/src/messaging/retire.ts#endsDue",
+    "hub/src/messaging/retire.ts#retireOf",
+    "hub/src/messaging/log.ts#readLines",
+    "hub/src/messaging/log.ts#cutTail",
+    "hub/src/messaging/log.ts#appender",
+    "hub/src/messaging/writer.ts#openWriter",
+    "hub/src/shared/log-file.ts#wholeLinesLength",
+    "hub/src/shared/paths.ts#systemPaths",
+    "hub/test/messaging.test.ts",
+    "hub/src/messaging/desk.ts#messagingDesk",
+    "hub/src/messaging/desk.ts#isSettled",
+    "hub/src/messaging/desk.ts#authorFollow",
+    "hub/src/shared/mentions.ts#mentionsIn",
+    "hub/src/messaging/desk.ts#addresseesOf",
+    "hub/src/shared/markdown.ts#markdownMentions",
+    "hub/extensions/comms/client/model.ts#mentionedIn",
+    "hub/extensions/comms/client/model.ts#ATTACHMENTS",
+    "hub/extensions/comms/client/model.ts#attachmentLine",
+    "hub/extensions/comms/extension.json",
+    "hub/src/messaging/fold.ts#pairOf",
+    "hub/src/messaging/reads.ts#MessagingReads",
+    "hub/src/messaging/words.ts#MESSAGING_WORDS",
+    "hub/src/messaging/words.ts#requestOf",
+    "hub/src/tower/spine.ts#messaging",
+    "hub/src/tower/http.ts#httpServer",
+    "hub/src/shared/api.ts#MESSAGING_VERBS",
+    "hub/src/shared/api.ts#MESSAGING_QUERIES",
+    "hub/src/shared/launch.ts#MESSAGING_LINE",
+    "hub/src/mod/skills/messaging/SKILL.md",
+    "hub/src/tower/tower.js",
+    "hub/src/tower/http.ts#streamAt"
+  ],
+  "links": [
+    { "to": "system-root", "verb": "writes", "carries": "messaging/YYYY-MM.jsonl: one fact per line, numbered by n across every month" }
+  ]
+}
+---
+**Problem.** Workers, the user and extensions need to leave each other messages that outlive a session, a resume and
+a restart of the tower: a hold on a release, a question to the worker that wrote a document, an extension's warning.
+Claude Code's own session messaging ([[agent-directory]]) reaches only a live Claude, by a name that changes with each
+worker, and leaves nothing the tower can read back. A message has to stay addressed to a worker across its resumes,
+say who still owes an answer, and read the same after any crash.
+
+**Why a platform beside the core, not an extension.** "Extension before core" asks this first. Messaging fails the
+test in three places:
+- *Extensions speak through it.* An extension posts as `x:<cap>` through the same operations the CLI and renderers
+  call. Authorship and order are what every extension stands on, so they can't be one extension's to replace.
+- *It needs what only the tower process holds.* Each fact records the worker the caller resolved to (`w`), read
+  from every session's lineage when written; an extension's folds see only the board and their own stores. The write
+  is a synchronous check-then-append against the folded state; an extension's stream is appended by
+  `appendFact` (`src/streams.ts`), which adds no check and starts a new line after a torn tail instead of cutting it.
+- *It has to be quiet.* A line in `streams/` refolds every stream and rebuilds the board; posts must not.
+
+It is still kept apart: its own folder (`src/messaging`), its own log, the worker-managing core changed only at named
+seams. Its routes, its `tower m` words and its extension access come in later passes.
+
+**How.**
+- *The log.* `messaging/YYYY-MM.jsonl` in the system root, one plain JSON fact per line tagged by `t`
+  ([`Fact`](ref:hub/src/messaging/facts.ts#Fact)): `channel`, `describe`, `post`, `reply`, `ack`, `react`,
+  `unreact`, `follow`, `unfollow`, `retire`. No header: every line carries `n`, `at` (ISO UTC), `by` (the session,
+  `user`, `x:<cap>`, or `tower` on a retire) and `w`, the worker the tower took the caller for. `n` is one counter
+  over the whole log: the order, a message's id (`m412`) and a reader's cursor. A month file is the UTC month's, and
+  the writer moves to a new one only when the month moves forward, so a clock that jumps back can't put a fact in an
+  earlier file. A reader checks that `n` rises by one from 1 ([`readLines`](ref:hub/src/messaging/log.ts#readLines));
+  a gap, a repeat or a line that isn't a fact says "Inbox incomplete: messaging/<month>.jsonl breaks after n …",
+  never a shorter log. Closed months are gzipped by Tidy like a stream's ([[log-retention]]).
+- *One writer.* The tower process alone opens the log, after it holds its port: the bind is the lock, so a second
+  tower on the same root never reaches the file ([`openWriter`](ref:hub/src/messaging/writer.ts#openWriter)). At open
+  it cuts the latest month's unfinished line ([`cutTail`](ref:hub/src/messaging/log.ts#cutTail), the host's
+  [`wholeLinesLength`](ref:hub/src/shared/log-file.ts#wholeLinesLength)) and folds every line. Each fact is then
+  written in one synchronous step: number and time it, [`check`](ref:hub/src/messaging/check.ts#check) it, compute
+  the next state on a [`copyState`](ref:hub/src/messaging/fold.ts#copyState), append the line and `fsync` it
+  ([`appender`](ref:hub/src/messaging/log.ts#appender), which syncs the folder when it makes a month's file), and
+  only then take the next state and answer. A write the disk refuses is truncated back and the state stays. Nobody
+  hears of a fact before it is durable, so a power loss can't make `n` name two things anyone saw.
+- *The fold.* [`step`](ref:hub/src/messaging/fold.ts#step) reads nothing but the line: the writer's live state and a
+  cold fold of the same log are equal. The [`State`](ref:hub/src/messaging/fold.ts#State) is an index with no bodies:
+  each message's thread, home, author and line (`month`, `offset`), who it reached, what each worker still has
+  pending and why, follows, reactions and the retired sessions. A message reaches
+  ([`reachOf`](ref:hub/src/messaging/fold.ts#reachOf)) each worker following its home or thread, each worker in its
+  `to`, an inbox's owner, both sides of a reply in an inbox thread, and the author of the message a reply answers;
+  never its own author. Its `ack` clears only its author's pending, in the same line, so a reply and its acks publish
+  together or not at all. A `react` clears the message from its writer's pending too, and from no one else's: a
+  reaction is an acknowledgement, for the user and for workers alike. It is derived in `step`, not written as an
+  `ack` beside it, so every reaction already in a log counts on its next fold. An `unreact` leaves pending as it is:
+  an acknowledgement taken back is still one, and nothing in the fold could say whether the reaction or an earlier
+  ack cleared it. The user decided this on 2026-12-20 (m524, m528): a 👍 in Waiting on you left the message waiting,
+  and a worker that acknowledged by reacting, as its brief says to, kept it pending.
+- *Identity is a fact.* `w` is resolved when written, from the worker's lineage (`workerKeyOf`, the lineage's first
+  session); the fold never reads lineage, so a later change of a card's lineage leaves what was written as it was,
+  and an extension can fold the log by itself.
+- *Homes.* `channel:<n>`, `inbox:user`, `inbox:<worker key>`, `doc:<floor>/<repo>/<path>` for a file in any checkout
+  of a floor's repo (matched on the checkout's real path against the file's real folder plus its basename first, so a
+  symlinked checkout like macOS's `/tmp` matches while a symlinked file inside a checkout stays that checkout's
+  document across worktrees, then against the file's own real path so a symlink from outside into a checkout reaches
+  its `doc:` home), else `path:<absolute path>` with symlinks left unresolved
+  ([`documentHome`](ref:hub/src/messaging/documents.ts#documentHome)); a follow names a home or `thread:<root>`,
+  never an inbox ([`placeOf`](ref:hub/src/messaging/keys.ts#placeOf)).
+- *Checks* name the fix: a reply, react or ref names a message; a follow names a root ("m415 is a reply: follow its
+  thread, m3"); `to` and an inbox's owner are worker keys, not later sessions; an ack names only what reached its
+  author, an ack of one already cleared doing nothing; channel names are unique; an unfollow or unreact names
+  something active; the user doesn't post or reply in a worker's inbox.
+- *Assignment ends.* A session's end is evidenced by its log alone ([`endOf`](ref:hub/src/messaging/retire.ts#endOf)):
+  an exit that is neither the host stopping nor a kill from outside, whatever its code, or the user letting it go. A
+  host stop, a lost session or an outside kill is no evidence. Each evidenced end after the log's first fact gets one
+  `retire` ([`missingRetires`](ref:hub/src/messaging/retire.ts#missingRetires)), whether the tower was up when it
+  ended or reads it later, and it ends the worker's follows made by a session of its lineage up to it, computed when
+  written ([`retireOf`](ref:hub/src/messaging/retire.ts#retireOf)): a follow a later resume renewed stays. Pending
+  mail is never retired. The desk writes them at open and then on every change the system sees, asking each session
+  only whether its end is due ([`endsDue`](ref:hub/src/messaging/retire.ts#endsDue)) and reading lineage only when
+  one is, so a live end and one read at the next start give the same fact. A host stop strands a worker with its
+  follows; `messaging/retire` (`tower m retire <worker>`) ends them by hand with `end: user`, refused while the
+  worker's latest session is live, since that session's own end will.
+- *An author follows its thread.* At a channel, a document or a path, a worker that opens a thread follows it, and the
+  user follows every thread they write in, opened or replied to
+  ([`authorFollow`](ref:hub/src/messaging/desk.ts#authorFollow)): the desk writes the `follow` of `thread:<root>`
+  right after the message, in the same synchronous step, so nothing is written between them, and the message's answer
+  names it (`followed`). A worker's reply follows nothing, an extension follows nothing (it catches up from its
+  cursor, and has no assignment to end a follow), and an inbox's threads already reach both sides. Reading, reacting
+  and navigating never subscribe. This amends the first rule that a reply reaches only the author of the message it
+  answers, which left the asker deaf to the rest of their own thread: in the cold critique a question at a channel got
+  one answer, and the answer to that answer, which reversed it, reached only the one who answered first; the asker had
+  no sign that more was said. The user's rule is wider by their decision: answers matter to them where they have to
+  give a follow-up, while talk between agents can wait for a later look; their follows end only when they unfollow,
+  since they have no assignment. Written as a fact, not derived in `step`: a derived follow would reach every old log
+  as it is replayed, where retires already written list `ends` without it, so a worker that went home before the
+  change would follow its threads for good; written, a worker's is ended by its retire like any follow, it shows in
+  `tower m follows` with its session, and old logs read as they did.
+- *The user writes to a worker from their own inbox.* The user doesn't post in a worker's inbox (they talk to a worker
+  through its terminal and Brief), so the user naming a worker as a post's home (`@CALLSIGN`, a worker key) posts at
+  `inbox:user` with the worker in `to`; a home key `inbox:<worker>` is still refused. A direct conversation
+  ([`pairOf`](ref:hub/src/messaging/fold.ts#pairOf)) is then the threads in either's inbox the other opened, or its
+  owner opened and the other was reached by, so `read @ALPHA-01` as the user and `read @user` as ALPHA-01 show the same
+  threads.
+- *What is never a fact:* pending, threads, follows as a list, seen, delivery, wakes. All are folded. A wake is a
+  fact of the woken worker's session log, not of this one ([[messaging-wakes]]).
+- *Served.* The [`messagingDesk`](ref:hub/src/messaging/desk.ts#messagingDesk) is the core resource
+  [`core:messaging`](ref:hub/src/tower/spine.ts#messaging): closed until the [http server](ref:hub/src/tower/http.ts#httpServer)
+  holds its port and opens it, the port being the writer's lock. Opening writes the retires the log lacks (the system
+  has tracked every log by then); a log that can't be read whole leaves messaging `unavailable` ("Messages
+  unavailable. Inbox incomplete: …"), the rest of the tower up. Until it is open a call answers `unsettled`, an error
+  code meaning "the same call a moment later may succeed".
+- *Its API* ([`MESSAGING_VERBS`](ref:hub/src/shared/api.ts#MESSAGING_VERBS),
+  [`MESSAGING_QUERIES`](ref:hub/src/shared/api.ts#MESSAGING_QUERIES), [`MessagingReads`](ref:hub/src/messaging/reads.ts#MessagingReads)):
+  `messaging/channel`, `describe`, `post`, `reply`, `ack`, `react`, `unreact`, `follow`, `unfollow` and `retire` each
+  write one fact; `pending`, `sent`, `thread/<m>`, `history`, `facts` (enriched with `root` and `home`, filtered by a
+  home prefix, from a cursor), `channels`, `follows` and `followers` read. A follow target is a home as a post names
+  it or a thread by its root's number (`m412`). A message as read carries its author's and addressees' names, whether each is on duty and whether
+  its session runs (`live`), read now, never stored; `post` and `reply` answer who they reached, so mail to an
+  off-duty worker, or to one whose session isn't running, says it waits. Each read that mentions homes or follow targets carries
+  `names`, each key as a person types it (`#releases`, `@HOLMES-42`, `./kb/x.md`, `thread m412`), so `tower m` prints
+  those with the key beside them.
+- *Extensions* reach the verbs and reads by messaging's own names (`ctx.call('messaging/post')`) with nothing
+  declared. Start code, a slot and a board trigger write as the extension, `x:<cap>`: a slot's and a board trigger's
+  caller is the tower's carrying `of`, its extension, and a tower caller without `of` is refused. A handler writes as
+  whoever called it, its verbs on the message as `via`; one that must speak as its extension calls through the
+  start ctx's `call`, captured at start. An extension catches up with the facts read from a cursor it stores, and
+  derives what it already did from its own messages (`messaging/sent`), so a lost cursor never posts twice.
+- *The live view* ([`live`](ref:hub/src/messaging/desk.ts#messagingDesk), `messaging/live` on the mux): the log's
+  last `n` as a snapshot, then each fact once the writer has it durable
+  ([`onWrite`](ref:hub/src/messaging/writer.ts#openWriter)), enriched as the facts read gives it. It holds no backlog:
+  a reader catches up from its own cursor through the facts read, which `tower.messaging` does
+  ([`tower.js`](ref:hub/src/tower/tower.js)), again after a reconnect. A reader opens no board, so it is no viewer.
+- *Callers.* A worker's call waits for its session to settle ([`isSettled`](ref:hub/src/messaging/desk.ts#isSettled): a
+  conversation entered, or a Claude launch that resumes none; another runtime's resume isn't read from its argv, so
+  its session settles only with its first conversation) and is refused `unsettled` when it doesn't, so `w` is never a guess; the user is `user`, an extension `x:<cap>`, and a slot's or board trigger's call its `of`'s.
+  A home or addressee is named as `#channel`, `@CALLSIGN`, `@user`, a worker key, an absolute path (its document), or
+  a home key. A callsign names its one holder on duty, else the one worker that ever held it, on or off duty
+  ([`workerNamed`](ref:hub/src/messaging/desk.ts#messagingDesk)); only several holders with none or several on duty
+  is ambiguous, and the refusal lists each holder as `@<key>` with its status. The design first resolved a callsign
+  only to a holder on duty, so that mail to an off-duty worker named its key on purpose (M095). The cold critiques
+  showed that costs a retry and a copied key when only one worker ever held the callsign, and that it refused
+  even reading the history with a worker gone home; the user amended the rule on 2026-12-20. The send's answer
+  still says a worker is off duty before anyone relies on it.
+- *Mentions.* A mention in a message's text is an address, the same as `to`: an `@` at the start of a word, outside
+  code and links, naming a callsign in capitals as minted (so `@node-24` stays a word), `user` or a worker key
+  ([`mentionsIn`](ref:hub/src/shared/mentions.ts#mentionsIn), read by markdown's own lexer, so a code span, a fence
+  or a link's words name a worker without addressing it). The desk resolves each
+  one as it resolves `to`, when the message is sent, and writes the keys into the message's `to`, merged with those
+  named there ([`messagingDesk`](ref:hub/src/messaging/desk.ts#messagingDesk)). One that names no worker, or several,
+  refuses the send, saying to put it in backticks to write it as text. Resolving at the send is forced, not chosen:
+  the fold reads the log alone and never the board, so it can't turn a callsign into a worker, and a callsign comes
+  back to a new worker once its holder is off duty, so a mention resolved when read would follow the name to today's
+  holder. It also means a message written before mentions were addresses reaches no one new. A message's author is
+  never its addressee ([`addresseesOf`](ref:hub/src/messaging/desk.ts#addresseesOf)): quoting one's own callsign, or
+  `--to` one's self, addresses no one. Messages draws a
+  mention that addressed someone as one, through
+  [`markdownMentions`](ref:hub/src/shared/markdown.ts#markdownMentions) and
+  [`mentionedIn`](ref:hub/extensions/comms/client/model.ts#mentionedIn), and an `@` that addressed nobody as written.
+- *Attachments are paths in the text.* A file pasted, dropped or picked into a Messages composer waits there, drawn
+  and removable, across navigation for the page’s lifetime. On send, Messages keeps it in the comms extension’s tower-wide collection
+  `comms.attachments` ([[collections]]) through `collection/create`, and the message's text names it by its path,
+  markdown's image for an image and a link for any other file
+  ([`attachmentLine`](ref:hub/extensions/comms/client/model.ts#attachmentLine)). The fact keeps one shape and every
+  reader, on any runtime, reads a path; Messages draws an image or link whose path is in that collection from the
+  tower (`/collection/_tower/comms.attachments/<id>`), an image inline as a button that opens a fitted image in a tower dialog with pan and zoom, and any other file as a named link. It leaves
+  every other path as markdown drew it, since the page reads no file outside a route. The collection, not
+  `upload`'s temp folder, because a message outlives what the OS clears there. A send the tower refuses keeps what
+  it already kept, so sending again writes no second copy. An attachments field on the post was rejected: a second
+  shape of message every reader would have to learn, for what a path already says.
+- The channel header in Messages opens a dialog prefilled with the current name and about. Saving calls
+  `messaging/describe` with the channel number; a refusal stays in the dialog alongside the typed fields
+  ([`mount`](ref:hub/extensions/comms/client/home.ts#mount)).
+- *`tower m`.* Its words are data ([`MESSAGING_WORDS`](ref:hub/src/messaging/words.ts#MESSAGING_WORDS)) parsed by the
+  CLI's word machinery ([[cli-words]]), each one call ([`requestOf`](ref:hub/src/messaging/words.ts#requestOf)), its
+  reply printed with times in the machine's zone and how long ago. `reply` acks the message it answers when it is
+  pending, unless `--keep`. A send whose answer never comes back says "Send unconfirmed. Check `tower m sent` before
+  sending again. A second send may post twice." and never resends; one the tower refused the connection for says
+  nothing was sent. `tower m` alone or with `--help` lists the words, then once what holds for every word: the
+  refusals any of them can meet, and how to see what waits for the user (`pending --worker @user`) or whether a
+  message still waits with someone. `tower home` names how many messages the leaver still has pending: they stay. Workers learn it from one brief line
+  ([`MESSAGING_LINE`](ref:hub/src/shared/launch.ts#MESSAGING_LINE)) and the
+  [`tower:messaging` skill](ref:hub/src/mod/skills/messaging/SKILL.md).
+
+[`test/messaging.test.ts`](ref:hub/test/messaging.test.ts) replays fixture logs: who a message reaches as follows come
+and go, a torn last line cut at open, a session that ended while the tower was down retired once with its follows,
+and the writer's state equal to a cold fold of what it wrote.
+
+**Alternatives considered.**
+- *An extension owning a stream.* Fails the three points above: every other extension would depend on one, its
+  appends can't be checked against state, and each post would rebuild the board.
+- *A system stream through `appendFact`.* No check-then-append and no cut: a complete line that lost its newline
+  becomes a fact once the next append adds one, after its writer was told it failed.
+- *A daemon of its own, like the jobs daemon.* A job's end must be written by what outlives the tower; a message is
+  written only while someone is asking the tower to write it, so the tower is enough, and its port is the lock.
+- *A header line.* A torn first line would then break the whole log; every line carries `n` and `at` instead.
+- *Storing the index.* It is folded; a checkpoint of a closed month in `cache/` may come later, as a cache.
+
+**Impact.** A fourth log beside `sessions/`, `jobs/` and `streams/` ([[logs-are-facts]]), with the tower as its one
+writer. Tidy lists its closed months with the system's streams. API 2.105 adds its verbs, reads and the `unsettled`
+code, and `messaging` is reserved; 2.106 adds following and retiring; 2.107 its live view, `tower.messaging`,
+extensions reaching it by its own names and `Caller.of`. 2.109 adds a party's `live`, the reads' `names`, and the follow target with its name on `follow` and `unfollow`'s answers. 2.110 adds the author's follow (`followed` on a post's or reply's answer) and the user's direct message to a worker. 2.123 makes a reaction clear the message from its writer's pending, past reactions included; no shape changes.

@@ -484,6 +484,8 @@ export function viewHost(deps: HostDeps) {
         const now = machine.state()
         return now.t === 'mounted' && typeof now.done.tab === 'function'
       },
+      /** Where it stands: on its way (`importing`, `mounting`), `mounted`, `failed` or `closed`. @since 2.114 */
+      stage: (): HostedView['t'] => machine.state().t,
       /** The first terminal its kit opened, as a press of its tab's chord focuses it. */
       terminal: () => [...own][0]?.term(),
       close: () => machine.dispatch({ type: 'close' }),

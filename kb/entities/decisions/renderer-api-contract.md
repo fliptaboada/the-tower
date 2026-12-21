@@ -6,7 +6,7 @@
   "in": "tower",
   "status": "accepted",
   "date": "2026-10-04",
-  "reviewed": "2026-12-17",
+  "reviewed": "2026-12-21",
   "refs": ["hub/src/shared/api.ts#VERBS", "hub/src/shared/board-patch.ts#change", "hub/src/shared/extensions.ts#MANIFEST_SCHEMA", "hub/src/shared/api.ts#ApiError", "hub/src/tower/http.ts#command", "hub/src/tower/http.ts#READS", "hub/src/tower/http.ts#apiSchema", "hub/src/shared/api.ts#API_VERSION", "hub/scripts/api-version-check.ts", "hub/src/tower/tower.js", "hub/src/tower/served.ts#towerClient", "hub/src/tower/served.ts#libraryUrls", "hub/test/served.test.ts", "hub/test/served-exports.json", "hub/docs/extending/api.md", "hub/src/bridge/verbs.ts#cardOffers", "hub/test/board.test.ts", "hub/src/shared/api.ts#ERROR_STATUS", "hub/src/shared/api.ts#ERROR_CODES", "hub/src/collections.ts#itemVersion", "hub/scripts/board-schema.ts", "hub/test/board-schema.test.ts", "hub/src/shared/shelf-page.ts#Tower", "hub/tsconfig.client.json", "hub/tsconfig.page.json", "hub/src/shared/views.ts"]
 }
 ---
@@ -41,7 +41,8 @@ went wrong, and know which changes can break it.
   renderer, not requests, and have no call. `actions` is the one shape; 2.0 removed the `verbs` and `calls` that
   repeated it apart.
 - **The contract is served.** `GET /schema` answers the verbs' input and reply schemas, every GET route as a read
-  and the error as JSON Schema ([`apiSchema`](ref:hub/src/tower/http.ts#apiSchema), [[tower-server]]), and its `streams`: the board's message as the JSON Schema of
+  (with its reply's schema where [`READ_REPLIES`](ref:hub/src/shared/api.ts#READ_REPLIES) declares one, as for
+  [[board-summary]]) and the error as JSON Schema ([`apiSchema`](ref:hub/src/tower/http.ts#apiSchema), [[tower-server]]), and its `streams`: the board's message as the JSON Schema of
   the TypeScript type `BoardMsg`, JSDoc as descriptions. `npm run schema:board`
   ([`board-schema.ts`](ref:hub/scripts/board-schema.ts)) writes the committed `src/shared/board.schema.json` from the
   type, and [`board-schema.test.ts`](ref:hub/test/board-schema.test.ts) fails when it is stale. `tower api board`
@@ -57,7 +58,9 @@ went wrong, and know which changes can break it.
   message alike. Two pull requests that set the same number merge with no conflict, so CI refuses one whose own diff moves it
   without passing the base's ([`api-version-check`](ref:hub/scripts/api-version-check.ts)), against the base as of that run: a green check stays green after main moves, so a landing re-runs it against the fresh base. The fork allows one correction from the merge of #60 to the exact upstream v2.54.0 API file, matching the base commit and file blob.
   An addition an older renderer reads past (a board field, a verb, a read, a stream) moves the minor; a
-  rename, a removal or a changed meaning moves the major, and the release's notes say why ([[releases]]). `tower.js` reads a board from a
+  rename, a removal or a changed meaning a renderer would misread moves the major, and the release's notes say why
+  ([[releases]]). A changed meaning every renderer still reads right moves the minor: the rule protects renderers, and
+  a verb that now also clears what a read lists leaves every reader right, the read listing less. `tower.js` reads a board from a
   tower of its own major at its own minor or newer. A renderer kept apart from the tower pins the version it was
   written against in its script URL (`/tower.js?v=2.0`), and the script refuses to load into a tower of another major
   or an older minor; a page that names none moves with the tower. `tower.version` is the full version. A new

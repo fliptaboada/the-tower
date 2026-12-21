@@ -75,7 +75,8 @@ re-renders (`kb.mjs render`). `/kb verify` for a full check; `/kb build` to docu
   when Claude shows a behavior the bridge must handle. No other tests unless asked. One file:
   `npm run test:one -- test/<name>.test.ts` (plain `node --test` fails on the served `/lib/…` imports). The runner
   prints `ℹ pass`/`ℹ fail` and `✖`, not `# pass`.
-- Agent tools are npm scripts named `tool:<name>`, documented in their script's header. Run `tool:contrast` after any
+- Agent tools are npm scripts named `tool:<name>`, documented in their script's header. `tool:tells` (in CI) fails on a side stripe in any CSS, the
+  first of the design rules in `examples/extensions/tower-design`. Run `tool:contrast` after any
   change to `design.ts`'s palettes or a new use of a token as text.
 
 ## Checking a renderer
@@ -112,6 +113,8 @@ CI (`.github/workflows/ci.yml`) runs these; run the same before pushing, and lea
 - `npm run check` runs CI's steps in CI's order (read from `ci.yml`: typecheck, test, tower3d, the boot tests, the
   clean tree, kb verify) and stops at the first failure: commit first, since the clean-tree step fails on uncommitted
   work. Besides it, `xcrun swiftc -typecheck -swift-version 5 apps/macos/Sources/*.swift` if `apps/macos` changed.
+- CI's `lib-ui` job runs `npm run tool:lib-ui -- chrome` (about 80 s), allowed to fail so it warns without blocking a
+  merge, and `npm run check` leaves it out. After a change to `src/lib-ui` or a playground scene, run it and `-- webkit`.
 - `node .claude/skills/kb/tool/kb.mjs verify`, and `verify --since origin/main` lists the suspects your commits
   caused: clear each by checking the entity's claims, then `kb.mjs review <id>...` sets its `reviewed`.
 - A served module's exports, a library name's JSDoc or a design token change: `npm run served:update`. A board shape change: `npm run schema:board`. An API

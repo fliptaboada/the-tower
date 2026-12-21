@@ -6,7 +6,7 @@
   "in": "tower-core",
   "status": "accepted",
   "date": "2026-10-08",
-  "reviewed": "2026-12-17",
+  "reviewed": "2026-12-20",
   "refs": [
     "hub/src/shared/prefs.ts",
     "hub/src/shared/prefs.ts#PREFS_DEFAULT",
@@ -119,8 +119,7 @@ they are written once in shared code and a next renderer gets them by importing 
   The settings draw a line of terminal text under the size, in the terminal's colours at the size typed, as it is
   typed, so the number shows what it means.
 - *Waits that flash* (`waits: 'flash'`, `data-waits` on the root) are for a viewer who reads past colour alone: the
-  tower page marks what waits on them and isn't dismissed `calls` (a worker's row, a folded floor's count, a lamp of
-  the rail), pulses it in its attention's colour, and stands an arrow at the sidebar's edge counting those scrolled
+  tower page marks what waits on them and isn't dismissed `calls` (a worker's row, a folded floor's count), pulses it in its attention's colour, and stands an arrow at the sidebar's edge counting those scrolled
   out of sight, which scrolls to the nearest ([`watchCalls`](ref:hub/renderers/page/calls.js#watchCalls)). Every
   flash starts on one beat, wherever it is drawn, so they all blink together. The skyline blinks their windows and their
   building's beacon ([`mount`](ref:hub/src/views/skyline.ts#mount)); Tower 3D pulses a floor's lamp, its wall tile
@@ -154,7 +153,7 @@ they are written once in shared code and a next renderer gets them by importing 
 **Alternatives considered.**
 - *Appearance in the config*: follows the user to another browser, but it is a viewer's preference. Config defaults
   under viewer overrides would add a precedence rule; left until asked for.
-- *A `tower.store` key for the record*: no change event, and asynchronous framed, where the root must be set before
+- *A `tower.store` key for the record*: asynchronous framed, where the root must be set before
   painting and terminals read the face synchronously.
 - *Keeping the PTY's columns and scaling a bigger font* for the driver: blurry, and a terminal whose text and cells
   disagree. The cost is said in the setting's tip and the terminal's mode line.

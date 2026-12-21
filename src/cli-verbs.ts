@@ -13,6 +13,8 @@ export type CliVerb = {
   /** What it takes, after `tower `. */
   usage: string
   help: string
+  /** Its `--help` is its own to answer, word by word, past the usage line. */
+  ownHelp?: true
 }
 
 export const CLI_VERBS = {
@@ -56,6 +58,11 @@ export const CLI_VERBS = {
   reap: { of: 'user', usage: 'reap [id]', help: 'end what <id> left running, or what every session of this root no longer live left running' },
   screen: { of: 'user', usage: 'screen <id> [seconds]', help: "the session's screen, now or at a moment, rebuilt from its log" },
   attach: { of: 'user', usage: 'attach <id>', help: 'sit at the session: its live screen, your keyboard. Ctrl-] detaches' },
+  codex: {
+    of: 'user',
+    usage: 'codex <socket> <n> <codex argv...>',
+    help: "run a Codex session behind its own app-server on <socket>, the first <n> words of its argv the config's command, its TUI connected to it, taking the tower's notices: what the host runs for a Codex worker when the config's runtimes.codex.appServer is on, not a verb to type",
+  },
   app: {
     of: 'user',
     usage: 'app',
@@ -94,14 +101,14 @@ export const CLI_VERBS = {
   keep: {
     of: 'worker',
     usage: 'keep [<collection> [file] [name <words>]]',
-    help: "a new item in one of the floor's collections, from a file or stdin (markdown), its id named by [name] or the file's base name or the markdown's title; no collection named, the floor's collections",
+    help: "a new item in one of the floor's collections, from a file (text, or any other file's bytes as they are) or stdin (markdown), its id named by [name] or the file's base name or the markdown's title; no collection named, the floor's collections",
   },
   kept: {
     of: 'worker',
     usage: 'kept [collection]',
     help: "the floor's collections with their item counts and latest items, or every item of one: tag, title, age, size, keeper and file",
   },
-  read: { of: 'worker', usage: 'read <tag|id>', help: "one item of the floor's collections, in full" },
+  read: { of: 'worker', usage: 'read <tag|id>', help: "one item of the floor's collections, in full: its bytes as the collection holds them" },
   own: {
     of: 'worker',
     usage: 'own <tag|id>',
@@ -137,6 +144,12 @@ export const CLI_VERBS = {
     of: 'worker',
     usage: 'flows [verb] [--floor <project>]',
     help: "where extensions take part in each core verb: one line each, or one verb's every stage, open, wrapped or sealed, with who takes part (on --floor, those on there)",
+  },
+  m: {
+    of: 'worker',
+    usage: 'm [<word> [<argument> …] [--<flag> <value> …]]',
+    ownHelp: true,
+    help: "messages between workers, the user and extensions, kept by the tower across resumes and restarts: alone, its words; `tower m pending` what waits for you, `tower m send <home> <text>` opens a thread, `tower m reply <m> <text>` answers one and clears it, `tower m read <m|#channel|@CALLSIGN>` reads; `tower m <word> --help` says what each takes",
   },
   x: {
     of: 'worker',

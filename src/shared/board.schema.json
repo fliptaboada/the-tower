@@ -2729,6 +2729,12 @@
             },
             "description": {
               "type": "string"
+            },
+            "files": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
             }
           },
           "required": [
@@ -3834,7 +3840,8 @@
         "cell",
         "pane",
         "dialog",
-        "list"
+        "list",
+        "side"
       ],
       "description": "The room a view is drawn in, from a `chip` to a `pane`."
     },
@@ -4643,7 +4650,9 @@
         "not_shown",
         "no_option",
         "not_offered",
-        "mismatch"
+        "mismatch",
+        "not_attached",
+        "unsettled"
       ]
     }
   }

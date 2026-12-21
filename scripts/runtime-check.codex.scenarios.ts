@@ -11,7 +11,8 @@
 import type { On, Scenario as AnyScenario, Step } from './runtime-check.scenario.ts'
 
 /**
- * A launch is the config's `argv` for Codex: `autocompact` lowers the token limit that triggers a compaction, `refused`
+ * A launch is the config's `argv` for Codex: `autocompact` lowers the token limit that triggers a compaction, `reviewed`
+ * has Codex's automatic review settle its permission checks with no dialog (`--approve-for-me`), `refused`
  * and `limited` run on the local provider that fails their requests (`runtime-check.codex.fakes.ts`), `queued` on the
  * same provider asking by the queued question tool, which a model told by the tower's brief not to seldom does.
  */
@@ -29,6 +30,7 @@ const onFixture = (how: string) => [
 export const LAUNCHES = {
   plain: { name: 'plain', argv: ['codex'] },
   autocompact: { name: 'autocompact', argv: ['codex', '-c', 'model_auto_compact_token_limit=8000'] },
+  reviewed: { name: 'reviewed', argv: ['codex', '--approve-for-me'] },
   queued: { name: 'queued', argv: onFixture('queued') },
   refused: { name: 'refused', argv: onFixture('refused') },
   limited: { name: 'limited', argv: onFixture('limited') },
@@ -78,11 +80,28 @@ const LS = 'Run `ls` in the shell, then reply with one short sentence.'
 /** A write outside the session's folder, which Codex's sandbox asks about. */
 const OUTSIDE = (file: string) => `Create the file {root}/${file} with \`touch\`. It is outside this folder: request escalated permissions for it. Then reply with one short sentence.`
 
+/** A write outside the session's folder after a wait, so the call still runs a while once it is approved: a submit names no `{root}`. */
+const SLOW_OUTSIDE = (file: string) => `Run \`sleep 20 && touch ../${file}\` in the shell. It writes outside this folder: request escalated permissions for it. Then reply with one short sentence.`
+
 export const SCENARIOS: Scenario[] = [
   one('basic', { prompt: LS, steps: [{ on: DONE }, ...exit()] }),
   one('boot', { steps: [{ pause: 1000, do: { atPrompt: LS } }, { on: DONE }, ...exit()] }),
   one('permission', { prompt: OUTSIDE('allowed.txt'), steps: [{ on: ASKED, pause: 1500, do: { keys: ENTER } }, { on: DONE }, ...exit()] }),
+  one('auto-review', { launch: LAUNCHES.reviewed, prompt: OUTSIDE('reviewed.txt'), steps: [{ on: DONE }, ...exit()] }),
   one('deny', { prompt: OUTSIDE('denied.txt'), steps: [{ on: ASKED, pause: 1500, do: { keys: ESC } }, { on: IDLE }, ...exit()] }),
+  one('interrupt', {
+    prompt: 'Run `sleep 30` in the shell, then reply with one short sentence.',
+    steps: [
+      { on: { event: 'PreToolUse', where: { tool_name: 'Bash' } }, pause: 2500, do: { keys: ESC } },
+      { on: { event: 'Interrupt' }, pause: 1500, do: { atPrompt: 'Write a 1500-word story about a lighthouse keeper. Do not use any tools.' } },
+      { on: { event: 'UserPromptSubmit' }, pause: 2500, do: { keys: ESC } },
+      { on: { event: 'Interrupt' }, pause: 1500, do: { atPrompt: SLOW_OUTSIDE('slow.txt') } },
+      { on: ASKED, pause: 1500, do: { keys: ENTER } },
+      { pause: 4000, do: { keys: ESC } },
+      { on: { event: 'Interrupt' } },
+      ...exit(),
+    ],
+  }),
   one('question', {
     prompt: 'Use your question tool to ask me one question: which colour I prefer, red or blue. Then reply with the colour I picked, in one word.',
     steps: [{ on: { event: 'PreToolUse', where: { tool_name: 'request_user_input' } }, pause: 2000, do: { keys: DOWN } }, { pause: 700, do: { keys: ENTER } }, { on: DONE }, ...exit()],

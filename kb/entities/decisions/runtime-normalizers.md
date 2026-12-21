@@ -6,7 +6,7 @@
   "in": "bridge",
   "status": "accepted",
   "date": "2026-11-15",
-  "reviewed": "2026-12-17",
+  "reviewed": "2026-12-20",
   "refs": [
     "hub/src/bridge/events.ts#NormalEvent",
     "hub/src/bridge/events.ts#Happening",
@@ -85,8 +85,8 @@ so its normalizer also reads output: a write that draws its empty composer is `c
 [`nextState`](ref:hub/src/bridge/status.ts#nextState) reads as at its prompt only while the session boots, since the
 composer is drawn again whenever it empties; and the escape its terminal writes as a turn fails, which no hook says,
 is `turn.ended` with an error. Its permission check (`permission.review`) names no call, so its `request` is
-keyed by the call's tool and input. Only `blocked` (`ask.shown`) makes that check an ask, since automatic
-review can settle it without a dialog. Any other state is `ask.closed`,
+keyed by the call's tool and input. Only `blocked` naming a permission (`kind=permission`, `ask.shown`) makes a
+check an ask, the oldest still pending, since automatic review can settle it without a dialog. Any other state is `ask.closed`,
 which answers the oldest ask that shows a dialog as it closes, before the call ends. Codex raises no extras.
 
 The tail's skim of a `PostToolUse` line, read
@@ -101,7 +101,25 @@ read breaks its own session ([[broken-logs]]). [`turnsByConversation`](ref:hub/s
 can't read: a broken session's brief holds what came before that line, as its facts do. A
 header naming a runtime with no normalizer breaks that session at its first event; a header naming none is Claude's.
 
-**Alternatives considered.** Translating Claude's events into a common log format at write time: rejected, the log
+**Who stopped a turn.** A turn that ended `aborted` carries `by: 'user'` where the runtime's line says its interrupt
+key ended it, and nothing otherwise: an unknown stop is never taken for the user's. Claude's `turn.complete` says
+`aborted` only for Esc: a denied permission ends its turn `answer` (`interrupts`, `permission-denied`). opencode's
+`session.execution.interrupted` says `user` for Esc, and `shutdown`, its reason when none is given, for a rejected
+permission (`opencode-permission`); `superseded` and `inactivity` aren't the user's either. Codex's `Interrupt`
+follows a denial too, and a denial reads in the hooks as Esc after an approval while the approved call runs
+(`codex-interrupt`): its normalizer says `user`, and the facts fold keeps it only when no call Codex raised a permission
+check about is in flight ([`stoppedByAfter`](ref:hub/src/bridge/facts.ts#stoppedByAfter)), since a normalizer reads one
+line and holds no state across lines. Under Codex's automatic review (`codex-auto-review`) every escalated call raises
+that check, settled with no dialog, so an Esc while one runs reads as unknown though no one was asked: stops read
+unknown more often on a reviewed launch than on a plain one. A key a worker types through the tower (`POST /keys`) reads as the user's in
+every runtime's events: only `tower.keys` says a worker typed, so the facts fold reads a stop as unknown when a worker
+typed keys into the turn. opencode's synthetic inbox item tagged `metadata.tower: 'notice'`, the tower's notice of
+waiting messages, is the plugin's prompt; any other synthetic item still reads as a command from the composer
+([[messaging-wakes]]).
+
+**Alternatives considered.** Reading Codex's approval and denial from the words its screen draws ("You approved",
+"You canceled"): rejected, they are presentation, drawn again on repaints. Taking every Codex `Interrupt` for the
+user's: rejected, a Codex denial would then read as a stop where Claude's and opencode's don't. Translating Claude's events into a common log format at write time: rejected, the log
 would hold an interpretation, and changing it would need a migration. A separate fold for a runtime's extras beside
 the neutral ones: rejected, the brief interleaves both and would have to merge them back into log order. A neutral
 vocabulary for prompt origins and turn-end reasons: Claude's strings serve as one, and opencode's normalizer writes

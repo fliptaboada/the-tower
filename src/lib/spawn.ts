@@ -28,7 +28,6 @@ export type {
   /** @provisional */ FormField,
   /** @provisional */ ShellPlace,
   /** @provisional */ SpawnForm,
-  /** @provisional */ Where,
 } from '../shared/spawn-form.ts'
 export type {
   /** @provisional */ SpawnEvent,

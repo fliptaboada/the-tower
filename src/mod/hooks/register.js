@@ -6,6 +6,12 @@
  * messages it summarizes, which hold the whole conversation).
  * What this mod derives is posted under `tower.*` (`tower.claude`: the release of Claude the session runs, as it starts). Each hook awaits its post, so events reach the log in the
  * order Claude raised them.
+ *
+ * It also takes the tower's wakes: from its session's start it asks the tower every `NOTICE_POLL_MS` for a notice of
+ * waiting messages (`GET /messaging/notice`, at the `TOWER_URL` the tower started it with), submits the notice's fixed
+ * text as its own prompt, which enters a running turn or starts one and leaves the composer alone, and posts
+ * `tower.noticed` once Claude took or refused it, `tower.notice-failed` when asking or taking failed (decision
+ * `messaging-wakes`).
  */
 
 /**
@@ -14,8 +20,10 @@
  * results are Claude's, forwarded as they come.
  * @typedef {{
  *   env: { get(name: string): Promise<string | undefined> },
- *   http: { fetch(url: string, init: { method: string, socketPath?: string, headers: Record<string, string>, body: string }): Promise<{ ok: boolean, status: number }> },
+ *   http: { fetch(url: string, init: { method: string, socketPath?: string, headers: Record<string, string>, body?: string, timeoutMs?: number }): Promise<{ ok: boolean, status: number, text: string }> },
  *   session: { version(): Promise<object> },
+ *   clock: { every(ms: number, fn: () => void): unknown },
+ *   prompt: { submit(input: { text: string, wait?: boolean }): Promise<{ drop?: string }> },
  * }} Engine
  * @typedef {((e: any) => any) & { signal: AbortSignal }} Next
  * @typedef {(event: string, hook: ($: Engine, e: any, next: Next) => unknown) => void} On
@@ -28,6 +36,64 @@
  * @type {{ tool: string, tool_use_id: string, agentId: string | undefined }[]}
  */
 let abandoned = []
+
+/** How often the mod asks the tower whether its session has a notice to take. */
+const NOTICE_POLL_MS = 2000
+
+/** The mod asks for notices from the first `session.start` on: a later one (a resume, `/clear`) starts no second poll. */
+let polling = false
+
+/** A notice is being asked for or submitted: a tick meanwhile asks nothing, so one wake is never submitted twice. */
+let noticing = false
+
+/**
+ * The number of the last wake whose notice was submitted: until `tower.noticed` folds back, the tower still gives it,
+ * and a later tick must not submit it again.
+ */
+let submitted = 0
+
+/**
+ * The notice the tower has for this session, if any. A tower that can't be reached, or one older than the notice read,
+ * has none to give now: the next tick asks again.
+ * @param {Engine} $ @param {string} tower @returns {Promise<{ through: number, wake: number, text: string } | undefined>}
+ */
+async function noticeOf($, tower) {
+  const session = await $.env.get('TOWER_SESSION_ID')
+  const response = await $.http.fetch(`${tower}/messaging/notice`, { method: 'GET', headers: { 'tower-session': String(session) }, timeoutMs: 5000 }).catch(() => undefined)
+  if (!response?.ok) return undefined
+  return JSON.parse(response.text).notice
+}
+
+/** @param {Engine} $ @param {string} tower */
+async function takeNotice($, tower) {
+  if (noticing) return
+  noticing = true
+  try {
+    const notice = await noticeOf($, tower)
+    if (!notice || notice.wake <= submitted) return
+    const before = submitted
+    submitted = notice.wake
+    try {
+      const result = await $.prompt.submit({ text: notice.text, wait: false })
+      await forward($, 'tower.noticed', { through: notice.through, wake: notice.wake, ...(result.drop !== undefined && { drop: result.drop }) })
+    } catch (err) {
+      // Without `tower.noticed` the wake stays outstanding and no later wake comes: the next tick takes it again.
+      submitted = before
+      throw err
+    }
+  } finally {
+    noticing = false
+  }
+}
+
+/** @param {Engine} $ */
+async function pollNotices($) {
+  const tower = await $.env.get('TOWER_URL')
+  if (polling || !tower) return
+  polling = true
+  // A hooks module has no console: a failure is posted to the session's log, where the tower and the user read it.
+  $.clock.every(NOTICE_POLL_MS, () => void takeNotice($, tower).catch((err) => forward($, 'tower.notice-failed', { message: String(err?.stack ?? err) })))
+}
 
 /** @param {Engine} $ @param {string} name @param {object} data */
 async function forward($, name, data) {
@@ -48,6 +114,7 @@ export function register(on) {
     await forward($, 'session.start', e)
     const result = await next(e)
     await forward($, 'tower.claude', await $.session.version())
+    await pollNotices($)
     return result
   })
   on('session.end', async ($, e, next) => {

@@ -4,10 +4,11 @@
   "name": "Codex",
   "summary": "The Codex CLI's TUI, the tower's third runtime: one session per worker in a real PTY, configured by -c overrides alone and read through hooks the tower declares and trusts per session.",
   "in": "tower",
-  "reviewed": "2026-12-17",
-  "refs": ["hub/src/shared/codex.ts#CODEX_TESTED", "hub/src/shared/launch-codex.ts", "hub/src/shared/launch-codex.ts#codexHookHash", "hub/src/codex.ts#codexModelsFact", "hub/src/shared/launch-codex.ts#skillsBlock", "hub/src/bridge/runtimes/codex.ts#normalizeCodex", "hub/src/bridge/runtimes/codex.ts#STATE", "hub/src/bridge/runtimes/codex-lines.ts#statedLine", "hub/src/bridge/runtimes/codex-asks.ts#codexAsks", "hub/src/bridge/runtimes/codex-asks.ts#readCodexDialog", "hub/src/bridge/status.ts#Ask", "hub/src/bridge/board.ts#DECLARED", "hub/src/config-check.ts#codexPlugins", "hub/scripts/runtime-check.codex.scenarios.ts", "hub/test/codex.test.ts"],
+  "reviewed": "2026-12-21",
+  "refs": ["hub/src/shared/codex.ts#CODEX_TESTED", "hub/src/shared/launch-codex.ts", "hub/src/shared/launch-codex.ts#viaAppServer", "hub/src/shared/launch-codex.ts#appServerLaunch", "hub/src/shared/codex.ts#runsAppServer", "hub/src/codex-session.ts#codexSession", "hub/src/codex-rpc.ts#connectCodex", "hub/src/shared/paths.ts#codexSocketPath", "hub/src/shared/launch-codex.ts#codexHookHash", "hub/src/codex.ts#codexModelsFact", "hub/src/shared/launch-codex.ts#skillsBlock", "hub/src/bridge/runtimes/codex.ts#normalizeCodex", "hub/src/bridge/runtimes/codex.ts#STATE", "hub/src/bridge/runtimes/codex-lines.ts#statedLines", "hub/src/bridge/runtimes/codex-asks.ts#codexAsks", "hub/src/bridge/runtimes/codex-asks.ts#readCodexDialog", "hub/src/bridge/asks.ts#otherPermission", "hub/src/bridge/asks.ts#pendingBeside", "hub/src/bridge/asks.ts#withFilesIn", "hub/src/bridge/runtimes/codex.ts#patchFiles", "hub/src/bridge/status.ts#Ask", "hub/src/bridge/board.ts#DECLARED", "hub/src/config-check.ts#codexPlugins", "hub/scripts/runtime-check.codex.scenarios.ts", "hub/test/codex.test.ts"],
   "links": [
-    { "to": "host-daemon", "verb": "posts to", "carries": "every hook event Codex raises, by the same curl command Claude's hooks use, on the hooks socket" }
+    { "to": "host-daemon", "verb": "posts to", "carries": "every hook event Codex raises, by the same curl command Claude's hooks use, on the hooks socket" },
+    { "to": "messaging-wakes", "verb": "takes", "carries": "the tower's notice, as a turn its wrapper starts on its app-server, under runtimes.codex.appServer" }
   ]
 }
 ---
@@ -33,6 +34,12 @@ conversation too. The overrides:
   "Hooks need review" screen; the runtime check says so.
 - **The session's folder**, trusted under its realpath for that session only (`projects={…}`), so Codex's folder
   trust screen never shows.
+- **No update check** (`check_for_update_on_startup=false`): when a newer release is out, Codex opens a dialog as
+  it starts, "Update now" highlighted (it runs `brew upgrade --cask codex` on a Homebrew install), and writes
+  `state=blocked:app=codex:kind=question:id=startup/update`, which no ask stands for, so the worker reads idle under
+  it. A prompt typed to it then, by the tower, the phone or the runtime check, is Enter on "Update now": the check's
+  `boot` scenario upgraded the user's Codex this way (0.178.0 to 0.179.0). The user updates Codex by hand, and the
+  runtime check tests each release it finds ([[new-codex-release]]).
 - **The question tool** (`--enable default_mode_request_user_input`), which Codex ships as under development, its
   startup warning silenced: without it the model asks in prose and no question is an ask.
 - **The brief and the skills**, as `developer_instructions`: the tower's brief, the worktree line, what contributors
@@ -43,6 +50,25 @@ conversation too. The overrides:
   The key replaces any `developer_instructions` of the user's own.
 - **The model**, `--model`, and its effort, `model_reasoning_effort`; the first prompt is the positional argument,
   after `--`. A resume runs `codex resume <thread>` with the same overrides.
+
+**Behind its own app-server** (config `runtimes.codex.appServer`, off by default). The session runs as
+`tower codex <socket> <n> <argv…>` ([`viaAppServer`](ref:hub/src/shared/launch-codex.ts#viaAppServer)), the
+command line above whole, its first `n` words the config's command. The wrapper
+([`codexSession`](ref:hub/src/codex-session.ts#codexSession)) splits it
+([`appServerLaunch`](ref:hub/src/shared/launch-codex.ts#appServerLaunch)): `codex app-server --listen unix://<socket>`
+gets every `-c`, `--enable` and `--disable`, so hooks, trust and brief apply to every turn the server runs (Codex
+files them as the session-flags layer the trust hashes against); the TUI gets `--remote` (`resume --remote <thread>`
+on a resume), the model, the prompt and any other flag; `--no-daemon` is dropped. The config's command starts both, so
+a wrapper of the user's own still runs. The socket is a cache under `<root>/cache/codex/`
+([`codexSocketPath`](ref:hub/src/shared/paths.ts#codexSocketPath)). The server, the TUI and the wrapper share the PTY's
+process group: the tower's kill, the kernel's hang-up after a hard kill of the wrapper, and the wrapper's end when the
+TUI exits all stop the server; the session ends as the TUI did (`signal: 1` on the tower's kill, as plain Codex). The
+host knows nothing of it. The tower marks the wrapper `TOWER_LAUNCHER`, which it passes to neither child, so the
+server and the TUI aren't counted as left running ([[leftover]]). Through the socket the wrapper gives the tower's
+notice ([[messaging-wakes]]). The header says which topology a session ran
+([`runsAppServer`](ref:hub/src/shared/codex.ts#runsAppServer)), and a resume composes again from the config, so
+a worker moves either way on its next resume. Codex labels the app-server experimental; on 0.179.0 `/exit` leaves
+"Disconnected… To reconnect, run: codex --remote unix://…" as the last screen, and a hard kill leaves no socket.
 
 The `tower` command comes from the PATH every runtime inherits (`npm link` at setup): Codex has no plugin to put the
 mod's `bin` on it. Codex's sandbox and approvals stay the user's: by default a worker asks before a command that
@@ -63,7 +89,11 @@ while it boots). A positional prompt starts the conversation as Codex boots. Its
 conversation a resume continues. `UserPromptSubmit` opens a turn. A sampling `PostModelRequest` gives the step and
 its model even when `token_usage` is null. That step leaves token totals and the last context reading unchanged.
 A compaction's request belongs to the compaction. `Stop` ends the turn with its final answer.
-`Interrupt` (Esc, or a denied permission) ends it idle, and the calls it cut off read abandoned in the Brief.
+`Interrupt` (Esc, or a denied permission) ends it idle, and the calls it cut off read abandoned in the Brief. A
+denial and Esc after an approval, while the approved call runs, raise the same hooks: `PermissionRequest`, the dialog
+shown and closed, `Interrupt`, and no `PostToolUse` ([`codex-interrupt`](ref:hub/test/fixtures/codex-interrupt.jsonl));
+only the screen's words differ. So an `Interrupt` is the user's stop only with no such call in flight
+([[runtime-normalizers]]).
 `PreCompact` and `PostCompact` bound a compaction, manual or
 automatic. The models a spawn can name are those `codex debug models` lists, logged as a fact as each session starts
 ([`codexModelsFact`](ref:hub/src/codex.ts#codexModelsFact)); with their context windows, a step's tokens give its
@@ -80,19 +110,49 @@ so the worker is `failed` until its next prompt. The failed attempt's hook holds
 writes no escape again: the worker is idle, and its Brief keeps the error on the turn that failed, read from the log of
 the session that ran it. The lines with this protocol's escapes are the only lines of a started
 session's output its facts read, found in the log's bytes without parsing any other
-([`statedLine`](ref:hub/src/bridge/runtimes/codex-lines.ts#statedLine)). Known limit: an escape cut across two of the
-terminal's reads is missed, and the worker reads as working until its next event. A prompt queued behind a
+([`statedLines`](ref:hub/src/bridge/runtimes/codex-lines.ts#statedLines)). An escape the terminal's reads cut across two
+output lines is read whole: a line whose output ends inside one, its opening begun and no terminator, gives that end
+to the next output line, which is read with it first. A prompt queued behind a
 request that fails for good joins its turn, which carries on and answers it, so nothing failed and Codex writes none.
 
-**Its asks.** Codex can settle a `PermissionRequest` automatically. Only `state=blocked` makes the latest
-check a permission the user must answer. A missed opening escape leaves the worker reading as working.
-The hook names no call and adds a `description` to the call's input:
+**Its asks.** Codex can settle a `PermissionRequest` automatically, with no dialog: its automatic review
+(`--approve-for-me`) settles the check itself. Checks are pending in the order their hooks came, as parallel calls
+can raise several, until each one's dialog shows, its call's `PostToolUse` answers it, or the turn ends. Only
+`state=blocked:app=codex:kind=permission` makes the oldest pending check a permission the user must answer; a
+question's blocked state (`kind=question`) is its call's own ask, and another dialog closing leaves the pending checks
+as they are. Known limit: a check the automatic review refuses raises no hook at all (no `PostToolUse`), and the turn
+goes on, so it stays pending until the turn ends. A permission dialog later in that turn would be labelled with the
+refused command. None was seen on 0.178.0: automatic review settled every later check in its turn, and a switch to
+asking by `/permissions`, which opens mid-turn, applies from the next turn. Answering a dialog by keys reads what it
+asks about ([`otherPermission`](ref:hub/src/bridge/asks.ts#otherPermission)), from the dialog's first title row (a
+command can draw another), and presses only for a command ask whose command the dialog draws whole, blank lines
+included. A command Codex cuts short (`[… N lines] ⌃a view all`, N not the lines left out) is refused `not_shown`:
+the lines it hides could tell a refused command from its retry. An edits dialog (`apply_patch` writing outside the
+folder: "Would you like to make the following edits?") draws a `Destination:` row per file the patch names, in its
+order: each file it adds, updates or deletes, and an update's `Move to:` after its own (seen on 0.179.0). A path too
+long for its row wraps onto the rows below, from the row under the label when the label's row can't hold it, at a
+space, which it drops, or inside a word; it is compared reading each row's end either way. A list too tall for the
+screen ends with the same `[… N lines]` marker. A relative path (`probe/x.txt`,
+`../lab/x.txt`) is drawn resolved against the worker's folder as Codex sees it, its realpath (`/private/tmp/…` on
+macOS), `.` and `..` read off the text (seen on 0.179.0, in a read-only sandbox, which asks before every edit). The ask
+carries the files its patch names (`files`, [`patchFiles`](ref:hub/src/bridge/runtimes/codex.ts#patchFiles)), and the
+board resolves the relative ones the same way ([`withFilesIn`](ref:hub/src/bridge/asks.ts#withFilesIn)) against the
+folder Codex's hook names as `cwd`, its realpath, which the call in flight keeps (`CallInFlight.folder`): no answer
+reads the disk. The verb presses only when the dialog draws them all, in order, each exactly; a list cut short is
+refused `not_shown`, and another list `mismatch`. A dialog names only files, so a stale check asking to edit the
+same files otherwise would read alike: while any other permission check is pending, an edits dialog is refused
+`mismatch` ([`pendingBeside`](ref:hub/src/bridge/asks.ts#pendingBeside)). Codex runs a turn's calls one at a time,
+raising the next check only once the last call ends (two parallel patches seen on 0.179.0), so in the default mode
+none is pending beside a dialog. Anything else is refused `mismatch`, naming what the dialog shows: another command,
+a command row it can't read, or an ask about something other than a command or edits.
+The hook names no call and adds to the call's input a `description` and, since 0.179.0, the `sandbox_permissions` it
+asks for (`require_escalated`), both dropped before it is matched with its call:
 the ask is keyed by the call's tool and input, tied to the call in flight with them (any of Codex's calls may ask, its
 sandbox deciding as it runs); a denial ends the turn. A question is the
 question tool's own call (`request_user_input`), its dialog up while the call runs. Codex shows one dialog at a time
 and writes `state=blocked` once it shows, after the hook that asks, and another state only once it closes: that
 other state answers the oldest ask that shows a dialog (`ask.closed`) as the user answers it, not as the allowed call
-ends, which can take minutes or never be reported. The call's `PostToolUse` answers it too, for an escape cut in two.
+ends, which can take minutes or never be reported. The call's `PostToolUse` answers it too, for a close never written.
 A queued question draws no dialog, so no state ends its ask. Both are answered by keys
 ([`codexAsks`](ref:hub/src/bridge/runtimes/codex-asks.ts#codexAsks), [[ask-by-keys]]): a permission's "Yes, proceed"
 or its "No", never its "don't ask again", which writes a rule into the user's own Codex config and stays the
@@ -111,7 +171,7 @@ turn ends. An ask that stops the loop (a permission) comes before it. Answering 
 the terminal raises no hook, so it reads as asked until the turn ends; one with no suggested answers, or scrolled, is
 answered in the terminal.
 
-**What it can't offer** ([`DECLARED`](ref:hub/src/bridge/board.ts#DECLARED)): no `watching` status; no rate limits; no messages between workers; no callsign in its TUI; no slash commands in the log (a worker starts on a skill by a sentence naming it); a model list that may
+**What it can't offer** ([`DECLARED`](ref:hub/src/bridge/board.ts#DECLARED)): no `watching` status; no rate limits; no SendMessage between sessions (`tower m` mail reaches it all the same); no callsign in its TUI; no slash commands in the log (a worker starts on a skill by a sentence naming it); a model list that may
 miss the user's own providers (`modelList`); the commentary between tool calls, only the final
 answer (`commentary`); who sent a prompt (`promptOrigin`); and subagents, not yet recorded (`subagents`). Codex names its thread itself, in its own store, which the tower doesn't read.
 `runtimes.codex.plugins` is refused by the config check ([`codexPlugins`](ref:hub/src/config-check.ts#codexPlugins)):
