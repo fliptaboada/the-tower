@@ -842,13 +842,17 @@ export function regions(deps) {
    * left when gone back to (its tab, scroll, pick, terminal), the least recently left closed past `CARDS_KEPT`; and the
    * renderer framed last, kept alive the same way (`RENDERERS_KEPT`).
    * Each is left with the args its location had last (`args`, followed as the location moves in place, a framed
-   * renderer's own hash), and is brought back only at those.
-   * @typedef {{ key: string, view: string, el: HTMLElement, hosted: Hosted, args?: string[] }} MainMount
+   * renderer's own hash), and is brought back only at those. A view mounted afresh arrives unseen (`arriving`) while the
+   * one left stays drawn, inert, until the new one's mount settles (mounted, failed or closed), so the pane never shows
+   * a view still empty; the one left is then kept or closed.
+   * @typedef {{ key: string, view: string, el: HTMLElement, hosted: Hosted, args?: string[], arriving?: boolean }} MainMount
    * @type {MainMount | undefined}
    */
   let open
   /** @type {MainMount[]} */
   let kept = []
+  /** The view left, still drawn while the one open arrives. @type {MainMount | undefined} */
+  let leaving
 
   /** @type {(key: string, pane: Pane) => void} */
   let pickMain = () => {}
@@ -867,17 +871,27 @@ export function regions(deps) {
   }
 
   /**
-   * Enters `location`: a worker kept is shown again, its open terminal focused as when it first opened, any other view
-   * mounted afresh; a subject that isn't there takes the page home.
+   * Enters `location`: the view still drawn as it is left, when the location returns to it before the next one settled,
+   * or a worker kept, is shown again, its open terminal focused as when it first opened; any other view is mounted
+   * afresh; a subject that isn't there takes the page home.
    * @param {Location} location
    */
   function enter(location) {
     const key = location.subject ?? 'board'
     main.dataset.subject = key
+    if (leaving && leaving.key === key && leaving.view === location.view && String(leaving.args) === String(location.args)) {
+      open = leaving
+      leaving = undefined
+      open.el.inert = false
+      open.hosted.update(/** @type {Subject} */ (subjectOf(key)))
+      regionsByHost.get(open.el)?.focusTerminal()
+      return
+    }
     const like = KEPT_BUDGET[location.view] ? kept.find((k) => k.key === key && k.view === location.view) : undefined
     const back = like && String(like.args) === String(location.args) ? like : undefined
     if (like && !back) (drop(like), (kept = kept.filter((k) => k !== like)))
     if (back) {
+      gave()
       kept = kept.filter((k) => k !== back)
       open = back
       reveal(back, true)
@@ -891,23 +905,52 @@ export function regions(deps) {
     main.append(el)
     if (!view?.module || !view.export) {
       el.dataset.view = location.view
+      gave()
       open = { key, view: location.view, el, hosted: /** @type {Hosted} */ (/** @type {unknown} */ ({ update: () => {}, visible: () => {}, show: () => false, close: () => {}, tab: () => undefined, terminal: () => undefined })) }
       return hosting.failed(el, location.view, 'nothing running declares it with a module')
     }
-    if (!subject) return (el.remove(), gone())
+    if (!subject) return (el.remove(), gave(), gone())
     /** @type {PaneScope | undefined} */
     const scope = view.id === WORKER ? { pane: () => ({ on: open?.key === key, pane: mainPane() }), pick: (pane) => pickMain(key, pane) } : undefined
     if (scope) scopes.set(el, scope)
     const hosted = hosting.mountView(view, el, subject, { scale: 'pane', options: layout()['board.main']?.options?.[view.id] ?? {}, ...(location.args && { args: location.args }) })
-    open = { key, view: view.id, el, hosted, ...(location.args && { args: location.args }) }
+    const arriving = leaving !== undefined
+    open = { key, view: view.id, el, hosted, ...(location.args && { args: location.args }), ...(arriving && { arriving }) }
+    if (!arriving) return
+    el.classList.add('arriving')
+    const mounted = open
+    void hosted.settled().then(() => {
+      if (!mounted.arriving) return
+      mounted.arriving = false
+      el.classList.remove('arriving')
+      gave()
+    })
   }
 
-  /** Leaves the view open: a worker is kept, hidden, any other closed. */
+  /** The view left while another arrived, kept or closed now that the one open is drawn, or never will be. */
+  function gave() {
+    const was = leaving
+    leaving = undefined
+    if (was) put(was)
+  }
+
+  /**
+   * Leaves the view open, which stays drawn, inert, until the next one is: one that was itself still arriving is put
+   * away at once, never having been seen, and the view left before it stays drawn.
+   */
   function leave() {
     const was = open
     open = undefined
     delete main.dataset.subject
     if (!was) return
+    if (was.arriving) return (was.arriving = false), was.el.classList.remove('arriving'), put(was)
+    gave()
+    leaving = was
+    was.el.inert = true
+  }
+
+  /** Puts away a view left: a worker or a framed renderer is kept, hidden, any other closed. @param {MainMount} was */
+  function put(was) {
     const budget = KEPT_BUDGET[was.view]
     if (!budget) return drop(was)
     reveal(was, false)

@@ -36,9 +36,12 @@ sentence of its JSDoc, which `tower types` writes into the declarations whole.
 | `ApiError` | `/lib/extension.js` | An error's shape, checked: its type is what the API answers, branch on `code`, show `message`. |
 | `APP_GROUP` | `/lib/keys.js` | The former Mac app command group, retained for clients of the original keymap. |
 | `archivedCard` | `/lib/cards.js` | A worker by id in the archives held, those being read again among them. |
+| `archivedWorker` | `/lib/cards.js` | The latest life of the worker `key` names (`workerKeyOf`) in the archives held. |
 | `archiveKey` | `/lib/cards.js` | What a renderer holding a floor's archive watches: the archive moved when this did. |
 | `ArchiveReads` | `/lib/cards.js` | The floors' archives a viewer reads, as held reads (`Reads` of `/lib/machine.js`): a slot per floor, named by its project, read at the floor's `archiveKey`. |
 | `archivesMoved` | `/lib/cards.js` | The archives held whose floor's archive moved since they were read, wanted again as `board` stands. |
+| `ArchiveSource` | `/lib/cards.js` | What a page reads past workers through: the floor's archive by project (`tower.archive`). |
+| `archivesSettled` | `/lib/cards.js` | Whether every floor's archive that holds workers was read, or failed to be, as `board` stands. |
 | `archiveWant` | `/lib/cards.js` | The read of a floor's archive as `board` stands. |
 | `ask` | `/lib/chrome.js` | Asks `text` (a question, then what it means after a blank line, as the shared asks are written) with `verb` on the button that goes ahead; answers whether it was pressed. |
 | `Ask` | `/lib/extension.js` | Something asking for the user, in the attention order beside the waits. |
@@ -63,7 +66,10 @@ sentence of its JSDoc, which `tower types` writes into the declarations whole.
 | `attentionOrder` | `/lib/cards.js` | Everything asking for you that a viewer heeds, in the order to go to them: the workers' waits, then the extensions' asks, the policies' offers among them. |
 | `backFrom` | `/lib/history.js` | What Back does from `entry`: steps back to the entry before it while the renderer added this one (a sheet's entry among them, so the sheet closes), and leaves for the renderer's home on the entry it opened on. |
 | `Badge` | `/lib/extension.js` | A word shown beside a subject: `href` a page it links to. |
+| `badgeCss` | `/lib/view.js` | An extension's `.badge` beside a subject, toned by an attention class (`.ready`, `.needs`, …), and a row of a subject's `.badges`: in `panelsCss`, and alone for a view or an element that draws badges and no panel. |
 | `badgeGlyphOf` | `/lib/layout.js` | The glyph a badge names, drawn with it in its ink; none when it names none. |
+| `badgeHtml` | `/lib/layout.js` | A badge as html (`badgeHtmlWith`, no attributes of its own). |
+| `badgeHtmlWith` | `/lib/layout.js` | A badge as html, with `attrs` among its attributes: a link when it has `href`, its glyph before its label when it names one, toned by its tone's class; `.badge` of `panelsCss` draws it. |
 | `badgesOf` | `/lib/layout.js` | The badges extensions show beside `subject`: on a card, each exemption a launch contributor gave its worker, so no limit is lifted unseen; then what folds add, most severe first (`rankedBadges`). |
 | `bare` | `/lib/modules.js` | Whether a module specifier is bare: no relative or absolute path and no address, so only an import map resolves it. |
 | `base` | `/lib/words.js` | A path's last part. |
@@ -144,6 +150,7 @@ sentence of its JSDoc, which `tower types` writes into the declarations whole.
 | `chordLabel` | `/lib/keys.js` | A chord as a Mac names it: `⌥↓`, `⌘B`, `Esc`. |
 | `chordProblem` | `/lib/keys.js` | What is wrong with `text` as a chord, `undefined` when it is one. |
 | `claimTab` | `/lib/browser-tab.js` | The tab the app holds for `key`, opened on `url` the first time: in `browserTabs` as soon as it answers. |
+| `clearCopyStatus` | `/lib/view.js` | Clears the inline clipboard result when its control changes context. |
 | `clientOf` | `/lib/client.js` | The extension client at `url`, or `without` when the tower serves no such file: another extension may provide the capability, and `/x/<cap>/` then serves its folder, which may hold no such file. |
 | `CLIPPED_LINES` | `/lib/diff.js` | The lines of what a permission writes shown until it is opened whole. |
 | `clockAt` | `/lib/words.js` | A moment on the wall clock: `22:00` today, `Sun 22:00` another day. |
@@ -171,6 +178,7 @@ sentence of its JSDoc, which `tower types` writes into the declarations whole.
 | `conversationSubject` | `/lib/board.js` | One of a card's conversations, handed with the card it is on and its floor. |
 | `copyTelling` | `/lib/view.js` | Puts `text` on the clipboard and toasts the outcome: `Copied <what>`, or why it wasn't. |
 | `copyText` | `/lib/view.js` | Puts `text` on the clipboard, settling when it is there and rejecting with what to do when the browser refuses. |
+| `copyWithStatus` | `/lib/view.js` | Copies text and briefly reports the result in an inline live region. |
 | `crewFoldsOf` | `/lib/board.js` | `crewFold` for every worker of `cards`, indexed once. |
 | `crewsOf` | `/lib/board.js` | Everyone under any worker of `cards` (`crewOf`), each worker's hires indexed once. |
 | `crewTreeIn` | `/lib/board.js` | A floor's crews as a renderer lists them: each worker on duty that reports to nobody on duty, however high, heads one, the heads in the viewer's `order` of worker keys (`workerKeyOf`, kept as `Viewer.crewsOrder`), those it doesn't name after, by first start; everyone under a head follows at its depth, on duty or not, by first start. |
@@ -194,7 +202,7 @@ sentence of its JSDoc, which `tower types` writes into the declarations whole.
 | `DiffLayout` | `/lib/changes.js` | How the Changes panel draws a file's diff: one column of lines, or the old side and the new side by side. |
 | `DiffLine` | `/lib/diff.js` | A line of a diff: the same in both texts, or in one alone. |
 | `discardAsk` | `/lib/cards.js` | What a discard asks before it runs: what it throws away, and that its tips are noted. |
-| `discardedLine` | `/lib/cards.js` | What a discard did, in a line: `discarded tower/x at a4cf18c: tips noted on x@2026-10-07-1530.md`, each record where it is now. |
+| `discardedLine` | `/lib/cards.js` | What was discarded and where its last commits were recorded. |
 | `DISMISS_ASK_TITLE` | `/lib/cards.js` | The tip of an ask's dismiss. |
 | `DISMISS_OFFER_TITLE` | `/lib/cards.js` | The tip of an offer's dismiss. |
 | `DISMISS_TITLE` | `/lib/cards.js` | The tip of a wait's dismiss. |
@@ -515,6 +523,8 @@ sentence of its JSDoc, which `tower types` writes into the declarations whole.
 | `PastCrew` | `/lib/cards.js` | A past worker and its crew, the workers under it, drawn after it and each the same way (`pastCrews`). |
 | `pastCrews` | `/lib/cards.js` | A floor's past workers (`pastOf`) by crew: each worker that reports to none of them heads one, its hires under it and their hires under them, in the order they were hired, as a crew on duty reads. |
 | `pastMatching` | `/lib/cards.js` | The past workers that match `words`, in their crews' order: a worker that doesn't match leaves its place to its crew, so a matching hire is drawn under the nearest worker it reports to, at any depth, that matches too. |
+| `PastReads` | `/lib/cards.js` | A page's reads of the floors' archives, where it finds the workers the board left out, one per source: the page, a worker's hover card and a view of the same page share what was read. |
+| `pastReadsOf` | `/lib/cards.js` | The past reads of `source` (`PastReads`), started on first use, shared by every client made from it. |
 | `pastSize` | `/lib/cards.js` | How many workers crews hold, every depth counted. |
 | `Pattern` | `/lib/capabilities.js` | A pattern's `id` is its file's name without `.md`; `story` is markdown. |
 | `Pick` | `/lib/palette.js` | What picking an entry does, for the renderer to carry out. |
@@ -525,6 +535,7 @@ sentence of its JSDoc, which `tower types` writes into the declarations whole.
 | `placedEntries` | `/lib/layout.js` | The entries a region that opens its views elsewhere (`Region.opens`) draws in place, and those behind its menu (decision `region-overflow`): the views it offers, the pinned first in their pinned order, then the rest in the region's order. |
 | `placeIn` | `/lib/history.js` | A renderer's place in history, over the window `win`. |
 | `placeOnOpen` | `/lib/chrome.js` | A popover that stands by `anchor()` each time it opens, hidden until it does. |
+| `placeParts` | `/lib/cards.js` | Where a worker works: its floor, then its branch in a worktree (`branch`, which holds `branchLine`) or its folder off the hub (`text`). |
 | `Placing` | `/lib/view.js` | Everything display reads to place a subject: the board, every view, the regions declared, the layout and the kit. |
 | `plain` | `/lib/words.js` | Markdown on one line: emphasis and code marks only get in the way. |
 | `playScore` | `/lib/settings.js` | A sound's score played on `audio`, each note fading out under a second after it starts. |
@@ -844,7 +855,7 @@ sentence of its JSDoc, which `tower types` writes into the declarations whole.
 | `when` | `/lib/words.js` | A moment in the viewer's locale: `Oct 6, 21:40`. |
 | `Where` | `/lib/modules.js` | Where a bundle failed, for the caller to name in its own words: the file by its id (null for the page's inline module) and the line, when esbuild says one. |
 | `whereLineOf` | `/lib/cards.js` | Where a worker works, short: its floor, then its branch in a worktree or its folder off the hub, and `pairLineOf`. |
-| `whereParts` | `/lib/cards.js` | Where a worker works, as the parts `whereLineOf` joins: its floor, then its branch in a worktree (`branch`, which holds `branchLine`) or its folder off the hub (`text`), and `pairLineOf`. |
+| `whereParts` | `/lib/cards.js` | Where a worker works, as the parts `whereLineOf` joins: `placeParts`, then `pairLineOf`, when known. |
 | `whyNot` | `/lib/cards.js` | Why a verb can't run now because a daemon it needs is down, as a sentence: a renderer draws the verb disabled with it in place of leaving it out. |
 | `wireAttach` | `/lib/view.js` | Runs the attach button `attachHtml` drew in `root`: the files picked go up through `upload`, its status saying so while they go, and each batch's paths to `take` as it is through. |
 | `wirePrefs` | `/lib/settings.js` | Every setting `prefSections` draws in `el`: a choice on its `valuechange`, a face on its combobox's `valuechange` as Enter or a pick chooses, never as its box is emptied (Enter on the empty box is the shipped face), a field once its text differs from what it held when it took focus or last set its pref, on Enter, on leaving it and on `change` (a size's steppers). |

@@ -44,12 +44,15 @@ export {
 } from '../shared/limits.ts'
 export {
   archivedCard,
+  /** @provisional */ archivedWorker,
   archiveKey,
   /** @provisional */ archivesMoved,
+  /** @provisional */ archivesSettled,
   archiveWant,
   pastCount,
   pastCrews,
   pastMatching,
+  /** @provisional */ pastReadsOf,
   pastSize,
   wordsOf,
 } from '../shared/past.ts'
@@ -131,6 +134,7 @@ export {
   branchLine,
   detailsOf,
   pairLineOf,
+  /** @provisional */ placeParts,
   resumesRow,
   shownHref,
   shownKey,
@@ -164,7 +168,9 @@ export type {
 } from '../shared/limits.ts'
 export type {
   ArchiveReads,
+  /** @provisional */ ArchiveSource,
   PastCrew,
+  /** @provisional */ PastReads,
 } from '../shared/past.ts'
 export type {
   Ring,

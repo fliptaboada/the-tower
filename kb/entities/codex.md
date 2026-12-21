@@ -177,6 +177,11 @@ answer (`commentary`); who sent a prompt (`promptOrigin`); and subagents, not ye
 `runtimes.codex.plugins` is refused by the config check ([`codexPlugins`](ref:hub/src/config-check.ts#codexPlugins)):
 a Codex plugin loads only once installed into the user's home.
 
+**Its file viewer.** In Codex 0.179 a click on a file link in the transcript opens a viewer pane beside it that holds
+the keyboard (`esc close · … · Tab link`) while the composer stays drawn, empty, and the status reads done: typed
+keys and pastes go to the viewer, which drops them. The tower doesn't read the pane; a prompt it types there is
+answered `not_taken`, since Codex logs no `UserPromptSubmit` ([[submit-at-prompt]]). Esc closes it.
+
 The recorded fixtures `test/fixtures/codex-*.jsonl`, with [their expectations](ref:hub/test/codex.test.ts), are the
 reference for what the bridge expects of it, and the runtime check's
 [scenarios](ref:hub/scripts/runtime-check.codex.scenarios.ts) record them again on a new release.

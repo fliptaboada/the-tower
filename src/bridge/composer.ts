@@ -15,6 +15,13 @@ export const AT_COMPOSER: ReadonlySet<Status> = new Set(['idle', 'working', 'wat
  */
 export const AT_PROMPT: ReadonlySet<Status> = new Set(['idle', 'watching', 'done', 'failed'])
 
+/**
+ * The origins in the facts fold (`facts.prompts`) of a prompt the composer submits: `composer` typed by the user, and
+ * `peer`, which is a worker's prompt typed through the tower (`tower.prompt`) and also a SendMessage another Claude
+ * session delivers. A notice an app-server or plugin starts a turn with is neither.
+ */
+export const TYPED_ORIGINS: ReadonlySet<string> = new Set(['composer', 'peer'])
+
 const ESC = '\x1b'
 const ENTER = '\r'
 const SHIFT_TAB = '\x1b[Z'

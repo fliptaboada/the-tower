@@ -1,5 +1,7 @@
 import type { Board, Card, Floor } from '../bridge/board.ts'
-import { type ReadEvent, type Reads, valueOf } from './reads.ts'
+import { workerKeyOf } from './crews.ts'
+import { type Listener, loop } from './loop.ts'
+import { heldHandlers, noReads, type ReadEvent, type Reads, reading, valueOf } from './reads.ts'
 
 /** A floor's past workers: the archive by crew, and the filter over it. */
 
@@ -74,6 +76,88 @@ export const archivedCard = (reads: ArchiveReads, id: string) =>
   Object.values(reads.held)
     .flatMap((h) => valueOf(h) ?? [])
     .find((c) => c.id === id)
+
+/** The latest life of the worker `key` names (`workerKeyOf`) in the archives held. @since 2.128 */
+export const archivedWorker = (reads: ArchiveReads, key: string) =>
+  Object.values(reads.held)
+    .flatMap((h) => valueOf(h) ?? [])
+    .filter((c) => workerKeyOf(c) === key)
+    .reduce<Card | undefined>((latest, c) => (latest && latest.startedAt >= c.startedAt ? latest : c), undefined)
+
+/** Whether every floor's archive that holds workers was read, or failed to be, as `board` stands. @since 2.128 */
+export const archivesSettled = (reads: ArchiveReads, board: Board) =>
+  board.floors.filter((f) => f.archived).every((f) => {
+    const h = reads.held[f.id]
+    return h !== undefined && h.t !== 'reading' && h.key === archiveKey(board, f)
+  })
+
+/** What a page reads past workers through: the floor's archive by project (`tower.archive`). */
+export type ArchiveSource = { archive(project: string): Promise<Card[]> }
+
+/**
+ * A page's reads of the floors' archives, where it finds the workers the board left out, one per source: the page, a
+ * worker's hover card and a view of the same page share what was read. Each archive is read again as its floor's
+ * `archiveKey` moves, holding its workers until that read lands. Its `draw` and `toast` effects reach whoever
+ * subscribed, as `Loop.subscribe` calls them.
+ * @since 2.128
+ */
+export type PastReads = {
+  state(): ArchiveReads
+  /** Reads `f`'s archive as `board` stands, unless it holds that read or is reading it; one that failed is read again. */
+  read(board: Board, f: Floor): void
+  /** Reads every floor's archive that holds workers as `board` stands, those that failed again, settling once none is being read. */
+  readAll(board: Board): Promise<void>
+  /** Wants every floor's archive that holds workers as `board` stands: one held, being read or failed at that key is left as it is. */
+  wantAll(board: Board): void
+  /** Reads again every archive held whose floor's archive moved since. */
+  fresh(board: Board): void
+  subscribe(listener: Listener<ReadEvent<Card[]>>): () => void
+}
+
+const pastBySource = new WeakMap<object, PastReads>()
+
+/** The object that holds `archive` itself: a client made from another with `Object.create` (a view's) shares its owner's. */
+const ownerOf = (source: ArchiveSource): object => (Object.hasOwn(source, 'archive') ? source : ownerOf(Object.getPrototypeOf(source)))
+
+/** The past reads of `source` (`PastReads`), started on first use, shared by every client made from it. @since 2.128 */
+export const pastReadsOf = (source: ArchiveSource): PastReads => {
+  const owner = ownerOf(source)
+  const known = pastBySource.get(owner)
+  if (known) return known
+  const archives = loop({
+    state: noReads<Card[]>(),
+    handlers: heldHandlers<Card[]>(),
+    execute: {
+      read: reading((project) => source.archive(project).catch((err: Error) => Promise.reject(new Error(`The archive of ${project} can't be read: ${err.message}`)))),
+      draw: () => {},
+      toast: () => {},
+    },
+  })
+  const want = (board: Board, f: Floor) => archives.dispatch(archiveWant(board, f))
+  const read = (board: Board, f: Floor) => {
+    const wanted = archiveWant(board, f)
+    const h = archives.state().held[f.id]
+    archives.dispatch(h?.t === 'failed' && h.key === wanted.key ? { ...wanted, type: 'refresh' } : wanted)
+  }
+  const withArchives = (board: Board) => board.floors.filter((f) => f.archived)
+  const past: PastReads = {
+    state: archives.state,
+    read,
+    async readAll(board) {
+      for (const f of withArchives(board)) read(board, f)
+      await archives.until((r) => archivesSettled(r, board))
+    },
+    wantAll(board) {
+      for (const f of withArchives(board)) want(board, f)
+    },
+    fresh(board) {
+      for (const want of archivesMoved(archives.state(), board)) archives.dispatch(want)
+    },
+    subscribe: archives.subscribe,
+  }
+  pastBySource.set(owner, past)
+  return past
+}
 
 /** A filter's words, lower-cased. */
 export const wordsOf = (query: string) => query.toLowerCase().split(/\s+/).filter(Boolean)

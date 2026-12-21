@@ -59,13 +59,17 @@
  *                                                   iframe sandboxed without allow-same-origin, loaded with `url` (its hash kept); `self` the
  *                                                   shelf entry it is ({ project, n }), left out for a renderer framed on its own (since 2.114);
  *                                                   `ui` this page's `select`, `home`, `shelf`, `go`, `display`, and `at`, the framed page's hash;
- *                                                   `stored(key)` called on each key it sets in tower.store; returns { close }
+ *                                                   `stored(key)` called on each key it sets in tower.store; returns { close,
+ *                                                   visible(on) }, `visible` telling the page whether its frame is shown (since 2.133)
  *   tower.prefs.get()                               the viewer's appearance (`Tower['prefs']`, /lib/client.js): scheme, ui, display and mono
  *                                                   faces, termSize, motion, contrast, waits, scale; on this page's root before it paints
  *   tower.prefs.set({ mono: 'Fira Code' })          change some of it, for every page of theirs, through the tower when framed
  *   tower.prefs.on((prefs) => …)                    called whenever it changes; returns unsubscribe
  *   tower.prefs.attributes()                        the root's attributes as html, for a document drawn in a frame without
  *                                                   tower.js: `<html ${tower.prefs.attributes()}>`
+ *   tower.visible() / tower.onVisible((visible) => …)   whether the page is shown: its document visible and, framed, its
+ *                                                   frame shown where the framing page put it, not kept hidden; `onVisible`
+ *                                                   is called whenever that changes, returns unsubscribe (since 2.133)
  *   tower.scheme() / tower.onScheme((scheme) => …)   the colour scheme drawn, 'light' or 'dark', the system's when the viewer
  *                                                   chose none; returns unsubscribe
  *   tower.onThemes(() => …)                         called once a change of this renderer's themes (the offered theme the config's
@@ -361,6 +365,8 @@
   /** @param {Response} res @returns {Promise<Blob>} */
   const blobOf = (res) => (res.ok ? res.blob() : answer(res))
 
+  /** How long a framed page has to answer `prove` after a load before the relay takes it for another document. */
+  const PROVE_MS = 1000
   /**
    * `bytes` random bytes as hex. `getRandomValues`, since `randomUUID` needs a secure context and a tower may be
    * reached by a host name over http.
@@ -566,6 +572,7 @@
       if (e.source !== window.parent) return
       /** @type {ToPage} */
       const msg = e.data
+      if (msg.t === 'prove') return send({ t: 'here', nonce: msg.nonce })
       if (msg.t === 'board') publish(msg, msg.self)
       if (msg.t === 'event') watchers.get(msg.id)?.(msg.data)
       if (msg.t === 'answer') {
@@ -670,10 +677,27 @@
       return JSON.parse(localStorage.getItem(PREFS_KEY) ?? '{}')
     } catch { return {} }
   }
+  /**
+   * Whether the page is shown: its document visible and, framed, the frame shown where the framing page put it, which
+   * the tower says with `visible` (a frame hidden in its page keeps its document visible).
+   */
+  let placed = true
+  const shown = () => placed && document.visibilityState === 'visible'
+  let wasShown = shown()
+  /** @type {Set<(visible: boolean) => void>} */
+  const visibleWatchers = new Set()
+  const announceVisible = () => {
+    const now = shown()
+    if (now === wasShown) return
+    wasShown = now
+    visibleWatchers.forEach((fn) => fn(now))
+  }
+  document.addEventListener('visibilitychange', announceVisible)
   if (framed) {
     addEventListener('message', (e) => {
       if (e.source !== window.parent) return
       if (e.data.t === 'prefs') applyPrefs(e.data.prefs)
+      if (e.data.t === 'visible') ((placed = e.data.visible), announceVisible())
     })
   } else {
     applyPrefs(kept())
@@ -849,8 +873,12 @@
   /**
    * A shelf page framed by this page, given the board and the API over `postMessage` (src/shared/shelf-page.ts). The
    * frame loads `url` with a token new to this relay, and the page sends it with every message: a document the frame
-   * navigates to never has it. Nothing is sent until the page says hello; a frame that loads without saying hello
-   * holds another document, and the relay pauses until one does. `self` is the entry the page is; `ui` moves this
+   * navigates to never has it. Nothing is sent until the page says hello. Each load of the frame pauses the relay and
+   * asks the frame, without the token, to prove itself (`prove`, with a nonce new to that load): the page echoes the
+   * nonce with its token (`here`) and the relay goes on, what it held for the page sent then, since WebKit fires `load` on
+   * a same-document hash change too. Only that echo proves the page: a document left can't echo a nonce sent after it
+   * went, however late its last words arrive. A frame that doesn't answer within `PROVE_MS` holds another document: its
+   * watches close and the relay ends until a page says hello. `self` is the entry the page is; `ui` moves this
    * page's own view (`select`, `home`, `shelf`); `stored` hears each key the page sets in `tower.store`.
    * @type {Tower['relay']}
    */
@@ -858,7 +886,12 @@
     const token = randomHex(16)
     let open = true
     let paired = false
-    let helloSinceLoad = false
+    /** Paused since the frame's last load, until the page there proves itself: what it would be sent, held. @type {ToPage[] | undefined} */
+    let held
+    /** The nonce the last load's `prove` carried, until the page echoes it. @type {string | undefined} */
+    let nonce
+    /** @type {ReturnType<typeof setTimeout> | undefined} */
+    let proving
     /** @type {Map<number, () => void>} */
     const watches = new Map()
     const closeWatches = () => {
@@ -866,7 +899,11 @@
       watches.clear()
     }
     /** @param {ToPage} msg */
-    const toPage = (msg) => open && paired && frame.contentWindow?.postMessage(msg, '*')
+    const toPage = (msg) => {
+      if (!open || !paired) return
+      if (!held) return frame.contentWindow?.postMessage(msg, '*')
+      if (msg.t !== 'board' && msg.t !== 'prefs' && msg.t !== 'visible') held.push(msg)
+    }
     const sendBoard = () => {
       if (!latest || !serving) return
       /** @type {{ t: 'board', v: typeof VERSION, served: Served, self: ShelfSelf | undefined }} */
@@ -874,6 +911,9 @@
       toPage(latest.error ? { ...msg, error: { code: latest.error.code, message: latest.error.message } } : { ...msg, board: latest.board })
     }
     const sendPrefs = () => toPage({ t: 'prefs', prefs })
+    /** Whether the frame is shown where this page put it, as `visible` last said. */
+    let placed = true
+    const sendPlaced = () => toPage({ t: 'visible', visible: placed })
     /** Where the page's remembered value is kept: one per shelf entry, else one per page framed. */
     const memoryKey = self ? `shelf-page:${self.project}/${self.n}` : `framed-page:${new URL(url, location.href).pathname}`
     /** @type {Record<string, (msg: any) => unknown>} */
@@ -893,8 +933,25 @@
       prefs: ({ prefs }) => api.setPrefs(prefs),
     }
     const onLoad = () => {
-      if (!helloSinceLoad) (paired = false, closeWatches())
-      helloSinceLoad = false
+      held = []
+      nonce = randomHex(8)
+      clearTimeout(proving)
+      proving = setTimeout(() => {
+        if (held) (closeWatches(), (held = undefined), (nonce = undefined), (paired = false))
+      }, PROVE_MS)
+      frame.contentWindow?.postMessage({ t: 'prove', nonce }, '*')
+    }
+    /** The page at the frame echoed the last load's nonce: what was held goes, then the prefs and the board. */
+    const proven = () => {
+      const was = held
+      if (!was) return
+      clearTimeout(proving)
+      held = undefined
+      nonce = undefined
+      for (const msg of was) toPage(msg)
+      sendPrefs()
+      sendPlaced()
+      sendBoard()
     }
     /** @param {MessageEvent} e */
     const onMessage = async (e) => {
@@ -902,7 +959,8 @@
       /** @type {PageMsg | undefined} */
       const msg = e.data
       if (msg?.token !== token) return
-      if (msg.t === 'hello') return ((paired = true), (helloSinceLoad = true), closeWatches(), sendPrefs(), sendBoard())
+      if (msg.t === 'hello') return (clearTimeout(proving), (held = undefined), (nonce = undefined), (paired = true), closeWatches(), sendPrefs(), sendPlaced(), sendBoard())
+      if (msg.t === 'here') return void (nonce !== undefined && msg.nonce === nonce && proven())
       if (!paired || msg.t === 'key' || msg.t === 'pick') return
       if (msg.t === 'tower') return towerVerbs[msg.verb]?.(msg)
       if (msg.t === 'remember') {
@@ -931,8 +989,14 @@
         open = false
         removeEventListener('message', onMessage)
         frame.removeEventListener('load', onLoad)
+        clearTimeout(proving)
         unsubscribe.forEach((fn) => fn())
         closeWatches()
+      },
+      visible(on) {
+        if (on === placed) return
+        placed = on
+        sendPlaced()
       },
     }
   }
@@ -996,6 +1060,11 @@
         return () => prefsWatchers.delete(fn)
       },
       attributes,
+    },
+    visible: shown,
+    onVisible(fn) {
+      visibleWatchers.add(fn)
+      return () => visibleWatchers.delete(fn)
     },
     scheme,
     onScheme(fn) {

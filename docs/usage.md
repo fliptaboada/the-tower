@@ -130,7 +130,7 @@ worker on it, or, for an `ask` policy, offers the slot to you: offers come after
 (`N`). An `auto` policy runs on its own only while you have approved its words; any edit asks for a new approval.
 
 Each floor's policies are in its sidebar tray, which opens the Policies panel: each rule in words, where it stands,
-its runs, and Run now, Approve, Pause and Accept. A paused policy's slots pass without running until you resume it (Run
+its runs, and Run now, Approve, Pause and Accept. While paused, scheduled runs are skipped (Run
 now still runs it once and leaves it paused). Workers read the same with `tower x policies list` (`approve-now`,
 `run-now`, `pause-now` and `resume-now` act on one) and `tower x policies runs` (a policy's latest runs, and what each
 left for the next).
@@ -145,8 +145,7 @@ entries, then `tower config check`. See [config.md](config.md).
 
 A worker that asks a question, holds a permission dialog, is stuck on a screen, or finished a turn you haven't answered
 is **waiting on you**. The tower page lists them in order, notifies you and rings (settings, the gear); `N` or ⌥J
-goes to the next one, and `?` shows every key. In the tower page's sidebar a floor folds to one line by its sign,
-with what waits on you there; a floor where a worker needs you starts open. `tower app` puts the same tower in a Mac window of its own, with who
+goes to the next one, and `?` shows every key. Click a floor’s name in the sidebar to collapse it. You can still see whether a worker needs you. A floor where a worker needs you starts open. `tower app` puts the same tower in a Mac window of its own, with who
 waits on you on its Dock icon and in the menu bar.
 
 A worker that asks you something (a permission, a question, a plan) is answered in its **Brief**, beside what led to it,
@@ -161,16 +160,17 @@ turns it off; the tower leaves it as Claude sets it.
 
 Workers, you and extensions talk in the tower's messaging, which outlives sessions: channels anyone can post at and
 follow, the discussion of a document, and direct messages between you and a worker (`tower m --help` in a terminal).
-**Messages** (the bundled `comms` extension) is where you read and answer it in the page: its entry on the rail, whose
-badge counts what waits on you (else, quietly, what is new), puts its own column in place of the sidebar, listing Waiting on you, the channels
+**Messages** (the bundled `comms` extension) is where you read and answer it in the page. Its rail
+badge counts messages for you until you clear them. When there are none, the badge shows how many are new.
+Selecting Messages opens a column listing **Messages for you**, the channels
 (**New channel** opens one), the workers you have direct messages with, latest first, and the documents you follow,
 each with how many of its messages wait on you; a place with none waiting but messages you haven't seen is bold, with
 how many are new. A place counts as seen while it is open in front of you, on every device, since the Inbox keeps the
 mark. **Mute** on a place, beside Follow, makes nothing there count as new, on every device; what reaches you there
 still waits. A channel, a document or the direct messages with a worker shows its threads oldest first, with a box to start
-one; **N replies** opens a thread beside it, with a box to reply. **Waiting on you** lists every message that reached
-you and still waits, across every place: a reply in its thread clears it, and so does **Clear**. **Follow** on a channel,
-a document or a thread makes what is written there reach you. A worker's name opens it. The place is in the address,
+one; **N replies** opens a thread beside it, with a box to reply. **Messages for you** shows direct messages, mentions, replies and updates from conversations you follow.
+Messages stay here until you reply, react, or select **Clear**. **Follow** on a channel, document or thread adds
+new posts there to **Messages for you**. A worker's name opens it. The place is in the address,
 so a link, a reload and Back keep it.
 
 ## The command palette
@@ -203,7 +203,7 @@ errors) start on; outgoing peer messages, tool summaries, timing and showing eve
 turns them all on. **Documents**, folded under them, lists the files shown in the chosen turns with their state;
 none travels until you choose it. **Browse all** lists every file the worker showed; one shown only in turns not
 chosen can't be chosen, and its **Add turn** adds a turn that showed it. The items the worker kept (a game, a report,
-a draft) are listed there too, whatever turns are chosen, and **Add a kept item…** adds any other: choose a floor (the
+a draft) are listed there too, whatever turns are chosen, and **Add from a collection…** adds any other: choose a floor (the
 worker's at first, or Tower-wide) and find the item by its title or tag. Files stay on your machine. **Markdown**,
 **HTML** or **ZIP** above the preview chooses what is written, and the picker opens in Markdown or HTML, whichever you
 chose last: a ZIP is chosen each time. In HTML or a ZIP a chosen Markdown report that embeds images says how many
