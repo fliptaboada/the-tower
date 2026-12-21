@@ -168,7 +168,9 @@ each with how many of its messages wait on you; a place with none waiting but me
 how many are new. A place counts as seen while it is open in front of you, on every device, since the Inbox keeps the
 mark. **Mute** on a place, beside Follow, makes nothing there count as new, on every device; what reaches you there
 still waits. A channel, a document or the direct messages with a worker shows its threads oldest first, with a box to start
-one; **N replies** opens a thread beside it, with a box to reply. **Messages for you** shows direct messages, mentions, replies and updates from conversations you follow.
+one; **N replies** opens a thread beside it, with a box to reply. A worker's avatar is its runtime's mark (Claude Code,
+Codex, opencode), a shell once its card is gone; resting the pointer on its name shows its card, with the model and
+effort it runs. **Messages for you** shows direct messages, mentions, replies and updates from conversations you follow.
 Messages stay here until you reply, react, or select **Clear**. **Follow** on a channel, document or thread adds
 new posts there to **Messages for you**. A worker's name opens it. The place is in the address,
 so a link, a reload and Back keep it.
