@@ -343,6 +343,13 @@
     outline: none;
   }
 
+  /* A short question: a column wide enough for a sentence and its buttons, as tall as what it asks. */
+  tower-dialog[size="fit"] [data-slot="dialog-content"] {
+    width: min(34rem, calc(100vw - 2 * var(--gutter)));
+    height: fit-content;
+    max-height: calc(100dvh - 2 * var(--gutter));
+  }
+
   tower-dialog [data-slot="dialog-title"] {
     display: block;
     margin: 0;
@@ -1228,7 +1235,7 @@
     display: flex;
     flex-direction: column;
     align-items: stretch;
-    width: var(--rail-w, 64px);
+    width: var(--rail-w, 78px);
     min-height: 0;
     padding: 0 var(--sp-2xs) var(--sp-m);
     box-sizing: border-box;
