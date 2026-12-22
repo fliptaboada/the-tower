@@ -4,7 +4,8 @@
  * `start` returns what the manifest declares (`mismatch`) and its folds what the running tower's board takes
  * (`fold-check.ts`); `tower extensions freeze <dir>` writes its `contract.json`.
  */
-import { readFileSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import type { Board } from './bridge/board.ts'
 import { contractOf, goneFrom, parseContract, readOne, rendererLayoutProblems, replacementProblem, type LoadProblem } from './bridge/extensions.ts'
@@ -70,7 +71,10 @@ const unsaid = (ran: RunResult, last: string | undefined): LoadProblem => {
 
 /** `start` run in a throwaway process, and its folds there on the board of the tower that runs, when one does: the verdict as problems. */
 const startProblems = async (dir: string, settings: unknown, running: Running | undefined): Promise<LoadProblem[]> => {
-  const ran = await runProcess([process.execPath, '--import', 'tsx', START_SCRIPT, dir, JSON.stringify(settings ?? null)], { cwd: REPO, timeoutMs: START_PROCESS_MS, ...(running && { stdin: JSON.stringify(running) }) })
+  const scratch = mkdtempSync(path.join(os.tmpdir(), 'tower-extension-check-'))
+  const ran = await runProcess([process.execPath, '--import', 'tsx', START_SCRIPT, dir, JSON.stringify(settings ?? null), scratch], { cwd: REPO, timeoutMs: START_PROCESS_MS, ...(running && { stdin: JSON.stringify(running) }) }).finally(() =>
+    rmSync(scratch, { recursive: true, force: true }),
+  )
   const line = ran.stdout.trim().split('\n').at(-1)
   if (ran.exit !== 0 || !line) return [unsaid(ran, line)]
   const verdict: StartVerdict = JSON.parse(line)
@@ -99,15 +103,17 @@ export const checkFolder = async (dir: string, config: Config, running: Running 
 
 /**
  * Writes the folder's `contract.json`: its capability's names at its major, its client modules' exports among them.
- * Refused while its manifest or a client module doesn't parse, or while the contract there holds names gone from it
- * at the same major.
+ * Refused while a link leads out of the folder, while its manifest or a client module doesn't parse, or while the
+ * contract there holds names gone from it at the same major.
  */
 export const freezeFolder = (dir: string): { file: string; names: number; major: number; provides: string } => {
+  const found = foundIn(path.basename(dir), false, dir)
+  if (found.escapes) throw new CliError(found.escapes.map((e) => `${e.key}: ${e.message}`).join('\n'), 'tower extensions check <dir> says each problem')
   const parsed = Manifest.safeParse(JSON.parse(readFileSync(path.join(dir, MANIFEST_FILE), 'utf8')))
   if (!parsed.success) throw new CliError(`${MANIFEST_FILE} doesn't parse: ${parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`, 'tower extensions check <dir> says each problem')
   const manifest = parsed.data
   const file = path.join(dir, CONTRACT_FILE)
-  const { contract: held, client } = foundIn(manifest.id, false, dir)
+  const { contract: held, client } = found
   const unreadable = Object.keys(client?.unreadable ?? {})
   if (unreadable.length) throw new CliError(`${unreadable.join(', ')} doesn't parse, so its exports can't be frozen`, 'tower extensions check <dir> says why')
   const before = held === undefined ? undefined : parseContract(held)

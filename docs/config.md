@@ -161,18 +161,17 @@ CLI, tested on 0.174.0 to 0.179.0), whose entries turn them on: a spawn of a run
 
 An extension is a folder holding `extension.json`, its manifest, and optionally the server module the manifest names,
 which the tower starts beside its own pieces. Bundled ones live in the checkout's `extensions/<id>/` and are on unless
-turned off; the config adds others by id. `tower extensions` lists each with its state and problems, `tower doctor`
+turned off, except one that ships off, which `tower extensions` lists as off until turned on; the config adds others by id. `tower extensions` lists each with its state and problems, `tower doctor`
 says what keeps one from starting, and `GET /schema` serves the manifest's JSON Schema as `extension`. An edit here is
-taken without a restart: an extension the edit leaves unchanged keeps running, and a changed one restarts with what
-depends on it. A code edit is not an edit here: a save in the folder of an extension the config adds restarts it with
-what depends on it, and `tower extensions restart <id>` does the same on request, for a bundled one too. A page already
-open imports its client modules again once it restarts
-([Extensions](extending/extensions.md#extensions)).
+taken without a restart: an extension the edit leaves unchanged keeps running, and one whose entry changed reads its
+folder again and restarts with what depends on it. A code edit is not an edit here, whatever else the config changes:
+`tower extensions restart <id>` takes it, restarting the extension with what depends on it, and until then `tower
+extensions` and the Extensions panel note that its folder changed on disk; a page already open imports its client modules again once it restarts.
 
 | Key | Takes | Unset |
 |---|---|---|
 | `path` | The absolute folder holding a new extension's `extension.json`, whose `id` must be the key. Read only for an id no bundled extension has. | required for a new id |
-| `off` | `true` turns it off everywhere: what requires its capability doesn't start. | `false` |
+| `off` | `true` turns it off everywhere: what requires its capability doesn't start. `false` turns on a bundled extension that ships off. | `false`, or `true` for a bundled extension that ships off |
 | `settings` | Its settings, parsed by its manifest's `settings` schema, defaults filled in; an extension without one takes none. The settings its schema marks with `x-settings` are also set from the settings dialog, which writes the system's value here; a floor's own is changed here alone. | its schema's defaults |
 | `guidance` | What it tells the workers, over its manifest's `guidance`: `brief` (one line, at most 200 characters, listed by `tower whoami`) and `full` (at most 4000, printed by `tower x <capability>`) replace the manifest's; `also` is added after the full text as "The user adds: …". Without a brief of its own or the manifest's, it is refused. | the manifest's |
 
@@ -260,6 +259,37 @@ add|clone|start|add-repo|remove-repo`.
 
 ```json
 "extensions": { "floors": { "settings": { "root": "/abs/path/to/code" } } }
+```
+
+### Registries
+
+The bundled extension `registries` ships off: `"extensions": { "registries": { "off": false } }` turns it on. A source
+is a git repo you trust, whose `extension.json` at its root or one folder deep is an entry; its version tags (`v1.2.0`
+or `1.2` for the whole repo, `<id>/v1.2.0` for one entry, pre-releases never) are what it offers, or a branch you name,
+each commit unreleased. `tower x registries add <url>` checks the URL and writes the source; the extension lists each
+source on the hourly tick once `check` has passed since its last check, records where its tags point, notes a release
+whose tag moved, and fetches what is new as a job. Git runs with no user or system config, no hooks or templates, no
+prompt, and only https, ssh and file transports. A source git may not be handed (a hand-written URL with credentials, say) is listed with why and never checked; `remove` takes it as listed. Its bare repos and review copies are in `cache/x/registries/`, safe to
+delete. `tower x registries review` hires a reviewer on an entry, restricted on its runtime to reading that entry and
+giving its verdict; only that reviewer or the user gives the verdict. `tower x registries install` puts a reviewed entry
+in place as a new, read-only folder under `installations/` and writes its `extensions.<id>.path`; `adopt` does the
+same for an id the config already names by a folder of its own (a copy of an example), rewriting only its path so its
+settings stay; `update`, `repair`,
+`rollback` and `uninstall` change it, each refused when the config changed since it was read. An entry with
+dependencies needs a `package-lock.json` resolving every package from the npm registry with an integrity hash, and is
+prepared with `npm ci --ignore-scripts --omit=dev` as a job. `sweep` removes the installed folders and review copies
+nothing uses.
+
+| Setting | Takes | Unset |
+|---|---|---|
+| `sources` | The sources, each `{ "t": "git", "url": "<https, ssh, user@host:path or file:/// URL>", "follow": "tags" }`, or `"follow": { "branch": "main" }`. `add` and `remove` write it. | none |
+| `check` | How long after a source's last check it is checked again: `30m`, `24h`; `null` checks only when asked. | `24h` |
+| `reviewer` | The reviewer's `runtime`, `model` (opencode's as `provider/model`) and `effort`. `opencode` and `codex` are an opt-in: your own rules there can loosen the reviewer's restriction (opencode's permissions; on Codex, the reviewer reaches the tower only through a rule in `~/.codex/rules` such as `prefix_rule(pattern=["tower", "x", "registries"], decision="allow")`, and any broader allow, `tower` or `node`, runs outside its sandbox too). Each verdict records the runtime that gave it. | the runtime's defaults, on `claude` |
+| `reviewFloor` | The floor a review is hired on when the caller isn't a worker on one and names none. | none: name `--project` |
+| `credentialHelper` | The one git credential helper used, for private https sources: a helper's name (`osxkeychain`) or the absolute path of a script, with no arguments and no `!` command, so the helper keeps the credential, never the config. | none |
+
+```json
+"extensions": { "registries": { "off": false, "settings": { "sources": [{ "t": "git", "url": "https://github.com/acme/tower-extensions", "follow": "tags" }] } } }
 ```
 
 A floor's own settings win per key (`projects.<id>.extensions.autotidy.settings`), and

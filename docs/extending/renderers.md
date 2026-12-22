@@ -19,10 +19,12 @@ writes, and the config adds the extension by its folder. `renderer` names the on
 ```
 
 - The manifest's `renderers` is described at `/schema`'s `extension.renderers` (`root`, `entry`, `settings`). Anything
-  below `root` is served, nothing above. A renderer is named by the extension's capability, `mine` or `mine.<name>`,
+  below `root` is served, nothing above, and no file a link takes outside the extension's folder
+  ([Extensions](extensions.md)). A renderer is named by the extension's capability, `mine` or `mine.<name>`,
   so one extension may ship several ([Contributing surfaces](extensions.md#contributing-surfaces)).
 - The config's `renderers` declares one too, with no extension: `{ "renderers": { "mine": { "root": "<absolute
-  folder>" } } }`. Under the name of an extension's renderer it overrides that renderer's fields, so
+  folder>" } } }`. Its files are served by their real path too: a link below `root` that leads outside it, to a
+  shared folder or a linked `node_modules`, answers `refused`; copy what it needs into `root`. Under the name of an extension's renderer it overrides that renderer's fields, so
   `renderers.mine.settings` in the config replaces the extension's.
 - `settings` is your renderer's own configuration, passed through unread; your page reads it with
   `await tower.renderer()`, which answers `{ name, root, entry, available, settings }` and what its `renderer.json`
@@ -82,7 +84,9 @@ A file that doesn't parse declares nothing, and the renderer serves all the same
 Copy [`examples/extensions/atrium/`](../../examples/extensions/atrium/), a renderer in a few small files of plain
 JavaScript with no build: the floors and their workers, live; a worker with its tabs, extensions' included, and its
 terminal; extensions' buttons in its header; the new-worker form; light, dark and themes; times, and a stale board
-said so. Its README says what each file does and what it leaves out.
+said so. Its README says what each file does and what it leaves out. `atrium` lives in the registry
+[tower-commons](https://github.com/RegiByte/tower-commons) as well and leaves the tower at the next major release
+([Moving the examples](../migrating-examples.md)).
 
 A renderer that hosts no view needs less. The least is a page that includes `/tower.js`:
 
@@ -228,7 +232,9 @@ extension.
 
 The bundled [`themes`](../../extensions/themes/README.md) extension offers two, `themes/aqua` and `themes/flamingo`.
 [`examples/extensions/harbor/`](../../examples/extensions/harbor/) is one to start from: a palette in both schemes and
-in more contrast, rounder corners, and headings in sentence case.
+in more contrast, rounder corners, and headings in sentence case. It lives in the registry
+[tower-commons](https://github.com/RegiByte/tower-commons) as well and leaves the tower at the next major release
+([Moving the examples](../migrating-examples.md)).
 
 - **Set tokens.** The palette (`--panel`, `--ink`, `--accent`…), the scales, and the character tokens
   ([Character](library.md#beside-the-library)) are what a theme is for: every renderer, view and element reads them,

@@ -14,7 +14,7 @@ import type { Restored } from './launch.ts'
  * changed meaning a renderer would misread; the release's notes say why. A changed meaning that leaves every renderer's
  * reading right moves the minor, such as a verb that now also clears what a read lists, which the read then lists less.
  */
-export const API_VERSION = '2.134'
+export const API_VERSION = '2.141'
 
 const id = z.string().min(1)
 
@@ -207,16 +207,20 @@ const CONFIG_WRITE =
 
 const messageNumber = z.number().int().positive()
 
+const messageRef = z.strictObject({ t: z.literal('message'), m: messageNumber, quote: z.string().optional() })
+const subjectRef = z.strictObject({ t: z.literal('subject'), id, quote: z.string().optional(), where: z.string().optional() })
+
 const refs = z
-  .array(
-    z.discriminatedUnion('t', [
-      z.strictObject({ t: z.literal('message'), m: messageNumber, quote: z.string().optional() }),
-      z.strictObject({ t: z.literal('subject'), id, quote: z.string().optional(), where: z.string().optional() }),
-      z.strictObject({ t: z.literal('link'), href: z.string().url() }),
-    ]),
-  )
+  .array(z.discriminatedUnion('t', [messageRef, subjectRef, z.strictObject({ t: z.literal('link'), href: z.string().url() })]))
   .optional()
   .describe('What the message points at, quoted or not: another message, a subject by its key, a link. A reference adds nobody to its audience.')
+
+const labelWord = z
+  .string()
+  .min(1)
+  .max(32)
+  .regex(/^\S(.*\S)?$/, 'A label is one line with no space at either end')
+  .describe('The label: a word or a short expression, up to 32 characters on one line, matched as written.')
 
 const carried = {
   text: z.string().min(1).describe('The words, as written: they never change. A mention in them, `@CALLSIGN`, `@user` or `@<worker key>` at the start of a word outside code and links, addresses that worker as `to` does, and one that names no worker, or several, refuses the write (since 2.117).'),
@@ -277,6 +281,35 @@ const MESSAGING_VERBS = {
   },
   'messaging/react': { input: z.strictObject({ m: messageNumber, emoji: z.string().min(1) }).describe("React to a message: a public symbol, which also clears it from the caller's own pending as an ack does, and from no one else's; taking it back clears nothing again. Since 2.123 a reaction clears, past ones included. @since 2.105"), reply: messageWritten },
   'messaging/unreact': { input: z.strictObject({ m: messageNumber, emoji: z.string().min(1) }).describe("Take the caller's reaction back. A message the reaction cleared from the caller's pending stays cleared. @since 2.105"), reply: messageWritten },
+  'messaging/label': {
+    input: z
+      .strictObject({
+        m: messageNumber,
+        word: labelWord,
+        ref: z
+          .discriminatedUnion('t', [
+            messageRef,
+            subjectRef,
+            z.strictObject({
+              t: z.literal('link'),
+              href: z
+                .string()
+                .url()
+                .refine((href) => ['http:', 'https:', 'mailto:'].includes(new URL(href).protocol), 'A label links to a web or mail address: http, https or mailto'),
+            }),
+          ])
+          .optional()
+          .describe('What the label points at: a web or mail address, a message or a subject by its key. Messages draws the label as a link to it.'),
+      })
+      .describe(
+        "Put a label on a message: a short word drawn on it, set by a worker, an extension or the user, pointing at a link, a message or a subject when `ref` names one. A word already on the message is replaced, its setter and ref with it. It reaches nobody, and clears the message from the caller's own pending as an ack does. @since 2.134",
+      ),
+    reply: messageWritten,
+  },
+  'messaging/unlabel': {
+    input: z.strictObject({ m: messageNumber, word: labelWord }).describe('Take a label off a message, whoever set it. Refused (`inactive`) when the message has no such label. @since 2.134'),
+    reply: messageWritten,
+  },
   'messaging/follow': {
     input: z.strictObject({ on: followTarget }).describe("Follow a home or a thread: every message there reaches the caller's worker until it unfollows or its assignment ends. Following again records the newer session. @since 2.106"),
     reply: followWritten,
@@ -727,9 +760,9 @@ const MESSAGING_QUERIES = {
     .object({
       after: z.coerce.number().int().nonnegative().default(0).describe('The cursor: facts after this number.'),
       limit: z.coerce.number().int().min(1).max(1000).default(500),
-      home: z.string().optional().describe('Only messages and reactions at homes starting with this.'),
+      home: z.string().optional().describe('Only messages, reactions and labels at homes starting with this.'),
     })
-    .describe("The log's facts in order, a message's and a reaction's with their thread's `root` and `home`. @since 2.105"),
+    .describe("The log's facts in order, a message's, a reaction's and a label's (since 2.134) with their thread's `root` and `home`. @since 2.105"),
   'messaging/channels': z.object({}).describe('Every channel, with its current name and description. @since 2.105'),
   'messaging/follows': z.object({ worker }).describe('What a worker follows, each with the session that followed it last. @since 2.106'),
   'messaging/followers': z.object({ on: followTarget }).describe('The workers following a home or a thread. @since 2.106'),
@@ -765,6 +798,27 @@ export const QUERIES = {
       project: id.optional().describe("Only this project's sessions."),
     })
     .describe("Stats over every session's log and what landed on each project's default branches: summaries, series, hours of the day and the weekly budget, per project and for all."),
+  'extensions/preview': z
+    .object({
+      id: z.string().min(1).describe("The candidate's id, the key its config entry would take: its manifest's `id`. A bundled extension's id is refused, since the config reads no `path` for it."),
+      path: z.string().min(1).describe('The absolute folder holding its `extension.json`, as `extensions.<id>.path` would name it.'),
+      entry: z
+        .string()
+        .default('{}')
+        .transform((text, ctx) => {
+          try {
+            return JSON.parse(text) as unknown
+          } catch {
+            ctx.addIssue({ code: 'custom', message: 'entry takes the rest of the config entry as JSON' })
+            return z.NEVER
+          }
+        })
+        .pipe(z.strictObject({ off: z.boolean().optional(), settings: z.record(z.string(), z.unknown()).optional(), guidance: z.looseObject({ brief: z.string().optional(), full: z.string().optional(), also: z.string().optional() }).optional() }))
+        .describe("The rest of its config entry, as JSON: `off`, `settings`, `guidance`, each laid over the entry the id has now, as `config/set` of its `path` keeps them; `{\"settings\":{}}` clears its settings. Nothing changes them when left out."),
+    })
+    .describe(
+      "What the config would make of one more extension, or of a new folder for one it has, resolved as the tower resolves the config and started nothing: the candidate's outcome (`accepted`, or `refused`, `skipped` or `off`) with the problems loading it would find, and each other extension whose outcome it would change. Reads every extension's folder as it is on disk now, and runs none of their code. @since 2.137",
+    ),
   landing: z
     .object({ project: id, branch: z.string().min(1).describe('A branch of a worktree or a kept branch, `carried` on the board.') })
     .describe(

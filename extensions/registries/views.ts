@@ -1,0 +1,145 @@
+/**
+ * What registries says of what it has seen: a catalog entry from an entry, its offered versions and its manifest, and
+ * `tower x registries list`'s text. Author text (titles, descriptions) is data: kept to one line, the characters a
+ * reader can't see escaped, and capped. Pure.
+ */
+import { lockedLine, type Dependencies, type InstalledView, type State } from './installs.ts'
+import type { PastVerdict } from './reviews.ts'
+import type { Notice, Offered, SourceView } from './seen.ts'
+import type { BadSource } from './sources.ts'
+import { unseenEscaped } from './pages.ts'
+import type { Entry } from './tree.ts'
+
+/** Where an entry's code runs or what it reaches, by the manifest keys that say so. */
+export type Place = 'tower' | 'browser' | 'runtimes' | 'context' | 'processes'
+
+/** The manifest keys that put code or text in each place. */
+const PLACES: Record<Place, string[]> = {
+  tower: ['server', 'folds', 'triggers', 'slots', 'around', 'answers', 'spawn'],
+  browser: ['client', 'commands', 'views', 'renderers', 'themes'],
+  runtimes: ['runtimes'],
+  context: ['skills', 'guidance', 'items'],
+  processes: ['checks'],
+}
+
+/** The places a manifest's keys reach: a policy item's `check` line runs as a command at its slots, a shelf entry opens in the browser. */
+export const touchesOf = (manifest: Record<string, unknown>): Place[] => {
+  const items = manifest.items as Record<string, unknown> | undefined
+  const extra: Partial<Record<Place, boolean>> = {
+    processes: typeof items === 'object' && items !== null && 'policies' in items,
+    browser: manifest.shelf !== undefined,
+  }
+  return (Object.keys(PLACES) as Place[]).filter((place) => extra[place] || PLACES[place].some((key) => manifest[key] !== undefined))
+}
+
+/** Author text as one line of at most `max` characters, control characters made spaces, the other characters a reader can't see escaped. */
+export const oneLine = (text: unknown, max: number): string | undefined => {
+  if (typeof text !== 'string') return undefined
+  const line = unseenEscaped(text.replace(/[\s\x00-\x1f\x7f-\x9f]+/g, ' ').trim())
+  return line.length > max ? `${line.slice(0, max - 1)}…` : line || undefined
+}
+
+/** A version as compared with another: `v1.2.0`, `1.2.0` and `1.2` are one. */
+export const bareVersion = (v: string): string => v.replace(/^v/, '').replace(/(\.0)+$/, '')
+
+/** Whether a tower at API `running` meets `required`: the same major, at its minor or newer. */
+export const meets = (running: string, required: string): boolean => {
+  const [rm, rn] = running.split('.').map(Number)
+  const [qm, qn] = required.split('.').map(Number)
+  return rm === qm && rn! >= qn!
+}
+
+export type CatalogEntry = {
+  dir: string
+  id?: string
+  invalid?: string
+  title?: string
+  description?: string
+  /** The manifest's own `version` at the newest offered version, shown beside the tag. */
+  manifestVersion?: string
+  /** The newest tag's version and the manifest's `version` disagree. */
+  versionMismatch?: true
+  requires?: string
+  compatible: boolean
+  touches: Place[]
+  versions: Offered[]
+  /** Every verdict given on this folder of the source, newest first, whatever content it judged. */
+  verdicts?: PastVerdict[]
+  /** The extension a registry act installed from this entry, with its state. */
+  installed?: { id: string; folder: string; content: string; state: State }
+}
+
+/** An entry of the catalog, from its newest offered version's manifest, with the verdicts its folder was given. */
+export const catalogEntryOf = (entry: Entry, versions: Offered[], manifest: Record<string, unknown> | undefined, api: string, verdicts: PastVerdict[]): CatalogEntry => {
+  const newest = versions[0]!
+  const requires = oneLine((manifest?.requires as { tower?: unknown } | undefined)?.tower, 20)
+  const manifestVersion = oneLine(manifest?.version, 40)
+  return {
+    dir: entry.dir,
+    ...(entry.id !== undefined && { id: entry.id }),
+    ...(entry.invalid !== undefined && { invalid: oneLine(entry.invalid, 300) ?? '' }),
+    ...(oneLine(manifest?.title, 80) && { title: oneLine(manifest?.title, 80) }),
+    ...(oneLine(manifest?.description, 300) && { description: oneLine(manifest?.description, 300) }),
+    ...(manifestVersion && { manifestVersion }),
+    ...(manifestVersion && !newest.unreleased && bareVersion(manifestVersion) !== bareVersion(newest.version) && { versionMismatch: true as const }),
+    ...(requires && { requires }),
+    compatible: entry.invalid === undefined && requires !== undefined && /^\d+\.\d+$/.test(requires) && meets(api, requires),
+    touches: manifest ? touchesOf(manifest) : [],
+    versions,
+    ...(verdicts.length && { verdicts }),
+  }
+}
+
+const ago = (at: number, now: number): string => {
+  const minutes = Math.round((now - at) / 60_000)
+  if (minutes < 1) return 'just now'
+  if (minutes < 60) return `${minutes} min ago`
+  const hours = Math.round(minutes / 60)
+  return hours < 48 ? `${hours} h ago` : `${Math.round(hours / 24)} days ago`
+}
+
+/** Text a source's author or git wrote, safe to print on one line. */
+const said = (text: string, max = 120): string => oneLine(text, max) ?? ''
+
+const noticeLine = (n: Notice): string => {
+  switch (n.t) {
+    case 'rewritten':
+      return `rewritten release: ${said(n.url)} ${said(n.ref)} ${n.commit ? `moved to ${n.commit.slice(0, 10)}` : 'was deleted'}${n.dirs.length ? `, changing ${n.dirs.map((d) => JSON.stringify(said(d))).join(', ')}` : ''}`
+    case 'moved':
+      return `moved: ${said(n.url)} ${said(n.ref)} now points at ${n.commit.slice(0, 10)}, with no entry's content changed`
+    case 'outdated':
+      return `outdated: ${said(n.id)} has ${said(n.offered.version)} on offer from ${said(n.url)}`
+    case 'source-removed':
+      return `source removed: ${said(n.id)} came from ${said(n.url)}, no longer a source`
+  }
+}
+
+/** An installed extension as `list` shows it: with what npm installed for it, when it has dependencies. */
+export type ListedInstall = InstalledView & { dependencies?: Dependencies }
+
+/** One installed extension's line and what can be done next. */
+const installedLines = (v: ListedInstall): string[] => [
+  `${said(v.id)}  ${v.state}  ${said(v.ref)} (${v.commit.slice(0, 10)}) from ${said(v.url)}${v.dir ? ` ${JSON.stringify(said(v.dir))}` : ''}`,
+  `  folder ${v.folder}; verdict ${v.standing ? `${v.standing.verdict} (review ${v.standing.review}${v.standing.runtime ? `, on ${v.standing.runtime}` : ''})` : 'none standing'}`,
+  ...(v.offered ? [`  on offer: ${said(v.offered.version)} (${v.offered.commit.slice(0, 10)})${v.update ? `, reviewed ${v.update.verdict} (review ${v.update.review}${v.update.runtime ? `, on ${v.update.runtime}` : ''})` : ', not reviewed'}`] : []),
+  ...(v.reviewing ? [`  reviewing: ${said(v.reviewing.callsign)} (review ${v.reviewing.review})`] : []),
+  ...(v.dependencies ? [`  dependencies, whose code no review read: ${v.dependencies.packages.map(({ at, ...l }) => said(lockedLine(at, l), 200)).join('; ') || 'none locked'}`] : []),
+]
+
+/** `tower x registries list`: each source, where it stands and its key, each source never checked and why, the installed extensions, then the notices. */
+export const listText = (sources: readonly SourceView[], invalid: readonly BadSource[], notices: readonly Notice[], now: number, installed: readonly ListedInstall[]): string => {
+  if (!sources.length && !invalid.length && !installed.length) return 'No sources. Add one: tower x registries add --url <git URL> [--branch <name>]\n'
+  const lines = sources.flatMap((s) => {
+    const follow = s.follow === 'tags' ? 'version tags' : `branch ${s.follow.branch} (unreleased)`
+    const health = !s.health ? 'not checked yet' : s.health.ok ? 'answers' : `${s.health.code}: ${said(s.health.message ?? '', 300)}`
+    return [
+      `${s.key}  ${s.url}`,
+      `  follows ${follow}; ${health}${s.checkedAt !== undefined ? `; checked ${ago(s.checkedAt, now)}` : ''}${s.fetching ? `; fetching (job ${s.fetching.job})` : ''}`,
+      ...(s.tip ? [`  last change: ${said(s.tip.ref)} → ${s.tip.commit?.slice(0, 10) ?? 'gone'}${s.tip.moved ? ' (moved)' : ''}`] : []),
+      `  catalog: tower x registries catalog ${s.key}`,
+    ]
+  })
+  const bad = invalid.flatMap((b) => [`invalid  ${said(b.url, 300)}`, `  never checked: ${said(b.problem, 300)}`, `  remove it: tower x registries remove '${said(b.url, 300)}'`])
+  const installs = installed.length ? ['', 'Installed:', ...installed.flatMap((v) => installedLines(v).map((l) => `  ${l}`))] : []
+  return `${[...lines, ...bad, ...installs, ...(notices.length ? ['', 'Notices:', ...notices.map((n) => `  ${noticeLine(n)}`)] : [])].join('\n')}\n`
+}

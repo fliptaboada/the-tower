@@ -51,8 +51,7 @@ lifecycle inside a renderer; the spine covers resources with one inside the proc
   connection state they hold; its halt closes every connection.
 - `core:extensions`: what the publisher and the server show of the extensions, the registry and the resources it
   covers, set after each reconcile, and what runs, which the dispatch calls. Each extension is a resource `x:<cap>` after the core's, memoized by a hash of what
-  it starts from, so a config edit, or a save in the folder of an extension the config adds, reconciles the system
-  (braided's `reconcileSystem`) and restarts only what changed.
+  it starts from, so a config edit reconciles the system (braided's `reconcileSystem`) and restarts only what changed.
 - `GET /extensions` answers every extension and the topology read from the resources' dependencies
   ([`topologyOf`](ref:hub/src/tower/extensions.ts#topologyOf)) with its Mermaid text ([[renderer-api-contract]]).
 

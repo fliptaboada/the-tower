@@ -721,7 +721,7 @@ sentence of its JSDoc, which `tower types` writes into the declarations whole.
 | `Start` | `/lib/extension.js` | The default export of an extension's server module. |
 | `StartCtx` | `/lib/extension.js` | What `start` gets: who it is, its settings, timers and a log the tower clears and closes at halt, the board, and the calls. |
 | `startedFrom` | `/lib/spawn.js` | A source as `spawn` and `spawn/unsent` take it: the subject and its version. |
-| `startedUrl` | `/lib/layout.js` | Where a client module of `cap` is imported from: its `commandUrl`, naming when the extension's running instance started (`startedAt`), so a restart, on request or by a save in its folder, gives the module a new address and an import of it the new code. |
+| `startedUrl` | `/lib/layout.js` | Where a client module of `cap` is imported from: its `commandUrl`, naming when the extension's running instance started (`startedAt`), so a restart gives the module a new address and an import of it the new code. |
 | `StateEffect` | `/lib/machine.js` | The machine's next state. |
 | `stateWith` | `/lib/history.js` | `state` holding `entry` as the tower's record, every other key of it kept. |
 | `Stats` | `/lib/stats.js` | The system's numbers over a span of time (`/stats`), by bucket, and by floor and session. |

@@ -6,8 +6,8 @@
   "in": "tower",
   "status": "accepted",
   "date": "2026-10-22",
-  "reviewed": "2026-12-21",
-  "refs": ["hub/src/bridge/launch.ts#startedFromFacts", "hub/extensions/drafts/server.ts", "hub/src/shared/settings-offered.ts#offeredSettings", "hub/src/shared/extensions.ts#Manifest", "hub/src/shared/extensions.ts#RESERVED", "hub/src/shared/extensions.ts#BUNDLED", "hub/src/shared/extensions.ts#LEGACY", "hub/src/shared/extensions.ts#streamFolder", "hub/src/shared/rate-limits.ts#RateLimitsReading", "hub/src/bridge/rate-limits.ts#readingStreams", "hub/src/shared/extensions.ts#StartCtx", "hub/src/shared/extensions.ts#CTX_SINCE", "hub/src/shared/extensions.ts#ExtensionView", "hub/src/shared/extensions.ts#Caller", "hub/src/shared/extensions.ts#qualifiedOf", "hub/src/shared/extensions.ts#tooDeep", "hub/src/bridge/extensions.ts#compileCalls", "hub/src/shared/api.ts#refusal", "hub/src/tower/calls.ts#extensionCalls", "hub/src/tower/dispatch.ts#call", "hub/src/tower/http.ts#callerOf", "hub/src/tower/http.ts#deprecate", "hub/src/tower/http.ts#read", "hub/src/tower/http.ts#route", "hub/src/bridge/extensions.ts#FILE_SERVED", "hub/src/bridge/extensions.ts#BYTES_SERVED", "hub/src/shared/extensions.ts#matchRead", "hub/test/fixtures/extensions/chime/extension.json", "hub/src/bridge/extensions.ts#resolve", "hub/src/bridge/extensions.ts#registry", "hub/src/bridge/stores.ts#offOn", "hub/src/extensions.ts#discover", "hub/src/tower/extensions.ts#runExtensions", "hub/src/tower/extensions.ts#startExtension", "hub/src/tower/extensions.ts#hashOf", "hub/src/tower/extensions.ts#extensions", "hub/src/config-check.ts#floorExtensions", "hub/src/shared/extension-words.ts", "hub/src/shared/extensions-panel.ts#extensionsPanelHtml", "hub/src/views/extensions.ts#mount", "hub/src/doctor.ts#extensionVerdicts", "hub/test/extensions.test.ts", "hub/test/fixtures/extensions/pulse/extension.json", "hub/docs/config.md", "hub/src/bridge/stores.ts#floorCollections", "hub/src/bridge/stores.ts#ownedRefusal", "hub/src/bridge/stores.ts#sessionFacts", "hub/src/tower/stores.ts#storesOf", "hub/src/system.ts#foldOn", "hub/src/bridge/folds.ts#foldBoard", "hub/src/bridge/folds.ts#checkPart", "hub/src/bridge/extensions.ts#compileFolds", "hub/src/tower/publisher.ts#boardOf", "hub/src/shared/subjects.ts", "hub/src/shared/media.ts#mediaTypeOf", "hub/src/shared/adds.ts#rankedActions", "hub/src/tower/http.ts#clientFile", "hub/src/extensions.ts#clientSource", "hub/src/extensions.ts#foundIn", "hub/extensions/drafts/extension.json", "hub/extensions/reviews/extension.json", "hub/src/bridge/checkouts.ts#checkoutState", "hub/test/extension-folders.test.ts", "hub/renderers/page/added.js", "hub/test/folds.test.ts", "hub/src/bridge/extensions.ts#chainOrder", "hub/src/bridge/extensions.ts#targetProblems", "hub/src/tower/chains.ts#chainCalls", "hub/src/tower/chains.ts#hookDeadline", "hub/test/chains.test.ts", "hub/src/shared/api.ts#HOOKS", "hub/src/shared/flows.ts#FLOWS", "hub/src/directory.ts#flowLines", "hub/src/shared/api.ts#COMPOSITES", "hub/test/fixtures/extensions/tally/extension.json", "hub/src/shared/slots.ts", "hub/src/slots.ts#extensionSlots", "hub/src/slots.ts#slotCaller", "hub/src/tower/triggers.ts#boardCaller", "hub/src/slots.ts#runSlots", "hub/src/bridge/triggers.ts#triggerBoards", "hub/src/tower/triggers.ts#runBoardTrigger", "hub/src/tower/publisher.ts#publisher", "hub/src/doctor.ts#checkVerdicts", "hub/src/run.ts#runProcess", "hub/src/fresh-imports.ts#importFresh", "hub/src/lent-modules.ts", "hub/examples/extensions/files/package.json", "hub/src/bridge/extensions.ts#mismatchOf", "hub/src/bridge/extensions.ts#contractOf", "hub/src/bridge/extensions.ts#replacementProblem", "hub/src/extension-check.ts#checkFolder", "hub/src/extension-check.ts#freezeFolder", "hub/src/extension-start.ts", "hub/src/shared/launches.ts#CORE_FLAGS", "hub/src/shared/launches.ts#spawnRequest", "hub/src/bridge/launch.ts#mergeParts", "hub/src/bridge/launch.ts#placeable", "hub/src/bridge/launch.ts#forkFacts", "hub/src/bridge/extensions.ts#compileFields", "hub/src/tower/dispatch.ts#contribute", "hub/src/tower/dispatch.ts#spawnFields", "hub/src/tower/dispatch.ts#gate", "hub/src/bridge/board.ts#absentAdds", "hub/src/shared/spawn-form.ts#formFields", "hub/test/launch.test.ts", "hub/test/fixtures/extensions/roles/extension.json", "hub/src/directory.ts#extensionCallLines", "hub/src/bridge/extensions.ts#projectedFold", "hub/examples/extensions/tabline/extension.json", "hub/src/bridge/extensions.ts#guidanceOf", "hub/src/directory.ts#guidanceLines", "hub/src/config-check.ts#guidanceProblems", "hub/src/bridge/extensions.ts#rendererLayoutProblems", "hub/src/bridge/extensions.ts#withRendererLayouts", "hub/examples/extensions/", "hub/src/shared/extensions.ts#ADDS", "hub/src/shared/extensions.ts#LaunchParts", "hub/src/shared/extensions.ts#LegacyEntry", "hub/src/tower/dispatch.ts#tidyProject", "hub/src/tower/dispatch.ts#discardWorktree", "hub/src/bridge/launch.ts#spawnOnly", "hub/src/bridge/launch.ts#withFields", "hub/src/tower/extensions.ts#watchedOf", "hub/src/tower/extension-watch.ts#watchFolders", "hub/src/tower/extension-watch.ts#isCode", "hub/src/shared/adds.ts#startedUrl", "hub/src/tower/publisher.ts#boardNow", "hub/src/extensions.ts#filesIn"]
+  "reviewed": "2026-12-22",
+  "refs": ["hub/src/bridge/launch.ts#startedFromFacts", "hub/extensions/drafts/server.ts", "hub/src/shared/settings-offered.ts#offeredSettings", "hub/src/shared/extensions.ts#Manifest", "hub/src/shared/extensions.ts#RESERVED", "hub/src/shared/extensions.ts#BUNDLED", "hub/src/shared/extensions.ts#LEGACY", "hub/src/shared/extensions.ts#streamFolder", "hub/src/shared/rate-limits.ts#RateLimitsReading", "hub/src/bridge/rate-limits.ts#readingStreams", "hub/src/shared/extensions.ts#StartCtx", "hub/src/shared/extensions.ts#CTX_SINCE", "hub/src/shared/extensions.ts#ExtensionView", "hub/src/shared/extensions.ts#Caller", "hub/src/shared/extensions.ts#qualifiedOf", "hub/src/shared/extensions.ts#tooDeep", "hub/src/bridge/extensions.ts#compileCalls", "hub/src/shared/api.ts#refusal", "hub/src/tower/calls.ts#extensionCalls", "hub/src/tower/dispatch.ts#call", "hub/src/tower/http.ts#callerOf", "hub/src/tower/http.ts#deprecate", "hub/src/tower/http.ts#read", "hub/src/tower/http.ts#route", "hub/src/bridge/extensions.ts#FILE_SERVED", "hub/src/bridge/extensions.ts#BYTES_SERVED", "hub/src/shared/extensions.ts#matchRead", "hub/test/fixtures/extensions/chime/extension.json", "hub/src/bridge/extensions.ts#resolve", "hub/src/bridge/extensions.ts#registry", "hub/src/bridge/stores.ts#offOn", "hub/src/extensions.ts#discover", "hub/src/tower/extensions.ts#runExtensions", "hub/src/tower/extensions.ts#startExtension", "hub/src/tower/extensions.ts#hashOf", "hub/src/tower/extensions.ts#readsOf", "hub/src/shared/extension-words.ts#onDiskLine", "hub/src/tower/extensions.ts#extensions", "hub/src/config-check.ts#floorExtensions", "hub/src/shared/extension-words.ts", "hub/src/shared/extensions-panel.ts#extensionsPanelHtml", "hub/src/views/extensions.ts#mount", "hub/src/doctor.ts#extensionVerdicts", "hub/test/extensions.test.ts", "hub/test/fixtures/extensions/pulse/extension.json", "hub/docs/config.md", "hub/src/bridge/stores.ts#floorCollections", "hub/src/bridge/stores.ts#ownedRefusal", "hub/src/bridge/stores.ts#sessionFacts", "hub/src/tower/stores.ts#storesOf", "hub/src/system.ts#foldOn", "hub/src/bridge/folds.ts#foldBoard", "hub/src/bridge/folds.ts#checkPart", "hub/src/bridge/extensions.ts#compileFolds", "hub/src/tower/publisher.ts#boardOf", "hub/src/tower/publisher.ts#boardNow", "hub/src/shared/adds.ts#startedUrl", "hub/src/shared/subjects.ts", "hub/src/shared/media.ts#mediaTypeOf", "hub/src/shared/adds.ts#rankedActions", "hub/src/tower/http.ts#clientFile", "hub/src/extensions.ts#clientSource", "hub/src/extensions.ts#foundIn", "hub/src/inside.ts#escapesIn", "hub/src/inside.ts#inside", "hub/src/bridge/extensions.ts#escapeProblems", "hub/src/tower/http.ts#servedFile", "hub/src/collections.ts#itemText", "hub/extensions/drafts/extension.json", "hub/extensions/reviews/extension.json", "hub/src/bridge/checkouts.ts#checkoutState", "hub/test/extension-folders.test.ts", "hub/renderers/page/added.js", "hub/test/folds.test.ts", "hub/src/bridge/extensions.ts#chainOrder", "hub/src/bridge/extensions.ts#targetProblems", "hub/src/tower/chains.ts#chainCalls", "hub/src/tower/chains.ts#hookDeadline", "hub/test/chains.test.ts", "hub/src/shared/api.ts#HOOKS", "hub/src/shared/flows.ts#FLOWS", "hub/src/directory.ts#flowLines", "hub/src/shared/api.ts#COMPOSITES", "hub/test/fixtures/extensions/tally/extension.json", "hub/src/shared/slots.ts", "hub/src/slots.ts#extensionSlots", "hub/src/slots.ts#slotCaller", "hub/src/tower/triggers.ts#boardCaller", "hub/src/slots.ts#runSlots", "hub/src/bridge/triggers.ts#triggerBoards", "hub/src/tower/triggers.ts#runBoardTrigger", "hub/src/tower/publisher.ts#publisher", "hub/src/doctor.ts#checkVerdicts", "hub/src/run.ts#runProcess", "hub/src/fresh-imports.ts#importFresh", "hub/src/lent-modules.ts", "hub/examples/extensions/files/package.json", "hub/src/bridge/extensions.ts#mismatchOf", "hub/src/bridge/extensions.ts#contractOf", "hub/src/bridge/extensions.ts#replacementProblem", "hub/src/extension-check.ts#checkFolder", "hub/src/extension-check.ts#freezeFolder", "hub/src/extension-start.ts", "hub/src/shared/paths.ts#extensionCachePath", "hub/src/shared/launches.ts#CORE_FLAGS", "hub/src/shared/launches.ts#spawnRequest", "hub/src/bridge/launch.ts#mergeParts", "hub/src/bridge/launch.ts#placeable", "hub/src/bridge/launch.ts#forkFacts", "hub/src/bridge/extensions.ts#compileFields", "hub/src/tower/dispatch.ts#contribute", "hub/src/tower/dispatch.ts#spawnFields", "hub/src/tower/dispatch.ts#gate", "hub/src/bridge/board.ts#absentAdds", "hub/src/shared/spawn-form.ts#formFields", "hub/test/launch.test.ts", "hub/test/fixtures/extensions/roles/extension.json", "hub/src/directory.ts#extensionCallLines", "hub/src/bridge/extensions.ts#projectedFold", "hub/examples/extensions/tabline/extension.json", "hub/src/bridge/extensions.ts#guidanceOf", "hub/src/directory.ts#guidanceLines", "hub/src/config-check.ts#guidanceProblems", "hub/src/bridge/extensions.ts#rendererLayoutProblems", "hub/src/bridge/extensions.ts#withRendererLayouts", "hub/examples/extensions/", "hub/docs/migrating-examples.md", "hub/src/extensions.ts#folderStamp", "hub/src/shared/extensions.ts#ADDS", "hub/src/shared/extensions.ts#LaunchParts", "hub/src/shared/extensions.ts#LegacyEntry", "hub/src/tower/dispatch.ts#tidyProject", "hub/src/tower/dispatch.ts#discardWorktree", "hub/src/bridge/launch.ts#spawnOnly", "hub/src/bridge/launch.ts#withFields"]
 }
 ---
 **Problem.** Users want features of their own that a renderer can't hold: work the tower does on its own, data it keeps
@@ -48,6 +48,9 @@ extension can't be enters the core, in the order [[renderer-is-disposable]] give
   acts once it ships, changing the system or the user's work unasked, arrives at a major. A view that draws, and sends
   only on the user's press, doesn't act: `chat`, once an example to copy, arrived bundled at a minor. Nor does writing
   only to its own stream: `inbox` writes its marks' baseline on its first start, and arrived at a minor ([[inbox]]).
+  Nor does one that ships off ([`OFF_UNTIL_ON`](ref:hub/src/shared/extensions.ts#OFF_UNTIL_ON), [[registries]] the first): it stays off until
+  the config's `extensions.<id>.off` is `false`, so it acts only once the user turns it on, and `ExtensionView.offUntilOn`
+  lets the board, the panel and `tower extensions` say "off until turned on" rather than an inverted `off`.
 - **One version for renderers and extensions.** The core is the capability `tower` at `API_VERSION`, and
   `requires.tower` is mandatory. `requires.X: "M.m"` is met at major M, minor m or newer.
 - **Resolve, then start.** [`discover`](ref:hub/src/extensions.ts#discover) reads the checkout's `extensions/<id>/`
@@ -64,13 +67,31 @@ extension can't be enters the core, in the order [[renderer-is-disposable]] give
   ([`offeredSettings`](ref:hub/src/shared/settings-offered.ts#offeredSettings), on the board as `offeredSettings`),
   written to the system's value from there; an unmarked one never is, and a mark on an object or an array, or naming
   no tab, refuses the extension with the fix ([[viewer-prefs]]).
+- **Its files stay inside its folder.** Its manifest, its `contract.json` and every path the manifest names (its
+  `client`, `skills`, `items`, renderer roots, theme files and Claude plugin folder, `.` included) are followed by
+  their real path as the folder is found, and each link that leads outside the folder, at any depth, is an `invalid`
+  problem at the key that names it, refusing the extension before anything else is read
+  ([`foundIn`](ref:hub/src/extensions.ts#foundIn), [`escapesIn`](ref:hub/src/inside.ts#escapesIn),
+  [`escapeProblems`](ref:hub/src/bridge/extensions.ts#escapeProblems)): the tower serves those files over HTTP and
+  hands them to workers, so a folder installed from someone else never reaches the user's other files. A link that
+  stays inside keeps working, and one that leads nowhere (gone, a loop, through a file) is no escape and costs
+  nothing. A folder can change under a running extension, so each file is checked again against the extension's
+  folder where it is used: a client, renderer, theme or item file as it is served answers `refused`
+  ([`inside`](ref:hub/src/inside.ts#inside), [`servedFile`](ref:hub/src/tower/http.ts#servedFile)), while a renderer
+  root the config sets outside the extension's folder is the user's and measured against itself; an item's text, read
+  by folds, titles and `ctx.collections`, is never read through such a link, a `read` problem of the contributing
+  extension ([`itemText`](ref:hub/src/collections.ts#itemText)); skills or a plugin folder a link leads out of are
+  given to no session, a `launch` problem of the extension ([`extensions`](ref:hub/src/tower/extensions.ts#extensions));
+  and `tower extensions freeze` refuses such a folder.
 - **Resources beside the core.** Each accepted extension is a braided resource `x:<cap>` after `core:config`,
   `core:system`, `core:publisher`, `core:dispatch`, `core:http` and `core:extensions` and its requires' providers, its
   wants' optional ([[spine]]). Its start imports the server module afresh for its hash
   ([`importFresh`](ref:hub/src/fresh-imports.ts#importFresh): the folder's graph whole, its modules tsx loads as
   CommonJS included), builds ctx
   ([`StartCtx`](ref:hub/src/shared/extensions.ts#StartCtx): who it is, its settings and a floor's, whether it is on
-  there, timers, a log, a signal, the board, and its calls), and fails past 10 s; its halt calls the extension's, then
+  there, timers, a log, a signal, the board, its calls, and two folders of the system root the core names and doesn't
+  make: `installationsDir`, the installations every extension shares, and `cacheDir`, `cache/x/<cap>/`, its own
+  cache, so the durable and the disposable are never mistaken for each other, [[system-root]]), and fails past 10 s; its halt calls the extension's, then
   clears the timers and aborts the signal ([`startExtension`](ref:hub/src/tower/extensions.ts#startExtension)). A
   failed start fails that extension alone and skips what requires it.
 - **Verbs and reads, by qualified name.** A manifest's `verbs` (`input`, `reply`, `scope`, `words`, `deprecated`,
@@ -140,27 +161,35 @@ extension can't be enters the core, in the order [[renderer-is-disposable]] give
   it restarts nothing; the manifest's is, as the manifest's text.
 - **Reconciled on config change.** [`runExtensions`](ref:hub/src/tower/extensions.ts#runExtensions) resolves again
   when the config changes and hands braided's `reconcileSystem` the next resources, each memoized by a
-  [hash](ref:hub/src/tower/extensions.ts#hashOf) of its id, manifest text, settings, each of its folder's files with
-  its size and modification time ([`filesIn`](ref:hub/src/extensions.ts#filesIn)), its dependencies and its restarts
-  on request: what the edit leaves unchanged keeps running, a changed one restarts with its dependents, its state
-  `restarting` and its calls `unavailable` meanwhile, and the board is published again. `extension/restart` (`tower
-  extensions restart <id>`) counts one more restart into the extension's hash, so its resource is new. A code edit
-  restarts it too: the tower watches the folder of each extension the config adds
-  ([`watchedOf`](ref:hub/src/tower/extensions.ts#watchedOf), [`watchFolders`](ref:hub/src/tower/extension-watch.ts#watchFolders)),
-  one @parcel/watcher subscription each ([[parcel-watcher]]), and a save there, debounced and less dot files and
-  `node_modules` ([`isCode`](ref:hub/src/tower/extension-watch.ts#isCode)), reads the folders again: the changed
-  files give a new hash, while a folder a restart on request already read hashes as it did and restarts nothing more.
-  The watch is the shell's edge; it hands the reconcile no event, only the cue to read. A bundled extension isn't watched: it changes with the
-  tower's checkout, whose core only a tower restart loads, so a pull that changed it would run its new code against
-  the old core; `tower extensions restart` still restarts one. A save that breaks the extension is its problem on the
-  board, as any start's is, and the save that mends it restarts it again. An extension that writes into its own folder
-  restarts itself, so what it writes belongs in its store, a collection or a dot file. The new start gives the board entry a new
-  `startedAt`, which the view host uses in each module URL, so an open view redraws
-  with the new code. Node never evicts a
+  [hash](ref:hub/src/tower/extensions.ts#hashOf) of its id, folder, its folder's stamp and manifest text as read,
+  settings, its dependencies and its restarts on request: what the edit leaves unchanged keeps running, a changed one restarts with its dependents, and
+  the board is published again. Node never evicts a
   module, so each start imports its server module under `?v=<hash>`, and a resolve hook carries that version to every
   module it imports inside its folder, `node_modules` aside ([`importFresh`](ref:hub/src/fresh-imports.ts#importFresh)):
   the folder's whole graph loads again, what lies outside it stays one instance, and each old graph stays in memory
   until the tower restarts.
+- **Code loads only on an explicit act.** Each extension is resolved as it was read
+  ([`readsOf`](ref:hub/src/tower/extensions.ts#readsOf)) until its own config entry (`extensions.<id>`) changes or
+  `extension/restart` (`tower extensions restart <id>`) has the next reconcile read it again; the tower's start reads
+  every folder. What it was read as outlives a while refused (a dependency turned off and on, a conflict), so it comes
+  back as it was, and one whose start failed keeps what it failed with; only one that hasn't been started since it was
+  read is read again at each reconcile, nothing of it being loaded, and carries no notice. An entry the stamp can't
+  read (a link to itself, no access) is stamped by its error's code, so one broken entry never fails a read, a
+  `GET /extensions` or the 3-second check. So a file changed in the folder, an editor's save or a `git pull`, is not loaded by an unrelated config
+  edit, a reload of another extension or a dependency's restart: someone chose to load it, the moment "no update
+  without review" attaches to, and a path switched to a new folder is such a moment. The read's stamp
+  ([`folderStamp`](ref:hub/src/extensions.ts#folderStamp), a digest of each file's path, size and modification time)
+  is in the hash, which is also the server module's import version, so reading a changed folder is always a new
+  import and reading an unchanged one never is. A restart's re-read is queued with the reconciles, so one under way
+  can't undo it. `extension/restart` also counts one more restart into the extension's hash, so its resource is new
+  and braided restarts it with its dependents, its state `restarting` and its calls `unavailable` meanwhile. What is
+  loaded is what runs in the tower's process and which items it contributes: the files served to pages, the items'
+  text and the skills read at launch come from the folder as it is. The new start gives the board entry a new
+  `startedAt`, which every renderer's module addresses name ([`startedUrl`](ref:hub/src/shared/adds.ts#startedUrl),
+  [[ui-model]]), so an open page imports the views and commands again and redraws. A folder changed since it was read is derived:
+  `ExtensionView.changedOnDisk`, the stamp now against the stamp at the read, computed at each `GET /extensions` and
+  for the board every few seconds (`ON_DISK_CHECK_MS`), and said as information with the command that loads it
+  ([`onDiskLine`](ref:hub/src/shared/extension-words.ts#onDiskLine)).
 - **What server code imports.** `/lib/<module>.js` is the same line in server code and a client: a resolve hook maps
   the prefix to `src/lib/` ([`lent-modules.ts`](ref:hub/src/lent-modules.ts)), and an unknown module fails at
   import, listing the library's ([[library]]). A folder copied anywhere loads, with the core's instance shared, and a
@@ -176,8 +205,9 @@ extension can't be enters the core, in the order [[renderer-is-disposable]] give
 - **Seen everywhere.** The [`registry`](ref:hub/src/bridge/extensions.ts#registry), derived from what was resolved
   and how each start went, is the one reference the mechanism adds, held by `core:extensions`
   ([`extensions`](ref:hub/src/tower/extensions.ts#extensions)) and recomputed after each reconcile. It is
-  `board.extensions` ([`ExtensionView`](ref:hub/src/shared/extensions.ts#ExtensionView), bundled first, then by id),
-  `GET /extensions` with braided's topology, `tower extensions`, and `tower doctor`'s lines, each with a fix
+  `board.extensions` ([`ExtensionView`](ref:hub/src/shared/extensions.ts#ExtensionView), bundled first, then by id,
+  each with the `path` of the folder it is read from, so a fold can tie an extension to where it was put without
+  reading the config), `GET /extensions` with braided's topology, `tower extensions`, and `tower doctor`'s lines, each with a fix
   ([`extensionVerdicts`](ref:hub/src/doctor.ts#extensionVerdicts)). Renderers draw it with the library's Extensions
   panel ([`extensionsPanelHtml`](ref:hub/src/shared/extensions-panel.ts#extensionsPanelHtml), `/lib/extensions-panel.js`):
   every extension broken first, its state, version, where it is off, its brief, what it declares and each problem
@@ -342,7 +372,7 @@ extension can't be enters the core, in the order [[renderer-is-disposable]] give
   answers, so the job's owner is the capability ([[jobs-own-daemon]]).
 - **The author's loop and the contract file.** `tower extensions check <dir>`
   ([`checkFolder`](ref:hub/src/extension-check.ts#checkFolder)) reads a folder as the tower would, resolves it
-  against the running tower's registry, and starts it in a throwaway process with a ctx that reaches nothing to report
+  against the running tower's registry, and starts it in a throwaway process with a ctx that reaches nothing (its folders in a scratch root the check makes and removes, a killed start included) to report
   `mismatch`, then runs its folds there on the running tower's board through `foldBoard`
   ([`foldProblems`](ref:hub/src/fold-check.ts#foldProblems)), what it requires and wants standing in with the parts the
   board holds: a part the tower would refuse is an error, a throw a warning, since the empty ctx and stores may be its
@@ -358,6 +388,18 @@ extension can't be enters the core, in the order [[renderer-is-disposable]] give
   ([`replacementProblem`](ref:hub/src/bridge/extensions.ts#replacementProblem)). Every bundled extension and every
   example under `examples/extensions/` is loaded by `npm test` as `check` reads it
   ([`extension-folders.test.ts`](ref:hub/test/extension-folders.test.ts)).
+- **The inert check.** `GET /extensions/preview?id&path&entry`
+  ([`previewIn`](ref:hub/src/extensions.ts#previewIn), [`previewOf`](ref:hub/src/bridge/extensions.ts#previewOf))
+  answers what the config would make of one more extension, or of a new folder for one it has, with nothing started:
+  the candidate's entry is laid over the one its id has (a new folder keeps its `off` and `settings`, as `config/set`
+  of its `path` would), every folder is read from disk as a reconcile reads it, the config resolved with and without
+  the candidate by the pure `resolve`, and the reply is the candidate's outcome (`accepted`, or the state it would be in) with its load problems,
+  and each other extension whose outcome it would change, with the state it is in without it. `check` starts the folder
+  in a throwaway process to find `mismatch`; the preview runs no extension's code, so a caller that may not run a
+  folder's code yet, such as an installer before the user agrees, still learns whether it would load and what it would
+  take down. It says only what `resolve` says: a bundled extension's id is refused, since the config never replaces
+  its folder, and a declared client or renderer folder that is missing is no problem of the preview's, so an installer
+  checks the folders it wrote itself.
 - **Launch.** A manifest's `spawn.fields` each take a value's `schema`, `words`, `form` (drawn on every spawn form
   unless `false`) and `options.from`, a path into its own floor part where its floor fold's `x` declares an array
   ([`compileFields`](ref:hub/src/bridge/extensions.ts#compileFields)); `plugins` is keyed by a runtime the tower knows.
@@ -440,13 +482,9 @@ extension can't be enters the core, in the order [[renderer-is-disposable]] give
 - *A version for extensions apart from the API's*: it would move at nearly every API major anyway.
 - *Stores and names keyed by id*: a replacement would start empty and answer under another name.
 - *Starting extensions straight in braided*: one bad manifest (a cycle, a missing dependency) would stop the tower.
-- *Nothing watching the folder*: rejected first because every save restarts a live extension and its dependents. But
-  each edit then waited for a command, and a page kept the old client code until it reloaded; a save is the author's
-  own act, and the restart costs what `extension/restart` already did.
-- *Watching the bundled folders too*: a pull that changes one restarts it on a core that predates it.
-- *Keeping the last good instance running when a save breaks it*: braided halts the old instance before starting the
-  new one, so keeping it means a second runner beside the reconcile; the problem on the board and the next save
-  that mends it cost less.
+- *Restarting on file change*: every save restarts a live extension and its dependents.
+- *Reading every folder at each reconcile*: a `git pull` in an extension's folder was loaded at the next config edit
+  of any kind, with no one choosing it, so an update had no moment of its own to review.
 - *`ctx.call` reaching any capability*: an undeclared dependency would escape ordering, version checks and the
   `skipped` closure.
 - *A caller that becomes the extension inside its handler*: a worker could launder a call past a guard through any
@@ -478,5 +516,8 @@ extension can't be enters the core, in the order [[renderer-is-disposable]] give
   the second puts every extension's text in every session.
 
 **Impact.** The core holds the mechanism and what extensions stand on; drafts, policies, quota, reviews, autotidy,
-floors, guides, pins, session exports, Messages, the phone and Tower 3D are bundled extensions, and `examples/extensions/` holds folders to copy. Every addition to the manifest or ctx
+floors, guides, pins, session exports, Messages, the phone and Tower 3D are bundled extensions, and `examples/extensions/` holds folders to copy. The examples
+but `tower-design` (the tower's own design rules, which CI reads) also live in the first registry, tower-commons, and
+leave the tower at the next major release; `docs/migrating-examples.md` moves a config that names one by path to
+the registry's copy with `registries/adopt`, keeping its settings. Every addition to the manifest or ctx
 is an API minor, recorded by `x-since` and `CTX_SINCE`. No host change.

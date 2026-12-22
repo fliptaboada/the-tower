@@ -3,23 +3,45 @@
 An extension is a folder holding `extension.json`, its manifest, and optionally the server module it names, whose
 default export is `start(ctx)`. The config adds one by its absolute folder ([config.md](../config.md#extensions)); the
 tower reads every manifest before any code runs, refuses what can't load, starts the rest beside its own pieces, and
-restarts one when its config entry changes.
+restarts one when its config entry changes. `tower extensions` and `GET /extensions` say how each stands.
 
-The author's loop is to save. The tower watches the folder of each extension the config adds, and a save there (dot
-files and `node_modules` aside) reads the folder again and restarts the extension with what depends on it. It imports
-its server module and every module it imports inside the folder afresh (its `node_modules` aside); meanwhile its calls
-answer `unavailable` and its state is `restarting`. Every renderer then imports its views and commands from their new
-address and redraws the open views ([Views](views.md#views)), with no command and no page reload. A save that
-breaks it (a manifest that doesn't parse, a `start` that throws) says so on the board as its problem, as any start
-does, and the next save that mends it brings it back. `tower extensions restart <id>` (`extension/restart`) does the
-same on request, for a bundled extension too: those change with the tower's checkout and aren't watched, since a pull
-that changes them changes the core they stand on, which only a tower restart loads. An extension that writes into
-its own folder restarts itself: what it writes belongs in its store, a collection or a dot file. `tower extensions`
-and `GET /extensions` say how each stands.
+An extension's folder is read, its manifest and server module with it, at three moments and no others: when the tower
+starts, when the extension's own config entry (`extensions.<id>`: its `path`, `off`, `settings` or `guidance`) changes,
+and when `tower extensions restart <id>` (`extension/restart`) reloads it. A reload restarts the extension with what
+depends on it, importing its server module and every module it imports inside the folder afresh (its `node_modules`
+aside); meanwhile its calls answer `unavailable` and its state is `restarting`. An edit to another extension, to any
+other config key or a reload of another extension leaves it running what it was read as, and so does a while refused,
+such as a dependency turned off and on: it comes back as it was read. A dependent restarted with what it depends on
+keeps the code it had, and one whose start failed keeps what it failed with. Only an extension that hasn't been
+started since the tower read it, one refused or off from the start, is read again at each config edit, since nothing
+of it is loaded, and it carries no `changedOnDisk`. So files that change in the folder, by your editor or a `git
+pull`, run only once someone reloads it: while they wait, `changedOnDisk` on its entry says so, as information, with
+the command that loads them. `tower extensions` checks the folder when asked, and the board, so the Extensions panel,
+within a few seconds. A file added, removed, renamed or rewritten counts as a change. Bundled extensions move with the
+tower's checkout, and the tower's restart reads them. Developing one, the loop is: edit, then `tower extensions
+restart <id>`.
+
+What the tower reads at those moments is what runs in its process, and which items it contributes. Everything else
+comes from the folder as it is, at each use: the files it serves to pages (`client`, `views`, `commands`, `renderers`)
+at a page's next load, and the modules of its views and commands in an open page once it restarts
+([Views](views.md#views)), the text of its contributed `items` (a role prompt, a guide, a policy and its `check` line)
+whenever one is read, its shelf pages when opened, and its `skills` and Claude plugins at each session's launch. A
+folder that must not change under a running tower is a new folder per version, its path switched in the config.
+
+Everything the tower serves or reads of an extension stays inside its folder: its manifest and `contract.json`, and
+every path the manifest names (`client`, `skills`, `items`, renderer roots, theme files, a Claude plugin folder). A
+link in them that stays inside works; one that leads outside the folder refuses the extension, naming the link, where
+it leads and the key that names it. One added while the extension runs is said as it is met: its file answers
+`refused`, and its skills or plugin are given to no session.
 
 To start from a working one, copy a folder of [`examples/extensions/`](../../examples/extensions/) and add it to the
 config by its path. `npm test` loads every example as `tower extensions check` does, so each works with the tower it
-ships with.
+ships with. The examples other than `tower-design` now live in the registry
+[tower-commons](https://github.com/RegiByte/tower-commons) as well, and leave the tower at the next major release: copy
+from there, and see [Moving the examples](../migrating-examples.md) if your config names one by its path in the
+checkout. To learn whether a folder would load before adding it, without running any of its code,
+`GET /extensions/preview?id=<id>&path=<folder>` resolves the config with it added (`entry`, the rest of its config
+entry as JSON, laid over the entry its id has now) and answers its state and problems, and each extension already there whose state it would change.
 
 ```json
 {
@@ -205,6 +227,16 @@ them, read-only. A `reduce`'s `step` gets the state frozen and returns a new one
 before that fact, and an item whose `parse` throws is held with `parsed` undefined until it changes, each said in the
 tower's log.
 
+**Folders.** Two folders of the system root are named on the ctx (since 2.139), and the tower makes
+neither: create one before writing to it. `ctx.cacheDir`, `<root>/cache/x/<cap>/`, is the extension's own cache: what
+it fetched or computed to skip doing it again. The user may delete it at any time, so nothing in it may be the only copy
+of anything. It outlives every version of the extension and passes to whatever replaces its capability, so key what
+you keep there by the code or format that made it: a new version must not read an old one's shape. `ctx.installationsDir`, `<root>/installations/`, is shared by every extension: the installations, the
+fourth kind of stored state beside the config, the logs and the collections. Each is a version of an extension a
+registry put in place, a folder written once, never edited, and removed when nothing names it. It is not a cache: the
+tower loads it as it is, and its source may be gone. `tower extensions check` gives its throwaway start both folders inside a
+scratch root of its own.
+
 **Writable facts** put a value on a card with no server code. A fact that declares `writable` has a door,
 `POST /<cap>/facts/<name> { session?, value }`, which logs the value as the fact on the session through the host.
 `value` holds to the fact's schema, or is `null`; `writable` names who may write it: `user`, a caller with no
@@ -376,8 +408,9 @@ described at `/schema`'s `extension.<key>`:
 | `themes` | `renderers.<name>.theme` | Offered to that renderer as `<provides>/<name>` while the extension is accepted ([Write a theme](renderers.md#write-a-theme)). |
 
 Each contributed thing carries `from`, the capability it came from: a renderer in `GET /renderers`, a shelf entry
-and an item on the board. The extension's folder is read when the tower resolves its extensions, so an edit there
-shows once it restarts, on a save or `tower extensions restart <id>`, as code does. Turning the capability off on a floor
+and an item on the board. Which items an extension contributes is read when it is loaded, so an item added or removed
+shows after `tower extensions restart <id>`, as code does; an item's text is read in place, so an edit to it shows at
+once. Turning the capability off on a floor
 (`projects.<p>.capabilities.<cap>.off`) hides its shelf entries and items there; its renderers are the tower's, on no
 floor. `tower config check` checks each contributed shelf entry on each floor, at `extensions.<id>.shelf[<n>]`.
 
