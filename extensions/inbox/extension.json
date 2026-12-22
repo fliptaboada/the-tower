@@ -1,6 +1,6 @@
 {
   "id": "inbox",
-  "version": "1.6",
+  "version": "1.7",
   "title": "Inbox",
   "description": "See worker questions, messages and recent work.",
   "requires": {
@@ -550,10 +550,11 @@
           },
           "items": {
             "type": "array",
-            "description": "The Inbox but the extensions' asks (board.asks), which `inboxOf` in /x/inbox/inbox.js adds: what needs the user first, then what is new, newest first, but what a worker gone home `retentionDays` ago left, unless pinned (the worker, or the document it showed). `t`: ask, failed, stranded, answer (`unread` of its `turns`), shown, note (the newest, `n`, by `author`). `subject`: the subject opening it shows. `key`: what `done` takes.",
+            "description": "The Inbox but the extensions' asks (board.asks), which `inboxOf` in /x/inbox/inbox.js adds: what needs the user first, then what is new, newest first, but what a worker gone home `retentionDays` ago left, unless pinned (the worker, or the document it showed). `t`: ask, failed, stranded, answer (`unread` of its `turns`), shown, note (the newest, `n`, by `author`). `subject`: the subject opening it shows. `key`: what `done` takes. `id`: the key again, so a changed item reaches pages alone, not the whole list.",
             "items": {
               "type": "object",
               "required": [
+                "id",
                 "t",
                 "key",
                 "at",
@@ -569,6 +570,9 @@
                     "shown",
                     "note"
                   ]
+                },
+                "id": {
+                  "type": "string"
                 },
                 "key": {
                   "type": "string"

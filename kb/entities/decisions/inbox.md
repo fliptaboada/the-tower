@@ -98,8 +98,9 @@ kinds of state.
   `failed`, key the wait's), then `stranded` workers on duty, then news newest first: `answer` (unread turns, left out
   while the worker waits on the user, key `answer:<worker>@<turns>`), `shown` (shown after its worker was last seen),
   `note` (a live thread's newest note by anyone but `board.user.name`, key `note:<thread>#<n>`, so a newer note is a
-  new item). Each item has `t`, `key`, `at` and `subject`, the subject opening it shows. A card fold gives
-  `card.x.inbox.unread`.
+  new item). Each item has `t`, `key`, `at` and `subject`, the subject opening it shows. The fold adds
+  each item's key as its `id`, so `/board/changes` names the items that changed and not the whole list, which holds
+  over a thousand on a busy tower. A card fold gives `card.x.inbox.unread`.
 - **The extensions' asks** (`board.asks`) are built beside the folds, so no board fold sees them:
   [`inboxOf`](ref:hub/extensions/inbox/client/inbox.ts#inboxOf) in `/x/inbox/inbox.js` adds them after the waits, as
   `offer` items. They leave by their own actions or `until`, so `done` refuses them.

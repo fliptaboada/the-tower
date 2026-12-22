@@ -97,7 +97,8 @@ const start: Start = (ctx) => {
       card: (card: Card, { own }: FoldCtx): Part => ({ x: { unread: unreadOf(own.streams[MARKS] as Marks, card) } }),
       board: (board: Board, { own, cards, now, settings }: FoldCtx): Part => {
         const marks = own.streams[MARKS] as Marks
-        return { x: { items: itemsOf(board, marks, forgottenOn(board, cards(), now, settings)), ...(marks.homes && { homes: marks.homes }) } }
+        const items = itemsOf(board, marks, forgottenOn(board, cards(), now, settings)).map((item) => ({ id: item.key, ...item }))
+        return { x: { items, ...(marks.homes && { homes: marks.homes }) } }
       },
     },
     verbs: {
