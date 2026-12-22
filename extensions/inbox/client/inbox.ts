@@ -11,8 +11,11 @@ import type { HomesSeen } from '../marks.ts'
 
 export { mailItemsOf, needsYou, withMail, type HomesSeen, type InboxItem, type Mail }
 
-/** The extension's part of the board: every item but the extensions' asks, and how far the user read each place of messaging. */
-export type BoardPart = { items: InboxItem[]; homes?: HomesSeen }
+/**
+ * The extension's part of the board: every item but the extensions' asks, and how far the user read each place of
+ * messaging. An item's `id` is its `key`: a list whose items have an `id` reaches pages as the items that changed, not whole.
+ */
+export type BoardPart = { items: (InboxItem & { id: string })[]; homes?: HomesSeen }
 
 /** The extension's part of a card: the turns of its worker the viewer hasn't read. */
 export type CardPart = { unread: number }
