@@ -68,8 +68,9 @@ terminal that is a block of the ink colour.
   for what is never read. Every pair is data in [`contrast.ts`](ref:hub/scripts/contrast.ts): `npm run tool:contrast`
   fails on one under AA, so a token change, or a new use of a token as text, is re-measured before it lands.
   The design's rules, each with the anti-pattern it stops, are a skill a worker can be given, the example extension
-  [`tower-design`](ref:hub/examples/extensions/tower-design/skills/design/SKILL.md), off unless the config names it;
-  the first of them, no bar down one side of a box, is checked in CI by [`tool:tells`](ref:hub/scripts/tells.ts),
+  [`tower-design`](ref:hub/examples/extensions/tower-design/skills/design/SKILL.md), off unless the config names it.
+  They are numbered for good, a new rule added at the end whatever its section, since reviews and designs name a rule
+  by its number; the first of them, no bar down one side of a box, is checked in CI by [`tool:tells`](ref:hub/scripts/tells.ts),
   which fails on a side border wider than a quote's 2px rule in `--line` or an inset shadow offset sideways. Shifts are made in oklab, which keeps
   each hue.
 - **Type, space and corners**: a type scale in rem ([`size`](ref:hub/src/shared/design.ts#size), `--fs-*`), so every
