@@ -360,6 +360,8 @@ export function mountTermView(host: HTMLElement, xterm: Xterm, io: TermViewIo): 
           term.registerLinkProvider({ provideLinks: (y, done) => done(fileLinks(shown, y, edit)) })
         }
         term.open(host)
+        // JetBrains Mono's ligatures make WebKit's layout of a full screen several times slower, on every redraw.
+        term.element!.style.fontVariantLigatures = 'none'
         term.textarea!.addEventListener('keypress', keepTextareaEmpty)
         // Composed and dictated text still pass through the textarea, which WebKit's inline predictions would rewrite.
         term.textarea!.setAttribute('writingsuggestions', 'false')
