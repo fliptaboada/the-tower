@@ -4,7 +4,7 @@
   "name": "Tower server",
   "summary": "The HTTP server whose routes are the renderer API, and which serves the renderers at /r/<name>/: the board from the live system, commands relayed to the daemons, streams multiplexed per client.",
   "in": "tower-core",
-  "reviewed": "2026-12-21",
+  "reviewed": "2026-12-22",
   "refs": ["hub/src/tower/spine.ts#tower", "hub/src/tower/http.ts#sandboxed", "hub/src/tower/http.ts#byteRange", "hub/src/tower/http.ts#handle", "hub/src/tower/http.ts#command", "hub/src/tower/http.ts#READS", "hub/src/tower/http.ts#describeReads", "hub/src/tower/http.ts#describeStreams", "hub/src/tower/http.ts#versionStream", "hub/src/tower/http.ts#shownPageVersions", "hub/src/page-versions.ts#followPage", "hub/src/file-versions.ts#fileVersions", "hub/src/tower/http.ts#route", "hub/src/tower/http.ts#readBody", "hub/src/tower/dispatch.ts#HANDLERS", "hub/src/tower/dispatch.ts#inCollection", "hub/src/bridge/board.ts#board", "hub/src/tower/tower.js", "hub/src/tower/http.ts#screenStream", "hub/src/tower/screens.ts#screenMirrors", "hub/src/tower/screens.ts#lastFrames", "hub/src/tower/http.ts#openMux", "hub/src/tower/http.ts#sse", "hub/src/tower/encoding.ts#eventStream", "hub/src/tower/encoding.ts#sendBody", "hub/src/tower/http.ts#run", "hub/src/tower/http.ts#rendered", "hub/src/tower/http.ts#keptFile", "hub/src/tower/http.ts#clientFile", "hub/src/tower/http.ts#served", "hub/src/tower/http.ts#preloaded", "hub/src/tower/served.ts#clientModule", "hub/src/tower/served.ts#moduleGraph", "hub/src/tower/served.ts#importMap", "hub/src/tower/publisher.ts#boardOf", "hub/src/tower/http.ts#home", "hub/src/renderers.ts#renderersOf", "hub/renderers/page/index.html", "hub/renderers/page/page.js", "hub/test/server.test.ts", "hub/src/views/shelf.ts#showPage", "hub/src/views/html.ts#mount", "hub/extensions/tower3d/renderer/src/ui.ts#relayedFrameHtml", "hub/src/tower/publisher.ts#send", "hub/src/tower/publisher.ts#take", "hub/src/shared/board-patch.ts#boardChange"],
   "links": [
     { "to": "live-system", "verb": "uses", "carries": "watchSystem: sessions with facts, live set, shells, leftovers; onChange publishes the board" },
@@ -77,7 +77,7 @@ skipped, is closed once what waits for it hasn't drained within a time or a size
 watch with the failure and leaves nothing behind on the mux.
 
 Renderers are served at [`/r/<name>/`](ref:hub/src/tower/http.ts#rendered): the entry, or any file below the
-renderer's root that isn't hidden there (`.git`, `.env`), at the tower's origin and unsandboxed, since the user declared them; its files are readable from
+renderer's root that isn't hidden there (`.git`, `.env`) and that no link takes outside it, at the tower's origin and unsandboxed, since the user declared them; its files are readable from
 any origin, so a renderer framed on a shelf at an opaque origin still loads its modules. Framed at the tower's
 origin, as a shown URL, `tower.js` calls the routes itself; only a frame at an origin of its own is relayed. `/` redirects to the configured
 one ([`home`](ref:hub/src/tower/http.ts#home)), and `GET /renderers` lists every one

@@ -64,10 +64,10 @@ export const TOWER_WIDE = '_tower'
 
 /**
  * A file in a collection. Its id is its file name, the extension included; `modifiedAt` is epoch ms. `from`: the
- * capability of the extension that contributes it, its `file` in that extension's folder. `shadows`: a user's item
- * over an extension's item of the same id, the capability it shadows.
+ * capability of the extension that contributes it, its `file` in that extension's folder, `within`, which the file
+ * stays inside. `shadows`: a user's item over an extension's item of the same id, the capability it shadows.
  */
-export type CollectionItem = { project: string; collection: string; id: string; size: number; modifiedAt: number; from?: string; file?: string; shadows?: string }
+export type CollectionItem = { project: string; collection: string; id: string; size: number; modifiedAt: number; from?: string; file?: string; within?: string; shadows?: string }
 
 /**
  * Something kept on a project's shelf, to read or use beside its sessions: a page the project builds (`html`),
@@ -563,6 +563,11 @@ export type SystemPaths = {
   collections: string
   /** What is computed from the stored state and kept to skip computing it again: safe to delete at any time. */
   cache: string
+  /**
+   * `<content>-<n>/`: the versions of extensions a registry put in place, each a folder written once and never edited,
+   * removed when nothing names it. Stored state, not a cache: the tower loads it as it is, and its source may be gone.
+   */
+  installations: string
   /**
    * Logs of facts the tower observes that belong to no session, one writer each: `system/<stream>/YYYY-MM.jsonl`, the
    * system's (`probe.quota`), and `projects/<project>/<stream>/…`, a project's (`runs`, `approvals`).

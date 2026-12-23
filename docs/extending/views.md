@@ -2,7 +2,9 @@
 
 A view is a module that draws one subject into an element a renderer gives it, the core's and an extension's alike: the
 tower page mounts one in its main pane at a location, so a reload, a link and Back keep it.
-[`examples/extensions/grid`](../../examples/extensions/grid/) is one to copy. The manifest declares each by name, served
+[`examples/extensions/grid`](../../examples/extensions/grid/) is one to copy (in the registry
+[tower-commons](https://github.com/RegiByte/tower-commons) as well, and leaving the tower at the next major release:
+[Moving the examples](../migrating-examples.md)). The manifest declares each by name, served
 as `<cap>/<name>`; `/schema`'s `extension.views` and `extension.regions` describe every key:
 
 ```json
@@ -67,11 +69,11 @@ A view whose module doesn't load, lacks its export, throws or hasn't mounted in 
 of class `view-failed`, whose look is the renderer's, and the page goes on. What it threw is reported to the page (`reportError`, since 2.88), so the console has its stack:
 an error in a renderer's own fill, called by the view, is drawn under the view's name, and the stack says whose it is.
 
-While you change a view, each save in its extension's folder restarts it (or `tower extensions restart <id>`, for a
-bundled one) and gives its board entry a new `startedAt`. Every renderer imports a view's module at an address that
+While you change a view, `tower extensions restart <id>` loads what you saved: it restarts the extension and gives its
+board entry a new `startedAt`. Every renderer imports a view's module at an address that
 names it (`startedUrl`, `/lib/layout.js`), so the view host imports the module anew and mounts the open view afresh
 on the next board, with no page reload, and Tower Native redraws its open tab with no restart of the app. A view that
-failed is tried again the same way, so the save that mends it brings it back. What the view hands back from
+failed is tried again the same way, so the restart that mends it brings it back. What the view hands back from
 `Mounted.kept` it gets as `ctx.kept`, and what it keeps in `ctx.state` stays; anything else starts over. Only the module the manifest
 names is imported anew: a `.ts` one is served bundled with what it imports from its folder, so all of that is new,
 while a `.js` one's own imports keep the copy loaded first.

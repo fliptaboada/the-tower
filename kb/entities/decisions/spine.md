@@ -6,7 +6,7 @@
   "in": "tower-core",
   "status": "accepted",
   "date": "2026-10-24",
-  "reviewed": "2026-12-21",
+  "reviewed": "2026-12-22",
   "refs": ["hub/src/tower/spine.ts#tower", "hub/src/tower/spine.ts#config", "hub/src/tower/spine.ts#system", "hub/src/tower/spine.ts#slots", "hub/src/tower/extensions.ts#topologyOf", "hub/src/tower/extensions.ts#runExtensions", "hub/src/tower/publisher.ts#publisher", "hub/src/tower/dispatch.ts#dispatch", "hub/src/tower/http.ts#httpServer", "hub/src/tower/server.ts", "hub/src/system.ts#watchSystem", "hub/src/tower/screens.ts#screenMirrors", "hub/src/tower/screens.ts#screens", "hub/src/shared/shelf-page.ts#Topology", "hub/package.json"]
 }
 ---
@@ -51,8 +51,7 @@ lifecycle inside a renderer; the spine covers resources with one inside the proc
   connection state they hold; its halt closes every connection.
 - `core:extensions`: what the publisher and the server show of the extensions, the registry and the resources it
   covers, set after each reconcile, and what runs, which the dispatch calls. Each extension is a resource `x:<cap>` after the core's, memoized by a hash of what
-  it starts from, so a config edit, or a save in the folder of an extension the config adds, reconciles the system
-  (braided's `reconcileSystem`) and restarts only what changed.
+  it starts from, so a config edit reconciles the system (braided's `reconcileSystem`) and restarts only what changed.
 - `GET /extensions` answers every extension and the topology read from the resources' dependencies
   ([`topologyOf`](ref:hub/src/tower/extensions.ts#topologyOf)) with its Mermaid text ([[renderer-api-contract]]).
 

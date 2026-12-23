@@ -643,6 +643,73 @@ test('server: a sandboxed html file read by a script is the file as written; loa
   }
 })
 
+test("server: a file a link takes out of a renderer's root or an extension's folder is refused, naming the link; a link that stays inside serves", async () => {
+  mkdirSync(path.join(RENDERER, 'inner'), { recursive: true })
+  writeFileSync(path.join(RENDERER, 'inner', 'kept.txt'), 'inside')
+  symlinkSync(path.join('inner', 'kept.txt'), path.join(RENDERER, 'near.txt'))
+  symlinkSync(path.join(ROOT, 'secret.txt'), path.join(RENDERER, 'far.txt'))
+  const leaky = path.join(ROOT, 'leaky')
+  mkdirSync(path.join(leaky, 'client'), { recursive: true })
+  writeFileSync(path.join(leaky, 'extension.json'), JSON.stringify({ id: 'leaky', version: '1.0', title: 'Leaky', description: 'A client folder linking out.', requires: { tower: '2.0' }, client: 'client' }))
+  writeFileSync(path.join(leaky, 'client', 'ok.js'), 'export const ok = 1\n')
+  symlinkSync(path.join(ROOT, 'secret.txt'), path.join(leaky, 'client', 'leak.txt'))
+  const swapped = path.join(ROOT, 'swapped')
+  mkdirSync(path.join(swapped, 'client'), { recursive: true })
+  writeFileSync(
+    path.join(swapped, 'extension.json'),
+    JSON.stringify({ id: 'swapped', version: '1.0', title: 'Swapped', description: 'Files swapped for links out while it runs.', requires: { tower: '2.0' }, client: 'client', collections: { swapped: { label: 'Swapped', description: 'Items given by swapped.' } }, items: { swapped: 'given' }, renderers: { swapped: { root: 'client' } } }),
+  )
+  writeFileSync(path.join(swapped, 'client', 'ok.js'), 'export const ok = 1\n')
+  mkdirSync(path.join(swapped, 'given'))
+  writeFileSync(path.join(swapped, 'given', 'given.md'), '# Given\n')
+  symlinkSync('loop', path.join(swapped, 'client', 'loop'))
+  const before = readFileSync(CONFIG, 'utf8')
+  try {
+    assert.equal((await get('/r/plain/near.txt')).body, 'inside')
+    const far = await get('/r/plain/far.txt')
+    assert.equal(errorCode(far), 'refused')
+    assert.match(JSON.parse(far.body).message, /far\.txt links to .*secret\.txt, outside /)
+    assert.doesNotMatch(far.body, /not for the tower/)
+
+    handEdit((config) => Object.assign(config.extensions, { leaky: { path: leaky }, swapped: { path: swapped } }))
+    const read = await settled(
+      async (): Promise<Reads['extensions']> => JSON.parse((await get('/extensions')).body),
+      (r) => ['leaky', 'swapped'].every((id) => r.extensions.some((e) => e.id === id)),
+    )
+    const found = read.extensions.find((e) => e.id === 'leaky')!
+    assert.equal(found.state, 'refused')
+    assert.ok(found.problems.some((p) => p.level === 'error' && p.path === 'client' && /^client\/leak\.txt links to .*secret\.txt, outside /.test(p.message)), JSON.stringify(found.problems))
+    assert.equal(errorCode(await get('/x/leaky/leak.txt')), 'not_found')
+    assert.equal(read.extensions.find((e) => e.id === 'swapped')!.state, 'started', 'a link loop leads nowhere and costs nothing')
+    assert.ok(read.extensions.some((e) => e.id === 'pulse'), 'the other extensions are still read')
+
+    assert.equal((await get('/x/swapped/ok.js')).status, 200)
+    rmSync(path.join(swapped, 'client', 'ok.js'))
+    symlinkSync(path.join(ROOT, 'secret.txt'), path.join(swapped, 'client', 'ok.js'))
+    const swap = await get('/x/swapped/ok.js')
+    assert.equal(errorCode(swap), 'refused', 'a file swapped for a link out while the extension runs')
+    assert.doesNotMatch(swap.body, /not for the tower/)
+
+    assert.match((await get('/titles/collection/lab/swapped')).body, /"title":"Given"/)
+    rmSync(path.join(swapped, 'given', 'given.md'))
+    symlinkSync(path.join(ROOT, 'secret.txt'), path.join(swapped, 'given', 'given.md'))
+    assert.doesNotMatch((await get('/titles/collection/lab/swapped')).body, /not for the tower/, "an item swapped for a link out is listed unread")
+    assert.equal(errorCode(await get('/collection/lab/swapped/given.md')), 'refused')
+    const said = await settled(
+      async (): Promise<Reads['extensions']> => JSON.parse((await get('/extensions')).body),
+      (r) => r.extensions.some((e) => e.id === 'swapped' && e.problems.some((p) => p.path === 'items.swapped')),
+    )
+    assert.match(said.extensions.find((e) => e.id === 'swapped')!.problems.find((p) => p.path === 'items.swapped')!.message, /^given\/given\.md links to .*secret\.txt, outside /)
+
+    handEdit((config) => (config.renderers.swapped = { root: RENDERER }))
+    assert.equal((await get('/r/swapped/index.html')).body, '<!doctype html><title>renderer</title>', "a root the config sets over an extension's renderer is the user's")
+  } finally {
+    writeFileSync(CONFIG, before)
+    for (const file of ['near.txt', 'far.txt', 'inner']) rmSync(path.join(RENDERER, file), { recursive: true })
+    for (const dir of [leaky, swapped]) rmSync(dir, { recursive: true })
+  }
+})
+
 test("server: a renderer's theme is served alone at the tower's origin: its page links it, and no file beside it is served", async () => {
   const folder = path.join(ROOT, 'theme-home')
   mkdirSync(folder, { recursive: true })
@@ -963,6 +1030,32 @@ test('server: an extension the config adds is started as x:<cap>, after the core
   const startsAt = (id: string) => read.topology.startupOrder.indexOf(id)
   assert.ok(startsAt('x:tally') > startsAt('x:pulse'), 'tally starts after pulse, which it requires')
   assert.match(read.topology.mermaid, /\["x:pulse"\]/)
+})
+
+test('server: GET /extensions/preview resolves a candidate with the config as it is, and starts or stops nothing', async () => {
+  const query = (q: Record<string, string>) => `/extensions/preview?${new URLSearchParams(q)}`
+  const preview = async (q: Record<string, string>): Promise<Reads['extensions/preview']> => JSON.parse((await get(query(q))).body)
+  const off = await preview({ id: 'chime', path: CHIME, entry: JSON.stringify({ off: true }) })
+  assert.deepEqual([off.id, off.state, off.problems], ['chime', 'off', []])
+  assert.deepEqual(
+    off.affected.map((a) => [a.id, a.was, a.state, a.problems.map((p) => p.message)]),
+    [
+      ['pulse', 'accepted', 'refused', ['requires chime, which no extension provides (chime is off)']],
+      ['tally', 'accepted', 'skipped', ['pulse is not running: its problems first']],
+    ],
+  )
+  const same = await preview({ id: 'pulse', path: PULSE })
+  assert.deepEqual([same.state, same.problems, same.affected], ['accepted', [], []], 'the entry the id has keeps its settings')
+  const unset = await preview({ id: 'pulse', path: PULSE, entry: JSON.stringify({ settings: {} }) })
+  assert.deepEqual([unset.state, unset.affected], ['accepted', []])
+  const bundled = await get(query({ id: 'reviews', path: CHIME }))
+  assert.deepEqual([errorCode(bundled), JSON.parse(bundled.body).message], ['invalid', 'reviews is a bundled extension\'s id, whose folder the config never replaces: preview yours under an id of its own, with provides: "reviews" to replace the bundled one'])
+  const copied = await preview({ id: 'echo', path: CHIME })
+  assert.deepEqual([copied.state, copied.problems.map((p) => [p.code, p.path]), copied.affected], ['refused', [['invalid', 'id']], []])
+  assert.equal(errorCode(await get(query({ id: 'chime', path: CHIME, entry: '{off' }))), 'invalid')
+  assert.equal(errorCode(await get(query({ id: 'chime', path: CHIME, entry: JSON.stringify({ of: true }) }))), 'invalid')
+  const read: Reads['extensions'] = JSON.parse((await get('/extensions')).body)
+  assert.deepEqual(read.extensions.filter((e) => ['chime', 'pulse', 'tally'].includes(e.id)).map((e) => [e.id, e.state, e.path]), [['chime', 'started', CHIME], ['pulse', 'started', PULSE], ['tally', 'started', TALLY]])
 })
 
 test("server: an extension's owned collection joins its floor, and refuses the generic writes, naming its create door", async () => {
@@ -1321,12 +1414,38 @@ test("server: tidy hands each extension its listed entries through tower/tidy.ap
   assert.deepEqual(JSON.parse(gone.body), { t: 'error', code: 'refused', message: "Tidy's list moved on: pulse's gone no longer qualifies" })
 })
 
-test('server: extension/restart reads an extension again, a module its server imports included, and an unknown one is not found', async () => {
+test('server: a folder changed on disk is shown and waits, an edit elsewhere in the config aside, until extension/restart reads it again, a module its server imports included; an unknown one is not found', async () => {
+  const pulseOnDisk = async () => (JSON.parse((await get('/extensions')).body) as Reads['extensions']).extensions.find((e) => e.id === 'pulse')!.changedOnDisk
+  assert.equal(await pulseOnDisk(), undefined)
   writeFileSync(path.join(PULSE, 'words.ts'), "export const word = 'thump'\n")
-  assert.equal(JSON.parse((await get('/pulse/beats/lab')).body).word, 'beat', 'an edit waits for a restart')
+  assert.equal(await pulseOnDisk(), true)
+  const name = ['projects', 'bare', 'name']
+  await command('config/set', { key: name, value: 'Bare', was: 'bare' })
+  await settled(
+    async () => ((await firstEvent('/board')) as Extract<BoardMsg, { board: unknown }>).board,
+    (b) => b.extensions.find((e) => e.id === 'pulse')!.changedOnDisk === true,
+  )
+  assert.equal(JSON.parse((await get('/pulse/beats/lab')).body).word, 'beat', 'an edit waits for a restart, whatever else the config changes')
+  await command('config/set', { key: name, value: 'bare', was: 'Bare' })
   assert.deepEqual(await command('extension/restart', { id: 'pulse' }), { t: 'restarted', state: 'started' })
   assert.equal(JSON.parse((await get('/pulse/beats/lab')).body).word, 'thump')
+  assert.equal(await pulseOnDisk(), undefined)
   assert.equal(errorCode(await post('extension/restart', { id: 'nowhere' })), 'not_found')
+})
+
+test('server: a changed folder read again at a config entry seen before runs what is on disk, not a module cached from that entry', async () => {
+  const entry = ['extensions', 'pulse']
+  const was = { path: PULSE, settings: { every: 3_600_000 } }
+  const word = async (): Promise<string | undefined> => JSON.parse((await get('/pulse/beats/lab')).body).word
+  const stateIs = (state: string) => settled(async () => (JSON.parse((await get('/extensions')).body) as Reads['extensions']).extensions.find((e) => e.id === 'pulse')!, (e) => e.state === state)
+  await command('extension/restart', { id: 'pulse' })
+  const before = await word()
+  await command('config/set', { key: entry, value: { ...was, off: true }, was })
+  await stateIs('off')
+  writeFileSync(path.join(PULSE, 'words.ts'), "export const word = 'after-off'\n")
+  await command('config/set', { key: entry, value: was, was: { ...was, off: true } })
+  const on = await stateIs('started')
+  assert.deepEqual({ word: await word(), changedOnDisk: on.changedOnDisk }, { word: 'after-off', changedOnDisk: undefined }, `before turning it off it answered ${before}`)
 })
 
 test("server: a spawn's extension field is logged as a fact before the worker's first event, its launch adds the role's text, and its card shows the role; a spawn whose role is gone is refused", async () => {
@@ -2207,4 +2326,83 @@ test("server: messaging posts at a channel and an inbox, a worker's reply clears
   assert.deepEqual(retired.ends, [`thread:${hold.n}`], 'a retire ends the follows left and nothing else')
   assert.deepEqual(JSON.parse((await request('/messaging/follows', { headers: asWorker })).body).follows, [])
   assert.equal(errorCode(await post('messaging/retire', { worker: SESSION })), 'refused', 'an assignment ends once')
+})
+
+test('server: a dependency turned off and on loads nothing of its dependent, whose changed folder stays noted', async () => {
+  const entry = ['extensions', 'chime']
+  const was = { path: CHIME }
+  const pulse = async () => (JSON.parse((await get('/extensions')).body) as Reads['extensions']).extensions.find((e) => e.id === 'pulse')!
+  const word = async (): Promise<string | undefined> => JSON.parse((await get('/pulse/beats/lab')).body).word
+  await command('extension/restart', { id: 'pulse' })
+  const before = { word: await word(), title: (await pulse()).title }
+  writeFileSync(path.join(PULSE, 'words.ts'), "export const word = 'unreviewed'\n")
+  const manifest = path.join(PULSE, 'extension.json')
+  const text = readFileSync(manifest, 'utf8')
+  writeFileSync(manifest, text.replace('"title": "Pulse"', '"title": "Pulse, unreviewed"'))
+  await command('config/set', { key: entry, value: { ...was, off: true }, was })
+  await settled(pulse, (e) => e.state !== 'started')
+  await command('config/set', { key: entry, value: was, was: { ...was, off: true } })
+  const after = await settled(pulse, (e) => e.state === 'started')
+  const running = await word()
+  writeFileSync(manifest, text)
+  await command('extension/restart', { id: 'pulse' })
+  assert.deepEqual({ word: running, title: after.title, changedOnDisk: after.changedOnDisk }, { ...before, changedOnDisk: true })
+})
+
+test('server: a restart asked while another reconcile is under way still reads the folder, its manifest too', async () => {
+  const pulse = async () => (JSON.parse((await get('/extensions')).body) as Reads['extensions']).extensions.find((e) => e.id === 'pulse')!
+  const server = path.join(CHIME, 'server.ts')
+  const code = readFileSync(server, 'utf8')
+  writeFileSync(server, code.replace('export default start', 'export default (async (ctx) => (await new Promise((done) => setTimeout(done, 2000)), start(ctx))) as Start'))
+  const manifest = path.join(PULSE, 'extension.json')
+  const text = readFileSync(manifest, 'utf8')
+  const slow = command('extension/restart', { id: 'chime' })
+  await new Promise((done) => setTimeout(done, 500))
+  writeFileSync(manifest, text.replace(/"title": "[^"]*"/, '"title": "Pulse two"'))
+  await Promise.all([slow, command('extension/restart', { id: 'pulse' })])
+  const after = await pulse()
+  writeFileSync(server, code)
+  writeFileSync(manifest, text)
+  await command('extension/restart', { id: 'chime' })
+  assert.deepEqual({ title: after.title, changedOnDisk: after.changedOnDisk }, { title: 'Pulse two', changedOnDisk: undefined })
+})
+
+test('server: a changed folder reaches the board the panel draws from, with no other change', async () => {
+  const onBoard = async () => ((await firstEvent('/board')) as Extract<BoardMsg, { board: unknown }>).board.extensions.find((e) => e.id === 'pulse')!.changedOnDisk
+  await command('extension/restart', { id: 'pulse' })
+  writeFileSync(path.join(PULSE, 'words.ts'), "export const word = 'pulled'\n")
+  await new Promise((done) => setTimeout(done, 3_000))
+  assert.equal(await settled(onBoard, (marked) => marked === true), true)
+})
+
+test('server: a dangling link in one extension folder leaves GET /extensions answering', async () => {
+  symlinkSync('/nowhere/at/all', path.join(PULSE, 'dangling'))
+  const reply = await get('/extensions')
+  const cli = await post('extension/restart', { id: 'chime' })
+  rmSync(path.join(PULSE, 'dangling'))
+  assert.equal(reply.status, 200, `GET /extensions: ${reply.status} ${reply.body.slice(0, 300)} | restart chime: ${cli.status} ${cli.body.slice(0, 200)}`)
+})
+
+test('server: an extension whose start failed loads nothing new on an unrelated config edit', async () => {
+  const pulse = async () => (JSON.parse((await get('/extensions')).body) as Reads['extensions']).extensions.find((e) => e.id === 'pulse')!
+  const words = path.join(PULSE, 'words.ts')
+  writeFileSync(words, "throw new Error('broken on purpose')\nexport const word = 'broken'\n")
+  await command('extension/restart', { id: 'pulse' })
+  assert.equal((await pulse()).state, 'failed')
+  writeFileSync(words, "export const word = 'unreviewed'\n")
+  const name = ['projects', 'bare', 'name']
+  await command('config/set', { key: name, value: 'Bare', was: 'bare' })
+  await new Promise((done) => setTimeout(done, 2_000))
+  const after = await pulse()
+  await command('config/set', { key: name, value: 'bare', was: 'Bare' })
+  await command('extension/restart', { id: 'pulse' })
+  assert.deepEqual({ state: after.state, changedOnDisk: after.changedOnDisk }, { state: 'failed', changedOnDisk: true })
+})
+
+test('server: a link to itself in one extension folder leaves the tower up', async () => {
+  symlinkSync('loop', path.join(PULSE, 'loop'))
+  await new Promise((done) => setTimeout(done, 3_500))
+  const reply = await get('/extensions').catch((err: Error) => ({ status: 0, body: err.message }))
+  rmSync(path.join(PULSE, 'loop'))
+  assert.equal(reply.status, 200, `${reply.status} ${reply.body.slice(0, 300)}; tower exit code ${tower.exitCode}`)
 })

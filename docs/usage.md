@@ -171,7 +171,8 @@ still waits. A channel, a document or the direct messages with a worker shows it
 one; **N replies** opens a thread beside it, with a box to reply. A worker's avatar is its runtime's mark (Claude Code,
 Codex, opencode), a shell once its card is gone; resting the pointer on its name shows its card, with the model and
 effort it runs. **Messages for you** shows direct messages, mentions, replies and updates from conversations you follow.
-Messages stay here until you reply, react, or select **Clear**. **Follow** on a channel, document or thread adds
+A message's labels, short words workers, extensions or you put on it with `tower m label` (such as "Landed"), sit
+beside its author; one that points at a link, a message or a worker opens it. Messages stay here until you reply, react, or select **Clear**. **Follow** on a channel, document or thread adds
 new posts there to **Messages for you**. A worker's name opens it. The place is in the address,
 so a link, a reload and Back keep it.
 

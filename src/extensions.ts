@@ -3,14 +3,16 @@
  * config names by `path`. Each is read as it is now, its manifest and its contract, to be resolved (`src/bridge/extensions.ts`).
  */
 import { buildSync } from 'esbuild'
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { existsSync, readdirSync, readFileSync, statSync, type Dirent } from 'node:fs'
 import path from 'node:path'
-import { contributedRenderers, resolve, type ClientRead, type Found } from './bridge/extensions.ts'
+import { contributedRenderers, previewOf, resolve, type ClientRead, type Found } from './bridge/extensions.ts'
 import type { ContributedItems } from './bridge/stores.ts'
 import { fileBelow, type Contributed } from './renderers.ts'
 import { API_VERSION } from './shared/api.ts'
-import { BUNDLED } from './shared/extensions.ts'
-import type { Config } from './shared/model.ts'
+import { BUNDLED, OFF_UNTIL_ON, type ExtensionPreview } from './shared/extensions.ts'
+import type { Config, ExtensionConfig } from './shared/model.ts'
+import { escapeOf, escapesIn, escapeWords } from './inside.ts'
 import { skillsIn } from './skills.ts'
 
 /** Where the bundled extensions live: one folder each, named by its id. */
@@ -70,7 +72,7 @@ const clientRead = (dir: string): ClientRead => {
 }
 
 /** A manifest's keys, only peeked at here: one that isn't JSON has none, and the read of the manifest says why it is refused. */
-const peeked = (text: string | undefined): { client?: unknown; items?: unknown; skills?: unknown; runtimes?: { claude?: { plugins?: unknown } } } => {
+const peeked = (text: string | undefined): { client?: unknown; items?: unknown; skills?: unknown; renderers?: unknown; themes?: unknown; runtimes?: { claude?: { plugins?: unknown } } } => {
   try {
     return text === undefined ? {} : (JSON.parse(text) ?? {})
   } catch {
@@ -104,7 +106,7 @@ const itemsRead = (dir: string, text: string | undefined): ContributedItems | un
           const stat = statSync(path.join(folder, id))
           return { id, size: stat.size, modifiedAt: Math.floor(stat.mtimeMs) }
         })
-      return [[collection, { dir: folder, items: files }]]
+      return [[collection, { dir: folder, within: dir, items: files }]]
     }),
   )
 }
@@ -123,10 +125,47 @@ const skillLacks = (dir: string, text: string | undefined): string[] => {
   return typeof skills === 'string' ? skillsIn(path.join(dir, skills)).lacks : []
 }
 
-/** A folder as found: its manifest, its contract, its client modules' exports, its skills and its Claude plugin, as they are now. */
+/** Each path a manifest names inside its folder, by the key that names it: what the tower serves, reads or hands a runtime from there. */
+const declaredPaths = (text: string | undefined): [string, unknown][] => {
+  const { client, skills, items, renderers, themes, runtimes } = peeked(text)
+  const entries = (value: unknown): [string, unknown][] => (typeof value === 'object' && value !== null ? Object.entries(value) : [])
+  return [
+    ['client', client],
+    ['skills', skills],
+    ['runtimes.claude.plugins', runtimes?.claude?.plugins],
+    ...entries(items).map(([collection, rel]): [string, unknown] => [`items.${collection}`, rel]),
+    ...entries(renderers).map(([name, r]): [string, unknown] => [`renderers.${name}.root`, (r as { root?: unknown } | null)?.root]),
+    ...entries(themes).flatMap(([renderer, named]) => entries(named).map(([name, t]): [string, unknown] => [`themes.${renderer}.${name}.file`, (t as { file?: unknown } | null)?.file])),
+  ]
+}
+
+/** Each link by which a path the manifest names leaves `dir`, in words, with the key naming that path. */
+const escapesOf = (dir: string, text: string | undefined): NonNullable<Found['escapes']> =>
+  declaredPaths(text).flatMap(([key, rel]) => {
+    if (typeof rel !== 'string') return []
+    const full = path.resolve(dir, rel)
+    if (full !== path.resolve(dir) && !full.startsWith(path.resolve(dir) + path.sep)) return []
+    return escapesIn(dir, full).map((escape) => ({ key, message: escapeWords(escape, dir) }))
+  })
+
+/** The manifest and contract files of `dir` that a link takes outside it, in words: neither is read then. */
+const ownEscapes = (dir: string): NonNullable<Found['escapes']> =>
+  [MANIFEST_FILE, CONTRACT_FILE].flatMap((name) => {
+    const escape = escapeOf(dir, path.join(dir, name))
+    return escape ? [{ key: name, message: escapeWords(escape, dir) }] : []
+  })
+
+/**
+ * A folder as found: its manifest, its contract, its client modules' exports, its skills and its Claude plugin, as they
+ * are now. A folder a link leads out of is found with only its escapes: nothing outside it is read.
+ */
 export const foundIn = (id: string, bundled: boolean, dir: string): Found => {
-  const contract = fileIn(dir, CONTRACT_FILE)
+  const own = ownEscapes(dir)
+  if (own.length) return { id, bundled, dir, escapes: own }
   const text = fileIn(dir, MANIFEST_FILE)
+  const escapes = escapesOf(dir, text)
+  if (escapes.length) return { id, bundled, dir, text, escapes }
+  const contract = fileIn(dir, CONTRACT_FILE)
   const client = clientDir(dir, text)
   const lack = claudePluginLack(dir, text)
   const lacks = skillLacks(dir, text)
@@ -147,12 +186,15 @@ export const clientSource = (dir: string, file: string): string | undefined =>
     .map((name) => fileBelow(dir, name))
     .find((full) => full !== undefined && statSync(full, { throwIfNoEntry: false })?.isFile())
 
+/** A bundled extension's folder as found, marked when it ships off. */
+const bundledIn = (id: string, dir: string): Found => ({ ...foundIn(id, true, dir), ...((OFF_UNTIL_ON as readonly string[]).includes(id) && { offUntilOn: true as const }) })
+
 /** The bundled extensions, by folder; none while the checkout has no `extensions/`. */
 const bundled = (root: string): Found[] =>
   existsSync(root)
     ? readdirSync(root, { withFileTypes: true })
         .filter((entry) => entry.isDirectory())
-        .map((entry) => foundIn(entry.name, true, path.join(root, entry.name)))
+        .map((entry) => bundledIn(entry.name, path.join(root, entry.name)))
     : []
 
 /** Every extension folder: the bundled ones in `root`, then each the config adds; a config entry with a bundled id overrides that one. */
@@ -160,27 +202,84 @@ export const discover = (config: Config, root = BUNDLED_DIR): Found[] => {
   const found = bundled(root)
   const added = Object.entries(config.extensions ?? {})
     .filter(([id]) => !found.some((f) => f.id === id))
-    .map(([id, entry]): Found => {
-      const dir = entry?.path
-      return typeof dir === 'string' && path.isAbsolute(dir) ? foundIn(id, false, dir) : { id, bundled: false }
-    })
+    .map(([id, entry]) => configuredIn(id, entry))
   return [...found, ...added]
+}
+
+/** The folder a config entry adds by `path`, as found; an entry without an absolute path finds none. */
+const configuredIn = (id: string, entry: ExtensionConfig | undefined): Found => {
+  const dir = entry?.path
+  return typeof dir === 'string' && path.isAbsolute(dir) ? foundIn(id, false, dir) : { id, bundled: false }
+}
+
+/** An extension the config doesn't hold yet, or a new folder for one it does: its id, its folder and the rest of its entry. */
+export type Candidate = { id: string; path: string; entry: Omit<ExtensionConfig, 'path'> }
+
+/**
+ * What the config would make of `candidate` added to it, read from disk and resolved as a reconcile would, with
+ * nothing started: what `GET /extensions/preview` answers. Its entry is laid over the one the id has now, so a new
+ * folder for an extension keeps its `off` and `settings` unless the candidate sets them.
+ */
+export const previewIn = (config: Config, { id, path: dir, entry }: Candidate): ExtensionPreview => {
+  const withIt: Config = { ...config, extensions: { ...config.extensions, [id]: { ...config.extensions?.[id], ...entry, path: dir } } }
+  return previewOf(resolve(discover(config), config, API_VERSION), resolve(discover(withIt), withIt, API_VERSION), id)
 }
 
 /** The renderers the extensions the config would accept contribute, as a process with no running tower reads them. */
 export const contributedIn = (config: Config): Contributed => contributedRenderers(resolve(discover(config), config, API_VERSION).accepted.values())
 
+/** What reading an entry below a stamped folder can meet: an error with a code, such as a link to itself or no access. */
+const codeOf = (err: unknown): string => {
+  const code = (err as NodeJS.ErrnoException).code
+  if (typeof code !== 'string') throw err
+  return code
+}
+
+/** A folder's entries, or the code of the error listing it met: a folder gone while it is read, as a `git pull` does, has none. */
+const entriesOf = (dir: string): Dirent[] | string => {
+  try {
+    return readdirSync(dir, { withFileTypes: true })
+  } catch (err) {
+    const code = codeOf(err)
+    return code === 'ENOENT' ? [] : code
+  }
+}
+
+/** A file's size and modification time, or the code of the error reading them met; nothing for a link to nothing. */
+const fileState = (file: string): string | undefined => {
+  try {
+    const stat = statSync(file, { throwIfNoEntry: false })
+    return stat && `${stat.size}\0${stat.mtimeMs}`
+  } catch (err) {
+    return codeOf(err)
+  }
+}
+
+/** What a folder gone from disk is stamped as. */
+const GONE = 'gone'
+
 /**
- * Each file below `dir`, dot files and `node_modules` aside, as its path below `dir`, size and modification time (epoch
- * ms), in path order: a code edit changes it, and so does a file added, removed or renamed.
+ * A digest of the files below `dir` as they are now, dot files and `node_modules` aside: each file's path, size and
+ * modification time, so a file added, removed, renamed or rewritten changes it. A link to nothing is no file, a
+ * folder removed while it is read, as a `git pull` does, is no folder, and an entry that can't be read (a link to
+ * itself, no access) is stamped by its error's code: one broken entry never fails the read.
  */
-export const filesIn = (dir: string, below = ''): string[] =>
-  readdirSync(path.join(dir, below), { withFileTypes: true })
-    .filter((entry) => !entry.name.startsWith('.') && entry.name !== 'node_modules')
-    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
-    .flatMap((entry) => {
-      const rel = path.join(below, entry.name)
-      if (entry.isDirectory()) return filesIn(dir, rel)
-      const stat = statSync(path.join(dir, rel))
-      return [`${rel} ${stat.size} ${stat.mtimeMs}`]
-    })
+export const folderStamp = (dir: string): string => {
+  if (!existsSync(dir)) return GONE
+  const hash = createHash('sha256')
+  const walk = (at: string) => {
+    const listed = entriesOf(at)
+    if (typeof listed === 'string') return void hash.update(`${path.relative(dir, at)}/\0${listed}\n`)
+    const entries = listed.filter((entry) => !entry.name.startsWith('.') && entry.name !== 'node_modules').sort((a, b) => (a.name < b.name ? -1 : 1))
+    for (const entry of entries) {
+      const full = path.join(at, entry.name)
+      if (entry.isDirectory()) walk(full)
+      else {
+        const state = fileState(full)
+        if (state !== undefined) hash.update(`${path.relative(dir, full)}\0${state}\n`)
+      }
+    }
+  }
+  walk(dir)
+  return hash.digest('hex').slice(0, 16)
+}

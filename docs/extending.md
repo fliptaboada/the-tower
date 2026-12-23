@@ -73,8 +73,8 @@ files, writable, and each contributing extension's folder, read in place and nev
 extension is on. The board marks a contributed item `from: <cap>` and the collection's `sources` say where
 its folder is. A user's item of the same id shadows it (`shadows: <cap>`); `collection/write` on a contributed item
 makes the user's copy under its id; `collection/delete` and `tower unkeep` refuse one. A worker copies one to edit with
-`tower own <tag>`. The folder is read when the tower resolves its extensions, so an edit there shows once the
-extension restarts: on a save in the folder of one the config adds, or `tower extensions restart <id>`. A contributed policy is offered at its slots until the user approves its words on that floor,
+`tower own <tag>`. Which items there are is read when the extension is loaded, so an item added or removed shows after
+`tower extensions restart <id>`; an item's text is read in place, so an edit to it shows at once. A contributed policy is offered at its slots until the user approves its words on that floor,
 as any policy is; its `check` line runs at each slot before any approval, as trusted as the extension's own code.
 A tower-wide collection, one of no floor, is declared by an extension with `"scope": "system"`: its items are at
 `collections/_tower/<collection>/<item>`, the board carries it in `board.collections`, and the verbs and reads name its
@@ -137,7 +137,9 @@ A stream keeps its old folder for good: the quota stream's facts stay in `probe.
   the tower knows are the ids of `board.runtimes`, and a renderer draws one from its entry there, never by its id.
 - **Writing to the log files.** A log holds facts the host observed. A line written into one by anyone else is a fact
   that never happened, and every view computed from it inherits the lie. To say something on a session's log, declare
-  a [fact](extending/extensions.md#extensions): the host writes it. Keep other data of your own in a stream or a collection.
+  a [fact](extending/extensions.md#extensions): the host writes it. Keep other data of your own in a stream or a collection,
+  what you fetched or computed to skip doing it again in `ctx.cacheDir`, and versions of extensions you put in place
+  in `ctx.installationsDir` ([extensions](extending/extensions.md#extensions)).
 - **Editing the checkout's renderers in place.** `tower update` moves the checkout to the next release, so your edits
   conflict with it, and the renderers there move with the tower, unpinned. Copy one out instead.
 

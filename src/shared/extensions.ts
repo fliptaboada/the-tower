@@ -71,7 +71,13 @@ export const RESERVED = [
  * policy that tidies, a fold that kills), arrives at an API major. A view that draws, and sends only on the user's
  * press, doesn't act: it arrives at a minor.
  */
-export const BUNDLED = ['reviews', 'policies', 'quota', 'drafts', 'autotidy', 'floors', 'guides', 'pins', 'themes', 'chat', 'inbox', 'phone', 'tower3d', 'exports', 'comms'] as const
+export const BUNDLED = ['reviews', 'policies', 'quota', 'drafts', 'autotidy', 'floors', 'guides', 'pins', 'themes', 'chat', 'inbox', 'phone', 'tower3d', 'exports', 'comms', 'registries'] as const
+
+/**
+ * The bundled extensions that ship off: each stays off until the config's `extensions.<id>.off` is `false`. One that
+ * would act once it starts ships here, so it arrives at an API minor and acts only once the user turns it on.
+ */
+export const OFF_UNTIL_ON: readonly (typeof BUNDLED)[number][] = ['registries']
 
 
 /** Every problem an extension can have, by what it is. */
@@ -153,6 +159,13 @@ export type ExtensionView = {
   version: string
   title: string
   bundled: boolean
+  /**
+   * The folder it is read from, when it has one: the config's `extensions.<id>.path` as written, or the checkout's
+   * `extensions/<id>` for a bundled one. @since 2.135
+   */
+  path?: string
+  /** A bundled extension that ships off: it is off until the config's `extensions.<id>.off` is `false`. @since 2.136 */
+  offUntilOn?: true
   state: ExtensionState
   /**
    * When the instance running now started, while it is `started`: a restart reads its folder again, so a renderer that
@@ -189,7 +202,25 @@ export type ExtensionView = {
   spawn?: { fields: SpawnFieldView[] }
   /** What it tells the workers, the config's over its manifest's, when either says anything. @since 1.129 */
   guidance?: Guided
+  /**
+   * Its folder changed on disk since the tower read it: what runs is still what was read, and `extension/restart`
+   * (`tower extensions restart <id>`) reads the folder as it is now. Information, not a problem. @since 2.138
+   */
+  changedOnDisk?: true
 }
+
+/**
+ * What resolving the config makes of one extension, started nothing: `accepted`, it would start; else the state it
+ * would be in, `refused`, `skipped` or `off`. `problems`: what loading it finds, those of an accepted one warnings and
+ * notes. @since 2.137
+ */
+export type PreviewOutcome = { id: string; state: 'accepted' | 'refused' | 'skipped' | 'off'; problems: Omit<ExtensionProblem, 'at' | 'count'>[] }
+
+/**
+ * `GET /extensions/preview`: a candidate extension resolved with the config as it is now, nothing started: its own
+ * outcome, and each other extension whose outcome it would change, with the state it is in without it (`was`). @since 2.137
+ */
+export type ExtensionPreview = PreviewOutcome & { affected: (PreviewOutcome & { was: PreviewOutcome['state'] })[] }
 
 /** The entry holding the settings of `cap`: a provider turned off and replaced by another holds none, whatever its place on the board. */
 const settingsHolder = (board: { extensions: readonly ExtensionView[] }, cap: string) => board.extensions.find((e) => e.provides === cap && e.settings !== undefined)
@@ -519,6 +550,19 @@ export type StartCtx = {
   version: string
   /** The extension's folder. @since 1.81 */
   dir: string
+  /**
+   * `<root>/installations/`, shared by every extension: where installations live, the versions of extensions a registry
+   * put in place, each a folder written once, never edited, and removed when nothing names it. Stored state, not a
+   * cache. The tower doesn't make it. @since 2.139
+   */
+  installationsDir: string
+  /**
+   * `<root>/cache/x/<capability>/`, its own: what it computed or fetched to skip doing it again, which the user may delete
+   * at any time, so nothing in it is the only copy of anything. It outlives every version of the extension and passes to
+   * what replaces its capability, so what is kept there is keyed by the code or format that made it. The tower doesn't
+   * make it. @since 2.139
+   */
+  cacheDir: string
   /** @since 1.81 */
   tower: { version: string }
   /** The system's settings, parsed by the manifest's `settings` schema; `undefined` without one. @since 1.81 */
@@ -733,6 +777,8 @@ export const CTX_SINCE: {
     provides: SINCE,
     version: SINCE,
     dir: SINCE,
+    installationsDir: '2.139',
+    cacheDir: '2.139',
     tower: { version: SINCE },
     settings: SINCE,
     settingsOf: SINCE,
