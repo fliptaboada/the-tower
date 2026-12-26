@@ -4,8 +4,8 @@
   "name": "Tower",
   "summary": "The process started beside the host and terms at the config's port: the renderer API every renderer and worker drives, the modules renderers share, git for the floors' worktrees, and the disposable renderers it serves at /r/<name>/.",
   "in": "tower",
-  "reviewed": "2026-12-22",
-  "refs": ["hub/src/tower/http.ts#run", "hub/src/renderers.ts#renderersOf", "hub/src/tower/served.ts"]
+  "reviewed": "2026-12-25",
+  "refs": ["hub/src/tower/http-shelf.ts#run", "hub/src/renderers.ts#renderersOf", "hub/src/tower/served.ts"]
 }
 ---
 The core of the tower beside the [[host]] and [[terms]]: the [[tower-server]] (the renderer API, not disposable), the

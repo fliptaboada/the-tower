@@ -14,6 +14,7 @@ import { RESUMES, towerFactOf, type Happening, type Normalizer, type RuntimeMode
 import type { Tokens } from '../facts.ts'
 import { askOption, listsQuestions, permissionAsk, withWrites, type AskCall, type WritesFields } from '../asks.ts'
 import { opencodeAsks } from './opencode-asks.ts'
+import { sliceWhole } from '../../shared/format.ts'
 
 type Line = ModEvent & { data?: Record<string, unknown>; parentID?: string; model?: ModelRef; spawned?: Spawned; total?: number }
 
@@ -136,7 +137,7 @@ const happeningsOf = (line: Line): Happening[] => {
   }
 }
 
-export const normalizeOpencode = (_header: SessionHeader): Normalizer => (event: LogEvent) =>
+const normalizeOpencode = (_header: SessionHeader): Normalizer => (event: LogEvent) =>
   event[1] === 'h' ? happeningsOf(event[2] as Line).map((happening) => [event[0], 'e', happening]) : [event]
 
 /** The fields of a tool's input that say in a line what a call does, the first one present winning. */
@@ -157,7 +158,10 @@ const LINE_CHARS = 160
 
 const LABEL_CHARS = 280
 
-const clipped = (text: string, chars: number) => (text.length > chars ? `${text.slice(0, chars - 1)}…` : text)
+const clipped = (text: string, chars: number) => (text.length > chars ? `${sliceWhole(text, chars - 1)}…` : text)
+
+/** Whether a value runs past its first line or a line's length. */
+const longerThanLine = (value: string) => value.includes('\n') || value.length > LINE_CHARS
 
 /** The telling argument of a call: its tool's line field, else its first string. */
 const argOf = (tool: string, input: Record<string, unknown>): string | undefined => {
@@ -169,7 +173,7 @@ const argOf = (tool: string, input: Record<string, unknown>): string | undefined
  * opencode's tool calls in words. opencode runs in the real path of the session's folder, so a path under it is
  * relative to either spelling (`/tmp/…` is `/private/tmp/…` on macOS).
  */
-export const opencodeTools = ({ cwd }: SessionHeader): ToolFormat => {
+const opencodeTools = ({ cwd }: SessionHeader): ToolFormat => {
   const roots = [cwd, `/private${cwd}`].map((root) => `${root}/`)
   const relative = (value: string) => {
     if (roots.some((r) => value === r.slice(0, -1))) return '.'
@@ -182,6 +186,11 @@ export const opencodeTools = ({ cwd }: SessionHeader): ToolFormat => {
       const arg = argOf(tool, input)
       return arg === undefined ? tool : clipped(`${tool} ${arg}`, LABEL_CHARS)
     },
+    arg: (tool, input) =>
+      tool === 'shell' && typeof input.description === 'string' && input.description && typeof input.command === 'string' && input.command
+        ? clipped(relative(input.command.split('\n')[0]), LINE_CHARS)
+        : undefined,
+    clipped: (tool, input) => longerThanLine(tool === 'shell' && typeof input.command === 'string' && input.command ? input.command : (argOf(tool, input) ?? '')),
   }
 }
 

@@ -1,7 +1,8 @@
 import type { Board } from '../bridge/board.ts'
 import { commandOf, towerOf } from './added-commands.ts'
 import { actionId, actionWords, addedActions, commandUrl, isCommand, runVerb, startedUrl } from './adds.ts'
-import type { Added, CommandAction } from './extensions.ts'
+import { pressingAs, type Press } from './press.ts'
+import type { Action, Added, CommandAction } from './extensions.ts'
 import { importServed } from './import-served.ts'
 import type { Subject } from './subjects.ts'
 import { unlent } from './unlent.ts'
@@ -22,6 +23,29 @@ export const runCommandWith = async (board: Board, action: Added<CommandAction>,
   return run({ tower: towerOf(), board, target: subject, args: action.args, kit })
 }
 
+/** The call to run once the viewer accepts, so a press can wrap just the request in its busy state. */
+async function confirmedAction(board: () => Board, action: Added<Action>, subject: Subject | undefined, kit: CommandKit) {
+  if (isCommand(action) && !subject) return kit.toast('That is no longer on the board')
+  const words = actionWords(board(), action)
+  if (words.destructive && !(await kit.confirm(`${words.label}?`, words.label))) return
+  return () => isCommand(action) ? runCommandWith(board(), action, subject!, kit) : runVerb(action)
+}
+
+/**
+ * Runs an extension action for a press, confirming destructive actions and marking accepted ones seen.
+ * A command needs its subject and the renderer's kit. Failures go to the kit's toast. @since 2.184
+ */
+export async function runAdded({ board, kit, markSeen }: {
+  board: () => Board
+  kit: CommandKit
+  markSeen: (ids: string[]) => void
+}, press: Press, subject: Subject | undefined, action: Added<Action>) {
+  const run = await confirmedAction(board, action, subject, kit)
+  if (!run) return
+  markSeen([actionId(action)])
+  await pressingAs(press, run).catch((err: Error) => kit.toast(err.message))
+}
+
 /**
  * Runs the action extensions offer on `on` by its id, `<cap>/<name>`, as a press of its button does: a destructive one
  * confirmed first (`kit.confirm`), a command through `runCommandWith` with `kit`, a verb as the tower's call. Answers
@@ -30,9 +54,8 @@ export const runCommandWith = async (board: Board, action: Added<CommandAction>,
 export const runActionOn = async (board: Board, id: string, on: Subject | undefined, kit: CommandKit): Promise<boolean> => {
   const action = on && addedActions(board, on).find((a) => actionId(a) === id)
   if (!action) return false
-  const words = actionWords(board, action)
-  if (words.destructive && !(await kit.confirm(`${words.label}?`, words.label))) return true
-  await (isCommand(action) ? runCommandWith(board, action, on, kit) : runVerb(action))
+  const run = await confirmedAction(() => board, action, on, kit)
+  if (run) await run()
   return true
 }
 

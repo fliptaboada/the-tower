@@ -12,7 +12,7 @@ const indexed = (root: string) => indexCopy(root, `${root}-parts`)
 const readCopy = async (root: string) => (await indexed(root)).view
 import { effectiveVerdict, NO_REVIEWS, stepReviews } from '../extensions/registries/reviews.ts'
 import { summaryText } from '../extensions/registries/summary.ts'
-import { catalogEntryOf } from '../extensions/registries/views.ts'
+import { catalogEntryOf, contributesOf, picturesOf, themeValues, visibleText } from '../extensions/registries/views.ts'
 
 test('a block given after a lift stands', () => {
   const given = { review: 'r1', content: 'c', url: 'u', commit: 'x', dir: '', verdict: 'block', report: 'p', by: 'b' }
@@ -49,7 +49,10 @@ test('manifest folders written with a leading ./ still list their skills, items 
 test('the summary says which packages are installed from another package\'s tarball', () => {
   const copy: CopyView = { files: [], manifest: { id: 'a' }, hooks: [], opencodePlugins: [], skills: [], items: [], policyChecks: [], agentConfig: [], unreadable: [], prepares: true, locked: { dayjs: { version: '1.11.10', from: 'dayjs-locale-sync@1.11.10', installScript: false } } }
   const text = summaryText({ review: 'r', url: 'u', dir: '', commit: 'x', content: 'c', tags: [], api: '2.141', history: [], copy })
-  assert.match(text, /`"dayjs"` is installed from `"dayjs-locale-sync@1\.11\.10"`/)
+  assert.match(text, /`"dayjs"` is `"dayjs-locale-sync"` `"1\.11\.10"`/)
+  const relabeled = summaryText({ review: 'r', url: 'u', dir: '', commit: 'x', content: 'c', tags: [], api: '2.141', history: [], copy: { ...copy, locked: { lodash: { version: '4.17.21', from: 'lodash@4.17.20', installScript: false } } } })
+  assert.match(relabeled, /tarball is another version than the lockfile says: `"lodash"` `"4\.17\.20"` \(the lockfile says `"4\.17\.21"`\)/)
+  assert.doesNotMatch(relabeled, /npm aliases/)
 })
 
 test('text hidden in Unicode tags is escaped wherever author text is shown: the summary, its file list and the catalog', async () => {
@@ -63,7 +66,7 @@ test('text hidden in Unicode tags is escaped wherever author text is shown: the 
     assert.doesNotMatch(text, /[\u{e0000}-\u{e007f}]/u)
     assert.match(text, /Formats dates\.\\\\u\{e004e\}/)
     assert.match(text, /notes\\\\u\{e0020\}/)
-    const entry = catalogEntryOf({ dir: '', content: 'c', id: 'gamma' }, [{ ref: 'refs/tags/v1.0.0', version: '1.0.0', commit: 'x', content: 'c' }] as never, { id: 'gamma', title: `Gamma${hide('x')}`, description }, '2.141', [])
+    const entry = catalogEntryOf({ dir: '', content: 'c', id: 'gamma' }, [{ ref: 'refs/tags/v1.0.0', version: '1.0.0', commit: 'x', content: 'c' }] as never, { id: 'gamma', title: `Gamma${hide('x')}`, description }, [], '2.141', [])
     assert.doesNotMatch(`${entry.title}${entry.description}`, /[\u{e0000}-\u{e007f}]/u)
     assert.match(entry.description!, /^Formats dates\.\\u\{e004e\}/)
   } finally {
@@ -142,4 +145,31 @@ test("an update's diff pairs the files whose text or executable bit changed, nev
   const view = (files: CopyFile[]): CopyView => ({ files, manifest: { id: 'a' }, hooks: [], opencodePlugins: [], skills: [], items: [], policyChecks: [], unreadable: [], prepares: false, agentConfig: [] })
   const text = summaryText({ review: 'r', url: 'u', dir: '', commit: 'x', content: 'c', tags: [], api: '2.141', history: [], copy: view(is), base: { content: 'b', copy: view(was), diffParts: 1 } })
   assert.match(text, /- changed `"s\.sh"` \(1 B, now executable\)/, 'a mode change alone is a change')
+})
+
+test('a catalog entry says what its manifest adds, by key, with the names under each, its skills as its folder holds them', () => {
+  const added = contributesOf({
+    ...{ id: 'a', version: '1.0', title: 'A', requires: { tower: '2.1' }, meta: { by: 'x' }, server: 'server.ts', skills: 'skills' },
+    ...{ verbs: { add: {}, remove: {} }, views: { home: {} }, shelf: [{ label: 'Home', renderer: 'a' }], guidance: { brief: 'x' } },
+    ...{ settings: { type: 'object', properties: { voice: {}, speed: {} } }, themes: { page: { dusk: {} }, week: { dawn: {} } }, spawn: { launch: true, fields: { role: {} } } },
+    },
+    ['note'],
+  )
+  assert.deepEqual(added, { server: [], skills: ['note'], verbs: ['add', 'remove'], views: ['home'], shelf: ['Home'], guidance: [], settings: ['voice', 'speed'], themes: ['dusk', 'dawn'], spawn: ['role'] })
+})
+
+test('an author preview escapes invisible text throughout and only names scenes for manifest paths', () => {
+  const tag = '\u{e0041}'
+  assert.deepEqual(visibleText({ hints: [{ hint: tag }] }), { hints: [{ hint: '\\u{e0041}' }] })
+  const scenes = [{ name: 'file', of: 'views.code' }, { name: 'file', of: 'views.' + tag }, { name: '../other', of: 'views.code' }]
+  assert.deepEqual(picturesOf(JSON.stringify({ scenes }), new Set(['shots/file-light.png', 'shots/../other-dark.png']), (rel) => '/' + rel),
+    [{ of: 'views.code', light: '/shots/file-light.png' }])
+})
+
+test('a theme sample keeps scheme-specific literal values and ignores conditional and resource rules', () => {
+  const css = `:root { --line: #abc; --resource: url(/a); }
+    @media (prefers-color-scheme: dark) { :root { --line: #000 } }
+    :root[data-scheme='dark'] { --line: #def }
+    @media (prefers-contrast: more) { :root { --line: var(--strong) } }`
+  assert.deepEqual(themeValues(css), { light: { '--line': '#abc' }, dark: { '--line': '#def' } })
 })

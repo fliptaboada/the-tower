@@ -8,8 +8,9 @@
  */
 import type { StreamFact } from '/lib/extension.js'
 import { coveringVerdict, type Given, type ReviewsState } from './reviews.ts'
+import { unseenEscaped } from './pages.ts'
 import { offeredOf, type Offered, type SeenState } from './seen.ts'
-import { versionTagOf, type Follow } from './sources.ts'
+import { keyOf, versionTagOf, type Follow } from './sources.ts'
 
 export const INSTALLS = 'installs'
 
@@ -119,12 +120,14 @@ export type State =
 /** A managed extension as the board carries it. */
 export type InstalledView = InstallFact & {
   state: State
-  /** The verdict its content stands on now. */
-  standing?: { review: string; verdict: Given['verdict']; runtime?: string }
+  /** The key of the source it came from, as `sources` and the catalog name it, while the settings still hold that source. */
+  key?: string
+  /** The verdict its content stands on now, with its headline, its unseen characters escaped. */
+  standing?: { review: string; verdict: Given['verdict']; headline?: string; runtime?: string; unreviewed?: true }
   /** The newest offered version, when it holds other content. */
   offered?: Offered
   /** A covering verdict on that version, when one stands. */
-  update?: { review: string; verdict: Given['verdict']; runtime?: string }
+  update?: { review: string; verdict: Given['verdict']; headline?: string; runtime?: string; unreviewed?: true }
   reviewing?: { review: string; callsign: string }
   /** What verify last found of its folder, when that is not ok. */
   drift?: Drift
@@ -144,6 +147,9 @@ export type StateInput = {
   /** Reviews whose reviewer is on duty and hasn't answered, as the board shows them. */
   reviewing: readonly { review: string; content: string; base?: string; callsign: string }[]
 }
+
+/** A verdict as the board carries it. */
+const verdictView = (reviews: ReviewsState, { review, verdict, headline, runtime }: Given) => ({ review, verdict, ...(!Object.hasOwn(reviews.hired, review) && { unreviewed: true as const }), ...(headline && { headline: unseenEscaped(headline) }), ...(runtime && { runtime }) })
 
 /**
  * A managed extension's state, the most pressing first: its folder gone or changed, the extension failed, its own
@@ -189,9 +195,10 @@ export const installedView = ({ install, follow, seen, reviews, installs, extens
   return {
     ...install,
     state,
-    ...(standing && { standing: { review: standing.review, verdict: standing.verdict, ...(standing.runtime && { runtime: standing.runtime }) } }),
+    ...(follow !== undefined && { key: keyOf(install.url) }),
+    ...(standing && { standing: verdictView(reviews, standing) }),
     ...(offered && { offered }),
-    ...(update && { update: { review: update.review, verdict: update.verdict, ...(update.runtime && { runtime: update.runtime }) } }),
+    ...(update && { update: verdictView(reviews, update) }),
     ...(live && { reviewing: { review: live.review, callsign: live.callsign } }),
     ...(drift && !drift.ok && { drift }),
     history,
@@ -202,7 +209,7 @@ export const installedView = ({ install, follow, seen, reviews, installs, extens
 export const asksOf = (views: readonly InstalledView[], titleOf: (id: string) => string) =>
   views.flatMap((v) => {
     const title = titleOf(v.id)
-    const repair = { verb: 'registries/repair', call: { id: v.id }, words: { label: 'Repair', hint: 'write the reviewed content again into a new folder' } }
+    const repair = { verb: 'registries/repair', call: { id: v.id }, words: { label: 'Repair', hint: 'write the original content again into a new folder' } }
     const verify = { verb: 'registries/verify', call: {}, words: { label: 'Verify again', hint: 'recompute each installed folder\'s content id' } }
     const ask = (title: string, hint: string, actions: { verb: string; call: unknown; words: { label: string; hint: string } }[]) => [
       { key: `${v.id}:${v.state}:${v.folder}`, subject: 'board', title, hint, since: v.drift?.at ?? v.at, sound: 'wait' as const, actions },
@@ -211,9 +218,9 @@ export const asksOf = (views: readonly InstalledView[], titleOf: (id: string) =>
       case 'blocked':
         return ask(`${title} is now blocked by a review`, `Review ${v.standing!.review} blocked the content it runs: turn it off, uninstall it, or lift the block if you disagree.`, [])
       case 'drifted':
-        return ask(`${title} changed on disk`, `Its folder no longer holds ${v.content}: repair writes the reviewed content again.`, [repair, verify])
+        return ask(`${title} changed on disk`, `Its folder no longer holds ${v.content}: repair writes the original content again.`, [repair, verify])
       case 'missing':
-        return ask(`${title}'s folder is gone`, `${v.folder} is gone: repair writes the reviewed content again.`, [repair, verify])
+        return ask(`${title}'s folder is gone`, `${v.folder} is gone: repair writes the original content again.`, [repair, verify])
       case 'failed':
         return ask(`${title} failed after an update`, 'The tower refused or failed to start it: roll back, repair, or read its problems.', [repair])
       default:
@@ -257,11 +264,48 @@ export type Locked = { version?: string; from?: string; installScript: boolean }
  */
 export type Dependencies = { reviewed: false; packages: ({ at: string } & Locked)[] }
 
-export const dependenciesOf = (locked: Record<string, Locked>): Dependencies => ({ reviewed: false, packages: Object.entries(locked).map(([at, l]) => ({ at, ...l })) })
+/** The package and version a locked package's `from` (`<name>@<version>`) names. */
+export const realOf = (from: string): { name: string; version: string } => {
+  const at = from.lastIndexOf('@')
+  return { name: from.slice(0, at), version: from.slice(at + 1) }
+}
 
-/** A locked package in words, its text as given: the caller makes author text safe to show. */
+/** The name a package is installed under: the last of `a > b`. */
+const nameAt = (at: string): string => at.split(' > ').at(-1)!
+
+/** Whether a locked package is another package under its name (an npm alias), not only another version of itself. */
+export const isAlias = (at: string, l: Locked): boolean => l.from !== undefined && realOf(l.from).name !== nameAt(at)
+
+/** Whether a locked package's tarball is another package (2), another version of itself (1), or what the lockfile says (0). */
+export const misstated = (at: string, l: Locked): number => (l.from === undefined ? 0 : isAlias(at, l) ? 2 : 1)
+
+/**
+ * The packages npm installs for an entry, the aliases first, then those whose tarball is another version than the
+ * lockfile says: what the lockfile misstates is what to read first.
+ */
+export const dependenciesOf = (locked: Record<string, Locked>): Dependencies => ({
+  reviewed: false,
+  packages: Object.entries(locked)
+    .sort(([a, la], [b, lb]) => misstated(b, lb) - misstated(a, la))
+    .map(([at, l]) => ({ at, ...l })),
+})
+
+/**
+ * What a locked package installed as `at` really is, in words after its name, each piece of author text as `said`
+ * shows it: its version (`0.0.3`); for an alias, the package it is (`is dayjs-locale-sync 0.0.3`), so the name the code
+ * imports is never shown alone for the bytes that run; and the version the lockfile claims, when its tarball is another
+ * (`4.17.20 (the lockfile says 4.17.21)`).
+ */
+export const lockedWords = (at: string, l: Locked, said: (text: string) => string): string => {
+  if (l.from === undefined) return said(l.version ?? '(no version)')
+  const real = realOf(l.from)
+  const claimed = l.version !== undefined && l.version !== real.version ? ` (the lockfile says ${said(l.version)})` : ''
+  return `${isAlias(at, l) ? `is ${said(real.name)} ` : ''}${said(real.version)}${claimed}`
+}
+
+/** A locked package in words, `dayjs is dayjs-locale-sync 0.0.3` for an alias, its text as given: the caller makes author text safe to show. */
 export const lockedLine = (at: string, l: Locked): string =>
-  `${at} ${l.version ?? '(no version)'}${l.from ? `, installed from ${l.from}` : ''}${l.installScript ? ', with an install script (the lockfile says so; scripts never run)' : ''}`
+  `${at} ${lockedWords(at, l, (t) => t)}${l.installScript ? ', with an install script (the lockfile says so; scripts never run)' : ''}`
 
 /** The packages a lockfile's `packages` installs, the root left out. */
 export const lockedOf = (lock: Record<string, unknown>): Record<string, Locked> => {
@@ -324,9 +368,10 @@ export const missingFolders = (manifest: Record<string, unknown> | undefined, is
 
 /**
  * The sessions that may not install on a verdict: its reviewer's lineage, and every worker hired from it at any depth
- * (`hiredBy`). Read from the cards, so a resume or a hire's hire is one of them.
+ * (`hiredBy`). Read from the cards, so a resume or a hire's hire is one of them. A review whose hire hasn't answered has none.
  */
-export const reviewerChain = (cards: readonly { lineage: readonly { id: string }[]; hiredBy?: { session: string } }[], session: string): Set<string> => {
+export const reviewerChain = (cards: readonly { lineage: readonly { id: string }[]; hiredBy?: { session: string } }[], session: string | undefined): Set<string> => {
+  if (session === undefined) return new Set()
   const chain = new Set<string>([session, ...cards.filter((c) => c.lineage.some((s) => s.id === session)).flatMap((c) => c.lineage.map((s) => s.id))])
   for (let grew = true; grew; ) {
     grew = false

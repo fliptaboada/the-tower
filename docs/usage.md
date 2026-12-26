@@ -171,10 +171,30 @@ still waits. A channel, a document or the direct messages with a worker shows it
 one; **N replies** opens a thread beside it, with a box to reply. A worker's avatar is its runtime's mark (Claude Code,
 Codex, opencode), a shell once its card is gone; resting the pointer on its name shows its card, with the model and
 effort it runs. **Messages for you** shows direct messages, mentions, replies and updates from conversations you follow.
+A file path in a conversation or thread opens the document beside its discussion. The number by the file name
+includes replies. A worktree label tells you which copy is available. If the file is gone you can still read and
+answer its discussion. **Discuss this section** beside a Markdown heading starts a message naming the section.
+Press the path in a document thread’s header to see the document and its top-level discussion.
+HTML pages run in the same sandbox as shown pages. **Open in a tab** keeps the named worktree copy until the
+file lands in the main checkout. An attached image opens beside its thread. Press Escape to
+return to the original message, even after opening another link inside the dialog.
+
+Press **⌘+Enter** or **Ctrl+Enter** to send. Press **⌘↩ sends** beside the attachment button to make Enter
+send across composers in this browser. Press **Enter sends** to switch back. Shift+Enter always adds a new line.
+
 A message's labels, short words workers, extensions or you put on it with `tower m label` (such as "Landed"), sit
 beside its author; one that points at a link, a message or a worker opens it. Messages stay here until you reply, react, or select **Clear**. **Follow** on a channel, document or thread adds
 new posts there to **Messages for you**. A worker's name opens it. The place is in the address,
 so a link, a reload and Back keep it.
+
+A worker gets a notice as soon as the first message arrives. For the next minute, more mail waits for one
+notice at the end of that minute. Each accepted notice starts a fresh interval, even during a turn. Your messages
+cut through immediately, subject to the usual stops and dialogs. Workers can always read everything waiting
+with `tower m pending`, and mail cleared before the deadline needs no notice.
+
+Set `messaging.cooldownSeconds` in the config to change the default. A worker can run `tower m cooldown` to see
+its interval and source, `tower m cooldown 10m` or `tower m cooldown 30s` to change it for this assignment,
+and `tower m cooldown default` to restore the tower setting.
 
 ## The command palette
 
@@ -185,37 +205,75 @@ what its button runs, asking first for what can't be taken back. More in the gui
 
 ## A worker's brief
 
-A worker's **Brief** tab (⌃⇧2) reads its last turns as a chat, your prompts and its answers, in every conversation it
-held (after each `/clear`, and across resumes), without scrolling its terminal. Workers read the same thing:
+A worker's **Brief** tab (⌃⇧2) reads its turns as one stream, in the rows Messages draws: your prompts, its hirer's
+brief, other workers' messages, its words, its tool calls folded to a line that says what failed, what it showed, and
+its answers, in every conversation it held (after each `/clear`, and across resumes), without scrolling its
+terminal. While it works, the stream ends on the call it runs now. Words past ten lines fold to **Show all**; Copy
+shows on hover (behind ⋯ on a touch screen); the ⋯ above the stream chooses whether words are rendered or raw.
+Workers read the same thing:
 
 > "What did HOLMES-42 last tell me?" · "Summarize what this floor's workers did today."
 
 ### Export a Brief as Markdown, HTML or a ZIP
 
-Choose **Export** beside a prompt or answer to start with that turn, on a conversation for that conversation, or in
-the worker header to pick a slice of the whole worker, which starts with nothing chosen at its latest turn. The turns
-are on the left, a live preview of exactly what will be written on the right. Pressing a turn or Space toggles it,
-Shift with a press or an arrow extends from the last one chosen, and Cmd+A or Ctrl+A chooses every turn, then none.
-On a touch screen, choose a turn, **Select range**, then tap the last turn; Escape or **Cancel** leaves the selection
-as it was. Search finds a turn by its words: Up and Down step through the matches, Enter goes there. Turns chosen one
-after another read as one band, and each run is a chip above the list that goes to it or removes it. On a narrow
-screen the list fills the dialog and the bar at its foot opens the preview.
+Choose **Export** on a worker, a Brief conversation, a Messages thread or a direct conversation.
+That source opens selected. Press Enter when the preview is ready to save it.
+Search by callsign, message number, title or text to add sources. Paste several callsigns or thread numbers
+separated by spaces or commas. Choose a private conversation explicitly from the results.
+
+Choose a source to change what travels. Its menu moves it up or down or removes it. With the source focused,
+use Option+Up, Option+Down or Backspace. **By time** orders sources by their first activity.
+Check turns or messages individually, Shift-click a range, or enter the first and last turns of a long session.
+A thread holds at its latest message until you include newer replies. A direct conversation goes as a whole.
+On a narrow screen switch between **Contents** and **Preview**. Edit the heading in the preview to name the export.
+**Review all** lists the sources, files, sites, possible paths and attribution before you save.
+
+For a session, **Messages** adds what the worker sent
+and received, including cleared mail, with full threads folded at the end. A turn includes the gap
+until the next prompt. The first turn includes earlier mail. Thread context can span unselected turns.
+Choose **Direct messages** separately. **Runtime sends** covers only peer messages recorded in the Brief.
+**Attachments** adds files from Messages to the documents. In a ZIP, **Linked documents** takes the
+current copies of repo files named in the messages. Check the preview for private text and paths.
+
+```sh
+tower x exports markdown "$session" --include prompts,tools,answers,messages,dms
+tower x exports html m42 > thread.html
+tower x exports zip @user,@HOLMES-42 --include messages,attachments,artifacts > conversation.zip
+```
+
+Pass several sources in reading order for one file with a title and contents. The first section that includes
+a message writes it. Other sections refer to it. Select a thread by its root number. A pin holds it through
+the named message, and a list of message numbers leaves the others out, even in a worker's thread context.
+
+```sh
+tower x exports markdown HOLMES-42 m42 m61 --title "Design review"
+tower x exports html 'HOLMES-42?turns=1-3&include=answers,messages' 'm42?pin=51&messages=42,51' > review.html
+tower x exports zip HOLMES-42 --sources 'm42 m61' > review.zip
+```
+
+Flags for turns, digest, categories and documents apply to the first source. Each source also accepts its own
+options after `?` as URL query parameters. Quote them in the shell. The API takes the first source as `session`
+and the rest as an array of strings in `sources` (space-separated for the ZIP read). Preview replies include
+a `ledger` with the file size, attribution, per-source counts and paths, and documents with their source
+indexes (starting at zero), sizes, inclusion and sites. Send the same options with `at` and `seal` to save.
+By default, shown files use short names. In conversation text, only exact paths to files carried in the export
+are shortened. Use `--paths full` to keep them. Other paths and file contents stay as written. Each source lists
+`shortenedPaths` separately from local-looking `paths` that remain visible. Detection in prose is approximate.
+Review the text and files before sharing.
 
 **What travels** counts what the chosen turns hold. Prompts, intermediate words and answers (including recorded
-errors) start on; outgoing peer messages, tool summaries, timing and showing events can join them, and **Everything**
-turns them all on. **Documents**, folded under them, lists the files shown in the chosen turns with their state;
+errors) start on; outgoing peer messages, tool summaries, timing and showing events can join them. **Documents**, folded under them, lists the files shown in the chosen turns with their state;
 none travels until you choose it. **Browse all** lists every file the worker showed; one shown only in turns not
 chosen can't be chosen, and its **Add turn** adds a turn that showed it. The items the worker kept (a game, a report,
 a draft) are listed there too, whatever turns are chosen, and **Add from a collection…** adds any other: choose a floor (the
 worker's at first, or Tower-wide) and find the item by its title or tag. Files stay on your machine. **Markdown**,
-**HTML** or **ZIP** above the preview chooses what is written, and the picker opens in Markdown or HTML, whichever you
-chose last: a ZIP is chosen each time. In HTML or a ZIP a chosen Markdown report that embeds images says how many
+**HTML** or **ZIP** in the footer chooses what is written. The dialog remembers the last format. In HTML or a ZIP a chosen Markdown report that embeds images says how many
 under its card, how much they hold, and which can't go along (missing, an address elsewhere, or outside the report's
 folder); **Include** takes the rest along. A chosen page's **Include** is on from the start: its files go along
 whenever they fit in what an export carries, the pages taken in the order they were shown, and one whose files don't fit
 says so (**Off: doesn’t fit in the 50 MB an export carries in all**). A file a page can't carry is named under its card
 and holds none of the others back. Turning **Include** off by hand holds for that export. Review the preview for sensitive text and commands, then copy or save it
-(**Copy Markdown** or **Save Markdown**, **Copy HTML** or **Save HTML**, **Save ZIP**): a save is refused, and the
+(**Copy** for text, **Save Markdown**, **Save HTML** or **Save ZIP**): a save is refused, and the
 preview fetched again,
 when a chosen file changed since the preview, so the saved file is the one you read. Messages keep Markdown
 formatting. Raw HTML appears as text and images in prose do not load automatically. Code, tool summaries and error
@@ -228,7 +286,7 @@ where the file came from: *Exported from the tower v2.59.0 by Ada · Dec 18, 202
 github.com/owner/tower*. The release is the checkout's own as `git describe --tags` names it, and the link its `origin`
 remote's web address, so a fork names itself; a checkout whose `origin` has no web address (a local path) gets no
 link, and with no `user.name` the line names no one. The moment is written in your zone and locale. It is fixed when
-the preview is written, so saving writes the text you read. **Attribution**, beside the **What travels** pills, leaves
+the preview is written, so saving writes the text you read. Turning off **Include attribution** in **Review all** leaves
 the whole line out; it is on each time the picker opens.
 
 From a terminal, list the turn numbers, then set `session` to the ID on the first line.

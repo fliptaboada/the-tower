@@ -2,6 +2,7 @@ import type { Floor } from '../bridge/board.ts'
 import type { Exposure, FloorWorktree, LandingRead, WorktreeState } from '../bridge/worktrees.ts'
 import type { Call, Replies } from './api.ts'
 import { base, esc } from './format.ts'
+import { ICON } from './icons.ts'
 import { callOf } from './offered.ts'
 import { VERB_WORDS } from './verb-words.ts'
 
@@ -67,7 +68,15 @@ export const carriedLine = (repos: (Pick<Exposure, 'absorbed' | 'carried' | 'aga
  * A worktree or kept branch whose work landed as copies, some edited: what it is, how it landed, the `landing` read
  * that shows what landing changed, and the call that removes it. Never in Tidy's plan: each goes by its own press.
  */
-export type EditedRow = { what: string; does: string; title: string; landing: { project: string; branch: string }; call: Call<'worktree/remove'> | Call<'branch/delete'> }
+export type EditedRow = {
+  /** The worktree or kept branch name used for removal. @since 2.183 */
+  name: string
+  what: string
+  does: string
+  title: string
+  landing: { project: string; branch: string }
+  call: Call<'worktree/remove'> | Call<'branch/delete'>
+}
 
 /** An edited landing in a few words: `remove · 1 of 2 edited`. */
 const editedDoes = (repos: (Pick<Exposure, 'absorbed' | 'carried'> | { unread: string })[]) => {
@@ -80,6 +89,7 @@ export const editedRows = (f: Floor): EditedRow[] => [
   ...f.worktrees.flatMap((w) => {
     const call = w.state === 'carried' && callOf(w, 'remove')
     return call ? [{
+      name: w.name,
       what: `⎇ ${w.name}`,
       does: editedDoes(w.repos),
       title: `${carriedLine(w.repos)}: what landing changed is lost from the branch once the worktree is removed`,
@@ -90,6 +100,7 @@ export const editedRows = (f: Floor): EditedRow[] => [
   ...f.branches.flatMap((b) => {
     const call = b.carried && callOf(b, 'delete')
     return call ? [{
+      name: b.name,
       what: `⎇ ${b.name}`,
       does: editedDoes(b.repos),
       title: `a kept branch, ${carriedLine(b.repos)}: what landing changed is lost once it is deleted`,
@@ -135,3 +146,24 @@ export const keptBranchLines = (b: Floor['branches'][number]): string[] => [
   ...b.repos.map((r) => `${base(r.dir)}: from ${r.base}, ${r.unpushed} unpushed${r.absorbed ? ', absorbed' : r.carried ? `, ${carriedLine([r])}` : ''}`),
   ...goneBases(b.repos),
 ]
+
+/**
+ * A button that opens the range-diff between each edited commit and its landed copy.
+ * The renderer styles this `.icon-btn` and handles its press by reading `data-landing` as JSON `{ project, branch }` for `tower.landing`.
+ */
+export const landingButtonHtml = (landing: EditedRow['landing']) =>
+  `<button class="icon-btn" data-landing="${esc(JSON.stringify(landing))}" aria-label="what landing changed on ${esc(landing.branch)}" data-tip="what landing changed: git range-diff of each edited commit and its copy">${ICON.diff}</button>`
+
+/**
+ * A row showing a kept branch's name and state (merged, landed with edits, or kept).
+ * The renderer styles this `.wt` row and its `.n` and `.st` spans, supplies trusted button HTML and handles the `data-landing` press from `landingButtonHtml` on carried branches.
+ */
+export const keptBranchHtml = (project: string, b: Floor['branches'][number], buttons: string) =>
+  `<div class="wt" data-tip="${esc(keptBranchLines(b).join('\n'))}"><span class="n">${ICON.branch} ${esc(b.name)}</span><span class="st">${b.absorbed ? 'merged' : b.carried ? 'landed, edited' : 'kept'}</span>${
+    b.carried ? landingButtonHtml({ project, branch: b.name }) : ''}${buttons}</div>`
+
+/** The removal verb and checkout name for a single edited landing. */
+export const editedRowAction = (r: EditedRow) => ({
+  verb: r.call[0] === 'branch/delete' ? 'delete' : 'remove',
+  name: r.name,
+} as const)

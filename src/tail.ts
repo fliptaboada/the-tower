@@ -62,7 +62,7 @@ const parseWhole = (line: Buffer): LogEvent | undefined => {
 }
 
 /** The host writes each event as `[t,"code",data]`, with no spaces. */
-const codeOf = (line: Buffer): string => String.fromCharCode(line[line.indexOf(',') + 2])
+const codeOf = (line: Buffer): string => String.fromCharCode(line[line.indexOf(0x2c) + 2])
 
 export const everyEvent: EventFilter = parseWhole
 
@@ -78,7 +78,7 @@ const skimOf = (header: SessionHeader): EventFilter => SKIMS[runtimeOf(header)] 
  * The output lines a runtime's facts need once its session has started, told from their bytes as they are read in
  * turn: a runtime with none reads no more output.
  */
-const SAID_IN_OUTPUT: Record<string, () => (line: Buffer) => StatedLine> = { codex: statedLines }
+const SAID_IN_OUTPUT: Record<string, (carry: { escape: string }) => (line: Buffer) => StatedLine> = { codex: statedLines }
 
 /** An output event as its runtime's facts read it (`StatedLine`). */
 const readAs = <E extends FoldEvent>(event: E, { output }: StatedLine): E =>
@@ -98,7 +98,7 @@ const hookEvents: EventFilter = (line) => (codeOf(line) === 'h' ? parseWhole(lin
  * its runtime says something in (`SAID_IN_OUTPUT`); the rest of its output and its input unread.
  */
 export const turnEvents = (header: SessionHeader): EventFilter => {
-  const said = SAID_IN_OUTPUT[runtimeOf(header)]?.()
+  const said = SAID_IN_OUTPUT[runtimeOf(header)]?.({ escape: '' })
   return (line) => {
     if (codeOf(line) !== 'o') return hookEvents(line)
     const stated = said?.(line)
@@ -108,16 +108,18 @@ export const turnEvents = (header: SessionHeader): EventFilter => {
 }
 
 /**
- * Everything a session's facts fold from, for one log read on from where its state was `state` (`BOOTING` at its
+ * Everything a session's facts fold from, for one log read on from where its state was `from` (`BOOTING` at its
  * start): output until the session starts (a blocking screen), then only the lines its runtime says something in
  * (`SAID_IN_OUTPUT`), and of a hook line what its runtime's skim keeps (Claude's `PostToolUse`, only its name). The filter folds the session's state over what
  * it keeps to know when it has started. An event whose state it can't follow is kept, and a line that holds no event
  * is read as `Unreadable`, for the fold to break on it (`factsAfter`); after it, only what `afterBreak` keeps.
+ * The filter updates `carry.escape` as it reads. Start with an empty string at the header and pass the resulting
+ * escape on with the facts and offset to resume from a checkpoint or continue in a live tail.
  */
-export const factEvents = (header: SessionHeader, from: SessionState): EventFilter<FoldEvent> => {
+export const factEvents = (header: SessionHeader, from: SessionState, carry: { escape: string }): EventFilter<FoldEvent> => {
   const normalize = normalizerOf(header)
   const skim = skimOf(header)
-  const said = SAID_IN_OUTPUT[runtimeOf(header)]?.()
+  const said = SAID_IN_OUTPUT[runtimeOf(header)]?.(carry)
   let state: SessionState | undefined = from
   const keep = (event: FoldEvent) => {
     try {
@@ -228,15 +230,20 @@ const hookCwd: EventFilter<string> = (line) => {
   return typeof cwd === 'string' ? cwd : undefined
 }
 
+/** What the file name alone tells us when the archive itself cannot be read. */
+export const missingHeader = (logPath: string): SessionHeader => {
+  const id = logIdOf(path.basename(logPath))
+  return { id, project: '', cwd: '', argv: [], startedAt: startOfSessionId(id), cols: 80, rows: 24 }
+}
+
 /**
  * The header of a log whose first line holds none, from what is left: the id in the log's file name, the start in that
  * id, the directory in its first hook that names one (none: `''`), no floor (`project: ''`, `floorOf` finds it from
  * the directory) and no launch.
  */
-const lostHeader = (logPath: string, offset: number): SessionHeader => {
-  const id = logIdOf(path.basename(logPath))
-  return { id, project: '', cwd: readEvents(logPath, offset, hookCwd).events[0] ?? '', argv: [], startedAt: startOfSessionId(id), cols: 80, rows: 24 }
-}
+const lostHeader = (logPath: string, offset: number): SessionHeader => ({
+  ...missingHeader(logPath), cwd: readEvents(logPath, offset, hookCwd).events[0] ?? '',
+})
 
 const headOf = (logPath: string, line: Buffer): Head => {
   const offset = line.length + 1

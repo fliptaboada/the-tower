@@ -26,7 +26,7 @@ export const towerFactOf = ({ hook_event_name: name, ...fields }: ModEvent): Tow
   name.startsWith('tower.') ? { ...fields, t: name as TowerFact['t'] } : undefined
 
 /** What every runtime raises that the folds read. `agent`: the subagent whose loop raised it, absent for the main loop. */
-export type Neutral =
+type Neutral =
   /** The runtime is at its prompt, ready for one: it booted, or a conversation started. */
   | { t: 'ready'; agent?: string }
   /**
@@ -41,9 +41,10 @@ export type Neutral =
   | { t: 'compaction.failed'; agent?: string }
   /**
    * The runtime took a prompt into its conversation, which it then keeps. `id`: the queued prompt it delivers, when
-   * the runtime queues a prompt sent mid-turn and delivers it inside the running turn.
+   * the runtime queues a prompt sent mid-turn and delivers it inside the running turn. `text`: the prompt, for a runtime
+   * that says it as it takes it (Claude), which also takes prompts no `prompt` announced, such as the tower's notice.
    */
-  | { t: 'prompt.accepted'; agent?: string; id?: string }
+  | { t: 'prompt.accepted'; agent?: string; id?: string; text?: string }
   /** `id`: the prompt waits in a queue until a `prompt.accepted` with the same id delivers it. */
   | { t: 'prompt'; origin: string; text: string; id?: string }
   | { t: 'command'; origin?: string }
@@ -120,7 +121,7 @@ export type RuntimeModel = { id: string; efforts: string[]; context: number }
 export type TowerFact = { t: `tower.${string}`; [field: string]: unknown }
 
 /** What only Claude raises: the messages between Claude sessions. */
-export type ClaudeExtra =
+type ClaudeExtra =
   | { t: 'claude.sent'; agent?: string; to: string; text: string }
   | { t: 'claude.received'; text: string }
 
@@ -144,6 +145,13 @@ export type Normalizer = (event: LogEvent) => NormalEvent[]
 export type ToolFormat = {
   line: (tool: string, input: Record<string, unknown>) => string
   label: (tool: string, input: Record<string, unknown>) => string
+  /**
+   * The call's own argument in one line when `line` gives the runtime's description of it instead (a shell call's
+   * command, a subagent's type), so a reader can show both; `undefined` when the call has no description.
+   */
+  arg: (tool: string, input: Record<string, unknown>) => string | undefined
+  /** Whether the call's command as it is worded (`arg` when there is one, else `line`) leaves part of it out: a later line, or what its length cut. */
+  clipped: (tool: string, input: Record<string, unknown>) => boolean
 }
 
 /**
@@ -151,7 +159,7 @@ export type ToolFormat = {
  * attachments it shows (0 for none), which grows with each image the runtime takes, whatever scrolled out of view,
  * and whether the runtime still reads a pasted file, which it puts at the caret once read.
  */
-export type Composer = { text: string; image: number; pasting: boolean }
+type Composer = { text: string; image: number; pasting: boolean }
 
 /** A runtime's composer read off its screen, `undefined` where the screen doesn't draw it. */
 export type ComposerRead = (grid: ScreenGrid) => Composer | undefined

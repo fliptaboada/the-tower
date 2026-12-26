@@ -1,3 +1,4 @@
+import { clockOf } from '../extensions/exports/clock.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
@@ -7,7 +8,7 @@ import { drawnRefs, EMBED_TOTAL_LIMIT, overTotal, placeOf, realInside, sniffed }
 import { documentOf, handleOf, shownIn } from '../extensions/exports/files.ts'
 import type { history } from '../extensions/exports/history.ts'
 import { creditHtml, creditMarkdown, webUrlOf } from '../extensions/exports/credit.ts'
-import { clockOf, html, policyOf, reportHtml, safeToken, TOKEN_NAMES } from '../extensions/exports/html.ts'
+import { html, policyOf, reportHtml, safeToken, TOKEN_NAMES } from '../extensions/exports/html.ts'
 import { markdown } from '../extensions/exports/markdown.ts'
 import type { Embedding, LeftBehind } from '../extensions/exports/embed.ts'
 
@@ -49,7 +50,7 @@ const exported = (inlined: ReadonlyMap<string, ReadonlyMap<string, string>>, inc
   const [shown] = shownIn(selected, new Map([[REPORT, 'audit.md']]), new Map([[REPORT, 1500]]))
   const document = documentOf(shown, { modifiedAt: 1400, size: TEXT.length, text: TEXT })
   return html({
-    callsign: 'JANK-22', selected, include: new Set(include), chosen: [{ document, text: TEXT }], images: new Map(),
+    origins: new Map(), full: false, title: 'JANK-22 · Tower session', sections: [{ mail: { lines: [], threads: new Map() }, callsign: 'JANK-22', selected, include: new Set(include) }], chosen: [{ document, text: TEXT }], images: new Map(),
     assets: { [document.handle]: [{ ref: './diff.png', state: 'available', size: 4 }, { ref: './gone.png', state: 'missing' }] },
     inlined, pages: new Map(), left: {}, markdown: '# md\n', markdownName: 'JANK-22-s1.md', user: 'Ada', zone: 'America/Sao_Paulo', locale: 'en-US', scheme: 'light', tokens: {}, lead,
   })
@@ -67,10 +68,21 @@ test('both exports open with the same attribution under their title, in the send
   const line = creditMarkdown(credit, 'en-US', 'America/Sao_Paulo')
   assert.equal(line, '*Exported from the tower v2.59.0 by Ada \\<b\\> · Dec 18, 2026, 12:16 PM GMT-3 · [github.com/owner/tower](https://github.com/owner/tower)*')
   assert.equal(creditMarkdown({ at: credit.at }, 'en-US', 'UTC'), '*Exported from the tower · Dec 18, 2026, 3:16 PM UTC*', 'no release, user or address: each left out')
-  assert.ok(markdown('JANK-22', 'Ada', selected, new Set(['prompts']), [], [line]).startsWith('# JANK-22 · Tower session\n\n' + line + '\n\n## Turn 2'))
-  const page = exported(new Map(), ['prompts', 'answers'], [creditHtml(credit, 'en-US', 'America/Sao_Paulo')])
+  assert.ok(markdown([{ callsign: 'JANK-22', selected: selected, include: new Set(['prompts']), mail: { lines: [], threads: new Map() } }], 'JANK-22 · Tower session', 'Ada', [], [line], clockOf('en-US', 'UTC')).startsWith('# JANK-22 · Tower session\n\n' + line + '\n\nTurn 2'))
+  const page = exported(new Map(), ['prompts', 'answers', 'timing'], [creditHtml(credit, 'en-US', 'America/Sao_Paulo')])
+  assert.doesNotMatch(page, /times in/)
   assert.match(page, /<h1>[^<]*<\/h1>\n<p class="credit">Exported from the tower v2\.59\.0 by Ada &lt;b&gt; · <time datetime="2026-12-18T15:16:00\.000Z">Dec 18, 2026, 12:16 PM GMT-3<\/time> · <a href="https:\/\/github\.com\/owner\/tower" target="_blank" rel="noopener noreferrer">github\.com\/owner\/tower<\/a><\/p>/)
   assert.equal(/content="([^"]+)"/.exec(page)![1], /content="([^"]+)"/.exec(exported(new Map()))![1], 'the link loads nothing: the policy is unchanged')
+})
+
+test('Markdown keeps step labels below the speakers and uses the sender’s clock', () => {
+  const include = new Set(['prompts', 'answers', 'shown', 'timing'])
+  const text = markdown([{ callsign: 'JANK-22', selected, include, mail: { lines: [], threads: new Map() } }],
+    'Audit', 'Ada', [], [], clockOf('en-US', 'America/Sao_Paulo'))
+  assert.ok(text.includes('Turn 2 · Dec 31, 9:00 PM\n\n**Ada**'))
+  assert.ok(text.includes('*Shown file* · 9:00:01 PM'))
+  assert.ok(text.includes('**JANK-22** · 9:00 PM\n\nDone.'))
+  assert.doesNotMatch(text, /^##|1970-01-01T/m)
 })
 
 test('an HTML export draws the Brief, a section per document by its title, and the Markdown', () => {
@@ -185,7 +197,7 @@ const pageExport = (page: Partial<Embedding>, left: Record<string, LeftBehind> =
   const document = documentOf(shown, { modifiedAt: 1400, size: 9, text: '<p>x</p>' })
   const embedding: Embedding = { html: '<p>x</p>', scripts: [], handlers: [], online: [], lost: [], notes: [], loads: [], ...page }
   const text = html({
-    callsign: 'JANK-22', selected: turns, include: new Set(['prompts', 'answers']), chosen: [{ document, text: '<p>x</p>' }], images: new Map(), assets: {},
+    origins: new Map(), full: false, title: 'JANK-22 · Tower session', sections: [{ mail: { lines: [], threads: new Map() }, callsign: 'JANK-22', selected: turns, include: new Set(['prompts', 'answers']) }], chosen: [{ document, text: '<p>x</p>' }], images: new Map(), assets: {},
     inlined: new Map(), pages: new Map([[document.handle, embedding]]), left: Object.fromEntries(Object.entries(left).map(([, l]) => [document.handle, l])),
     markdown: '# md\n', markdownName: 'JANK-22-s1.md', user: 'Ada', zone: 'America/Sao_Paulo', locale: 'en-US', scheme: 'light', tokens: {}, lead: [],
   })

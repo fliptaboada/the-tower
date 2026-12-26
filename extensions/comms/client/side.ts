@@ -1,3 +1,4 @@
+import { watchNotes } from './notes.ts'
 import { type Board, workerCardOf } from '/lib/board.js'
 import { lampOf } from '/lib/cards.js'
 import { clientOf } from '/lib/client.js'
@@ -13,8 +14,8 @@ const inbox = await clientOf<{ homesSeenOn(board: Board): Seen | undefined; isMu
 
 /**
  * `comms/side`: Messages' column beside the main pane, at the rail's `side` scale. What waits on the user, then the
- * channels, the workers the user has direct messages with (the latest first) and the documents they follow or have
- * mail in, each a link to its place in `comms/home`, with how many of its messages wait on the user, else, while the
+ * channels, the workers the user has direct messages with (the latest first) and the documents with mail, a follow,
+ * their own posts or unsent notes, each a link to its place in `comms/home`, with how many of its messages wait on the user, else, while the
  * Inbox keeps how far the user read each place, how many are new to them. The open place is marked from the main
  * pane's location. Its tab is the rail's badge: how many messages wait on the user, else how many are new to them.
  */
@@ -32,7 +33,7 @@ const STYLE = `:where([data-view="${ID}"]) {
   display: flex; flex-direction: column; min-height: 0; height: 100%; font: var(--fs-l)/1.4 var(--ui); color: var(--ink);
   & .side-head { display: flex; align-items: center; min-height: 52px; padding: 0 var(--sp-l) 0 var(--sp-xl); flex: none; }
   & .side-head h1 { margin: 0; flex: 1; font: var(--display-weight) var(--fs-xl)/1.2 var(--display); }
-  & .list { flex: 1; min-height: 0; overflow: auto; display: grid; align-content: start; gap: var(--sp-l); padding: var(--sp-xs) var(--sp-m) var(--sp-xl); }
+  & .list { flex: 1; min-height: 0; overflow: auto; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--sp-l); padding: var(--sp-xs) var(--sp-m) var(--sp-xl); }
   & .group h2 { display: flex; align-items: center; height: 26px; margin: 0; padding: 0 var(--sp-m); font: var(--fs-m)/1 var(--ui); color: var(--faint); }
   & .home { display: flex; align-items: center; gap: var(--sp-m); width: 100%; min-height: 30px; padding: 0 var(--sp-m); border: 0; border-radius: var(--radius-control);
     background: none; color: var(--muted); font: inherit; text-align: left; text-decoration: none; cursor: pointer; }
@@ -44,12 +45,12 @@ const STYLE = `:where([data-view="${ID}"]) {
   & .home.muted:not(.waits):is(:hover, [aria-current]) { color: var(--ink); }
   & .mute { display: grid; place-items: center; width: 14px; flex: none; color: var(--faint); }
   & .mute .icon { width: 14px; height: 14px; }
-  & .new { color: var(--muted); font: 400 var(--fs-s)/1 var(--ui); font-variant-numeric: tabular-nums; }
+  & .new { flex: none; color: var(--muted); font: 400 var(--fs-s)/1 var(--ui); font-variant-numeric: tabular-nums; }
   & .pre { width: 14px; flex: none; display: grid; place-items: center; color: var(--faint); }
   & .pre .icon { width: 14px; height: 14px; }
   & .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   & .sub { color: var(--faint); font-weight: 400; }
-  & .count { min-width: 20px; height: 18px; padding: 0 6px; border-radius: var(--radius-pill); background: var(--accent); color: var(--on-primary);
+  & .count { min-width: 20px; height: 18px; padding: 0 6px; border-radius: var(--radius-pill); background: var(--accent); color: var(--panel);
     font: 700 var(--fs-xs)/18px var(--ui); text-align: center; font-variant-numeric: tabular-nums; }
   & form.home { cursor: text; }
   & form.home input { flex: 1; min-width: 0; padding: 0; border: 0; outline: none; background: none; color: var(--ink); font: inherit; }
@@ -67,6 +68,24 @@ type Entry = { home: string; name: string; waits: number; party?: Party; recent?
 type Read = { waiting: number; channels: Entry[]; direct: Entry[]; documents: Entry[] }
 
 type Tower = ViewCtx['tower']
+
+/** The user's own document discussions, including replies in threads somebody else opened. */
+const writtenIn = async (tower: Tower) => {
+  const homes = new Set<string>()
+  let after = 0
+  for (;;) {
+    const { messages } = await tower.get(`messaging/sent?worker=user&after=${after}&limit=500` as 'messaging/sent')
+    for (const { home } of messages) {
+      if (/^(doc|path):/.test(home)) homes.add(home)
+    }
+    if (messages.length < 500) return homes
+    after = messages.at(-1)!.n
+  }
+}
+
+const notedHomes = (notes: Record<string, number>) => Object.keys(notes).filter((home) => notes[home])
+
+const documentName = (home: string) => home.startsWith('doc:') ? `./${home.split('/').slice(2).join('/')}` : home.slice(5)
 
 /** How many of `messages` wait in each place. */
 const waitsByPlace = (messages: readonly MessageView[], placeOf: (m: MessageView) => string): Map<string, number> => {
@@ -88,7 +107,7 @@ const withRecent = (tower: Tower, entries: Entry[], seen: Seen): Promise<Entry[]
   )
 
 /** What the column lists; with what can be new in each place while the Inbox keeps marks (`seen`), so it can be counted. */
-const readSide = async (tower: Tower, seen: Seen | undefined): Promise<Read> => {
+const readSide = async (tower: Tower, seen: Seen | undefined, homes: string[]): Promise<Read> => {
   const [pending, follows, channels, inbox] = await Promise.all([
     tower.get('messaging/pending?worker=@user' as 'messaging/pending'),
     tower.get('messaging/follows?worker=@user' as 'messaging/follows'),
@@ -98,12 +117,12 @@ const readSide = async (tower: Tower, seen: Seen | undefined): Promise<Read> => 
   const placeOf = placesOf([...inbox.messages, ...pending.messages])
   const waits = waitsByPlace(pending.messages, placeOf)
   const named = { ...follows.names, ...pending.names }
-  const documents = [...new Set([...follows.follows.map((f) => f.on), ...pending.messages.map((m) => m.home)])].filter((h) => /^(doc|path):/.test(h))
+  const documents = [...new Set([...follows.follows.map((f) => f.on), ...pending.messages.map((m) => m.home), ...homes])].filter((h) => /^(doc|path):/.test(h))
   const recent = (entries: Entry[]) => (seen ? withRecent(tower, entries, seen) : entries)
   const [listed, direct, docs] = await Promise.all([
     recent(channels.channels.map((c) => ({ home: c.home, name: c.name, waits: waits.get(c.home) ?? 0 })).sort((a, b) => a.name.localeCompare(b.name))),
     recent(partnersOf(inbox.messages, pending.messages, placeOf).map((p) => ({ home: `@${p.w}`, name: p.name, waits: waits.get(`@${p.w}`) ?? 0, party: p }))),
-    recent(documents.map((h) => ({ home: h, name: named[h] ?? h, waits: waits.get(h) ?? 0 }))),
+    recent(documents.map((h) => ({ home: h, name: named[h] ?? documentName(h), waits: waits.get(h) ?? 0 }))),
   ])
   return { waiting: pending.messages.length, channels: listed, direct, documents: docs }
 }
@@ -128,6 +147,8 @@ export const mount: Mount = (host, ctx) => {
   const { tower, kit } = ctx
   let board = ctx.board
   let shown: { t: 'reading' } | { t: 'read'; read: Read } | { t: 'failed'; message: string } = { t: 'reading' }
+  let written = new Set<string>()
+  let notes: Record<string, number> = {}
   let naming = false
   /** Hidden while another rail entry is open: it stops drawing and goes on reading, since its tab is the rail's badge. */
   let hidden = false
@@ -147,13 +168,16 @@ export const mount: Mount = (host, ctx) => {
     const fresh = e.waits ? '' : newWords(newIn(e, seen))
     const muted = inbox.isMuted(board, e.home) ? ' muted' : ''
     const tally = e.waits ? `<span class="count">${e.waits}</span>` : muted ? `<span class="mute">${MUTED}</span>` : fresh ? `<span class="new" title="${esc(`${fresh} new`)}">${fresh}</span>` : ''
-    return `<a class="home${e.waits ? ' waits' : fresh ? ' unread' : ''}${muted}"${muted && ' title="Muted"'} href="${href(e.home)}" data-go="${esc(e.home)}"${e.home === open ? ' aria-current="page"' : ''}><span class="pre">${pre}</span><span class="name">${esc(e.name)}${sub}</span>${tally}</a>`
+    const count = notes[e.home]
+    const unsent = count ? `<span class="new">${esc(String(count))} unsent</span>` : ''
+    return `<a class="home${e.waits ? ' waits' : fresh ? ' unread' : ''}${muted}"${muted && ' title="Muted"'} href="${href(e.home)}" data-go="${esc(e.home)}"${e.home === open ? ' aria-current="page"' : ''}><span class="pre">${pre}</span><span class="name"${/^(doc|path):/.test(e.home) ? ` title="${esc(e.name)}"` : ''}>${esc(e.name)}${sub}</span>${unsent}${tally}</a>`
   }
 
   const draw = () => {
     if (hidden) return
     if (shown.t !== 'read') return morph(list, shown.t === 'failed' ? `<p class="failed">${esc(shown.message)}</p>` : '')
     const { read } = shown
+    const { documents } = read
     const open = openHome() ?? (kit.location?.()?.view === HOME ? WAITING : undefined)
     const lamp = (p: Party) => {
       const card = workerCardOf(board, p.w)
@@ -169,7 +193,7 @@ export const mount: Mount = (host, ctx) => {
       `<div class="group">${row(open, { home: WAITING, name: 'Messages for you', waits: read.waiting }, INBOX)}</div>
       <div class="group"><h2>Channels</h2>${read.channels.map((e) => row(open, e, '#')).join('')}${newChannel}${said ? `<p class="said">${esc(said)}</p>` : ''}</div>
       ${read.direct.length ? `<div class="group"><h2>Direct messages</h2>${read.direct.map((e) => row(open, direct(e), lamp(e.party!), offDuty(e.party!))).join('')}</div>` : ''}
-      ${read.documents.length ? `<div class="group"><h2>Documents</h2>${read.documents.map((e) => row(open, e, '¶')).join('')}</div>` : ''}`,
+      ${documents.length ? `<div class="group"><h2>Documents</h2>${documents.map((e) => row(open, e, '¶')).join('')}</div>` : ''}`,
     )
     const made = opening && list.querySelector<HTMLAnchorElement>(`a[data-go="${CSS.escape(opening)}"]`)
     if (made) ((opening = undefined), made.click())
@@ -189,7 +213,7 @@ export const mount: Mount = (host, ctx) => {
   const reread = (): Promise<void> => {
     if (reading) return ((again = true), reading)
     const going = opening
-    reading = readSide(tower, inbox.homesSeenOn(board))
+    reading = readSide(tower, inbox.homesSeenOn(board), [...written, ...notedHomes(notes)])
       .then((read) => void (shown = { t: 'read', read }), (err: Error) => void (shown = { t: 'failed', message: `Messages couldn't be read: ${err.message}` }))
       .then(() => {
         reading = undefined
@@ -255,13 +279,31 @@ export const mount: Mount = (host, ctx) => {
     }
   })
 
+  const unstore = watchNotes(tower, (next) => {
+    const before = new Set(notedHomes(notes))
+    const after = notedHomes(next)
+    notes = next
+    if (before.size !== after.length || after.some((home) => !before.has(home))) void reread()
+    else draw()
+  })
   let unwatch = () => {}
   let closed = false
-  void tower.get('messaging/facts?after=0&limit=1' as 'messaging/facts').then(({ last }) => {
+  void tower.get('messaging/facts?after=0&limit=1' as 'messaging/facts').then(async ({ last }) => {
+    written = await writtenIn(tower)
     if (closed) return
     void reread()
-    unwatch = tower.messaging(last, (msg) => (msg.t === 'fact' ? soon() : ((shown = { t: 'failed', message: `Messages stopped following the log: ${msg.message}` }), draw())))
-  }, (err: Error) => ((shown = { t: 'failed', message: `Messages couldn't be read: ${err.message}` }), draw()))
+    unwatch = tower.messaging(last, (msg) => {
+      if (msg.t !== 'fact') {
+        shown = { t: 'failed', message: `Messages stopped following the log: ${msg.message}` }
+        return draw()
+      }
+      const { fact } = msg
+      if ((fact.t === 'post' || fact.t === 'reply') && fact.w === 'user' && fact.home && /^(doc|path):/.test(fact.home)) {
+        written.add(fact.home)
+      }
+      soon()
+    })
+  }).catch((err: Error) => ((shown = { t: 'failed', message: `Messages couldn't be read: ${err.message}` }), draw()))
 
   return {
     update(next) {
@@ -280,6 +322,7 @@ export const mount: Mount = (host, ctx) => {
       closed = true
       clearTimeout(settle)
       unwatch()
+      unstore()
     },
   }
 }

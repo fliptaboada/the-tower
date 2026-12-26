@@ -37,6 +37,13 @@ const CAP = 'reviews'
  */
 const ofCard = (card: Card): string | undefined => (card.crew?.by === CAP ? card.crew.callsign : undefined)
 
+const missingAuthor = (of: string) => `No checkout for ${of} on this floor. Name it with thread <checkout> or --on <checkout> for note and resolve.`
+
+const defaultThread = (card: Card) => {
+  const of = ofCard(card)
+  return of && !card.x?.[CAP] ? apiError('not_found', missingAuthor(of)) : threadCheckoutOf(card)
+}
+
 /** Why a worker's work can't be reviewed now, as a sentence; `undefined` when it can. */
 const unreviewable = (card: Card, floor: Floor, of: string | undefined): string | undefined =>
   !card.conversations.length
@@ -195,8 +202,9 @@ const start: Start = (ctx) => {
   /** A checkout's thread as a worker reads it: the file, what is new to it, and how its anchors are named. */
   const threadWords = async (project: string, named: string | undefined, caller: Caller) => {
     const card = callerCard(caller)
-    const checkout = named ?? (card && threadCheckoutOf(card))
+    const checkout = named ?? (card && defaultThread(card))
     if (checkout === undefined) return apiError('invalid', 'Only a worker has a thread of its own: name a checkout')
+    if (isApiError(checkout)) return checkout
     const { text, lines } = await said(project, { checkout, reader: card?.callsign ?? 'the user' })
     return { said: [...(text === undefined ? [] : [text.trimEnd(), '']), ...lines, anchorLine(floorOf(ctx.board(), project)!, checkout)].join('\n') }
   }
@@ -204,11 +212,17 @@ const start: Start = (ctx) => {
   return {
     parse: { [REVIEWS]: (text: string): ReviewThread => parseThread(text) },
     folds: {
-      card: (card: Card, { board, own }: FoldCtx): Part => {
+      card: (card: Card, { board, own, cards }: FoldCtx): Part => {
         const of = ofCard(card)
         const floor = floorOf(board, card.project)!
         const files = filesOf(own.collections[REVIEWS] ?? [])
-        const x = cardPart(card, floor, files, of)
+        let review
+        if (of) {
+          const thread = card.worktree?.from ?? cards().find((c) => c.id === card.reportsTo && c.project === card.project)?.checkout
+          if (thread === undefined) return { lines: [missingAuthor(of)] }
+          review = { of, thread }
+        }
+        const x = cardPart(card, floor, files, review)
         const file = threadFileOf(x, files)
         return {
           x,
@@ -248,7 +262,9 @@ const start: Start = (ctx) => {
         const re = typed === undefined ? undefined : noteNumber(typed)
         const card = callerCard(caller)
         if (!card) return apiError('refused', 'A note is signed by the worker that writes it: this call comes from no worker. `reviews/append` takes its author')
-        const checkout = on ?? threadCheckoutOf(card)
+        if (!body.trim()) return apiError('invalid', 'A note needs its body on stdin or as --body "Your note"')
+        const checkout = on ?? defaultThread(card)
+        if (isApiError(checkout)) return checkout
         const floor = floorOf(ctx.board(), project)!
         const anchors: Anchor[] = []
         for (const text of at) {
@@ -258,7 +274,6 @@ const start: Start = (ctx) => {
           if (isApiError(quoted)) return quoted
           anchors.push(quoted)
         }
-        if (!body.trim() && !anchors.length) return apiError('invalid', `A note needs its body on stdin: tower x reviews note${on === undefined ? '' : ` --on ${on}`} <<'EOF' … EOF`)
         const noted = (await call('reviews/append', { project, checkout, author: card.callsign, re, anchors, body })) as Appended | ApiError
         if (isApiError(noted)) return noted
         return { ...noted, said: `Noted as n${noted.n} on the thread of checkout ${checkout}${re ? `, answering n${re}` : ''}: ${fileLine(project, noted.id)}` }
@@ -268,19 +283,26 @@ const start: Start = (ctx) => {
         if (!sender) return apiError('refused', 'A send names the worker that sends it: this call comes from no worker')
         const target = workerOf(sender.project, to, cards())
         if (!target) return apiError('not_found', `No worker is called ${to.toUpperCase()}: \`tower agents --all\` lists who is on duty`)
-        if (!floorOf(ctx.board(), target.project)?.x?.[CAP]) return apiError('refused', `reviews is off on ${target.project}`)
+        const floor = floorOf(ctx.board(), target.project)
+        if (!floor?.x?.[CAP]) return apiError('refused', `reviews is off on ${target.project}`)
         if (!can(target, 'submit')) return apiError('refused', `${target.callsign} isn't at its composer (${statusName(target)}): send once it is`)
-        const { text, unseen, send } = await said(target.project, { checkout: target.checkout, reader: target.callsign, sender: sender.callsign, hirer: target.hiredBy?.callsign })
-        if (text === undefined) return apiError('not_found', `Checkout ${target.checkout} has no notes to send`)
+        // Cross-floor lookup can return a core card without its folded review thread.
+        const recipient = floor.cards.find((c) => c.id === target.id)
+        if (!recipient) return apiError('not_found', `${target.callsign} is off the board: resume it before sending notes`)
+        const checkout = defaultThread(recipient)
+        if (isApiError(checkout)) return checkout
+        const { text, unseen, send } = await said(target.project, { checkout, reader: target.callsign, sender: sender.callsign, hirer: target.hiredBy?.callsign })
+        if (text === undefined) return apiError('not_found', `Checkout ${checkout} has no notes to send`)
         const submitted = await call('tower/submit', { id: target.id, text: send!, by: sender.id })
         if (isApiError(submitted)) return submitted
-        return { said: `Sent ${target.callsign} a pointer to ${unseen.length ? unseen.map((n) => `n${n}`).join(', ') : 'the thread'} on checkout ${target.checkout}.` }
+        return { said: `Sent ${target.callsign} a pointer to ${unseen.length ? unseen.map((n) => `n${n}`).join(', ') : 'the thread'} on checkout ${checkout}.` }
       },
       resolve: async ({ project, checkout: named, on, author: signed, notes: given, resolves, body }: ResolveInput, { call, caller }: CallCtx) => {
         const notes = given ?? resolves?.map(noteNumber)
         if (!notes) return apiError('invalid', 'resolve names the notes it resolves: tower x reviews resolve 3 4')
         const card = callerCard(caller)
-        const checkout = named ?? on ?? (card && threadCheckoutOf(card))
+        const checkout = named ?? on ?? (card && defaultThread(card))
+        if (isApiError(checkout)) return checkout
         const author = signed ?? card?.callsign
         if (checkout === undefined || author === undefined) return apiError('invalid', 'This call comes from no worker: name the checkout and the author')
         const text = await textOf(project, threadId(checkout))

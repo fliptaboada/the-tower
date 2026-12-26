@@ -27,6 +27,9 @@
           "palette": [
             "Meta+K"
           ],
+          "note-passage": [
+            "Alt+Meta+M"
+          ],
           "scheme": [],
           "settings": [],
           "theme": [],
@@ -436,6 +439,15 @@
                     ]
                   },
                   {
+                    "verb": "clear-and-prompt",
+                    "call": [
+                      "submit/after-clear",
+                      {
+                        "id": "20261004-090014-labx"
+                      }
+                    ]
+                  },
+                  {
                     "verb": "brief"
                   },
                   {
@@ -527,6 +539,15 @@
                     "verb": "prompt",
                     "call": [
                       "submit/at-prompt",
+                      {
+                        "id": "20261004-090021-labx"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "clear-and-prompt",
+                    "call": [
+                      "submit/after-clear",
                       {
                         "id": "20261004-090021-labx"
                       }
@@ -1071,6 +1092,9 @@
           ],
           "palette": [
             "Meta+K"
+          ],
+          "note-passage": [
+            "Alt+Meta+M"
           ],
           "scheme": [],
           "settings": [],
@@ -1481,6 +1505,15 @@
                     ]
                   },
                   {
+                    "verb": "clear-and-prompt",
+                    "call": [
+                      "submit/after-clear",
+                      {
+                        "id": "20261004-090014-labx"
+                      }
+                    ]
+                  },
+                  {
                     "verb": "brief"
                   },
                   {
@@ -1572,6 +1605,15 @@
                     "verb": "prompt",
                     "call": [
                       "submit/at-prompt",
+                      {
+                        "id": "20261004-090021-labx"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "clear-and-prompt",
+                    "call": [
+                      "submit/after-clear",
                       {
                         "id": "20261004-090021-labx"
                       }
@@ -2117,6 +2159,9 @@
           "palette": [
             "Meta+K"
           ],
+          "note-passage": [
+            "Alt+Meta+M"
+          ],
           "scheme": [],
           "settings": [],
           "theme": [],
@@ -2526,6 +2571,15 @@
                     ]
                   },
                   {
+                    "verb": "clear-and-prompt",
+                    "call": [
+                      "submit/after-clear",
+                      {
+                        "id": "20261004-090014-labx"
+                      }
+                    ]
+                  },
+                  {
                     "verb": "brief"
                   },
                   {
@@ -2617,6 +2671,15 @@
                     "verb": "prompt",
                     "call": [
                       "submit/at-prompt",
+                      {
+                        "id": "20261004-090021-labx"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "clear-and-prompt",
+                    "call": [
+                      "submit/after-clear",
                       {
                         "id": "20261004-090021-labx"
                       }

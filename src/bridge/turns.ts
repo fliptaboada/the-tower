@@ -15,24 +15,34 @@ export type ToolOutcome = 'running' | 'ok' | 'error' | 'denied' | 'abandoned'
 
 /**
  * What Claude did between a turn's prompt and its answer, in reading order, each at when it was logged (epoch ms):
- * its words between tool calls (`text`), a tool call folded to one line (`line`, `ms` how long it ran, `agentSteps` the
- * steps of the subagent it started), a message it sent another worker (`sent`), and a file or address it showed the
+ * its words between tool calls (`text`), a tool call folded to one line (`line`, the runtime's description of it when
+ * it gave one, then `arg` its own argument (@since 2.169); `ms` how long it ran, `endedAt` when its end was logged
+ * (@since 2.177), which comes after any wait on a permission `ms` leaves out, `clipped` when its command as worded leaves a
+ * later line or its end out (@since 2.177), `agentSteps` the steps of the subagent
+ * it started), a message it sent another worker (`sent`), and a file or address it showed the
  * user (`shown`, `tower show`, after the calls of the message that ran it). The turn's answer is not one of them. @since 1.133 @since
  * 2.68 `shown`
  */
 export type Step =
   | { t: 'text'; at: number; text: string }
-  | { t: 'tool'; at: number; id: string; tool: string; line: string; outcome: ToolOutcome; ms?: number; agentSteps?: number }
+  | { t: 'tool'; at: number; id: string; tool: string; line: string; arg?: string; clipped?: true; outcome: ToolOutcome; ms?: number; endedAt?: number; agentSteps?: number }
   | { t: 'sent'; at: number; to: PeerFrom; text: string }
   | ({ t: 'shown'; at: number } & Omit<Shown, 'at'>)
 
 /**
- * What the user asked, or another worker sent (`from`), and Claude's latest answer in the turn that followed, with when
- * each was given (epoch ms); no answer while Claude still works on it. `error`: what the turn failed with, in its
- * runtime's words, for a runtime whose log says (@since 2.83). `session` is the session whose log holds it and
- * `steps` what Claude did on the way to its answer (both @since 1.133).
+ * Where a prompt came from when neither the user nor another worker gave it: the tower's messaging notice (`notice`),
+ * the runtime's notice that a background task ended (`task`), a prompt the worker scheduled for itself (`schedule`), or
+ * anything else that prompted it, such as a plugin (`plugin`). @since 2.179
  */
-export type Turn = { startedAt: number; prompt: string; from?: PeerFrom; answer?: string; answeredAt?: number; error?: string; session: string; steps: Step[] }
+export type PromptOrigin = 'notice' | 'task' | 'schedule' | 'plugin'
+
+/**
+ * What the user asked, another worker sent (`from`), or something else prompted (`origin`, @since 2.179), and Claude's
+ * latest answer in the turn that followed, with when each was given (epoch ms); no answer while Claude still works on
+ * it. `error`: what the turn failed with, in its runtime's words, for a runtime whose log says (@since 2.83). `session`
+ * is the session whose log holds it and `steps` what Claude did on the way to its answer (both @since 1.133).
+ */
+export type Turn = { startedAt: number; prompt: string; from?: PeerFrom; origin?: PromptOrigin; answer?: string; answeredAt?: number; error?: string; session: string; steps: Step[] }
 
 /** A session of a worker's lineage: its id, its worker's callsign, and when it started (epoch ms). */
 export type BriefSession = SessionRef & { startedAt: number }
@@ -61,10 +71,33 @@ const withLatest = (tally: Tally, change: (turn: Opened) => Opened): Tally => {
 const withOpened = (tally: Tally, turn: Opened | undefined): Tally =>
   turn && tally.current ? { ...tally, byConversation: { ...tally.byConversation, [tally.current]: [...(tally.byConversation[tally.current] ?? []), turn] } } : tally
 
-/** A turn a prompt opens: one the user gave, or a message from another Claude session, named by its sender's peer name. */
+/**
+ * How the tower's messaging notice opens, in each wording it has had: its text is fixed, Claude takes it with no
+ * `prompt` of its own, and some runtimes log it as a prompt of the composer's.
+ */
+const NOTICE_MARKS = ['[Tower notice]', 'Tower mail may be waiting for you.']
+
+/** Whether a prompt is the tower's messaging notice. */
+const isNotice = (text: string) => NOTICE_MARKS.some((mark) => text.startsWith(mark))
+
+/** Who gave a prompt of each origin, in words. */
+export const ORIGIN_WORDS: Record<PromptOrigin, string> = { notice: "the tower's messaging notice", task: 'a background task that ended', schedule: 'a prompt it scheduled', plugin: 'a plugin' }
+
+/** The runtime's prompt origins that are not the user's or another worker's, by what they are. */
+const ORIGIN_KINDS: Record<string, PromptOrigin> = { 'task-notification': 'task', 'scheduled-trigger': 'schedule' }
+
+/** Where a prompt of the runtime's origin `kind` came from, when not from the user or another worker. */
+const originOf = (kind: string): PromptOrigin => ORIGIN_KINDS[kind] ?? 'plugin'
+
+/**
+ * A turn a prompt opens: one the user gave, a message from another Claude session, named by its sender's peer name, or
+ * one anything else gave, with its origin.
+ */
 const opened = (kind: string, text: string, at: number, session: string): Opened | undefined => {
+  if (isNotice(text)) return { startedAt: at, prompt: text, origin: 'notice', session, work: [] }
   if (USER_ORIGINS.has(kind)) return { startedAt: at, prompt: text, session, work: [] }
-  const message = kind === 'peer' ? delivered(text) : undefined
+  if (kind !== 'peer') return { startedAt: at, prompt: text, origin: originOf(kind), session, work: [] }
+  const message = delivered(text)
   return message && { startedAt: at, prompt: message.text, from: { callsign: message.name }, session, work: [] }
 }
 
@@ -107,8 +140,8 @@ const failedWith = (work: Opened['work']): string | undefined => {
 /** What a turn's steps read of the rest of its log: the steps each `Agent` call's subagent took, and whether an address is a subagent's. */
 type Agents = { stepsOf: (call: string) => number | undefined; isAgent: (to: string) => boolean }
 
-/** A tool call in one line, as its session's runtime words it. */
-type LineOf = ToolFormat['line']
+/** A tool call in words, as its session's runtime words it. */
+type Words = Pick<ToolFormat, 'line' | 'arg' | 'clipped'>
 
 /**
  * A turn's steps from its work: a step's words come before the calls it made, which Claude logs first since they run
@@ -116,14 +149,15 @@ type LineOf = ToolFormat['line']
  * abandoned the calls it left running, for a runtime that names none as it interrupts (Codex). A message to another worker is a `sent` step and
  * its `SendMessage` call is not drawn again; one to a subagent is the call, its address no worker's.
  */
-const stepsOf = ({ work, answer }: Opened, agents: Agents, lineOf: LineOf): Step[] => {
+const stepsOf = ({ work, answer }: Opened, agents: Agents, words: Words): Step[] => {
   const calls = new Map<string, ToolStep>()
   const read = work.reduce<{ done: Step[]; pending: Step[] }>(({ done, pending }, [at, happening]) => {
     switch (happening.t) {
       case 'tool.call': {
         if (happening.tool === 'SendMessage' && !agents.isAgent(String(happening.input.to))) return { done, pending }
         const { id, tool, input } = happening
-        calls.set(id, { t: 'tool', at, id, tool, line: lineOf(tool, input), outcome: 'running' })
+        const arg = words.arg(tool, input)
+        calls.set(id, { t: 'tool', at, id, tool, line: words.line(tool, input), ...(arg !== undefined && { arg }), ...(words.clipped(tool, input) && { clipped: true as const }), outcome: 'running' })
         return { done, pending: [...pending, calls.get(id)!] }
       }
       case 'claude.sent':
@@ -152,8 +186,8 @@ const stepsOf = ({ work, answer }: Opened, agents: Agents, lineOf: LineOf): Step
         const call = calls.get(happening.id)
         if (!call) return { done, pending }
         const ms = 'ms' in happening ? happening.ms : undefined
-        const answered = happening.t === 'tool.done' && happening.input && call.tool === 'AskUserQuestion' ? { line: lineOf(call.tool, happening.input) } : {}
-        calls.set(call.id, { ...call, ...answered, outcome: outcomeAfter(call.outcome, happening), ...(typeof ms === 'number' && { ms }) })
+        const answered = happening.t === 'tool.done' && happening.input && call.tool === 'AskUserQuestion' ? { line: words.line(call.tool, happening.input) } : {}
+        calls.set(call.id, { ...call, ...answered, outcome: outcomeAfter(call.outcome, happening), ...(typeof ms === 'number' && { ms }), endedAt: at })
         return { done, pending }
       }
       default:
@@ -190,6 +224,7 @@ export const turnsByConversation = (log: SessionLog): Record<string, Turn[]> => 
         return withOpened(tally, opened(data.origin, data.text, at, header.id))
       }
       case 'prompt.accepted': {
+        if (data.agent === undefined && data.id === undefined && data.text !== undefined && isNotice(data.text)) return withOpened(tally, opened('notice', data.text, at, header.id))
         const queued = data.id === undefined ? undefined : tally.queued.get(data.id)
         if (!queued) break
         const rest = new Map(tally.queued)
@@ -213,7 +248,7 @@ export const turnsByConversation = (log: SessionLog): Record<string, Turn[]> => 
     return WORK.has(data.t) && ofMainLoop(data) ? withLatest(tally, (turn) => ({ ...turn, work: [...turn.work, [at, data]] })) : tally
   }, { byConversation: {}, spawned: new Map(), agentSteps: new Map(), queued: new Map() })
   const spawnedAgents = new Set(tally.spawned.values())
-  const lineOf = toolFormatOf(header).line
+  const words = toolFormatOf(header)
   const agents: Agents = {
     stepsOf: (call) => {
       const agent = tally.spawned.get(call)
@@ -222,7 +257,7 @@ export const turnsByConversation = (log: SessionLog): Record<string, Turn[]> => 
     isAgent: (to) => spawnedAgents.has(to),
   }
   return Object.fromEntries(Object.entries(tally.byConversation).map(([id, turns]) =>
-    [id, turns.map(({ work: _, ...turn }, i) => ({ ...turn, steps: stepsOf(turns[i], agents, lineOf) }))]))
+    [id, turns.map(({ work: _, ...turn }, i) => ({ ...turn, steps: stepsOf(turns[i], agents, words) }))]))
 }
 
 /**

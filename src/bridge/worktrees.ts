@@ -89,7 +89,7 @@ export type Mark = { side: '<' | '>' | '='; commit: string; committed: number; m
 export type LandingRead = { branch: string; repos: { dir: string; against: string; edits: (Copy & { subject: string; rangeDiff: string })[] }[] }
 
 /** A branch commit and the copy of it its base holds. */
-export type Copy = { commit: string; copy: string }
+type Copy = { commit: string; copy: string }
 
 /**
  * Each branch commit without an equal patch in the base, paired with a base commit made alike (author, date and subject)
@@ -116,7 +116,7 @@ export const carriedOf = (marks: Mark[], commits: number): Carried | undefined =
 }
 
 /** The commits its branch gained since it was cut (its reflog's first entry); `undefined` once git no longer says. */
-export type Cut = { own?: number }
+type Cut = { own?: number }
 
 /** What git said when it couldn't read a checkout, in place of what the checkout holds. */
 type Unread = { unread: string }
@@ -124,10 +124,10 @@ type Unread = { unread: string }
 export const isUnread = <T extends object>(tree: T): tree is Extract<T, Unread> => 'unread' in tree
 
 /** Work only this worktree holds, or a worktree git couldn't read, which nothing says holds none. */
-export const atRisk = (tree: Exposure | Unread) => isUnread(tree) || tree.dirty > 0 || (tree.unpushed > 0 && !tree.absorbed && !tree.carried)
+const atRisk = (tree: Exposure | Unread) => isUnread(tree) || tree.dirty > 0 || (tree.unpushed > 0 && !tree.absorbed && !tree.carried)
 
 /** Its unpushed work is in its base only as copies, some of them edited: nothing uncommitted, and not absorbed. */
-export const isCarried = (tree: Exposure | Unread) => !isUnread(tree) && tree.dirty === 0 && tree.unpushed > 0 && !tree.absorbed && tree.carried !== undefined
+const isCarried = (tree: Exposure | Unread) => !isUnread(tree) && tree.dirty === 0 && tree.unpushed > 0 && !tree.absorbed && tree.carried !== undefined
 
 /**
  * What git's worktree list and the tower's records say of one of its worktrees in one repo, which hold whether or not
@@ -152,7 +152,7 @@ export type ReadTree = ListedTree &
  * A worktree whose own read failed: `unread` is what git said, and `risk` says the same for people. It has no `dirty`,
  * `unpushed` or `absorbed`: its files and commits are unknown, and a count of none would read as clean. @since 1.158
  */
-export type UnreadTree = ListedTree & Unread & { risk: string[] }
+type UnreadTree = ListedTree & Unread & { risk: string[] }
 
 export type TreeRead = ReadTree | UnreadTree
 
@@ -286,8 +286,14 @@ export const floorBranches = (project: string, reads: RepoRead[]): FloorBranch[]
   })
 }
 
-/** Whether a cut can start in every dir of the project: each is a git repo with an origin, whichever default branch it has. */
-export const cuttable = (reads: RefsRead[]): boolean => reads.length > 0 && gitReads(reads).length === reads.length && gitReads(reads).every((r) => r.bases.length > 0)
+/** The first directory whose refs rule out a cut, once every directory's refs have been read. */
+export const cutBlocker = (reads: RefsRead[]) => {
+  for (const r of reads) {
+    if (!r.git) return { dir: r.dir, reason: 'not-git' as const }
+    if (!r.bases.length) return { dir: r.dir, reason: 'no-origin-branch' as const }
+  }
+  return undefined
+}
 
 /** Origin's default branch when every repo of the project has the same one recorded: where a cut naming no base starts each. */
 export const sharedDefault = (reads: RefsRead[]): string | undefined => {
@@ -340,7 +346,7 @@ export const readsSince = (reads: RepoRead[] | undefined, startedAt: number): Re
  * checked out again; `fresh`, nothing of it is left, so it is cut again from origin's default, which loses nothing
  * because only landed work is removed with its branch; `none`, why it can't come back by itself.
  */
-export type Restore = { t: 'lost' } | { t: 'kept'; branch: string } | { t: 'fresh' } | { t: 'none'; why: string }
+type Restore = { t: 'lost' } | { t: 'kept'; branch: string } | { t: 'fresh' } | { t: 'none'; why: string }
 
 export const restoreOf = (reads: RepoRead[], name: string): Restore => {
   const repos = gitReads(reads)

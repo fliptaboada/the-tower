@@ -1,28 +1,47 @@
 ---
 {
   "type": "container",
-  "name": "Session exports",
-  "summary": "A bundled extension that writes a chosen slice of a worker's Brief, with the files it showed and any kept items chosen, as Markdown, one self-contained HTML file or a ZIP, previewed before it is saved and sealed so the saved file is the one previewed.",
+  "name": "Session and message exports",
+  "summary": "A bundled extension that combines threads, direct conversations and selected worker turns, with the files it showed and any kept items chosen, as Markdown, one self-contained HTML file or a ZIP, previewed before it is saved and sealed so the saved file is the one previewed.",
   "in": "tower-core",
-  "reviewed": "2026-12-22",
-  "refs": ["hub/extensions/exports/extension.json", "hub/extensions/exports/server.ts#start", "hub/extensions/exports/server.ts#projection", "hub/extensions/exports/client/picker.ts#openPicker", "hub/extensions/exports/client/picker.ts#mount", "hub/extensions/exports/client/selection.ts#picker", "hub/extensions/exports/server.ts#headOf", "hub/extensions/exports/assets.ts#realInside", "hub/extensions/exports/server.ts#keptNamed", "hub/extensions/exports/server.ts#readOf", "hub/extensions/exports/files.ts#keptDocumentOf", "hub/docs/usage.md#L168-L366"],
+  "reviewed": "2026-12-26",
+  "refs": ["hub/extensions/exports/clock.ts#clockOf", "hub/extensions/exports/sections.ts#arrange", "hub/extensions/exports/server.ts#ledger", "hub/extensions/exports/messages.ts#timeline", "hub/extensions/exports/extension.json", "hub/extensions/exports/server.ts#start", "hub/extensions/exports/server.ts#projection", "hub/extensions/exports/client/picker.ts#openPicker", "hub/extensions/exports/client/picker.ts#mount", "hub/extensions/exports/client/selection.ts#picker", "hub/extensions/exports/server.ts#headOf", "hub/extensions/exports/assets.ts#realInside", "hub/extensions/exports/server.ts#keptNamed", "hub/extensions/exports/server.ts#readOf", "hub/extensions/exports/files.ts#keptDocumentOf", "hub/docs/usage.md#L168-L366"],
   "links": [
     { "to": "tower-server", "verb": "calls", "carries": "through its server's call context: the worker's conversations, the titles, sizes and times of the files it showed, those files' text or bytes through its showings, the board's kept items, their titles and their text or bytes through the collection read, and the config's user name" }
   ]
 }
 ---
 Exports is an extension, not core: its manifest declares the verbs `turns`, `documents`, `markdown`, `html` and
-`bundle`, the read `zip`, and the **Export** command on a card, a conversation and a said turn ([the
+`bundle`, the read `zip`, and the **Export** command on a card, Brief conversation, thread and direct conversation ([the
 manifest](ref:hub/extensions/exports/extension.json)), per [[extensions]]. It reads the worker's conversations, the
 files it showed and the config through the core's reads, so it reaches what a worker or renderer could there. It reads
 from disk itself only the [real path](ref:hub/extensions/exports/assets.ts#realInside) of each file a report or a
 page names, which must stay inside that document's own real folder, and, when a report's images aren't included,
 each image's size and first 16 bytes ([headOf](ref:hub/extensions/exports/server.ts#headOf)), after its real path is
-checked. Every byte an export carries is read through the core's shown read, or a kept item's collection read
+checked. Every byte an export carries is read through the core's shown read, a kept item's collection read or the document read
 ([readOf](ref:hub/extensions/exports/server.ts#readOf)). Every format is drawn from one
 [projection](ref:hub/extensions/exports/server.ts#projection): the turns a selection names, held to the digest of
 the turn index it was chosen from, the categories that travel, the chosen files as read now, the sender's clock and the
 attribution line.
+
+## Messages
+
+The [message timeline](ref:hub/extensions/exports/messages.ts#timeline) interleaves sent and received
+messages with steps and answers. A turn owns the gap to the next prompt, the first also earlier mail.
+`messages` includes complete folded thread context, `dms` adds inbox threads. A root message number or a direct pair can be the entire export.
+The verbs take ordered sources, each with its own options. An explicit thread's pin and checked messages
+bound its appearances in every source. The [arrangement](ref:hub/extensions/exports/sections.ts#arrange)
+puts a message in its first section, preserving timeline order and marking later occurrences and omissions.
+The writers share these sections and one appendix. A thread names its home in its title, while a worker's
+timeline keeps each message's context. Markdown gives each turn a line and each speaker a bold name.
+The [sender's clock](ref:hub/extensions/exports/clock.ts#clockOf) formats times across all three formats. By default only exact paths to carried documents in conversation text use short names.
+Each source lists shortened paths separately from local-looking paths still visible in prose (an estimate). The [ledger](ref:hub/extensions/exports/server.ts#ledger) reports the written size, attribution,
+paths and message counts by source, and each document's inclusion and online sites. All use the same paged `messaging/activity` read ([[messaging-activity]]).
+Only threads with replies need a context read, in batches of at most eight.
+The seal covers the messages and thread context. `attachments` chooses exact links to kept Messages
+files. HTML draws included attachment images in the message. ZIP `artifacts` adds repo documents through
+the core's document read and seals their bytes. In the ZIP, messages link to the carried copies of
+attachments and documents.
 
 ## The three formats
 
@@ -44,7 +63,7 @@ attribution line.
   answers its bytes.
 
 A file is offered as a document by its [kind](ref:hub/extensions/exports/files.ts#kindOf), from the core's media table,
-and named by [as few folders as tell it apart](ref:hub/extensions/exports/files.ts#placesOf), never the home folder.
+and by default named by [as few folders as tell it apart](ref:hub/extensions/exports/files.ts#placesOf), never the home folder.
 Each export embeds at most 50 MB in all ([EMBED_TOTAL_LIMIT](ref:hub/extensions/exports/assets.ts#EMBED_TOTAL_LIMIT))
 and 20 MB from one file, the core's read limit ([READ_BYTES_LIMIT](ref:hub/src/shared/extensions.ts#READ_BYTES_LIMIT),
 applied by [tooLarge](ref:hub/extensions/exports/server.ts#tooLarge)).
@@ -64,13 +83,14 @@ chooses one from a floor's collections, the worker's floor first, from the board
 
 ## The picker
 
-The Export command ([openPicker](ref:hub/extensions/exports/client/picker.ts#openPicker)) reads the worker's turns,
-says where it was pressed when a turn can't be found, and displays [the picker](ref:hub/extensions/exports/client/picker.ts#mount),
-the view `exports/picker`, on the worker over the page, with the conversation's or the turn's turns chosen first
-([[ui-model]]'s dialog region: the page's dialog, the phone's tall sheet). Pressed again while it is open, it chooses
-those turns there. Wide, the picker draws turns on the left, a live preview of exactly what will be written on the
-right, the format and **What travels** above it, the documents folded under it; narrower than 44rem it is two steps,
-the turns, then what travels, the documents, the preview, the format and Copy or Save over them. Its state is a [machine](ref:hub/extensions/exports/client/selection.ts#picker) run by the shared loop
+The Export command ([openPicker](ref:hub/extensions/exports/client/picker.ts#openPicker)) opens
+[the picker](ref:hub/extensions/exports/client/picker.ts#mount) in the dialog region ([[ui-model]]),
+on the board for a worker or Brief conversation and on the corresponding subject for a thread or direct conversation.
+The invoked source starts selected. The search box adds sources in reading order. Each worker has its own turn
+selection, digest and documents. A thread holds at the last message read until newer replies are accepted.
+The picker refuses to drop a fully unchecked thread implicitly because a worker could include its messages.
+A narrow screen switches between contents and preview. **Review all** draws the ledger of the preview,
+and the footer remembers the last format through the viewer store. Its state is a [machine](ref:hub/extensions/exports/client/selection.ts#picker) run by the shared loop
 ([[machines]]): a change of selection rests, then asks the format's verb for a preview; a save asks again with the
 preview's seal and moment and downloads only what that answer holds, or on a touch screen that shares files hands it
 to the share sheet ([[export-preview-save]]). Under a chosen report or page it lists the
@@ -81,7 +101,7 @@ on for a page whose files the export takes by default, off for a report until pr
 
 A preview's reply carries a `seal`: each written document by handle, version and state
 ([sealOf](ref:hub/extensions/exports/files.ts#sealOf)), each carried image or page file by its bytes
-([assetSeal](ref:hub/extensions/exports/assets.ts#assetSeal)), and for a ZIP the text of `session.md`
+([assetSeal](ref:hub/extensions/exports/assets.ts#assetSeal)), and the rendered text of each format (for ZIP, `session.md`)
 ([TEXT_SEAL](ref:hub/extensions/exports/server.ts#TEXT_SEAL)). A save sends it back with `at`, the moment the
 attribution line names, and is refused as `moved`, naming what changed, when the seal it computes differs
 ([sealed](ref:hub/extensions/exports/server.ts#sealed)). So the saved file is the one the user read. An image of a

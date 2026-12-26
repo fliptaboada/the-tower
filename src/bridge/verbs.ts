@@ -8,20 +8,21 @@ import type { Call } from '../shared/api.ts'
 import type { AddedTidy } from '../shared/extensions.ts'
 import { CARRY_ON } from '../shared/launch.ts'
 import type { SessionRef } from './chains.ts'
-import { AT_COMPOSER } from './composer.ts'
+import { AT_COMPOSER, AT_PROMPT } from './composer.ts'
 import type { Status } from './status.ts'
 import type { TidyPlan } from './board.ts'
 import type { WorktreeState } from './worktrees.ts'
 
 /**
  * `drive` opens the terminal; `submit` sends the worker a prompt from outside its terminal, queued while it works;
- * `prompt` sends one only while it sits at its prompt with nothing in its composer (`promptRefusal`); `goto` goes to the
+ * `prompt` sends one only while it sits at its prompt with nothing in its composer, checked as it is sent; `clear-and-prompt`
+ * clears what its composer holds first; `goto` goes to the
  * session that resumed the conversation; `send-home`
  * ends the worker and every worker under it that runs (`crewOf`), alone when nobody runs under it; `let-go` takes a
  * stranded worker off duty, its conversation left resumable; `carry-on` resumes a worker the host cut off mid-turn on a
  * prompt telling it so.
  */
-export type CardVerb = 'drive' | 'submit' | 'prompt' | 'resume' | 'carry-on' | 'goto' | 'brief' | 'reap' | 'kill' | 'let-go' | 'send-home'
+export type CardVerb = 'drive' | 'submit' | 'prompt' | 'clear-and-prompt' | 'resume' | 'carry-on' | 'goto' | 'brief' | 'reap' | 'kill' | 'let-go' | 'send-home'
 export type ConversationVerb = 'resume' | 'goto'
 /** A process a session left running can always be ended on its own. */
 export type ResourceVerb = 'reap'
@@ -53,17 +54,20 @@ const conversationVerbs = (live: boolean, resumable: boolean, resumedBy: Session
   resumedBy ? ['goto'] : live || !resumable ? [] : ['resume']
 
 /**
- * `atPrompt`: it takes a prompt now (`promptRefusal`). `awaitsResume`: stranded, on duty until its latest conversation
+ * `prompt` is offered while the worker sits at its prompt (`AT_PROMPT`): whether its composer holds text is read off
+ * its screen when the prompt is sent, the log alone counting keys that left nothing. `clear-and-prompt` too where the
+ * tower reads the runtime's composer off the screen (`readsComposer`), which clearing it needs. `awaitsResume`: stranded, on duty until its latest conversation
  * is resumed or it is let go. `cutOff`: stranded mid-turn. Every worker offers its `brief`, empty until its first
  * turn, so every card has the same tabs whatever its state and a composer there can send a running worker's first prompt.
  */
-const cardVerbs = (status: Status, atPrompt: boolean, resumable: boolean, conversations: { resumedBy?: SessionRef }[], leftovers: number, awaitsResume: boolean, cutOff: boolean): CardVerb[] => {
+const cardVerbs = (status: Status, readsComposer: boolean, resumable: boolean, conversations: { resumedBy?: SessionRef }[], leftovers: number, awaitsResume: boolean, cutOff: boolean): CardVerb[] => {
   const live = isLive(status)
   const latest = conversations.at(-1)
   return [
     ...(live ? ['drive' as const] : []),
     ...(AT_COMPOSER.has(status) ? ['submit' as const] : []),
-    ...(atPrompt ? ['prompt' as const] : []),
+    ...(AT_PROMPT.has(status) ? ['prompt' as const] : []),
+    ...(AT_PROMPT.has(status) && readsComposer ? ['clear-and-prompt' as const] : []),
     ...(latest ? conversationVerbs(live, resumable, latest.resumedBy) : []),
     ...(awaitsResume && cutOff ? ['carry-on' as const] : []),
     'brief',
@@ -73,7 +77,7 @@ const cardVerbs = (status: Status, atPrompt: boolean, resumable: boolean, conver
   ]
 }
 
-/** `canCut`: every dir of the project is a git repo with an origin (`cuttable`). `tidyable`: its Tidy lists something. */
+/** `canCut`: every dir of the project is a git repo with an origin branch (`cutBlocker`). `tidyable`: its Tidy lists something. */
 const floorVerbs = (hostUp: boolean, termsUp: boolean, canCut: boolean, tidyable: boolean): FloorVerb[] => [
   ...(hostUp ? ['spawn' as const] : []),
   ...(hostUp && canCut ? ['cut' as const] : []),
@@ -88,14 +92,14 @@ const worktreeVerbs = (state: WorktreeState, occupied: boolean, recordsDiscards:
   state === 'lost' ? (occupied ? ['recut'] : ['recut', 'prune']) : state === 'removable' || state === 'carried' ? ['remove'] : state === 'at-risk' && recordsDiscards ? ['discard'] : []
 
 /** `send-home` is a kill per running worker, the deepest first. */
-export type CardCalls = { submit?: Call<'submit'>; prompt?: Call<'submit/at-prompt'>; resume?: Call<'resume'>; 'carry-on'?: Call<'resume'>; reap?: Call<'reap'>; kill?: Call<'kill'>; 'let-go'?: Call<'let-go'>; 'send-home'?: Call<'kill'>[] }
-export type ConversationCalls = { resume?: Call<'resume'> }
-export type ResourceCalls = { reap: Call<'reap/process'> }
+type CardCalls = { submit?: Call<'submit'>; prompt?: Call<'submit/at-prompt'>; resume?: Call<'resume'>; 'carry-on'?: Call<'resume'>; reap?: Call<'reap'>; kill?: Call<'kill'>; 'let-go'?: Call<'let-go'>; 'send-home'?: Call<'kill'>[] }
+type ConversationCalls = { resume?: Call<'resume'> }
+type ResourceCalls = { reap: Call<'reap/process'> }
 /** `spawn` and `shell` take the directory the user picks, `editor` too; `cut` takes the name, branch and base the user picks, or none. */
-export type FloorCalls = { spawn?: Call<'spawn'>; cut?: Call<'spawn'>; shell?: Call<'shell/spawn'>; editor?: Call<'open'>; tidy?: Call<'tidy'> }
+type FloorCalls = { spawn?: Call<'spawn'>; cut?: Call<'spawn'>; shell?: Call<'shell/spawn'>; editor?: Call<'open'>; tidy?: Call<'tidy'> }
 /** `discard` carries what each repo held as shown, refused once it moved; it takes the author of its note. */
-export type WorktreeCalls = { recut?: Call<'worktree/recut'>; prune?: Call<'worktree/prune'>; remove?: Call<'worktree/remove'>; discard?: Call<'worktree/discard'> }
-export type BranchCalls = { recut?: Call<'branch/recut'>; delete?: Call<'branch/delete'> }
+type WorktreeCalls = { recut?: Call<'worktree/recut'>; prune?: Call<'worktree/prune'>; remove?: Call<'worktree/remove'>; discard?: Call<'worktree/discard'> }
+type BranchCalls = { recut?: Call<'branch/recut'>; delete?: Call<'branch/delete'> }
 
 /** A verb offered now, with its call when it has one: `drive`, `brief` and `goto` have none. */
 type Action<V extends string, C> = { [K in V]: K extends keyof C ? { verb: K; call: Exclude<C[K], undefined> } : { verb: K } }[V]
@@ -107,7 +111,7 @@ export type WorktreeAction = Action<WorktreeVerb, WorktreeCalls>
 export type BranchAction = Action<BranchVerb, BranchCalls>
 
 /** What a thing offers now: each verb with its call when it has one. */
-export type Offers<V extends string, C> = { actions: Action<V, C>[] }
+type Offers<V extends string, C> = { actions: Action<V, C>[] }
 
 /** Each verb with its call, built by `requests` for the verbs that have one. */
 const actionsOf = <V extends string, C>(verbs: V[], requests: { [K in V]?: () => unknown }): Offers<V, C> => ({
@@ -123,17 +127,18 @@ export const conversationOffers = (session: string, conversation: string, live: 
 export const cardOffers = (
   id: string,
   status: Status,
-  atPrompt: boolean,
+  readsComposer: boolean,
   resumable: boolean,
   conversations: { id: string; resumedBy?: SessionRef }[],
   leftovers: number,
   awaitsResume: boolean,
   cutOff: boolean,
 ): Offers<CardVerb, CardCalls> => {
-  const verbs = cardVerbs(status, atPrompt, resumable, conversations, leftovers, awaitsResume, cutOff)
+  const verbs = cardVerbs(status, readsComposer, resumable, conversations, leftovers, awaitsResume, cutOff)
   return actionsOf(verbs, {
     submit: (): Call<'submit'> => ['submit', { id }],
     prompt: (): Call<'submit/at-prompt'> => ['submit/at-prompt', { id }],
+    'clear-and-prompt': (): Call<'submit/after-clear'> => ['submit/after-clear', { id }],
     resume: (): Call<'resume'> => ['resume', { id, conversation: conversations.at(-1)!.id }],
     'carry-on': (): Call<'resume'> => ['resume', { id, conversation: conversations.at(-1)!.id, prompt: CARRY_ON }],
     reap: (): Call<'reap'> => ['reap', { id }],
@@ -154,7 +159,7 @@ export const sendHomeActions = (crew: { id: string; status: Status }[]): CardAct
 export const resourceOffers = (session: string, pid: number): Offers<ResourceVerb, ResourceCalls> =>
   ({ actions: [{ verb: 'reap', call: ['reap/process', { id: session, pid }] }] })
 
-export const isTidy = ({ worktrees, branches, prune, logs, streams }: TidyPlan) =>
+const isTidy = ({ worktrees, branches, prune, logs, streams }: TidyPlan) =>
   !worktrees.length && !branches.length && !prune.length && !logs.length && !streams.length
 
 /** Tidy's call carries the plan it applies: the tower refuses it once the floor's plan moved on. */

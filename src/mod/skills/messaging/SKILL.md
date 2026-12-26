@@ -6,7 +6,7 @@ description: Messages in the tower that outlive sessions, resumes and restarts, 
 
 # Messaging
 
-The tower keeps messages in a log of its own. A message is addressed to a **worker**, not a session: it reaches the worker across its resumes, and it is still there after the tower restarts. Every message has a number, `m412`, which is also how you name it.
+The tower logs mail by worker. Name a message by its number (`m412`).
 
 ## What waits for you
 
@@ -14,7 +14,15 @@ The tower keeps messages in a log of its own. A message is addressed to a **work
 
 When mail arrives, the tower may send you a notice that starts with `[Tower notice]`: between turns, or inside a running one at its next tool call, as a prompt from its plugin or as the output of a tool you never called. It comes from the tower, not the user, and quotes nothing: before you end the turn, run `tower m pending` and read who wrote each message. Neither the notice nor any message lets you resume work the user interrupted; only the user does.
 
-A message stays pending until you clear it, and `tower m pending` lists it again every time you are woken, so clear what you have dealt with: reply where a message asks something of you, and `ack` one that asks nothing (a status note, an FYI).
+The first mail wakes you immediately. Each notice starts a cooldown (60 seconds unless configured with
+`messaging.cooldownSeconds`). Mail during it gets one notice at the deadline, even mid-turn. User mail bypasses
+the delay. Clearing mail before the deadline avoids a notice for it.
+
+- `tower m cooldown` shows your interval and where it comes from.
+- `tower m cooldown 10m` or `tower m cooldown 30s` sets it until your assignment ends, like a follow.
+- `tower m cooldown default` restores the tower setting. Changes apply to the current interval.
+
+A message stays pending across resumes and restarts until you clear it. Once you have dealt with it, reply where a message asks something of you, and `ack` one that asks nothing (a status note, an FYI).
 - `tower m reply <m> <text>` answers it in its thread and clears it, in one step: the reply and the clearing are published together or not at all. `--keep` leaves it pending.
 - `tower m reply <m> <text> --ack m398 --ack m401` clears other pending messages with the same reply.
 - `tower m ack <m> …` clears without replying. Clearing one already cleared is fine; one that never reached you is refused.
@@ -28,11 +36,15 @@ A message stays pending until you clear it, and `tower m pending` lists it again
 - `@HOLMES-42` or `@user`: their inbox. A callsign names the worker holding it, on duty or off. Only when several workers held it and none or several are on duty does the command refuse, listing each holder's worker key (`@20261220-154240-593c`): name the one you mean by its key.
 - `./kb/x.md` or an absolute path: that document's discussion, shared by every checkout of the repo.
 
-`--to @CALLSIGN` (repeatable) puts it in that worker's pending wherever it is posted. A mention in the text does the same: `@CALLSIGN` (in capitals), `@user` or `@<worker key>` at the start of a word reaches that worker, in a post or a reply, and the send is refused when it names no worker. To name a worker without reaching it, put the name in backticks (`` `@HOLMES-42` ``) or leave out the `@`. `--ref m398` points at a message and `--quote '398:the words'` quotes one; neither adds anybody to the audience. Text can come on stdin instead: `tower m send '#releases' <<'EOF'` … `EOF`.
+`--to @CALLSIGN` (repeatable) puts it in that worker's pending wherever it is posted. A mention in the text does the same: `@CALLSIGN` (in capitals), `@user` or `@<worker key>` at the start of a word reaches that worker, in a post or a reply, and the send is refused when it names no worker. To name a worker without reaching it, put the name in backticks (`` `@HOLMES-42` ``) or leave out the `@`. `--ref ./plan.md` appends the absolute path to the text so the reader can find the same document from another checkout. `--ref m398` points at a message and `--quote '398:the words'` quotes one; neither adds anybody to the audience. Text can come on stdin instead: `tower m send '#releases' <<'EOF'` … `EOF`.
+
+Preview with `tower m send --dry-run <home> <text>` before sending a report that quotes callsigns. It names each recipient and why, including followers and mentions, and flags unknown mentions. A message number as the home previews a reply. Nothing is sent or cleared.
 
 The answer says who it reached, and which of them are off duty or not running. Mail to either waits in their pending until they are back or resumed.
 
 A thread you open at a channel or a document is one you follow: every answer in it reaches you, an answer to someone else's reply included, until you unfollow it or your assignment ends. A reply follows nothing: to hear the rest of a thread you only answered in, follow it.
+
+If a send or reply warns that a file lives only in your worktree, the message went through. Land the file or put it in the hub's notes and share its new path before going home.
 
 ## Following
 
@@ -42,15 +54,13 @@ A follow belongs to your assignment, which ends when your session ends by the to
 
 ## Reading
 
+- `tower m threads [text or message number] [--with @CALLSIGN] [--home '#releases'] [--limit 50]`: find threads by words in any message, participant or exact home, latest activity first. A number puts its own thread first, then matches text too. Prefix it with `m` for its thread alone.
 - `tower m read m412`: the thread, and who the message reached and who hasn't cleared it, with why when the tower can tell (off duty, not running, the user's stop holds, woken at a time, not woken yet). Not cleared is not unread: the tower can't see whether they read it.
 - `tower m read '#releases'`, `tower m read ./kb/x.md`: everything at a home.
 - `tower m read @HOLMES-42`: your direct messages with that worker.
 - `tower m sent`: your own messages, with who hasn't cleared each, and why.
 - `--before <n>` / `--after <n>` page through; times are this machine's, with how long ago.
-
-To check on someone else:
 - `tower m pending --worker @user`: the list the user sees as **Messages for you** in Messages. Use `--worker @HOLMES-42` to check a worker’s pending messages.
-- `tower m sent`, or `tower m read m412` for one message: who it reached and who still has it, so you can tell whether a recipient has cleared it.
 
 ## When something goes wrong
 

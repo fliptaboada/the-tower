@@ -2,11 +2,11 @@
 {
   "type": "decision",
   "name": "Text picked in a shown document is a passage subject, read from the page and acted on over the frame",
-  "summary": "A selection in a markdown document drawn by sections, a text file drawn as written (a showing, a kept item, a shelf file), or a shown html page that reports it through /frame-picks.js, becomes a passage subject once it stops changing: the page reads the frame's selection on each animation frame, since nothing in the frame is heard, and a shared machine (src/shared/picks.ts) says when it settles. The passage carries its words, its sections and its source lines (read from comments sectionsHtml writes before each block), is lit by a CSS highlight, and the page draws what acts on it (passage.acts) in a popover opened at it, the tower page as a toolbar whose view opens on a press. The bundled quote extension's composer types a prompt about it into the worker that showed the document.",
+  "summary": "A selection in a markdown document drawn by sections, a text file drawn as written (a showing, a kept item, a shelf file), or a shown html page that reports it through /frame-picks.js, becomes a passage subject once it stops changing: the page reads the frame's selection on each animation frame, since nothing in the frame is heard, and a shared machine (src/shared/picks.ts) says when it settles. The passage carries its words, its sections and its source lines (read from comments sectionsHtml writes before each block), is lit by a CSS highlight, and the page draws what acts on it (passage.acts) in a popover opened at it, the tower page as a toolbar whose view opens on a press. The bundled quote extension's composer adds a note on it, and its notes view in document.foot sends a document's notes as one message in its discussion.",
   "in": "tower",
   "status": "accepted",
   "date": "2026-11-05",
-  "reviewed": "2026-12-22",
+  "reviewed": "2026-12-26",
   "refs": [
     "hub/src/shared/picks.ts",
     "hub/src/shared/picks.ts#PICK_HANDLERS",
@@ -23,6 +23,7 @@
     "hub/src/shared/view-passages.ts#pickPassages",
     "hub/src/shared/view-passages.ts#TOOLBAR_WRAP_PX",
     "hub/src/shared/view-host.ts#viewHost",
+    "hub/src/shared/view-host.ts#passageKey",
     "hub/src/lib-ui/popover.ts",
     "hub/src/lib-ui/toolbar.ts",
     "hub/src/shared/view-passages.ts#offsetIn",
@@ -34,10 +35,17 @@
     "hub/src/shared/extensions.ts#RESERVED",
     "hub/renderers/page/renderer.json",
     "hub/extensions/quote/extension.json",
-    "hub/extensions/quote/client/composer.ts#askPrompt",
+    "hub/extensions/quote/client/foot.ts#mount",
+    "hub/extensions/quote/client/notes.ts#messageOf",
     "hub/extensions/quote/client/composer.ts#mount",
     "hub/examples/extensions/narrate/extension.json",
-    "hub/scripts/webkit.ts"
+    "hub/scripts/webkit.ts",
+    "hub/src/shared/view-marks.ts#markPassages",
+    "hub/src/shared/view-marks.ts#rangesOf",
+    "hub/src/shared/view-marks.ts#drawnText",
+    "hub/src/shared/view-marks.ts#Found",
+    "hub/src/shared/view-marks.ts#documentFoot",
+    "hub/src/shared/views.ts#Mark"
   ],
   "links": [
     { "to": "markdown-safe", "verb": "follows", "carries": "nothing of the renderer's in the frame, nothing heard there" },
@@ -101,16 +109,25 @@ sentence the user picked.
   `data-tip-side`, so the tips stand on that side of the buttons too, off the passage. A command runs on its press and the
   toolbar lets the pick go as it starts (narrate's Listen); a view mounts in the toolbar's place (quote's Ask). A view
   there dispatches a bubbling `done` to let the pick go, as the reviews composer does under picked lines.
+- *Keyboard access.* The frame names the open popover with `aria-details`. From that frame, plain Tab takes the
+  toolbar's one tab stop. The shared document view offers its frame's keys to
+  [`passageKey`](ref:hub/src/shared/view-host.ts#passageKey) in `/lib/view.js`, so standalone tabs work too.
+  A renderer that receives forwarded script-frame keys calls it after checking the sender and focus.
+  The first view's tip and `aria-keyshortcuts` follow the live binding. The [[keymap]] command `note-passage` (⌘⌥M) presses its
+  first view button from the frame or the toolbar. It never runs a toolbar command. WebKit hears no keys in
+  script-disabled frames, so Tab there follows the native order to the toolbar, where Enter or the shortcut opens
+  the view. Opening the command palette moves focus off the passage, so the command is left out of it.
 - *Acting on a passage is an extension's.* The bundled `quote` extension's
-  [`composer`](ref:hub/extensions/quote/client/composer.ts#mount) types a prompt into the worker that showed the
-  document, through the core's `submit` (queued while it works), from a prompt the user clicks into (it takes the
-  focus on no pick, so it never stands between the user and copying the passage), prose quoted as a blockquote and code in a fence
-  named by the file's extension, as
-  [`askPrompt`](ref:hub/extensions/quote/client/composer.ts#askPrompt) writes it: the file and its lines, the
-  passage quoted, then the user's words. It says why it takes no prompt instead of offering one when the worker
-  doesn't take one now, when no worker showed the document, or when the quote is past 4,000 characters. It is named
-  for what it does, quoting a passage to a worker, and leaves the noun `passage` to the core's subject, which other
-  extensions may act on too; `ask` is a name the core keeps ([`RESERVED`](ref:hub/src/shared/extensions.ts#RESERVED)).
+  [`composer`](ref:hub/extensions/quote/client/composer.ts#mount) adds a note on the passage to the document's notes,
+  kept in the viewer's browser (`tower.store`, each note under its own key by the document's home) and sending
+  nothing; its [`notes`](ref:hub/extensions/quote/client/foot.ts#mount) view in `document.foot` marks each noted
+  passage, gathers the notes in a bar and a composer, and sends them as one message in the document's discussion
+  ([[messaging-documents]]), mentioning the workers in its To, the passage folded under a summary and the comment whole
+  ([`messageOf`](ref:hub/extensions/quote/client/notes.ts#messageOf)). It once typed a prompt straight into the worker
+  that showed the document; a note waits instead, so several reach their reader at once, a document no worker showed
+  can be noted, and the author who made it is reached rather than whoever showed it. It is named for what it does,
+  and leaves the noun `passage` to the core's subject, which other extensions may act on too; `ask` is a name the core
+  keeps ([`RESERVED`](ref:hub/src/shared/extensions.ts#RESERVED)).
 - *A page that runs its own scripts reports its selection* ([`reportedSource`](ref:hub/src/shared/view-passages.ts#reportedSource)).
   A shown html page runs at an origin of its own (`allow-scripts`, no `allow-same-origin`), so the page can't read
   its frame. The tower appends [`/frame-picks.js`](ref:hub/src/tower/frame-picks.js) to every html file it serves
@@ -135,6 +152,26 @@ sentence the user picked.
   The user chose one presentation for every file over showing a page's words, and a field nothing read was dropped with it.
   Since the token comes only once the frame has loaded, the page says its selection again when it arrives: one made
   while it still loaded is heard then.
+- *A passage can be marked where it is drawn* ([`markPassages`](ref:hub/src/shared/view-marks.ts#markPassages), API
+  2.180). A view that gathers something about passages (the quote extension's notes) publishes each passage on the bus
+  under the subject drawn and marks it ([`Mark`](ref:hub/src/shared/views.ts#Mark), `hot` while the user points at
+  it). The view drawing the document lights each marked passage with a second highlight, `tower-noted` (the accent's
+  12% tint, 18% for `tower-noted-hot`, and an underline in the accent, which keeps it seen where a tint is too faint
+  against the page), and draws its mark's label in a layer of the page by the column's left edge at the passage's
+  first line, the labels of one line joined ("1–3"), hidden from assistive tech since what marked it says it in its
+  own words. It finds the words again in what the frame draws now, the drawn text read once per light
+  ([`drawnText`](ref:hub/src/shared/view-marks.ts#drawnText)) and every passage found in it
+  ([`rangesOf`](ref:hub/src/shared/view-marks.ts#rangesOf), white space squeezed as a selection's is), lit again at
+  most once an animation frame however many marks change in it, so a passage
+  follows the file as it is edited, and says back where it found each on the `document` subject's `found`
+  ([`Found`](ref:hub/src/shared/view-marks.ts#Found)): how many times, and the first line of each where the view reads
+  lines. Of several, the one whose first line is the passage's own is lit. In a page that runs its own scripts
+  `/frame-picks.js` does the finding and lighting inside it (`{t: 'marks'}`, answered `{t: 'marked'}` as it scrolls);
+  its answer is the page's word and decides only where labels are drawn. The `document.foot` region under each
+  document view (markdown, text and html; [`documentFoot`](ref:hub/src/shared/view-marks.ts#documentFoot)) is where
+  such a view lives, and `display` of a marked passage scrolls it into sight. A document whose file can't be read
+  (deleted or moved) still draws the region under what it says of the read, its subject `gone`
+  ([`goneFoot`](ref:hub/src/shared/view-marks.ts#goneFoot)), so notes on a deleted file can still be sent.
 - `tool:webkit` took a `--drag` ([`webkit.ts`](ref:hub/scripts/webkit.ts)), real AppKit mouse events, to check a
   selection in WebKit, where it matters.
 

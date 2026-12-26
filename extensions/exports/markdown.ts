@@ -1,9 +1,12 @@
+import type { Clock } from './clock.ts'
 import { createHash } from 'node:crypto'
 import { Marked, type Token, type Tokens } from 'marked'
 import { langOf } from '/lib/files.js'
 import { handleOf, keptAs, pathless, type Document } from './files.ts'
+import { label, type Section } from './sections.ts'
 import type { history } from './history.ts'
 
+import { timeline, type Letter } from './messages.ts'
 type History = ReturnType<typeof history>
 type Step = History[number]['turn']['steps'][number]
 type Chosen = { document: Document; text?: string }[]
@@ -12,7 +15,6 @@ type Entry = Chosen[number]
 export type Body = (entry: Entry) => string[]
 
 export const speaker = (name: string) => /^[\p{L}\p{N}_-]+$/u.test(name) ? name : 'Worker'
-const stamp = (at: number) => new Date(at).toISOString()
 
 const fenced = (text: string, language: string) => {
   let size = 3
@@ -107,25 +109,28 @@ const anchorOf = (handle: string) => 'doc-' + handle
 /** A link's text, kept from closing the link or opening markup. */
 export const plain = (text: string) => text.replace(/[\\[\]<>`*_&]/g, '\\$&')
 
-const activity = (step: Step, include: ReadonlySet<string>, chosen: ReadonlySet<string>): string[] => {
+const bold = (text: string) => '**' + plain(text) + '**'
+
+const activity = (step: Step, include: ReadonlySet<string>, chosen: ReadonlySet<string>, clock: Clock): string[] => {
   const timing = include.has('timing')
-  const when = timing ? ' · ' + stamp(step.at) : ''
+  const when = timing ? ' · ' + clock.exact(step.at) : ''
   switch (step.t) {
     case 'text':
-      return include.has('words') ? ['### Intermediate words' + when, message(step.text)] : []
+      return include.has('words') ? ['*Intermediate words*' + when, message(step.text)] : []
     case 'sent':
-      return include.has('peers') ? ['### Message to ' + speaker(step.to.callsign) + when, message(step.text)] : []
+      return include.has('peers') ? ['*Message to ' + plain(speaker(step.to.callsign)) + '*' + when, message(step.text)] : []
     case 'tool': {
       if (!include.has('tools')) return []
       const duration = timing && step.ms !== undefined ? ' · ' + step.ms + ' ms' : ''
-      return ['### Tool · ' + step.outcome + when + duration, verbatim([step.tool, step.line].filter(Boolean).join(' '))]
+      return ['*Tool · ' + step.outcome + '*' + when + duration, verbatim([step.tool, step.line].filter(Boolean).join(' '))]
     }
     case 'shown': {
       const handle = step.kind === 'file' ? handleOf(step.target) : undefined
-      if (handle !== undefined && chosen.has(handle)) return ['### Shown ' + step.kind + when, '[' + plain(step.target.slice(step.target.lastIndexOf('/') + 1)) + '](#' + anchorOf(handle) + ')']
+      const label = '*Shown ' + step.kind + '*' + when
+      if (handle !== undefined && chosen.has(handle)) return [label, '[' + plain(step.target.slice(step.target.lastIndexOf('/') + 1)) + '](#' + anchorOf(handle) + ')']
       if (!include.has('shown')) return []
       const title = step.title && pathless(step.title) ? [verbatim(step.title)] : []
-      return ['### Shown ' + step.kind + when, ...title]
+      return [label, ...title]
     }
   }
 }
@@ -205,29 +210,42 @@ const verbatim1 = (text: string) => {
 }
 
 /** The export written with `body` for each chosen document: its title, `lead`'s blocks under it, then the turns and the documents. */
-export const writtenWith = (body: Body) => (callsign: string, user: string, selected: History, include: ReadonlySet<string>, chosen: Chosen, lead: string[]): string => {
+export const writtenWith = (body: Body, letterBody: (m: Letter) => string) => (sections: Section[], title: string, user: string, chosen: Chosen, lead: string[], clock: Clock): string => {
   const handles = new Set(chosen.map((c) => c.document.handle))
-  const worker = speaker(callsign)
-  const blocks = ['# ' + worker + ' · Tower session', ...lead]
-  const timing = include.has('timing')
-  for (const [i, { n, turn, from }] of selected.entries()) {
-    if (i && selected[i - 1].n + 1 !== n) blocks.push('*Intervening turns omitted.*')
-    blocks.push('## Turn ' + n + (timing ? ' · ' + stamp(turn.startedAt) : ''))
-    const heading = blocks.length
-    if (include.has('prompts')) blocks.push('### ' + (from ? speaker(from) : plain(user)), message(turn.prompt))
-    for (const step of turn.steps) blocks.push(...activity(step, include, handles))
-    if (include.has('answers')) {
-      const when = timing && turn.answeredAt !== undefined ? ' · ' + stamp(turn.answeredAt) : ''
-      blocks.push('### ' + worker + when)
-      if (turn.answer !== undefined) blocks.push(message(turn.answer))
-      if (turn.error !== undefined) blocks.push('**Turn failed**', verbatim(turn.error))
-      else if (turn.answer === undefined) blocks.push('*No answer recorded.*')
+  const blocks = ['# ' + plain(title), ...lead]
+  if (sections.length > 1) blocks.push('## Contents', sections.map((section, i) => (i + 1) + '. ' + plain(label(section))).join('\n'))
+  for (const [index, section] of sections.entries()) {
+    const { callsign, mail, selected, include } = section
+    const worker = speaker(callsign)
+    if (sections.length > 1) blocks.push('## ' + (index + 1) + '. ' + plain(label(section)))
+    const post = (m: Letter) => m.notice ? [m.heading + ' · ' + m.notice] : [bold(m.heading) + ' · ' + clock.day(m.at), letterBody(m), ...m.notes.map(plain)]
+    if (!selected.length) blocks.push(...mail.lines.flatMap(post))
+    const timing = include.has('timing')
+    for (const [i, { n, turn, from }] of selected.entries()) {
+      if (i && selected[i - 1].n + 1 !== n) blocks.push('*Intervening turns omitted.*')
+      const line = timeline(mail, selected, i)
+      blocks.push(...line.before.flatMap(post))
+      blocks.push('Turn ' + n + (timing ? ' · ' + clock.day(turn.startedAt) : ''))
+      const heading = blocks.length
+      if (include.has('prompts')) blocks.push(bold(from ? speaker(from) : user), ...(turn.origin === 'notice' ? [] : [message(turn.prompt)]))
+      for (const step of line.steps) blocks.push(...('t' in step ? activity(step, include, handles, clock) : post(step)))
+      if (include.has('answers')) {
+        const when = timing && turn.answeredAt !== undefined ? ' · ' + clock.after(turn.startedAt, turn.answeredAt) : ''
+        blocks.push(bold(worker) + when)
+        if (turn.answer !== undefined) blocks.push(message(turn.answer))
+        if (turn.error !== undefined) blocks.push('**Turn failed**', verbatim(turn.error))
+        else if (turn.answer === undefined) blocks.push('*No answer recorded.*')
+      }
+      blocks.push(...line.after.flatMap(post))
+      if (blocks.length === heading) blocks.push('*No activity in the selected categories.*')
     }
-    if (blocks.length === heading) blocks.push('*No activity in the selected categories.*')
+    for (const [root, thread] of mail.threads) {
+      if (thread.length) blocks.push('<details><summary>Thread m' + root + '</summary>', ...thread.flatMap(post), '</details>')
+    }
   }
   if (chosen.length) blocks.push('## Documents', ...chosen.flatMap((entry) => [...sectionHead(entry.document), ...body(entry)]))
   return blocks.join('\n\n') + '\n'
 }
 
 /** The Markdown export: text only. */
-export const markdown = writtenWith(textBody)
+export const markdown = writtenWith(textBody, (m) => message(m.text))

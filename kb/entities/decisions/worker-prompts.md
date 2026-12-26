@@ -6,7 +6,7 @@
   "in": "bridge",
   "status": "accepted",
   "date": "2026-10-09",
-  "reviewed": "2026-12-21",
+  "reviewed": "2026-12-25",
   "refs": [
     "hub/src/cli.ts",
     "hub/src/bridge/facts.ts#PROMPTED_BY",
@@ -15,12 +15,12 @@
     "hub/src/bridge/facts.ts#factsAfter",
     "hub/src/tower/dispatch.ts#hostRefused",
     "hub/src/tower/dispatch.ts#actedBy",
-    "hub/src/tower/dispatch.ts#namedFirst",
-    "hub/src/tower/dispatch.ts#submit",
+    "hub/src/tower/prompting.ts#namedFirst",
+    "hub/src/tower/prompting.ts#submit",
     "hub/src/bridge/launch.ts#promptedFacts",
     "hub/src/tower/dispatch.ts#kill",
-    "hub/src/tower/dispatch.ts#inBurst",
-    "hub/src/tower/dispatch.ts#keyedBy",
+    "hub/src/tower/keys.ts#inBurst",
+    "hub/src/tower/keys.ts#keyedBy",
     "hub/src/shared/api.ts#VERBS",
     "hub/test/stats.test.ts"
   ],
@@ -45,7 +45,7 @@ then.
 
 **How.**
 - `submit`, `spawn`, `kill` and `keys` take an optional `by`, a session id the tower knows (an unknown one is refused
-  before anything happens). With it, [`namedFirst`](ref:hub/src/tower/dispatch.ts#namedFirst) (a kill: its own
+  before anything happens). With it, [`namedFirst`](ref:hub/src/tower/prompting.ts#namedFirst) (a kill: its own
   [`kill`](ref:hub/src/tower/dispatch.ts#kill)) has the host append
   `{"hook_event_name": "tower.prompt" | "tower.kill" | "tower.keys", "by": <id>}` to the target's log through the
   host's `fact` request ([`actedBy`](ref:hub/src/tower/dispatch.ts#actedBy)) before the act. A spawn is named only
@@ -63,8 +63,8 @@ then.
   (the latest worker that typed, with when).
 - Keys come a request per keystroke from a page, so a fact per request would outweigh the input it names. A `keys`
   request with `by` is named unless the latest `tower.keys` names the same worker and is less than a minute old
-  ([`inBurst`](ref:hub/src/tower/dispatch.ts#inBurst)); the tower waits for its fold of the fact before typing
-  ([`keyedBy`](ref:hub/src/tower/dispatch.ts#keyedBy)), so the burst's next request reads it.
+  ([`inBurst`](ref:hub/src/tower/keys.ts#inBurst)); the tower waits for its fold of the fact before typing
+  ([`keyedBy`](ref:hub/src/tower/keys.ts#keyedBy)), so the burst's next request reads it.
 - The `tower` CLI names its caller from `TOWER_SESSION_ID`: it sends it as a header on every request to the tower
   ([`callerHeaders`](ref:hub/src/shared/api.ts#callerHeaders)), and as `by` in `submit` and `home`, and `tower kill`, which speaks to the host directly, appends the fact itself first, unnamed when the user
   runs it. The user's page and terminal pass none, so the user's acts stay unnamed.

@@ -1,11 +1,12 @@
 /**
- * A worker's brief at a phone's width (`foldedBriefHtml`), following its end (`followHandlers`): every message an agent
- * writes a bubble, its tool calls a trail between them, long paths and commands kept inside the width. Scrolled up, what
+ * A worker's brief at a phone's width (`foldedBriefHtml`), following its end (`followHandlers`): one stream of runs, each
+ * author's under its avatar, the worker's tool calls in a row folded to one line that says what failed, long paths and
+ * commands kept inside the width, and words past ten lines folded to their start (`measureFolds`). Scrolled up, what
  * arrives is counted on the "N new" button; a press, or reaching the end, follows again. Opening a tool call at the end
  * keeps it in view. The session it resumed is folded at the top, drawn as its summary alone until opened: the scene
- * draws again on the fold's `toggle`, as a renderer does, so opening it draws its turns, the last one failed, and closing it lets them go.
- * What the worker showed sits among its steps, a chip with its icon and name: a button where a tap opens it (the
- * files), its name alone where the renderer opens none (the address).
+ * draws again on the fold's `toggle`, as a renderer does, so opening it draws its turns, the last one stopped on an error said
+ * in words, and closing it lets them go. What the worker showed in a row is one box, a line each with its icon and
+ * name: a button where a tap opens it (the files), its name alone where the renderer opens none (the address).
  */
 
 import { fail } from '../checks.js'
@@ -18,9 +19,12 @@ const DEEP = 'src/services/billing/reconciliation/adapters/legacy-ledger/normali
 
 let calls = 0
 
+/** Words long enough to fold past ten lines: the first prompt folds; the first answer, the worker's own, stays whole. */
+const LONG = ['Fixed: the adapter rounds once, on the total.', '', ...Array.from({ length: 14 }, (_, i) => `- Line item ${i + 1} is now summed before it is rounded, so the ledger and the invoice agree.`)].join('\n')
+
 /** A tool call step. @returns {any} */
-const tool = (/** @type {string} */ name, /** @type {string} */ line, /** @type {number} */ at, outcome = 'ok') =>
-  ({ t: 'tool', at, id: `call-${++calls}`, tool: name, line, outcome, ms: 40 })
+const tool = (/** @type {string} */ name, /** @type {string} */ line, /** @type {number} */ at, outcome = 'ok', /** @type {string | undefined} */ arg = undefined) =>
+  ({ t: 'tool', at, id: `call-${++calls}`, tool: name, line, ...(arg && { arg }), outcome, ms: 40 })
 
 /** What a turn showed: a note or a page by turn, and an address on the second. @returns {any[]} */
 const shown = (/** @type {number} */ n, /** @type {number} */ at) => [
@@ -28,17 +32,24 @@ const shown = (/** @type {number} */ n, /** @type {number} */ at) => [
   ...(n === 1 ? [{ t: 'shown', at: at + 100, kind: 'url', target: 'http://127.0.0.1:5173/invoices' }] : []),
 ]
 
-/** A turn of the fixture: a prompt, a message on the way, a run of calls, what it showed, and its answer. @returns {any} */
+/** What began the third turn: a background task's end, drawn as a quiet line. */
+const TASK = '<task-notification>\n<task-id>b3f1c2a9</task-id>\n<status>completed</status>\n<summary>Background command "Run the ledger suite" completed (exit code 0)</summary>\n</task-notification>'
+
+/**
+ * A turn of the fixture: a prompt, a message on the way, a run of calls, what it showed, and its answer; the third
+ * begun by a background task's end. @returns {any}
+ */
 const turn = (/** @type {number} */ n, session = SESSION) => {
   const at = session.startedAt + 60_000 + n * 60_000
   return {
     startedAt: at,
-    prompt: n === 0 ? 'The reconciliation test fails on the legacy ledger. Find out why.' : `Next step ${n}: check the totals again.`,
+    prompt: n === 0 ? `The reconciliation test fails on the legacy ledger. Find out why.\n\n${LONG}` : n === 2 ? TASK : `Next step ${n}: check the totals again.`,
+    ...(n === 2 && session === SESSION && { origin: 'task' }),
     session: session.id,
     steps: [
       { t: 'text', at: at + 1000, text: 'Reading the ledger adapter first.' },
       tool('Read', DEEP, at + 2000),
-      tool('Bash', 'npx vitest run src/services/billing/reconciliation/adapters/legacy-ledger --reporter=verbose 2>&1 | head -40', at + 3000, n === 0 ? 'error' : 'ok'),
+      tool('Bash', 'Run the legacy ledger tests', at + 3000, n === 0 ? 'error' : 'ok', 'npx vitest run src/services/billing/reconciliation/adapters/legacy-ledger --reporter=verbose 2>&1 | head -40'),
       tool('mcp__plugin_example_tracker__search_issues_by_label_and_milestone', 'billing-rounding', at + 4000),
       { t: 'text', at: at + 5000, text: 'Found it: each line is rounded before summing.' },
       tool('Grep', 'Math.round', at + 6000),
@@ -46,7 +57,7 @@ const turn = (/** @type {number} */ n, session = SESSION) => {
       ...shown(n, at + 6500),
       { t: 'text', at: at + 6800, text: 'Wrote it up beside you.' },
     ],
-    answer: 'Fixed: the adapter rounds once, on the total.',
+    answer: n === 0 ? LONG : 'Fixed: the adapter rounds once, on the total.',
     answeredAt: at + 7000,
   }
 }
@@ -70,13 +81,13 @@ const briefs = (/** @type {number} */ n) => [{
 export const scene = {
   id: 'brief',
   title: 'The Brief',
-  about: 'A worker\'s brief at 390 px, following its end: scroll up and add a turn to see "N new"; press it, or scroll to the end, to follow again. Tool calls with long paths and names stay inside the width. What the worker showed sits among its steps as a chip, a button where it opens.',
+  about: 'A worker\'s brief at 390 px as a stream, following its end: scroll up and add a turn to see "N new"; press it, or scroll to the end, to follow again. Tool calls fold to a line per run that says what failed; open, long paths and names stay inside the width. The first prompt folds past ten lines; the first answer, as long, stays whole, since the worker\'s own words never fold. What the worker showed in a row is one box, a button where it opens. The third turn begins on a background task\'s end, a quiet line that opens its text in place.',
   size: [390, 560],
   css: `.pane { position: relative; width: min(100%, 390px); height: 520px; display: flex; flex-direction: column; border-radius: var(--main-radius); background: var(--panel); box-shadow: 0 0 0 1px var(--line); }
   .brief { flex: 1; min-height: 0; overflow: auto; padding: 0 var(--sp-m) var(--sp-xl); }`,
   html: () => '<div class="pane"><div class="brief"></div></div>',
   async wire(doc) {
-    const { briefCss, briefNewCss, briefNewHtml, foldedBriefHtml, followExecutors, FOLLOWING, followHandlers, openFolds, openTools, saidKeys, watchFollow } = await import('/lib/brief.js')
+    const { briefCss, briefNewCss, briefNewHtml, expandedSaid, foldedBriefHtml, followExecutors, FOLLOWING, followHandlers, measureFolds, openFolds, openTools, saidKeys, watchFollow } = await import('/lib/brief.js')
     const { loop } = await import('/lib/machine.js')
     const { markdownCss, markdownKept } = await import('/lib/markdown.js')
     const { morphPanel } = await import('/lib/view.js')
@@ -94,7 +105,8 @@ export const scene = {
       const read = briefs(n)
       const open = openFolds(el)
       foldsDrawn = [...open].join(' ')
-      morphPanel(el, foldedBriefHtml({ briefs: read, agent: 'Claude Code', callsign: SESSION.callsign, said: markdownKept, promptBy: () => undefined, open, openTools: openTools(el), opens: (target) => target.startsWith('/'), scope: 'scene' }))
+      morphPanel(el, foldedBriefHtml({ briefs: read, agent: 'Claude Code', callsign: SESSION.callsign, said: markdownKept, promptBy: () => undefined, open, expanded: expandedSaid(el), openTools: openTools(el), opens: (target) => target.startsWith('/'), scope: 'scene', now: SESSION.startedAt + 3_600_000 }))
+      measureFolds(el)
       follow.dispatch({ type: 'drawn', said: saidKeys(read) })
     }
     el.addEventListener('toggle', (e) => {
@@ -103,13 +115,15 @@ export const scene = {
     draw()
     const fold = () => /** @type {HTMLDetailsElement} */ (el.querySelector('[data-brief-session]'))
     /** The earlier session's fold: whether it is open, the turns drawn in it, and the elements in the whole brief. */
-    const folded = () => ({ open: fold().open, turns: fold().querySelectorAll('.turn').length, elements: el.querySelectorAll('*').length })
+    const folded = () => ({ open: fold().open, turns: fold().querySelectorAll('[data-copy-said$=":prompt"]').length, elements: el.querySelectorAll('*').length })
     /** Waits for the fold's toggle, which fires a task after it is set, and the draw it starts. */
     const toggled = () => new Promise((r) => setTimeout(r, 0)).then(frame)
     pill.addEventListener('click', () => follow.dispatch({ type: 'jump' }))
     /** The target of the showing last tapped, as a renderer would display it. */
     let tapped = /** @type {string | undefined} */ (undefined)
     el.addEventListener('click', (e) => {
+      const expand = /** @type {HTMLElement} */ (e.target).closest('[data-expand]')
+      if (expand) return expand.setAttribute('aria-expanded', String(expand.getAttribute('aria-expanded') !== 'true'))
       const target = /** @type {HTMLElement} */ (e.target).closest('[data-brief-shown]')
       if (target instanceof HTMLElement) tapped = target.dataset.briefShown
     })

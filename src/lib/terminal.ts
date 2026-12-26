@@ -2,6 +2,7 @@
 export {
   modeText,
   mountTermView,
+  mountTermViewUnfocused,
   sessionIo,
   shellIo,
   /** @provisional */ termHandlers,

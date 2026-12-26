@@ -15,12 +15,11 @@ import { chainsOf, continuations, lineage, namer, threads, type Chains, type Ses
 import { accountsOf, commandLimits, type ExtraUsage, type LimitFacts, type LimitsFrom } from './rate-limits.ts'
 import { killedByHost, killedOutside, type CrewEdge, type Exemption, type RateLimit, type Session, type Shown, type StartedFrom, type SubagentRun } from './facts.ts'
 import type { Peer, Resource } from './resources.ts'
-import { bucketStart, nextBucket, today, weeklyBudget, type Today } from './stats.ts'
+import { bucketStart, keptToday, nextBucket, type Today } from './stats.ts'
 import { withLiveness, type Ask, type Status } from './status.ts'
 import type { AskKind } from './events.ts'
 import { boardAskOf, withFilesIn, type BoardAskCall } from './asks.ts'
-import { askCallOf, toolFormatOf } from './normalize.ts'
-import { promptRefusal } from './composer.ts'
+import { askCallOf, composerOf, toolFormatOf } from './normalize.ts'
 import { awaitsResume, lifeOf, type Attention } from './life.ts'
 import type { BlockedKind } from './blocked.ts'
 import { prunable, type Prune } from './prunable.ts'
@@ -41,9 +40,10 @@ import type { Adds, BoardAsk, Doors, ExtensionView } from '../shared/extensions.
 import { answeredOn, collectionItems, contributedTo, floorCollections, floorShelf, towerCollections, type ExtensionStores, type FloorCollectionType } from './stores.ts'
 import { TOWER_WIDE } from '../shared/model.ts'
 import { checkoutState, mainCheckouts, type CheckoutsRead, type CheckoutState, type MainCheckouts } from './checkouts.ts'
-import { commonBases, cuttable, floorBranches, sharedDefault, floorWorktrees, projectReading, projectReads, projectRefs, readsSince, restoreOf, treeAt, type FirstRead, type FloorBranch, type FloorWorktree, type Occupant, type RepoRead } from './worktrees.ts'
+import { commonBases, cutBlocker, floorBranches, sharedDefault, floorWorktrees, projectReading, projectReads, projectRefs, readsSince, restoreOf, treeAt, type FirstRead, type FloorBranch, type FloorWorktree, type Occupant, type RepoRead } from './worktrees.ts'
 import { jobsNow, recentJobs, type Job, type JobRecord } from './jobs.ts'
 import type { HeldJob } from '../shared/jobs.ts'
+import { sliceWhole } from '../shared/format.ts'
 
 /** A board goes out whenever its text changes, so the keystrokes of someone typing have to read as one moment. */
 const TYPED_GRAIN_MS = 5000
@@ -52,7 +52,7 @@ const typedGrain = (at: number) => at - (at % TYPED_GRAIN_MS)
 /** Excerpts: the board goes to every viewer on every change; the full text is asked for per session. */
 const EXCERPT_CHARS = 280
 
-const excerpt = (text: string | undefined) => (text && text.length > EXCERPT_CHARS ? `${text.slice(0, EXCERPT_CHARS)}…` : text)
+const excerpt = (text: string | undefined) => (text && text.length > EXCERPT_CHARS ? `${sliceWhole(text, EXCERPT_CHARS)}…` : text)
 
 /** `promptBy`: the hirer whose prompt its latest is, while that is still the prompt the worker was hired on; else the prompt is the user's. */
 export type CardConversation = Pick<Thread, 'id' | 'prompt' | 'answer' | 'resumes' | 'resumedBy'> & { promptBy?: string; startedAt: number; actions: ConversationAction[] }
@@ -225,8 +225,6 @@ export type Card = {
 /** A session of a worker's lineage, and when it started (epoch ms). */
 export type LineageSession = { id: string; startedAt: number }
 
-export type { SessionRef }
-
 /** A hirer: the session it hired from, its callsign, and the floor it works on, which a hire on another floor doesn't share. */
 export type HiredBy = { session: string; callsign: string; project: string }
 
@@ -347,6 +345,8 @@ export type Floor = Omit<Project, 'shelf' | 'collections' | 'worktrees' | 'hirin
    * refs are read, before its checkouts are. Absent once every dir was read. @since 2.1
    */
   reading?: { dir: string; failed?: string }[]
+  /** When some directories have origin branches and others cannot cut, the first blocking directory and why. @since 2.183 */
+  cutBlockedBy?: { dir: string; reason: 'not-git' | 'no-origin-branch' }
   bases: string[]
   /** Origin's default branch, when every dir has the same one: where a cut naming no base starts. Absent when they differ. @since 1.96 */
   defaultBase?: string
@@ -395,7 +395,7 @@ export type WaitReason = 'blocked' | 'asks' | 'failed' | 'done'
 export type Wait = { id: string; key: string; reason: WaitReason; since: number; detail?: string; ask?: AskKind; call?: string; asked?: BoardAskCall }
 
 /** A worker's first ask, with the call it asks about as the board carries it. */
-export type FirstAsk = Ask & { asked?: BoardAskCall }
+type FirstAsk = Ask & { asked?: BoardAskCall }
 
 /**
  * The renderer pages reading the board (`Board.viewers`): `active`, the viewer the user acted on last; `last`, by
@@ -429,6 +429,8 @@ export type CommandLimits = {
 export type Board = {
   /** The person running the tower: `name` signs the notes renderers write for them (`user.name` in the config). */
   user: { name: string }
+  /** Tower-wide context preference. Each floor carries its effective budget after overrides. */
+  context?: Config['context']
   /** The config file's path: the system root, where the logs and collections are, is its directory. */
   config: string
   /** Every command's chords by id, the config's `keys` over the keymap's defaults (`keymap.ts`). */
@@ -554,7 +556,7 @@ export const waitingOrder = (cards: Card[], askOf: (id: string) => FirstAsk | un
 
 /** Showing a target again, in any session of the worker, moves it last. */
 const shownBy = (worker: Session[]): CardShown[] => {
-  const all = worker.flatMap(({ header, facts }) => facts.shown.map((s) => ({ ...s, at: header.startedAt + s.at * 1000, session: header.id })))
+  const all = worker.flatMap(({ header, facts }) => facts.shown.map(({ firstAt, ...s }) => ({ ...s, at: header.startedAt + s.at * 1000, session: header.id })))
   const lastOf = new Map(all.map((s, i) => [s.target, i]))
   return all.filter((s, i) => lastOf.get(s.target) === i)
 }
@@ -564,7 +566,7 @@ const shownBy = (worker: Session[]): CardShown[] => {
  * dir of it was read once, when nothing is gone yet). A project dir is taken to exist; a worktree, while git lists it
  * with its folder in every repo of the project, as a resume or a fork needs them all.
  */
-export const checkoutGone = (project: Project, cwd: string, reads: RepoRead[] | undefined): boolean =>
+const checkoutGone = (project: Project, cwd: string, reads: RepoRead[] | undefined): boolean =>
   worktreeName(project, cwd) !== undefined && reads !== undefined && !sessionDirs(project, cwd).every((dir) => treeAt(reads, dir)?.present)
 
 /**
@@ -732,7 +734,7 @@ const card = (
     shown,
     conversations,
     continuedBy: continuedBy === undefined ? undefined : { id: continuedBy, callsign },
-    ...cardOffers(header.id, life.status, promptRefusal(life.status, facts.heldSince) === undefined, !life.unresumable, conversations, resources.length, awaitsResume(life), life.cutOff),
+    ...cardOffers(header.id, life.status, composerOf(header) !== undefined, !life.unresumable, conversations, resources.length, awaitsResume(life), life.cutOff),
   }
 }
 
@@ -1037,6 +1039,9 @@ const keysOf = (config: Config, extensions: ExtensionView[], keeps: string[], no
 
 export const board = (view: SystemView): Board => boardOf(view, allCards(view))
 
+/** Today and the weekly budget, the same until the facts they read change, the day turns or the budget's window resets. */
+const todayOf = keptToday()
+
 /** The board of `view` from its cards (`allCards`), built once by a caller that reads them too. */
 export const boardOf = (view: SystemView, cards: Card[]): Board => {
   const { config, sessions, host, shells, items, repos, firstReads, logFiles, readings, streams, stores, paths, keeps, themes, offeredThemes, viewers, now } = view
@@ -1050,6 +1055,7 @@ export const boardOf = (view: SystemView, cards: Card[]): Board => {
   const systemStreams = oldStreams(streams.filter((m) => m.file.startsWith('system/') || m.file.startsWith('jobs/') || m.file.startsWith('messaging/')), config.retention?.days, now)
   return {
     user: { name: userName(config) },
+    context: config.context,
     keys,
     config: paths.config,
     viewers,
@@ -1061,6 +1067,7 @@ export const boardOf = (view: SystemView, cards: Card[]): Board => {
       const { worktrees, branches, main } = git
       const refs = projectRefs(projectDirs(project), repos, firstReads) ?? []
       const reading = projectReading(projectDirs(project), repos, firstReads)
+      const cutBlockedBy = cutBlocker(refs)
       const bases = commonBases(refs)
       const defaultBase = sharedDefault(refs)
       const floorCards = cards.filter((c) => c.project === id)
@@ -1077,6 +1084,7 @@ export const boardOf = (view: SystemView, cards: Card[]): Board => {
       return {
         id,
         ...project,
+        context: project.context?.budget === undefined ? config.context : project.context,
         ...(shelf.length && { shelf }),
         cards: present,
         archived: floorCards.length - present.length,
@@ -1085,6 +1093,7 @@ export const boardOf = (view: SystemView, cards: Card[]): Board => {
         branches,
         ...(main && { main }),
         git: refs.length > 0 && refs.every((r) => r.git),
+        ...(cutBlockedBy && refs.some((r) => r.git && r.bases.length > 0) && { cutBlockedBy }),
         bases,
         ...(defaultBase && { defaultBase }),
         branchPrefix: worktreesConfig(config, id).branchPrefix,
@@ -1093,7 +1102,7 @@ export const boardOf = (view: SystemView, cards: Card[]): Board => {
         tidy,
         runtimes: Object.fromEntries(configuredRuntimes(config).map((r) => [r, floorRuntime(config, id, r)])),
         ...(reading.length && { reading }),
-        ...floorOffers(id, host !== undefined, shells !== undefined, cuttable(refs), tidy),
+        ...floorOffers(id, host !== undefined, shells !== undefined, refs.length > 0 && !cutBlockedBy, tidy),
       }
     }),
     waiting: waitingOrder(cards, asksOf(sessions)),
@@ -1102,7 +1111,7 @@ export const boardOf = (view: SystemView, cards: Card[]): Board => {
     extensions,
     adds: absentAdds(config, stores),
     asks: [],
-    today: today(sessions, weeklyBudget(accounts[0].sessions, accounts[0].streams, now), now),
+    today: todayOf(sessions, accounts[0], now),
     hostUp: host !== undefined,
     hostOutdated: host !== undefined && host.protocol !== HOST_PROTOCOL,
     runtimes: Object.fromEntries(configuredRuntimes(config).map((r) => [r, boardRuntime(config, r, sessions, cards)])),

@@ -5,14 +5,18 @@
  * here runs anything.
  */
 import type { Board, Card, CardShown, Floor } from '../bridge/board.ts'
-import { actionId, heldActions } from './adds.ts'
+import { actionId, heldActions, actionWords, addedActions } from './adds.ts'
 import { shownTabHref } from './shown-tab.ts'
-import { actionWords, addedActions, base, can, cardSubject, floorSubject, offersReap, pastCount, reapLine, shownSubject, shownTitle } from './cards.ts'
+import { base } from './format.ts'
+import { can } from './offered.ts'
+import { pastCount } from './past.ts'
+import { offersReap, reapLine } from './tidy.ts'
+import { shownTitle } from './worker-details.ts'
 import { PANES } from './keymap.ts'
 import type { IconName } from './icons.ts'
 import type { ActionPick, AddedPick, GoTarget, OpenPick } from './palette.ts'
 import type { Hold } from './regions.ts'
-import type { Subject } from './subjects.ts'
+import { type Subject, cardSubject, floorSubject, shownSubject } from './subjects.ts'
 import { earlierLabel, VERB_WORDS, verbHint, verbId, type VerbId } from './verb-words.ts'
 
 /** Showing the subject a key names, in the view the renderer picks for it. */
@@ -62,7 +66,7 @@ export type MenuContext = { open: readonly Opened[]; origins: Readonly<Record<st
  * Verbs the menu leaves out, as the palette does: a prompt is typed in the worker's terminal, a worker is ended by
  * sending it home, a worktree is chosen in the new-worker form; the floor's shell and editor are each dir's.
  */
-const UNLISTED: ReadonlySet<VerbId> = new Set(['card/submit', 'card/prompt', 'card/kill', 'floor/cut', 'floor/shell', 'floor/editor'])
+const UNLISTED: ReadonlySet<VerbId> = new Set(['card/submit', 'card/prompt', 'card/clear-and-prompt', 'card/kill', 'floor/cut', 'floor/shell', 'floor/editor'])
 
 /** The tab each of a card's verbs opens, a tick where the renderer has it open. */
 const PANE_OF: Partial<Record<VerbId, string>> = Object.fromEntries(

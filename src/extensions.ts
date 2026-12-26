@@ -14,6 +14,7 @@ import { BUNDLED, OFF_UNTIL_ON, type ExtensionPreview } from './shared/extension
 import type { Config, ExtensionConfig } from './shared/model.ts'
 import { escapeOf, escapesIn, escapeWords } from './inside.ts'
 import { skillsIn } from './skills.ts'
+import { readStamps } from './shared/versions.ts'
 
 /** Where the bundled extensions live: one folder each, named by its id. */
 export const BUNDLED_DIR = path.join(import.meta.dirname, '..', 'extensions')
@@ -120,9 +121,9 @@ const claudePluginLack = (dir: string, text: string | undefined): Found['claudeP
 }
 
 /** Why the skills folder a manifest names, or a folder in it, gives no skill; nothing when it names none. */
-const skillLacks = (dir: string, text: string | undefined): string[] => {
+const skillInfo = (dir: string, text: string | undefined) => {
   const { skills } = peeked(text)
-  return typeof skills === 'string' ? skillsIn(path.join(dir, skills)).lacks : []
+  return typeof skills === 'string' ? skillsIn(path.join(dir, skills)) : { skills: [], lacks: [] }
 }
 
 /** Each path a manifest names inside its folder, by the key that names it: what the tower serves, reads or hands a runtime from there. */
@@ -162,15 +163,16 @@ const ownEscapes = (dir: string): NonNullable<Found['escapes']> =>
 export const foundIn = (id: string, bundled: boolean, dir: string): Found => {
   const own = ownEscapes(dir)
   if (own.length) return { id, bundled, dir, escapes: own }
-  const text = fileIn(dir, MANIFEST_FILE)
+  const manifest = fileIn(dir, MANIFEST_FILE)
+  const text = manifest === undefined ? undefined : readStamps(manifest)
   const escapes = escapesOf(dir, text)
   if (escapes.length) return { id, bundled, dir, text, escapes }
   const contract = fileIn(dir, CONTRACT_FILE)
   const client = clientDir(dir, text)
   const lack = claudePluginLack(dir, text)
-  const lacks = skillLacks(dir, text)
+  const { lacks, skills } = skillInfo(dir, text)
   const items = itemsRead(dir, text)
-  return { id, bundled, dir, text, ...(contract !== undefined && { contract }), ...(client && { client: clientRead(client) }), ...(lack && { claudePluginLack: lack }), ...(lacks.length && { skillLacks: lacks }), ...(items && { items }) }
+  return { id, bundled, dir, text, ...(contract !== undefined && { contract }), ...(client && { client: clientRead(client) }), ...(lack && { claudePluginLack: lack }), ...(skills.length && { skills: skills.map((s) => s.name) }), ...(lacks.length && { skillLacks: lacks }), ...(items && { items }) }
 }
 
 /** The client folder of the bundled extension that provides `cap`, when one does and has a client folder. */

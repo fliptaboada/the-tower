@@ -11,8 +11,25 @@ export type Party = { w: string; name: string; onDuty: boolean; live: boolean }
 /** A label on a message as a read gives it: its word, what it points at, who set it last and when. @since 2.134 */
 export type LabelView = { word: string; ref?: Ref; by: Party; at: string }
 
+export type Participant = Party & {
+  reasons: ('holder' | 'first' | 'showed' | 'wrote')[]
+  goneAt?: number
+}
+
+/** A document as it can be reached now, with every post and reply counted. @since 2.161 */
+export type DocumentInfo = { home: string; count: number; location: { t: 'hub' } | { t: 'worktree'; owner: string; checkout?: string } | { t: 'gone' } }
+
 /** A message as a read gives it: its line, its thread, its author and addressees by name, its reactions, its labels (since 2.134) in the order each word was first put on. */
-export type MessageView = Message & { root: number; home: string; author: Party; addressed?: Party[]; reactions?: { emoji: string; by: Party[] }[]; labels?: LabelView[] }
+export type MessageView = Message & {
+  root: number
+  home: string
+  author: Party
+  addressed?: Party[]
+  reactions?: { emoji: string; by: Party[] }[]
+  labels?: LabelView[]
+  /** Paths in the words, with their current discussions, on history and thread reads. @since 2.161 */
+  documents?: (DocumentInfo & { word: string })[]
+}
 
 /**
  * The homes and follow targets a read mentions, each by its key, as a person names them: `#releases`, `@HOLMES-42`,
@@ -31,10 +48,34 @@ export type Held = { t: 'off-duty' } | { t: 'not-running' } | { t: 'stopped' } |
 export type Reach = { reached: Party[]; pending: (Party & { held?: Held })[] }
 
 export type MessagingReads = {
+  /** Recipients once each, with the same reasons as pending. Mention words omit the leading @. @since 2.173 */
+  'messaging/reach': {
+    reached: (Party & { reasons: string[] })[]
+    mentions: { word: string; worker: Party }[]
+    unknown: { word: string; message: string; closest?: string }[]
+    names: Names
+  }
+  /**
+   * Activity in message order with all recipients, including followers who cleared it. @since 2.165 Each recipient
+   * that cleared it says when (`clearedAt`, epoch ms): by a reply, an ack, a reaction or a label. @since 2.172
+   */
+  'messaging/activity': { messages: (MessageView & { reached: (Party & { clearedAt?: number })[]; threadSize: number })[]; names: Names }
+  /** One entry per worker or author. goneAt is epoch ms. @since 2.171 */
+  'messaging/participants': { home: string; participants: Participant[] }
+  /** Document homes and paths by the name requested, including path: homes since 2.171. @since 2.161 */
+  'messaging/documents': { documents: Record<string, DocumentInfo> }
   /** What a worker still has, oldest first, each with why it reached them. @since 2.105 */
   'messaging/pending': { worker: Party; messages: (MessageView & { reasons: string[] })[]; names: Names }
   /** A worker's own messages, each with who it reached and who still has it. @since 2.105 */
   'messaging/sent': { worker: Party; messages: (MessageView & { reach: Reach })[]; names: Names }
+  /** Where each message lives, with the root author and the inbox owner's peers for direct navigation. @since 2.158 */
+  'messaging/locations': { locations: { n: number; root: number; home: string; author: string; peers: string[] }[] }
+  /** Matching threads by latest activity, with the count before the limit. @since 2.170 */
+  'messaging/threads': {
+    threads: { root: number; firstLine: string; home: string; participants: Party[]; size: number; lastAt: string }[]
+    names: Names
+    total: number
+  }
   /** A message's thread, its root first, and the message's reach. @since 2.105 */
   'messaging/thread/<m>': {
     m: number
@@ -52,6 +93,8 @@ export type MessagingReads = {
   'messaging/facts': { facts: Enriched[]; through: number; last: number }
   /** Every channel with its home key. @since 2.105 */
   'messaging/channels': { channels: { n: number; name: string; about: string; home: string }[] }
+  /** The worker's effective mail notice interval. @since 2.159 */
+  'messaging/cooldown': { seconds: number; source: 'assignment' | 'messaging.cooldownSeconds' | 'default' }
   /** A worker's follows, each with the session that made it last. @since 2.106 */
   'messaging/follows': { worker: Party; follows: { on: string; session: string }[]; names: Names }
   /** The workers following a home or a thread. @since 2.106 */

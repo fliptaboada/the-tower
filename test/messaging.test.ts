@@ -3,15 +3,18 @@ import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from '
 import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
+import type { Card } from '../src/bridge/board.ts'
 import { initialFacts, type Session } from '../src/bridge/facts.ts'
 import type { SessionHeader } from '../src/shared/model.ts'
 import { check, type World } from '../src/messaging/check.ts'
 import { parseFact, type Draft, type Fact } from '../src/messaging/facts.ts'
-import { fold, pairOf, pending, thread, type Line } from '../src/messaging/fold.ts'
+import { clearedAt, enriched, fold, pairOf, pending, thread, type Line } from '../src/messaging/fold.ts'
 import { readLines } from '../src/messaging/log.ts'
-import { endingsOf } from '../src/messaging/retire.ts'
+import { cooldownOf } from '../src/messaging/wakes.ts'
+import { MESSAGING_WORDS, printed, requestOf } from '../src/messaging/words.ts'
+import { endingsOf, retireOf } from '../src/messaging/retire.ts'
 import { openWriter } from '../src/messaging/writer.ts'
-import { addresseesOf, authorFollow, isSettled } from '../src/messaging/desk.ts'
+import { addresseesOf, authorFollow, isSettled, suggestionNames } from '../src/messaging/desk.ts'
 import { absolutePath, documentHome, type Checkout } from '../src/messaging/documents.ts'
 import { mentionsIn } from '../src/shared/mentions.ts'
 
@@ -26,6 +29,47 @@ const fixtureFacts = (name: string): Fact[] =>
 
 /** The facts as lines folded, `month` and `offset` aside: the fold reads neither. */
 const asLines = (facts: Fact[]): Line[] => facts.map((fact) => ({ fact, month: '2026-12', offset: 0 }))
+
+test('messaging: a late retire preserves a cooldown set by a later resume until its own assignment ends', () => {
+  const at = '2026-12-22T12:00:00Z'
+  const choice: Fact = { t: 'cooldown', by: M2, w: M, seconds: 600, n: 1, at }
+  const state = fold(asLines([choice]))
+  const late = retireOf(state, { session: M, w: M, upTo: [M], end: 'exit' })
+  const renewed = fold(asLines([choice, { ...late, n: 2, at }]))
+  assert.deepEqual(cooldownOf(renewed, M, { cooldownSeconds: 5 }), { seconds: 600, source: 'assignment' })
+  const end = retireOf(renewed, { session: M2, w: M, upTo: [M, M2], end: 'exit' })
+  const retired = fold(asLines([choice, { ...late, n: 2, at }, { ...end, n: 3, at }]))
+  assert.deepEqual(cooldownOf(retired, M, { cooldownSeconds: 5 }), { seconds: 5, source: 'messaging.cooldownSeconds' })
+})
+
+test('messaging: dry runs send only unique mentions from the Markdown and reject a combined --to', () => {
+  const word = MESSAGING_WORDS.find((w) => w.word === 'send')!
+  const input = { 'dry-run': true, home: '#news', text: '> "@ALPHA-01" and `@BETA-02`\n'.repeat(1000), to: ['@user', '@ALPHA-01'] }
+  assert.deepEqual(requestOf(word, input, '/'), { t: 'read', path: '/messaging/reach?home=%23news&mentions=ALPHA-01&to=%40user%2C%40ALPHA-01' })
+  assert.equal(requestOf(word, { ...input, to: ['@user,@ALPHA-01'] }, '/').t, 'bad')
+  const worker = { w: S, name: 'ALPHA-01', live: true, onDuty: true }
+  const reply = { reached: [{ ...worker, reasons: ['to'] }], mentions: [{ word: worker.name, worker }], unknown: [], names: {} }
+  assert.match(printed(word, reply, 0, input), /Dry run. Nothing sent.[\s\S]*mentioned as @ALPHA-01/)
+})
+
+test('messaging: suggestions put active holders first and omit ambiguous names', () => {
+  const card = (callsign: string, id: string, onDuty: boolean) => ({ callsign, lineage: [{ id }], onDuty }) as Card
+  assert.deepEqual(suggestionNames([
+    card('ALPHA-01', 'a', false), card('ALPHA-02', 'b', false), card('ALPHA-02', 'c', false),
+    card('ALPHA-03', 'd', false), card('ALPHA-03', 'e', true),
+  ]), ['ALPHA-03', 'ALPHA-01'])
+})
+
+test('messaging: cooldown reads, parses seconds and minutes, resets and rejects invalid durations', () => {
+  const word = MESSAGING_WORDS.find((w) => w.word === 'cooldown')!
+  const request = (duration: string) => requestOf(word, { duration }, '/')
+  assert.deepEqual(requestOf(word, {}, '/'), { t: 'read', path: '/messaging/cooldown' })
+  const write = (seconds: number | null) => ({ t: 'verb', verb: 'messaging/set-cooldown', body: { seconds } })
+  assert.deepEqual(request('10m'), write(600))
+  assert.deepEqual(request('15s'), write(15))
+  assert.deepEqual(request('default'), write(null))
+  assert.equal(request('-1m').t, 'bad')
+})
 
 /** A system root's messaging folder holding the fixture as December's file. */
 const logDir = (fixture?: string) => {
@@ -54,6 +98,18 @@ test('M078: follows reach while they hold, an address reaches without one, a rep
   const state = fold(asLines(facts))
   const successor = '20261223-100000-0a0b'
   assert.deepEqual([thread(state, 2, { after: 0, limit: 50 }), pending(state, successor)], [[2, 5, 7, 9, 10, 11], []])
+  assert.deepEqual([clearedAt(state, 5, M), clearedAt(state, 7, M), clearedAt(state, 10, M)], [Date.parse(facts[10].at), Date.parse(facts[10].at), undefined])
+  for (const w of [M, S, 'user']) assert.deepEqual(state.involved.get(w) ?? [], [...state.msgs].filter(([, msg]) => msg.w === w || msg.reach.has(w)).map(([n]) => n))
+  const acked = fold(asLines([...facts, { n: 12, at: '2026-12-21T11:11:00.000Z', t: 'ack', by: M, w: M, ids: [10] }]))
+  assert.equal(clearedAt(acked, 10, M), Date.parse('2026-12-21T11:11:00.000Z'))
+})
+
+test("a reply in a thread a worker opened in its own inbox reaches it once for each reason, as a direct message's owner and author both", () => {
+  const facts: Fact[] = [
+    { n: 1, at: '2026-12-21T12:00:00.000Z', t: 'post', by: M, w: M, home: `inbox:${M}`, text: 'Notes to self.' },
+    { n: 2, at: '2026-12-21T12:01:00.000Z', t: 'reply', by: S, w: S, re: 1, text: 'Seen.' },
+  ]
+  assert.deepEqual(enriched(fold(asLines(facts)), facts[1]).reach, { [M]: ['direct', 'reply'] })
 })
 
 test('a reaction already in the log clears the message for whoever reacted, only for them, and taking it back clears nothing again', () => {
@@ -69,6 +125,8 @@ test('a reaction already in the log clears the message for whoever reacted, only
   assert.deepEqual([pending(at13, 'user'), pending(at13, M).map(({ m }) => m)], [[], [10, 12]])
   assert.deepEqual(pendingOf(facts.slice(0, 14), M).map(({ m }) => m), [12])
   assert.deepEqual([pendingOf(facts, M).map(({ m }) => m), pendingOf(facts, S).map(({ m }) => m)], [[12], [11]])
+  const all = fold(asLines(facts))
+  assert.deepEqual([clearedAt(all, 12, 'user'), clearedAt(all, 10, M), clearedAt(all, 12, M)], [Date.parse(at(13)), Date.parse(at(14)), undefined])
 })
 
 test('a label is held once per word: set again it is replaced in place, any caller takes it off, and setting it clears only the setter', () => {
@@ -86,6 +144,7 @@ test('a label is held once per word: set again it is replaced in place, any call
   assert.deepEqual(labelsAt(15), [['Landed', { w: S, at: at(14), ref: commit }]])
   assert.deepEqual([pendingOf(facts.slice(0, 11), M).map(({ m }) => m), pendingOf(facts, M).map(({ m }) => m)], [[10], []])
   const state = fold(asLines(facts))
+  assert.equal(clearedAt(state, 10, M), Date.parse(at(12)))
   const stamp = { n: 16, at: at(16), by: S, w: S }
   assert.equal(check(state, { ...stamp, t: 'unlabel', m: 10, word: 'On hold' }, world)?.code, 'inactive')
   assert.equal(check(state, { ...stamp, t: 'label', m: 99, word: 'Landed' }, world)?.code, 'unknown')

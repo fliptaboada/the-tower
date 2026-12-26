@@ -22,10 +22,10 @@ import { z } from 'zod'
 import { ApiError, BOARD_SUMMARY, callerHeaders, ROUTES, type Replies, type Verb } from '../src/shared/api.ts'
 import boardSchema from '../src/shared/board.schema.json' with { type: 'json' }
 import { fonts } from '../src/shared/design.ts'
-import { parseThread, unseenBy } from '../extensions/reviews/client/reviews.ts'
+import { parseThread, reviewerOf, unseenBy } from '../extensions/reviews/client/reviews.ts'
 import type { FloorPart } from '../extensions/reviews/threads.ts'
 import { BUNDLED, type Adds } from '../src/shared/extensions.ts'
-import type { BoardMsg, ChangeMsg, Reads } from '../src/shared/shelf-page.ts'
+import type { BoardMsg, ChangeMsg, Reads, ScreenMsg } from '../src/shared/shelf-page.ts'
 import { changedBoard } from '../src/shared/board-patch.ts'
 import type { Card } from '../src/bridge/board.ts'
 import { CORE_VIEWS_DIR, sourceUrl, libraryUrls, SERVER_ONLY } from '../src/tower/served.ts'
@@ -37,6 +37,9 @@ import { callsignsOf } from '../src/shared/model.ts'
 import { tagOf } from '../src/shared/tags.ts'
 import { isObject } from '../src/system.ts'
 import { callsOf, verbsOf } from './actions.ts'
+import { hostRequest } from '../src/machine.ts'
+import { systemPaths } from '../src/shared/paths.ts'
+import { SESSION as FAKE_CLAUDE } from '../scripts/sandbox-session.ts'
 
 /**
  * A zone of whole hours where now is about noon. The board keeps a finished card only while it started that local day
@@ -448,6 +451,7 @@ test("server: a log that lost its header costs its own session: the tower starts
   assert.match(lost.broken!.message, /^its first line isn't JSON/)
   assert.equal((await get(`/conversations/${HEADLESS}`)).status, 200)
   assert.equal((await get(`/conversations/${FLOORLESS}`)).status, 404)
+  assert.equal((await get(`/timeline/${HEADLESS}`)).status, 200)
 })
 
 test('server: one board event is a BoardMsg by the committed schema', async () => {
@@ -505,11 +509,14 @@ test('server: every read answers', async () => {
     ['/origins', 'application/json', has()],
     ['/config', 'application/json', has('runtimes', 'projects')],
     [`/conversations/${SESSION}`, 'application/json', isArray],
+    [`/timeline/${SESSION}`, 'application/json', isArray],
     ['/archive/lab', 'application/json', isArray],
     ['/landing?project=lab&branch=feature', 'application/json', has('branch', 'repos')],
     [`/changes/${SESSION}`, 'application/json', isArray],
     [`/changes/${SESSION}?scope=uncommitted`, 'application/json', isArray],
     ['/stats', 'application/json', has('from', 'to', 'bucket', 'all')],
+    ['/board/workers', 'application/json', has('runtimes', 'floors')],
+    [`/board/workers/${SESSION}`, 'application/json', has('card', 'runtime', 'floor', 'collections', 'guidance', 'lines', 'paths', 'config')],
     ['/board/summary', 'application/json', has('v', 'served', 'hostUp', 'hostOutdated', 'termsUp', 'jobsUp', 'asks', 'waiting', 'floors')],
     ['/shelf/lab/0', 'application/json', (body) => (json(body) as string[]).includes('report/index.html')],
     ['/shelf/lab/0/report/index.html', 'text/html'],
@@ -528,6 +535,7 @@ test('server: every read answers', async () => {
     if (shape) assert.ok(shape(reply.body), `${pathname}: ${reply.body.slice(0, 300)}`)
   }
   assert.equal((await get('/archive/lab?x=1')).status, 200)
+  assert.equal(errorCode(await get('/board/workers/missing')), 'not_found')
   const summary = JSON.parse((await get('/board/summary?project=lab')).body) as unknown
   assert.deepEqual(BOARD_SUMMARY.parse(summary), summary, 'the summary is its schema, no key more')
   assert.deepEqual((summary as { floors: { id: string }[] }).floors.map((f) => f.id), ['lab'])
@@ -536,6 +544,15 @@ test('server: every read answers', async () => {
   assert.ok(await firstEvent(`/screen/${SESSION}`))
   assert.equal(((await firstEvent('/shell/none')) as { t: string }).t, 'error')
   assert.deepEqual(Object.keys((await firstEvent('/mux')) as object), ['t', 'id'])
+})
+
+test("server: HEAD answers what GET does without the body, and refuses a stream, which it can't answer without opening", async () => {
+  for (const pathname of ['/r/plain/', '/r/plain/missing.js']) {
+    const [got, head] = [await get(pathname), await request(pathname, { method: 'HEAD' })]
+    assert.deepEqual([head.status, head.type, head.body], [got.status, got.type, ''], pathname)
+  }
+  const stream = await request('/board', { method: 'HEAD' })
+  assert.deepEqual([stream.status, stream.body], [400, ''])
 })
 
 /**
@@ -612,6 +629,36 @@ test('server: each /lib/ URL exports what the list says, at one URL, and a brows
   const told = (await get('/lib/extension.js')).body
   assert.match(told, /server code/)
   assert.match(told, /import type/)
+})
+
+test('server: a renderer entry shares its immutable preload and keeps only the last two distinct graphs', async () => {
+  const plain = '/r/plain/entry.js'
+  writeFileSync(path.join(RENDERER, 'entry.html'), '<head><script type="module" src="./entry.js"></script></head>')
+  const revision = async (n: number) => {
+    writeFileSync(path.join(RENDERER, 'entry.js'), `export default ${n}`)
+    const html = (await get('/r/plain/entry.html')).body
+    const map = JSON.parse(/<script type="importmap">(.*?)<\/script>/.exec(html)![1]!) as { imports: Record<string, string> }
+    const url = map.imports[plain]!
+    assert.match(url, /^\/r\/plain\/entry\.js\?tower-hash=[0-9a-f]{10}$/)
+    assert.ok(html.includes(`<script type="module" src="${url}">`))
+    assert.ok(html.includes(`<link rel="modulepreload" href="${url}">`))
+    assert.match((await get(url)).headers['cache-control'] as string, /immutable/)
+    return url
+  }
+  const first = await revision(1)
+  const second = await revision(2)
+  assert.equal(await revision(2), second)
+  assert.equal((await get(first)).body, 'export default 1')
+  await revision(3)
+  assert.equal((await get(second)).body, 'export default 2')
+  const expired = await get(first)
+  assert.equal(expired.status, 404)
+  assert.equal(errorCode(expired), 'not_found')
+  assert.match(expired.body, /Reload/)
+  assert.equal(expired.headers['cache-control'], 'no-store')
+  const current = await get(plain)
+  assert.equal(current.body, 'export default 3')
+  assert.equal(current.headers['cache-control'], 'no-cache')
 })
 
 test('server: a page loading /lib/view.js and /lib/changes.js gets one press.ts, and the library keeps its hashed URLs and preloads', async () => {
@@ -737,7 +784,7 @@ test("server: a renderer's theme is served alone at the tower's origin: its page
 
 /** The `tower` command as a worker runs it: its output, or its failure's. */
 const cli = (session: string, ...args: string[]) =>
-  execFileSync(process.execPath, ['--import', 'tsx', path.join('src', 'cli.ts'), ...args], { cwd: REPO, env: { ...ENV, TOWER_SESSION_ID: session }, encoding: 'utf8' })
+  execFileSync(path.join(REPO, 'src', 'mod', 'bin', 'tower'), args, { cwd: REPO, env: { ...ENV, TOWER_SESSION_ID: session }, encoding: 'utf8' })
 
 // The slot loop's first tick runs quota's read 30 s after the tower starts, and read-now then refuses for a minute: this test must run before that.
 test("server: the quota probe reads the folder its stream kept, and reads now at most once a minute, appending to that folder", async () => {
@@ -809,6 +856,11 @@ test('server: an error in a word says what to do next and exits non-zero, and a 
   assert.equal(failed('gone', ['note'], 'Body.'), 'tower: The tower has no session "gone"\n  → --project <id> names the floor\n')
 
   assert.equal(failed(SESSION, ['note', '{"body": "b"}']), "tower: tower x takes flags, not a JSON argument\n  → type tower x typed note <<'EOF' … EOF\n")
+  assert.equal(
+    failed(SESSION, ['note', '--re', '3', '--body', 'arg'], 'from stdin\n'),
+    "tower: note was given body both as an argument and on stdin\n  → give the body as an argument or on stdin, not both: tower x typed note --re 3 <<'EOF' … EOF\n",
+  )
+  assert.equal(typed(SESSION, ['note', '--body', 'arg']).status, 0)
 })
 
 test("server: a door word reaches its door for the caller's session, a blank as an empty string", async () => {
@@ -2037,7 +2089,7 @@ test("server: reviews/hire starts a reviewer in a fork of its author's checkout,
   const hiredBoard = await boardWhen((b) => cardIn(b, hired.id)?.reportsTo === LAB_AUTHOR)
   const c = cardIn(hiredBoard, hired.id)!
   assert.deepEqual(
-    { of: (c.x?.reviews as { of?: string }).of, crew: c.crew, exempt: c.exempt, reportsTo: c.reportsTo, hiredBy: c.hiredBy?.session },
+    { of: reviewerOf(c), crew: c.crew, exempt: c.exempt, reportsTo: c.reportsTo, hiredBy: c.hiredBy?.session },
     { of: author.callsign, crew: { callsign: author.callsign, session: LAB_AUTHOR, by: 'reviews' }, exempt: [{ from: 'hiring', by: 'reviews' }], reportsTo: LAB_AUTHOR, hiredBy: SESSION },
   )
   assert.ok(!hiredBoard.adds[`card:${hired.id}`]?.actions?.some((a) => 'verb' in a && a.verb === 'reviews/hire'))
@@ -2045,6 +2097,31 @@ test("server: reviews/hire starts a reviewer in a fork of its author's checkout,
   const again = await post('reviews/hire', { project: 'lab', of: cardIn(hiredBoard, hired.id)!.callsign, by: SESSION })
   assert.equal(errorCode(again), 'refused')
   assert.match(JSON.parse(again.body).message, /'s work can't be reviewed: it has no conversation yet$/)
+
+  await boardWhen((b) => cardIn(b, hired.id)?.worktree?.from === author.checkout)
+  const note = await post('reviews/note', { project: 'lab', body: 'Ready to recheck.' }, callerHeaders(LAB_AUTHOR))
+  assert.equal(note.status, 200, note.body)
+  gitIn(c.cwd, 'switch', '--quiet', '--detach', 'HEAD')
+  await boardWhen((b) => {
+    const tree = cardIn(b, hired.id)?.worktree
+    return !!tree && !tree.gone && !tree.branch && !tree.from
+  })
+  const reply = await post('reviews/note', { project: 'lab', re: String(JSON.parse(note.body).n), body: 'Rechecked.' }, callerHeaders(hired.id))
+  assert.equal(JSON.parse(reply.body).id, `${author.checkout}.md`, reply.body)
+})
+
+test("server: a direct reviewer hired by a third worker reads and writes the author's thread", async () => {
+  const spawn = await post('spawn', { project: 'desk', cwd: DESK, by: DESK_SESSIONS.lark, hire: true, x: { reviews: { of: AUTHOR } } })
+  assert.equal(spawn.status, 200, spawn.body)
+  const { id } = JSON.parse(spawn.body) as Replies['spawn']
+  const reviewer = (b: Board) => b.floors.flatMap((f) => f.cards).find((c) => c.id === id)
+  const card = reviewer(await boardWhere((b) => reviewer(b)?.hiredBy?.session === DESK_SESSIONS.lark))!
+  assert.deepEqual([card.checkout, card.reportsTo], ['main', DESK_SESSIONS.author])
+  const headers = callerHeaders(id)
+  const note = await post('reviews/note', { project: 'desk', body: 'From the direct reviewer.' }, headers)
+  assert.equal(JSON.parse(note.body).id, 'odin-1.md', note.body)
+  const thread = await request('/reviews/thread/desk', { headers })
+  assert.match(JSON.parse(thread.body).said, /^# odin-1[\s\S]*From the direct reviewer\./)
 })
 
 test("server: reviews' words sign with their calling worker, default to its thread, and say what they did", async () => {
@@ -2189,7 +2266,7 @@ test("server: each viewer's selected worker is on the board while its board stre
   await boardWhere((b) => b.viewers.active === undefined && b.viewers.selected === undefined)
 })
 
-test('server: a prompt is refused where it would answer a question, and at-prompt refuses a busy worker or a composer holding text, before typing anything', async () => {
+test('server: a prompt is refused where it would answer a question, and at-prompt refuses a busy worker or a composer that may hold text and is not on its screen, before typing anything', async () => {
   const log = (id: string, events: unknown[]) => {
     const header = { id, project: 'bare', cwd: BARE, argv: ['claude'], startedAt: Date.now() - 60_000, cols: 80, rows: 24 }
     writeFileSync(path.join(ROOT, 'sessions', `${id}.jsonl`), [header, ...events].map((line) => JSON.stringify(line)).join('\n') + '\n')
@@ -2208,8 +2285,72 @@ test('server: a prompt is refused where it would answer a question, and at-promp
   assert.equal(await refusal('submit', sessions.asking), 'not_at_prompt')
   assert.equal(await refusal('submit/at-prompt', sessions.asking), 'not_at_prompt')
   assert.equal(await refusal('submit/at-prompt', sessions.working), 'not_at_prompt')
-  assert.equal(await refusal('submit/at-prompt', sessions.holding), 'composer_holds')
+  assert.equal(await refusal('submit/at-prompt', sessions.holding), 'composer_unseen')
   assert.equal(errorCode(await post('submit/at-prompt', { id: sessions.holding, text: '' })), 'invalid')
+})
+
+test('server: a composer the log reads as holding text is read off the screen: drawn empty, the prompt is sent; clear-and-send deletes held text without Ctrl+C, and types nothing once the worker is busy', async () => {
+  const id = '20261004-212300-d5f6'
+  const hook = (event: object) =>
+    new Promise<void>((resolve, reject) => {
+      const req = http.request({ socketPath: path.join(ROOT, 'hooks.sock'), path: `/hooks/${id}`, method: 'POST', headers: { 'content-type': 'application/json' } }, (res) => res.resume().on('end', resolve))
+      req.on('error', reject).end(JSON.stringify(event))
+    })
+  const file = path.join(ROOT, 'sessions', `${id}.jsonl`)
+  /** The session's events as logged, its header left out: the header holds the fake's script, every hook it posts named. */
+  const logged = () => readFileSync(file, 'utf8').split('\n').slice(1).join('\n')
+  const typed = () => logged().split('\n').filter(Boolean).map((line) => JSON.parse(line)).filter((e) => e[1] === 'i').map((e) => e[2] as string)
+  const card = (b: Board) => floorOf(b, 'bare').cards.find((c) => c.id === id)
+  const statusIs = (status: string) => boardWhere((b) => card(b)?.status === status)
+  const screen = async () => (await firstEvent(`/screen/${id}`) as Extract<ScreenMsg, { t: 'snapshot' }>).data
+  // The fold stops waiting on the user when it sees the keys. The PTY draws them independently.
+  const typeHeld = async (text: string) => {
+    await post('keys', { id, data: text })
+    await boardWhere((b) => card(b)?.waiting === false)
+    await settled(screen, (data) => data.includes(`❯ ${text}`))
+  }
+  /** Ends the fake's `turns`th turn as Claude's Stop would, once the fake has posted all of it. */
+  const done = async (turns: number) => {
+    await settled(async () => logged().split('"hook_event_name":"turn.complete"').length - 1, (n) => n === turns)
+    await hook({ hook_event_name: 'Stop', background_tasks: [], session_crons: [] })
+    await statusIs('done')
+  }
+  const answer = await hostRequest(systemPaths(path.join(ROOT, 'config.json')), { t: 'spawn', id, project: 'bare', cwd: BARE, runtime: 'claude', argv: ['bash', '-c', FAKE_CLAUDE, 'session'], env: {}, cols: 80, rows: 24 })
+  assert.equal(answer.t, 'spawned', JSON.stringify(answer))
+  try {
+    // Spawn can precede log creation. The fake draws its first prompt after posting its hooks and entering raw mode.
+    const deadline = Date.now() + BOOT_MS
+    for (;;) {
+      const events = lstatSync(file, { throwIfNoEntry: false }) ? logged() : undefined
+      if (events?.includes('❯')) break
+      if (Date.now() >= deadline) assert.fail(`no composer within ${BOOT_MS} ms: ${events ?? `waiting for ${file}`}`)
+      await new Promise((done) => setTimeout(done, 50))
+    }
+    await done(1)
+    await typeHeld('x')
+    await post('keys', { id, data: '\x7f' })
+    await settled(screen, (data) => !data.includes('❯ x'))
+    assert.ok(typed().includes('\x7f'))
+    assert.equal((await post('submit/at-prompt', { id, text: 'after a deleted key' })).status, 200)
+    assert.ok(logged().includes('tower.composer-cleared'), 'the composer drawn empty is marked cleared')
+    await done(2)
+    await typeHeld('half a thought')
+    const refused = await post('submit/at-prompt', { id, text: 'not over it' })
+    assert.equal(errorCode(refused), 'composer_holds')
+    assert.match(refused.body, /half a thought/)
+    assert.equal((await post('submit/after-clear', { id, text: 'cleared first' })).status, 200)
+    assert.match(logged(), /"text":"cleared first"/)
+    await done(3)
+    await hook({ hook_event_name: 'UserPromptSubmit', session_id: 'c-fake', prompt: 'Work on it.' })
+    await statusIs('working')
+    await post('keys', { id, data: 'queued' })
+    const before = await settled(async () => typed(), (keys) => keys.includes('queued'))
+    assert.equal(errorCode(await post('submit/after-clear', { id, text: 'too soon' })), 'not_at_prompt')
+    assert.deepEqual(typed(), before, 'nothing is typed at a busy worker')
+    assert.ok(!typed().some((keys) => keys.includes('\x03')), 'no Ctrl+C is ever typed')
+  } finally {
+    await post('kill', { id })
+  }
 })
 
 test("server: resume recuts a worktree that was removed with its landed branch from origin's default, under its name, and tells the resumed session in its first prompt, before the prompt given; one on a detached HEAD whose folder is gone is unresumable and refused", async () => {
@@ -2282,7 +2423,18 @@ test("server: messaging posts at a channel and an inbox, a worker's reply clears
   const asWorker = { 'tower-session': SESSION, 'tower-client': 'cli' }
   const channel = await command('messaging/channel', { name: 'releases', about: 'Release plans and holds.' })
   assert.equal(errorCode(await post('messaging/channel', { name: 'releases', about: 'again' })), 'refused')
+  const preview = async (query: Record<string, string>, headers: http.OutgoingHttpHeaders = {}): Promise<Reads['messaging/reach']> =>
+    JSON.parse((await request('/messaging/reach?' + new URLSearchParams(query), { headers })).body)
+  const before = (await get('/messaging/facts')).body
+  const recipients = await preview({ home: '#releases', to: SESSION, mentions: SESSION })
+  assert.equal(recipients.mentions[0].worker.w, SESSION)
+  const typo = await preview({ home: SESSION, mentions: AUTHOR + '0' })
+  assert.equal(typo.unknown[0].closest, AUTHOR)
+  assert.deepEqual(typo.reached.map((p) => [p.w, p.reasons]), [[SESSION, ['to']]])
+  assert.equal(errorCode(await get('/messaging/reach?home=%23releases&to=user,%20')), 'invalid')
+  assert.equal((await get('/messaging/facts')).body, before)
   const hold = await command('messaging/post', { home: '#releases', text: 'Hold the release.', to: [SESSION] })
+  assert.deepEqual(recipients.reached, hold.reached.map((p) => ({ ...p, reasons: ['to'] })))
   assert.deepEqual(hold.reached.map((p) => p.w), [SESSION])
   const ask = JSON.parse((await post('messaging/post', { home: '@user', text: 'Can it ship?' }, asWorker)).body)
   assert.equal(ask.t, 'written')
@@ -2291,8 +2443,19 @@ test("server: messaging posts at a channel and an inbox, a worker's reply clears
   assert.deepEqual(await pendingOf(asWorker), [[hold.n, ['to']]])
   assert.deepEqual(await pendingOf(), [[ask.n, ['inbox']]])
 
+  const conflict = onStdin('dropped body\n', (fd) => towerWith(fd, SESSION, ['m', 'reply', `m${hold.n}`, '-']))
+  assert.equal(conflict.status, 1)
+  assert.equal(
+    conflict.stderr,
+    `tower: reply was given text both as an argument and on stdin\n  → give the text as an argument or on stdin, not both (\`-\` is not stdin here): tower m reply m${hold.n} <<'EOF' … EOF\n`,
+  )
+  assert.deepEqual(await pendingOf(asWorker), [[hold.n, ['to']]], 'a rejected reply leaves pending untouched')
+
+  const reply = await preview({ home: `m${hold.n}` }, asWorker)
   const answer = JSON.parse((await post('messaging/reply', { re: hold.n, text: 'Holding.', ack: [hold.n] }, asWorker)).body)
   assert.equal(answer.t, 'written')
+  assert.deepEqual(reply.reached.map(({ reasons, ...party }) => party), answer.reached)
+  assert.deepEqual(reply.reached[0].reasons, [`follow thread:${hold.n}`, 'reply'])
   assert.deepEqual(await pendingOf(asWorker), [])
   assert.equal(JSON.parse((await post('messaging/ack', { ids: [hold.n] }, asWorker)).body).t, 'written', 'an ack of what is already cleared is no error')
   assert.equal(errorCode(await post('messaging/ack', { ids: [ask.n] }, asWorker)), 'refused', 'a worker acks only what reached it')
@@ -2300,10 +2463,19 @@ test("server: messaging posts at a channel and an inbox, a worker's reply clears
 
   const thread = JSON.parse((await get(`/messaging/thread/m${hold.n}`)).body)
   assert.deepEqual([thread.root, thread.messages.map((m: { n: number }) => m.n), thread.reach.pending], [hold.n, [hold.n, answer.n], []])
+  const { locations } = JSON.parse((await get(`/messaging/locations?ids=${hold.n},${answer.n},${ask.n},9999`)).body)
+  assert.deepEqual(locations, [
+    { n: hold.n, root: hold.n, home: `channel:${channel.n}`, author: 'user', peers: [] },
+    { n: answer.n, root: hold.n, home: `channel:${channel.n}`, author: 'user', peers: [] },
+    { n: ask.n, root: ask.n, home: 'inbox:user', author: SESSION, peers: [SESSION] },
+  ])
+  assert.equal(errorCode(await get('/messaging/locations?ids=0')), 'invalid')
   const history = JSON.parse((await get(`/messaging/history?home=${encodeURIComponent('#releases')}`)).body)
   assert.deepEqual([history.home, history.messages.map((m: { text: string }) => m.text)], [`channel:${channel.n}`, ['Hold the release.', 'Holding.']])
   const facts = JSON.parse((await get(`/messaging/facts?after=0&home=${encodeURIComponent('inbox:')}`)).body)
-  assert.deepEqual(facts.facts.map((f: { n: number; home: string }) => [f.n, f.home]), [[ask.n, 'inbox:user']])
+  assert.deepEqual(facts.facts.map((f: { n: number; home: string; reach: Record<string, string[]> }) => [f.n, f.home, f.reach]), [[ask.n, 'inbox:user', { user: ['inbox'] }]])
+  const answered = JSON.parse((await get(`/messaging/facts?after=${answer.n - 1}&limit=1`)).body).facts[0]
+  assert.deepEqual(answered.reach, Object.fromEntries(reply.reached.map(({ w, reasons }: { w: string; reasons: string[] }) => [w, reasons])), 'a message fact says whom it reached and why, as the preview did')
   assert.deepEqual(JSON.parse((await get('/messaging/channels')).body).channels.map((c: { name: string }) => c.name), ['releases'])
   assert.equal(errorCode(await get('/messaging/thread/9999')), 'not_found')
   assert.equal(errorCode(await get('/messaging/history?home=channel:9999')), 'not_found', 'a channel key that names no channel is not_found')
@@ -2322,7 +2494,13 @@ test("server: messaging posts at a channel and an inbox, a worker's reply clears
   assert.deepEqual(news.reached.map((p) => p.w), [SESSION])
   assert.equal(JSON.parse((await post('messaging/unfollow', { on: '#releases' }, asWorker)).body).t, 'written')
   assert.equal(errorCode(await post('messaging/unfollow', { on: '#releases' }, asWorker)), 'refused', 'only a follow held ends')
+  const cooldown = async () => JSON.parse((await request('/messaging/cooldown', { headers: asWorker })).body)
+  assert.deepEqual(await cooldown(), { seconds: 60, source: 'default' })
+  assert.equal(errorCode(await post('messaging/set-cooldown', { seconds: 5 })), 'refused')
+  assert.equal(JSON.parse((await post('messaging/set-cooldown', { seconds: 5 }, asWorker)).body).t, 'written')
+  assert.deepEqual(await cooldown(), { seconds: 5, source: 'assignment' })
   const retired = await command('messaging/retire', { worker: SESSION })
+  assert.deepEqual(await cooldown(), { seconds: 60, source: 'default' })
   assert.deepEqual(retired.ends, [`thread:${hold.n}`], 'a retire ends the follows left and nothing else')
   assert.deepEqual(JSON.parse((await request('/messaging/follows', { headers: asWorker })).body).follows, [])
   assert.equal(errorCode(await post('messaging/retire', { worker: SESSION })), 'refused', 'an assignment ends once')

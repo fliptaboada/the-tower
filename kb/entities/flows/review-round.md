@@ -4,9 +4,9 @@
   "name": "Review round",
   "summary": "One review end to end: a worker (or the user) hires a reviewer in a fork of the author's checkout, the reviewer leaves notes on the checkout's thread, delivers a pointer to them, and the author answers each note on the same thread.",
   "in": "tower",
-  "reviewed": "2026-12-21",
+  "reviewed": "2026-12-24",
   "involves": ["tower-mod", "tower-server", "host-daemon", "system-root"],
-  "refs": ["hub/extensions/reviews/server.ts#workerOf", "hub/extensions/reviews/server.ts#hireReviewer", "hub/src/tower/dispatch.ts#hired", "hub/extensions/reviews/server.ts#said", "hub/extensions/reviews/server.ts#unreviewable", "hub/extensions/reviews/server.ts#launch", "hub/extensions/reviews/client/reviews.ts#sendText", "hub/extensions/reviews/client/reviews.ts#unseenBy", "hub/src/tower/dispatch.ts#spawnCut", "hub/extensions/reviews/server.ts#append", "hub/src/worktrees.ts#fork", "hub/src/worktrees.ts#snapshot", "hub/extensions/reviews/skills/review/SKILL.md", "hub/src/mod/skills/handbook/SKILL.md"]
+  "refs": ["hub/extensions/reviews/server.ts#workerOf", "hub/extensions/reviews/server.ts#hireReviewer", "hub/src/tower/spawning.ts#hired", "hub/extensions/reviews/server.ts#said", "hub/extensions/reviews/server.ts#unreviewable", "hub/extensions/reviews/server.ts#launch", "hub/extensions/reviews/client/reviews.ts#sendText", "hub/extensions/reviews/client/reviews.ts#unseenBy", "hub/src/tower/spawning.ts#spawnCut", "hub/extensions/reviews/server.ts#append", "hub/src/worktrees.ts#fork", "hub/src/worktrees.ts#snapshot", "hub/extensions/reviews/skills/review/SKILL.md", "hub/extensions/reviews/skills/threads/SKILL.md"]
 }
 ---
 ```mermaid
@@ -49,19 +49,21 @@ sequenceDiagram
   naming its resume: a reviewer's crew edge needs its author's card on the board.
 - **The fork, the pair and the thread** are [[reviewer]]'s and [[review-threads]]': the reviewer works in a fork of
   the author's checkout ([`fork`](ref:hub/src/worktrees.ts#fork); a failed spawn rolls the cut back,
-  [`spawnCut`](ref:hub/src/tower/dispatch.ts#spawnCut)), the pair is logged at its spawn ([`launch`](ref:hub/extensions/reviews/server.ts#launch)), and notes are
+  [`spawnCut`](ref:hub/src/tower/spawning.ts#spawnCut)), the pair is logged at its spawn ([`launch`](ref:hub/extensions/reviews/server.ts#launch)), and notes are
   appended only through [`reviews/append`](ref:hub/extensions/reviews/server.ts#append), the reviews extension's verb. The hire itself is a fact
   ([[hire]]), never refused by the hiring limits ([[hiring-limits]]).
 - **Delivery is a submit.** [`sendText`](ref:hub/extensions/reviews/client/reviews.ts#sendText) is one line naming the notes
   new to the target ([`unseenBy`](ref:hub/extensions/reviews/client/reviews.ts#unseenBy)) and how to read and answer them; it
   is typed into the author's composer, so the author must be at it (the card's `submit` call). To a hired
   author it ends with whom to report to once the notes are answered: its hirer (`card.hiredBy`).
+  An author can also send answers back with `tower x reviews send <REVIEWER>`. The recipient's default thread
+  determines the checkout and its new notes, so both directions use the author's thread even for a direct hire.
 - **One round.** The reviewer stops after delivering; a re-review is a new hire. The author answers with
   `tower x reviews note --on <checkout> --re <k>`; a note once dealt with is resolved by a note marking it
   (`reviews/resolve`, `tower x reviews resolve <k>`), so it no longer counts as new ([[review-threads]]).
 - **The loop closes at the hirer.** When the author was hired, the reviewer tells the author's hirer its verdict in
   one line, and the author, once it has answered every note, reports to its hirer what changed and whether the work
-  is ready: the thread alone reaches no one who isn't reading it (the `review` skill and the handbook's Reviews). The reviewer reports to its author, so sending the author home sends it too
+  is ready: the thread alone reaches no one who isn't reading it (the `review` skill and the `reviews:threads` skill). The reviewer reports to its author, so sending the author home sends it too
   ([[crews]]); once the checkout's work lands, [[tidy]] files the thread.
 - **Failure.** `tower x reviews review` fails when the hire is refused, saying which of those is missing, or when the
-  tower is down. A send is refused while the author isn't at its composer.
+  tower is down. A send is refused while the recipient isn't at its composer.

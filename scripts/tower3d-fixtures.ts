@@ -16,7 +16,6 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { archiveAtOf, onBoard, waitingOrder, withReports } from '../src/bridge/board.ts'
 import { awaitsResume, lifeOf } from '../src/bridge/life.ts'
-import { promptRefusal } from '../src/bridge/composer.ts'
 import { bucketStart } from '../src/bridge/stats.ts'
 import { prunable, STUCK_MS } from '../src/bridge/prunable.ts'
 import { cardOffers, conversationOffers, floorOffers, resourceOffers, worktreeOffers } from '../src/bridge/verbs.ts'
@@ -141,7 +140,7 @@ function card(project: string, n: number, f: Facts, now: number, floor: Facts[])
     ...life, hiredBy, enteredAt, startedAt,
     context: f.context, costUsd: f.costUsd, tool: f.tool, says: f.says ?? [], subagents: f.subagents ?? 0, subagentRuns: runsOf(id, startedAt, f), turns: f.turns ?? 0, lineage: lineageOf(id, startedAt, f.sessions ?? 1), model: f.model, effort: undefined, runtimeUntested: false,
     resources, shown: (f.shown ?? []).map(({ ago, ...s }) => ({ ...s, at: now - ago * MIN, session: id })), conversations,
-    ...cardOffers(id, life.status, promptRefusal(life.status, undefined) === undefined, !life.unresumable, conversations, resources.length, awaitsResume(life), life.cutOff),
+    ...cardOffers(id, life.status, true, !life.unresumable, conversations, resources.length, awaitsResume(life), life.cutOff),
   }
 }
 
@@ -630,6 +629,19 @@ const logbook = (now: number) => boardOf([{
 /** A crew's hire on a fixture floor: at work, hired by the worker at `by`, `ago` minutes ago. */
 const hire = (by: number, ago: number, prompt: string, more: Partial<Facts> = {}): Facts => ({ status: 'working', prompt, tool: 'Edit', hiredBy: by, ago, ...more })
 
+/** Fifteen projects in the directory, with crews, workers on their own and empty floors interleaved. */
+const scale = (now: number) => {
+  const projects = ['atlas', 'birch', 'cobalt', 'dune', 'ember', 'fjord', 'garnet', 'harbor', 'iris', 'juniper', 'kestrel', 'lumen', 'meadow', 'nimbus', 'onyx']
+  return boardOf(projects.map((id, i): FloorFacts => ({
+    id, name: id, color: `hsl(${(i * 47) % 360} 60% 60%)`,
+    workers: i % 5 === 3 ? [] : i % 5 === 1 ? [{ status: 'idle', prompt: `Read the ${id} plan` }] : [
+      { status: 'working', prompt: `Coordinate the ${id} release`, tool: 'Read', ago: 75 },
+      hire(0, 60, 'Update the documentation'),
+      hire(0, 45, 'Check the migration', i % 2 === 0 ? { status: 'needs_input', waiting: true } : { status: 'done', answer: 'Checked.' }),
+    ],
+  })), now)
+}
+
 /**
  * Crews in the meeting rooms. On `crew`, a coordinator and fourteen hires (one sent home, one a reviewer of the first)
  * fill Meeting · 8's table and its counter's laptops, and the last stand at the table's foot; a worker of its own sits at
@@ -766,6 +778,7 @@ const FIXTURES: Record<string, { at: string; boards: (now: number) => Built[] }>
   busy: { at: AFTERNOON, boards: (now) => [busyBoard(busyFloors(now), now), busyBoard(busyFloors(now, true), now), busyBoard(answered(busyFloors(now, true)), now)] },
   empty: { at: AFTERNOON, boards: (now) => [empty(now)] },
   tall: { at: AFTERNOON, boards: (now) => [tall(now)] },
+  scale: { at: AFTERNOON, boards: (now) => [scale(now)] },
   party: { at: AFTERNOON, boards: (now) => [party(now)] },
   review: { at: AFTERNOON, boards: (now) => [review(now), review(now, true), review(now)] },
   attention: { at: AFTERNOON, boards: (now) => [attention(now)] },

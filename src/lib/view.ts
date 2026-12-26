@@ -107,8 +107,12 @@ export {
   viewLayer,
 } from '../shared/view-parts.ts'
 export {
+  passageKey,
   viewHost,
 } from '../shared/view-host.ts'
+export type {
+  /** @provisional */ Found,
+} from '../shared/view-marks.ts'
 export type {
   Hosted,
   HostDeps,
@@ -132,3 +136,41 @@ export type {
   View,
   /** @provisional */ ViewCtx,
 } from '../shared/views.ts'
+export {
+  /** @provisional */ copyLabel,
+  /** @provisional */ linkReferences,
+  /** @provisional */ messageReferences,
+  /** @provisional */ referenceCss,
+  /** @provisional */ threadHome,
+} from '../shared/references.ts'
+export type { DocumentLink, RefLinks } from '../shared/references.ts'
+export { viewDialog } from '../shared/view-dialog.ts'
+export { sendHome } from '../shared/send-home.ts'
+export {
+  /** @provisional */ contributionRegions,
+  /** @provisional */ contributionsCss,
+  /** @provisional */ drawCount,
+  /** @provisional */ pinsForLines,
+  /** @provisional */ FIT_MARGIN,
+  /** @provisional */ isDrawn,
+} from '../shared/contribution-regions.ts'
+export type {
+  /** @provisional */ ContributionsDeps,
+  /** @provisional */ PlacedRegion,
+} from '../shared/contribution-regions.ts'
+export {
+  /** @provisional */ gapBeside,
+  /** @provisional */ lineWidth,
+} from '../shared/fit.ts'
+export {
+  /** @provisional */ actionsHtml,
+  /** @provisional */ badgesHtml,
+  /** @provisional */ iconButtonsHtml,
+  /** @provisional */ tabRegions,
+  /** @provisional */ tabRegionsCss,
+} from '../shared/tab-regions.ts'
+export type {
+  /** @provisional */ GivenTab,
+  /** @provisional */ PaneScope,
+  /** @provisional */ TabRegionsDeps,
+} from '../shared/tab-regions.ts'

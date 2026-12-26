@@ -1,7 +1,7 @@
 /** The machine outside the logs: the host's live sessions, the terms daemon's shells, the jobs daemon's jobs, processes, git remotes, and the editor. */
 import { execFile, execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, type Stats, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -119,14 +119,17 @@ const listeningSockets = async (): Promise<string> => {
   }
 }
 
-/** A host's command ends with its script, wherever the system root is: throwaway systems run the same host. */
-const HOST_SCRIPT = path.join(import.meta.dirname, 'host', 'main.ts')
+const HOST_SCRIPT = 'src/host/main.ts'
+
+/** A detached host from another checkout also owns a process tree. Its dated log import identifies the tower. */
+const runsHost = ({ command }: Process) =>
+  command.endsWith(`/${HOST_SCRIPT}`) && (command.endsWith(path.join(REPO, HOST_SCRIPT)) || / --import file:\/\/\S+\/src\/dated-log\.ts \//.test(command))
 
 export type ProcessScan = { procs: Process[]; hosts: Set<number> }
 
 export const scanProcesses = async (): Promise<ProcessScan> => {
   const procs = parseProcesses(...(await Promise.all([run('ps', ['-A', '-ww', '-o', 'pid=,ppid=,command=']), run('ps', ['-A', '-ww', platform().psEnvironment, '-o', 'pid=,command='])])))
-  return { procs, hosts: new Set(procs.filter((proc) => proc.command.endsWith(HOST_SCRIPT)).map((proc) => proc.pid)) }
+  return { procs, hosts: new Set(procs.filter(runsHost).map((proc) => proc.pid)) }
 }
 
 export const resourcesIn = async ({ procs, hosts }: ProcessScan): Promise<Resource[]> => resources(procs, parseListening(await listeningSockets()), hosts)
@@ -203,18 +206,27 @@ const uploadsPath = (): string => path.join(os.tmpdir(), `tower-uploads-${proces
 /** Whether `file` is one a browser page handed the tower (`writeUpload`). */
 export const isUpload = (file: string): boolean => path.dirname(file) === uploadsPath()
 
-const uploadsDir = (): string => {
-  const dir = uploadsPath()
-  mkdirSync(dir, { recursive: true, mode: 0o700 })
-  const at = lstatSync(dir)
+const checkUploadsDir = (dir: string, at: Stats): void => {
   if (!at.isDirectory() || at.uid !== process.getuid!() || (at.mode & 0o077) !== 0)
     throw new Error(`${dir} is not a folder only this user can reach: remove it, and the tower makes it again`)
-  return dir
+}
+
+/** Only a completed upload in this user's private folder, never a link or a write in progress. */
+export const uploadedFile = (name: string): string | undefined => {
+  if (!/^[a-f0-9]{16}(?:\.[a-z0-9]+)?$/.test(name)) return
+  const dir = uploadsPath()
+  const at = lstatSync(dir, { throwIfNoEntry: false })
+  if (!at) return
+  checkUploadsDir(dir, at)
+  const file = path.join(dir, name)
+  if (lstatSync(file, { throwIfNoEntry: false })?.isFile()) return file
 }
 
 /** Writes `bytes` to the uploads folder, named by their hash and `ext`, and answers the file's path. Written aside and renamed in, so a reader never sees half a file. */
 export const writeUpload = (bytes: Buffer, ext: string): string => {
-  const dir = uploadsDir()
+  const dir = uploadsPath()
+  mkdirSync(dir, { recursive: true, mode: 0o700 })
+  checkUploadsDir(dir, lstatSync(dir))
   const file = path.join(dir, `${createHash('sha256').update(bytes).digest('hex').slice(0, 16)}${ext && `.${ext}`}`)
   const aside = `${file}.${process.pid}.${Date.now()}`
   writeFileSync(aside, bytes, { mode: 0o600, flag: 'wx' })
@@ -281,7 +293,7 @@ const towerHolder = (paths: SystemPaths, port: number) => async (): Promise<Hold
 
 /** The processes that outlive every renderer, then the tower on `port` (`towerPort`): in the order they come up. */
 export const daemons = (paths: SystemPaths, port: number): Daemon[] => [
-  { name: 'host', script: 'src/host/main.ts', config: paths.config, log: paths.hostLog, pid: paths.hostPid, where: paths.control, holder: socketHolder(paths.control) },
+  { name: 'host', script: HOST_SCRIPT, config: paths.config, log: paths.hostLog, pid: paths.hostPid, where: paths.control, holder: socketHolder(paths.control) },
   { name: 'terms', script: 'src/terms/main.ts', config: paths.config, log: paths.termsLog, pid: paths.termsPid, where: paths.terms, holder: socketHolder(paths.terms) },
   { name: 'jobs', script: JOBS_SCRIPT, config: paths.config, log: paths.jobsLog, pid: paths.jobsPid, where: paths.jobsSocket, holder: socketHolder(paths.jobsSocket) },
   { name: 'tower', script: TOWER_SCRIPT, config: paths.config, log: paths.towerLog, pid: paths.towerPid, where: `http://127.0.0.1:${port}`, holder: towerHolder(paths, port) },

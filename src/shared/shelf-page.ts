@@ -6,13 +6,15 @@
  * origin and can't, so it speaks to the framing tower over `postMessage`, which relays each request to the route it
  * names. `/tower.js` hides the difference.
  */
+import type { WorkerContext, WorkerDirectory } from '../bridge/workers.ts'
 import type { Board, Card } from '../bridge/board.ts'
 import type { KeysChange } from './board-patch.ts'
 import type { Stats, StatsQuery } from '../bridge/stats.ts'
 import type { LandingRead } from '../bridge/worktrees.ts'
 import type { Brief, ToolCall } from '../bridge/turns.ts'
+import type { SessionTimeline } from '../bridge/timeline.ts'
 import type { RepoChanges } from './repo-changes.ts'
-import type { API_VERSION, BoardSummary, Call, ErrorCode, Replies, Verb, Verbs } from './api.ts'
+import type { API_VERSION, BoardSummary, ServerTimings, Call, ErrorCode, Replies, Verb, Verbs } from './api.ts'
 import type { Scheme } from './design.ts'
 import type { ExtensionPreview, ExtensionView } from './extensions.ts'
 import type { Word } from './cli-words.ts'
@@ -40,6 +42,11 @@ export type Reads = MessagingReads & {
   'conversations/<id>/<conversation>': Brief
   /** One tool call of the session, by its `Step` id: its input as logged, the permission check it met, how it ended, how long it ran. @since 1.133 */
   'conversations/<id>/tool/<call>': ToolCall
+  /**
+   * Each session the worker ran as up to this one, oldest first, with each status it entered and each change of its
+   * context use, read from the logs when asked (`SessionTimeline`). @since 2.185
+   */
+  'timeline/<id>': SessionTimeline[]
   /** A project's cards the board leaves out (`onBoard`), newest first: the same cards, read again when `board.archiveAt` or the floor's `archived` moves. */
   'archive/<project>': Card[]
   /**
@@ -47,6 +54,12 @@ export type Reads = MessagingReads & {
    * named) with its counts and compact cards, every string a worker's turn writes clipped. @since 2.103
    */
   'board/summary': BoardSummary
+  /** Crews by floor, with contact and activity details. @since 2.183 */
+  'board/workers': WorkerDirectory
+  /** The working context of one session on the board. @since 2.183 */
+  'board/workers/<id>': WorkerContext
+  /** Recent server timings in memory. @since 2.183 */
+  perf: ServerTimings
   /** Every job the jobs log holds, newest first, each in its state: `board.jobs` keeps only the recent ones. @since 1.149 */
   jobs: Job[]
   /** What changed in each of the session's repos, as git reads it now, `changes/<id>?scope` (`Queries['changes/<id>']`): all since the base, uncommitted, or one commit. */
@@ -87,6 +100,8 @@ export type Reads = MessagingReads & {
    * refuses (@since 2.96). @since 2.78
    */
   'titles/shown/<id>': ((Headline & { size: number }) | (Omit<Headline, 'modifiedAt'> & { refused: string }))[]
+  /** A temporary image by the basename of the path returned by `upload`, while the OS keeps it. @since 2.176 */
+  'upload/<name>': string
   /** One of a collection's files, as text (a `.json` item as data); the board lists them. */
   'collection/<project>/<collection>/<item>': string
   /**
@@ -97,6 +112,8 @@ export type Reads = MessagingReads & {
    * with its links followed. @since 2.96 for the refusals.
    */
   'shown/<id>/<path>': string
+  /** A document by home, in the main checkout or a worker's worktree, confined to the repo. @since 2.161 */
+  'document/<project>/<repo>/<path>': string
   /**
    * An image a worker showed (as `shown/<id>/<path>` serves it) as a PNG, its longer side at most 480 px, never larger
    * than the image: drawn once and cached by what made it. Refused (`invalid`) for a type it isn't drawn of (an SVG,
@@ -233,6 +250,12 @@ export type FromPage =
    * the frame holds the focus. @since 1.170; `rect.right` and `rect.first` @since 2.49
    */
   | { t: 'pick'; token: string; sig?: string; quote?: string; rect?: { top: number; bottom: number; left: number; right: number; first: { left: number; right: number } } }
+  /**
+   * The answer to `marks`, echoing its `asked`, and again as the page scrolls or resizes: `found`, how many times each
+   * passage's words are drawn, by its key; `spots`, where the first line of each one lit is in the frame, with the left
+   * of the column it is in. The page's word: it decides only where the marks' labels are drawn. @since 2.180
+   */
+  | { t: 'marked'; asked: number; found: Record<string, { times: number }>; spots: { key: string; top: number; bottom: number; left: number }[] }
 
 export type ToPage =
   /**
@@ -271,6 +294,14 @@ export type ToPage =
    * load; a document the frame navigates to after it is never given one. Heard by `/frame-picks.js`, which says the selection again. @since 1.170
    */
   | { t: 'picks'; token: string }
+  /**
+   * Light the passages marked on the page (decision `passage-picks`), each the first place its words are drawn, with
+   * `css`, the highlights' look on a light ground and on a dark one, the page choosing by its own ground; the last of
+   * them pointed at (`hot`). Heard by `/frame-picks.js`, which answers `marked`. @since 2.180
+   */
+  | { t: 'marks'; asked: number; css: { light: string; dark: string }; marks: { key: string; quote: string; hot: boolean }[] }
+  /** Scroll a marked passage into sight. Heard by `/frame-picks.js`. @since 2.180 */
+  | { t: 'reveal'; key: string }
 
 /** The verbs a framed page moves its framing page's own view with; `go` and `display` (since 1.104) where the framing renderer hosts views. */
 export type RelayedUi = { [V in 'select' | 'home' | 'shelf']: (fields: Extract<TowerVerb, { verb: V }>) => void } & {

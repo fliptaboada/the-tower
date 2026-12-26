@@ -85,6 +85,16 @@
           "additionalProperties": false,
           "description": "The person running the tower: `name` signs the notes renderers write for them (`user.name` in the config)."
         },
+        "context": {
+          "type": "object",
+          "properties": {
+            "budget": {
+              "type": "number"
+            }
+          },
+          "additionalProperties": false,
+          "description": "Tower-wide context preference. Each floor carries its effective budget after overrides."
+        },
         "config": {
           "type": "string",
           "description": "The config file's path: the system root, where the logs and collections are, is its directory."
@@ -369,6 +379,27 @@
           },
           "description": "Its dirs not yet read in full, so its worktrees, kept branches and main checkouts are not shown yet: each still being read, or `failed` saying what git said at its last try, which is tried again. A cut is offered as soon as every dir's refs are read, before its checkouts are. Absent once every dir was read."
         },
+        "cutBlockedBy": {
+          "type": "object",
+          "properties": {
+            "dir": {
+              "type": "string"
+            },
+            "reason": {
+              "type": "string",
+              "enum": [
+                "not-git",
+                "no-origin-branch"
+              ]
+            }
+          },
+          "required": [
+            "dir",
+            "reason"
+          ],
+          "additionalProperties": false,
+          "description": "When some directories have origin branches and others cannot cut, the first blocking directory and why."
+        },
         "bases": {
           "type": "array",
           "items": {
@@ -430,6 +461,15 @@
         "color": {
           "type": "string",
           "description": "A CSS color renderers mark the project's things with."
+        },
+        "context": {
+          "type": "object",
+          "properties": {
+            "budget": {
+              "type": "number"
+            }
+          },
+          "additionalProperties": false
         }
       },
       "required": [
@@ -1500,6 +1540,19 @@
           "required": [
             "verb",
             "call"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "verb": {
+              "type": "string",
+              "const": "clear-and-prompt"
+            }
+          },
+          "required": [
+            "verb"
           ],
           "additionalProperties": false
         },
@@ -3164,6 +3217,74 @@
           "type": "boolean",
           "const": true,
           "description": "Its folder changed on disk since the tower read it: what runs is still what was read, and `extension/restart` (`tower extensions restart <id>`) reads the folder as it is now. Information, not a problem."
+        },
+        "themes": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string"
+                },
+                "file": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "title",
+                "file"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "description": "Themes by renderer and name."
+        },
+        "skills": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Names of the skills found in its skills directory."
+        },
+        "adds": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "$ref": "#/definitions/Add"
+            }
+          },
+          "description": "Additions by subject, including projected contributions."
+        },
+        "triggers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The events it listens for."
+        },
+        "collections": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Collections it keeps."
+        },
+        "renderers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Renderer names listed by the manifest."
+        },
+        "settingKeys": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Top-level keys in its settings schema."
         }
       },
       "required": [
@@ -3738,6 +3859,10 @@
             "type": "string"
           },
           "description": "The regions it asks to be left out of, hidden there under every layout (`declaredLayout`): `floor.section`."
+        },
+        "replaces": {
+          "type": "string",
+          "description": "The core view it stands in for: a renderer offering that view as a place to go opens this one in its place (`replacingView`)."
         }
       },
       "required": [
@@ -3800,6 +3925,28 @@
             "all",
             "toolbar"
           ]
+        },
+        "short": {
+          "type": "string",
+          "description": "A heading for this place."
+        },
+        "anySubject": {
+          "type": "boolean",
+          "description": "The region opens views on any subject by display."
+        },
+        "presents": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "spawn",
+              "palette",
+              "themes",
+              "renderers",
+              "screen"
+            ]
+          },
+          "description": "Other surfaces the renderer draws here."
         },
         "description": {
           "type": "string"
@@ -3931,6 +4078,18 @@
       ],
       "additionalProperties": false,
       "description": "An extension's guidance for agents as the tower serves it: the manifest's, with the config's over it."
+    },
+    "Add": {
+      "type": "string",
+      "enum": [
+        "actions",
+        "badges",
+        "tidy",
+        "lines",
+        "asks",
+        "slots",
+        "marks"
+      ]
     },
     "Viewers": {
       "type": "object",
@@ -4670,7 +4829,8 @@
         "mismatch",
         "not_attached",
         "unsettled",
-        "not_taken"
+        "not_taken",
+        "composer_unseen"
       ]
     }
   }

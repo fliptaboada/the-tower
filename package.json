@@ -7,7 +7,7 @@
     "tower": "src/mod/bin/tower"
   },
   "engines": {
-    "node": ">=24"
+    "node": ">=24.12"
   },
   "scripts": {
     "prepare": "npm run -s build",
@@ -23,9 +23,6 @@
     "tower3d:models": "sh extensions/tower3d/renderer/models/build.sh",
     "tower3d:parts": "sh extensions/tower3d/renderer/parts/parts.sh export",
     "kaykit": "tsx scripts/kaykit.ts bundle",
-    "up": "tsx src/cli.ts up",
-    "down": "tsx src/cli.ts down",
-    "doctor": "tsx src/cli.ts doctor",
     "sandbox": "tsx scripts/sandbox.ts",
     "drive": "tsx scripts/drive.ts",
     "tool:dresser": "tsx --import ./src/lent-modules.ts scripts/dresser.ts",
@@ -34,8 +31,11 @@
     "tool:kaykit": "tsx scripts/kaykit.ts",
     "tool:tour": "tsx scripts/tour.ts",
     "spike:pty": "tsx spikes/pty/passthrough.ts",
-    "typecheck": "tsc -p . && tsc -p tsconfig.client.json && tsc -p tsconfig.page.json && tsc -p extensions/tower3d/renderer && tsc -p renderers/playground && tsc -p extensions/tower3d/kaykit",
+    "lint": "oxlint -f agent .",
+    "typecheck": "tsx scripts/typecheck.ts . tsconfig.client.json tsconfig.page.json extensions/tower3d/renderer renderers/playground extensions/tower3d/kaykit",
     "test": "npm run -s test:one -- test/*.test.ts",
+    "test:api": "npm run -s test:one -- test/server.test.ts",
+    "test:rest": "npm run -s test:one -- 'test/!(server).test.ts'",
     "test:one": "node --import tsx --import ./test/served-urls.ts --test",
     "check": "tsx scripts/check.ts",
     "test:tower3d-boot": "tsx scripts/tower3d-boot.ts",
@@ -46,6 +46,8 @@
     "tool:contrast": "tsx scripts/contrast.ts",
     "tool:emoji-data": "tsx scripts/emoji-data.ts",
     "tool:tells": "tsx scripts/tells.ts",
+    "tool:stamps": "tsx scripts/stamps.ts",
+    "tool:land": "tsx --import ./src/lent-modules.ts scripts/land.ts",
     "tool:claude-check": "tsx scripts/runtime-check.ts claude",
     "tool:opencode-check": "tsx scripts/runtime-check.ts opencode",
     "tool:codex-check": "tsx scripts/runtime-check.ts codex",
@@ -85,6 +87,7 @@
     "braided": "0.3.2",
     "croner": "^10.0.1",
     "diff": "^9.0.0",
+    "es-module-lexer": "^3.0.6",
     "esbuild": "^0.28.2",
     "highlight.js": "^11.12.0",
     "marked": "^18.1.0",
@@ -97,8 +100,9 @@
   "devDependencies": {
     "@types/node": "^26.6.3",
     "@types/three": "^0.186.0",
+    "oxlint": "1.99.0",
     "ts-json-schema-generator": "^2.9.0",
-    "typescript": "^7.0.2"
+    "typescript": "^7.1.2"
   },
   "allowScripts": {
     "@parcel/watcher@2.6.0": true,
