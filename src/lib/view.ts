@@ -170,6 +170,7 @@ export {
   /** @provisional */ tabRegionsCss,
 } from '../shared/tab-regions.ts'
 export type {
+  /** @provisional */ GivenTab,
   /** @provisional */ PaneScope,
   /** @provisional */ TabRegionsDeps,
 } from '../shared/tab-regions.ts'

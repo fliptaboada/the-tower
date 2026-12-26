@@ -3881,6 +3881,10 @@
           "since": "2.180",
           "stability": "provisional"
         },
+        "GivenTab": {
+          "since": "2.%NEXT:tower%",
+          "stability": "provisional"
+        },
         "HostDeps": {
           "since": "2.0"
         },

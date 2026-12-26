@@ -152,8 +152,18 @@ type MenuItem = { value: string; label: string; hint?: string }
 /** The location owning a worker's current pane and receiving its tab picks. @since 2.184 */
 export type PaneScope = { pane: () => { on: boolean; pane: Pane | undefined }; pick: (pane: Pane) => void }
 
-/** A renderer's readers and handlers for the worker tab row. @since 2.184 */
+/**
+ * A tab a renderer gives a worker's row beyond its views and showings, drawn after them by the view its subject's type
+ * picks: its name, marked while `loading`, its tip, and what its close does. @since 2.%NEXT:tower%
+ */
+export type GivenTab = { subject: Subject; name: string; tip: string; loading: boolean; close: () => void }
+
+/**
+ * A renderer's readers and handlers for the worker tab row. `given` answers the tabs it gives a worker now (since
+ * 2.%NEXT:tower%): call `arrived` when they change. @since 2.184
+ */
 export type TabRegionsDeps = Pick<HostDeps, 'board' | 'views' | 'layout' | 'declared' | 'kit'> & {
+  given?: (card: Card) => GivenTab[]
   hosting: () => ViewHost
   unshown: () => ReadonlySet<string>
   onPrefs: (remeasure: () => void) => () => void
@@ -176,7 +186,7 @@ export function tabRegions(deps: TabRegionsDeps) {
   /** Each tabs region, by the element of the view it is in: where a tab's chord finds it. */
   const regionsByHost: WeakMap<HTMLElement, ReturnType<typeof tabs>> = new WeakMap()
 
-  /** Every tabs region drawn, to draw again when a module it waits for arrives. */
+  /** Every tabs region drawn, to draw again when a module it waits for arrives or the renderer's given tabs change. */
   const tabbed: Set<{ draw: () => void }> = new Set()
 
   /** What a mounted tabs region reads from the page, by the element of the view it is in. */
@@ -188,7 +198,8 @@ export function tabRegions(deps: TabRegionsDeps) {
   /**
    * A tabs region on a worker: a tab for each view the region offers on its card (in the layout's order, where its
    * `tab` says it has one), then one for each thing it showed and the viewer hasn't closed, by the view its type picks,
-   * or another view the tab open names for it that takes its type (Open Text on a markdown file).
+   * or another view the tab open names for it that takes its type (Open Text on a markdown file), then the tabs the
+   * renderer gives it (`given`).
    * The tab strip is drawn in the element marked `data-holds="tabs"`, the views in `data-holds="views"`. A tab is
    * mounted the first time it shows, then stays under the one shown, hidden by visibility (a hidden terminal would refit
    * the PTY to nothing). The tab open is the location's for the main pane's worker (`scope`), else the region's own;
@@ -212,7 +223,13 @@ export function tabRegions(deps: TabRegionsDeps) {
     /** What each tab shows below its subject, by key, as last handed to it or told by it. */
     const below: Map<string, Pick<Pane, 'shows' | 'args'>> = new Map()
 
-    type TabOf = { key: string, view: View, subject: Subject, showing?: CardShown, words?: TabWords }
+    type TabOf = { key: string, view: View, subject: Subject, showing?: CardShown, given?: GivenTab, words?: TabWords }
+
+    /** Whether a tab is its subject's own, a showing's or a given one's, rather than a view's on the worker. */
+    const ofSubject = (t: TabOf) => !!(t.showing ?? t.given)
+
+    /** What a tab is called. */
+    const labelOf = (t: TabOf) => (t.showing ? shownTitle(t.showing) : t.given ? t.given.name : t.view.words.label)
 
     /** A tab's view's options: the layout's, under those the region was asked with. */
     const optionsOf = (v: View) => ({ ...layout()[region.id]?.options?.[v.id], ...options[v.id] })
@@ -236,7 +253,11 @@ export function tabRegions(deps: TabRegionsDeps) {
         const v = (pane?.subject === shown.key ? openedAs(offeredOn, pane.view, shown) : undefined) ?? pickView(board(), offeredOn, layout()[region.id]?.order, shown)
         return v ? [{ key: tabKey(v.id, shown.key), view: v, subject: shown, showing: s }] : []
       })
-      return [...own, ...showings]
+      const givens = (deps.given?.(card) ?? []).flatMap((given) => {
+        const v = pickView(board(), offeredIn(views(), region, layout(), deps.kit, given.subject), layout()[region.id]?.order, given.subject)
+        return v ? [{ key: tabKey(v.id, given.subject.key), view: v, subject: given.subject, given }] : []
+      })
+      return [...own, ...showings, ...givens]
     }
 
     /**
@@ -246,8 +267,8 @@ export function tabRegions(deps: TabRegionsDeps) {
     const openedAs = (offered: View[], view: string, shown: Subject) =>
       view === pickView(board(), offered.filter((v) => v.cap === 'tower'), undefined, shown)?.id ? undefined : offered.find((v) => v.id === view && pickView(board(), [v], undefined, shown) === v)
 
-    /** The tab a pane names among `all`: a showing's by its subject alone, whatever view the pane names. */
-    const named = (all: TabOf[], pane: Pane | undefined) => pane && all.find((t) => (t.showing ? t.subject.key === pane.subject : t.view.id === pane.view && (pane.subject === undefined || t.subject.key === pane.subject)))
+    /** The tab a pane names among `all`: a showing's or a given one by its subject alone, whatever view the pane names. */
+    const named = (all: TabOf[], pane: Pane | undefined) => pane && all.find((t) => (ofSubject(t) ?t.subject.key === pane.subject : t.view.id === pane.view && (pane.subject === undefined || t.subject.key === pane.subject)))
 
     /** The terminal while the worker drives (or has no brief), else its brief. */
     const byDefault = (all: TabOf[]) => all.find((t) => t.view.id === (can(card, 'drive') || !can(card, 'brief') ? 'tower/terminal' : 'tower/brief')) ?? all[0]
@@ -261,13 +282,14 @@ export function tabRegions(deps: TabRegionsDeps) {
     /** A tab's panel's id. */
     const panelId = (t: TabOf) => domId(`${mountScope}/panel`, t.key)
 
-    /** The id of a tab's `role=tab` button: a showing's names its subject, as the area around it does. */
-    const tabId = (t: TabOf) => (t.showing ? domId(`${mountScope}/tab/pick`, t.subject.key) : domId(`${mountScope}/tab`, t.key))
+    /** The id of a tab's `role=tab` button: a showing's names its subject, as the area around it does, and so does a given one's. */
+    const tabId = (t: TabOf) => (ofSubject(t) ?domId(`${mountScope}/tab/pick`, t.subject.key) : domId(`${mountScope}/tab`, t.key))
 
-    const tabHtml = (t: TabOf, on: boolean) => (t.showing ? shownTabHtml(t.showing, on, t.key, tabId(t), panelId(t)) : viewTabHtml(t, on, hintOf(t)))
+    const tabHtml = (t: TabOf, on: boolean) =>
+      t.showing ? shownTabHtml(t.showing, on, t.key, tabId(t), panelId(t)) : t.given ? givenTabHtml(t.given, on, t.key, tabId(t), panelId(t)) : viewTabHtml(t, on, hintOf(t))
 
     /** A tab whose label may be cut short: its tip says its name first. */
-    const namedTabHtml = (t: TabOf, on: boolean) => (t.showing ? tabHtml(t, on) : viewTabHtml(t, on, `${t.view.words.label} · ${hintOf(t)}`))
+    const namedTabHtml = (t: TabOf, on: boolean) => (ofSubject(t) ?tabHtml(t, on) : viewTabHtml(t, on, `${t.view.words.label} · ${hintOf(t)}`))
 
     /** A view's tab, `hint` its tip. */
     function viewTabHtml(t: TabOf, on: boolean, hint: string) {
@@ -294,6 +316,14 @@ export function tabRegions(deps: TabRegionsDeps) {
         (on ? tabPinsHtml(subject, s) : '') +
         (on ? subjectButtonHtml(`${mountScope}/tab`, subject.key, `${shownTitle(s)}: menu`) : '') +
         `<span class="icon-btn" data-unshow="${esc(shownKey(s))}" aria-hidden="true" data-tip="close: it comes back if shown again">${ICON.close}</span></span>`)
+    }
+
+    /** A tab the renderer gave, drawn as a showing's is: its name, its tip and its close. */
+    function givenTabHtml(g: GivenTab, on: boolean, key: string, id: string, panel: string) {
+      return `<span class="pane-tab shown-tab ${on ? 'on' : ''}" data-tab="${esc(key)}">` +
+        `<button class="shown-pick" role="tab" aria-selected="${on}" tabindex="${on ? 0 : -1}" id="${esc(id)}" aria-controls="${esc(panel)}" data-tip="${esc(g.tip)}" data-tab="${esc(key)}">` +
+        `<span class="shown-name">${g.loading ? '… ' : ''}${esc(g.name)}</span></button>` +
+        `<span class="icon-btn" data-close-tab="${esc(key)}" aria-hidden="true" data-tip="close">${ICON.close}</span></span>`
     }
 
     /**
@@ -367,7 +397,6 @@ export function tabRegions(deps: TabRegionsDeps) {
       panel.className = 'pane-panel'
       panel.id = panelId(t)
       panel.role = 'tabpanel'
-      panel.ariaLabel = t.showing ? shownTitle(t.showing) : t.view.words.label
       panel.dataset.region = region.id
       panel.dataset.subject = t.subject.key
       const root = document.createElement('div')
@@ -395,6 +424,7 @@ export function tabRegions(deps: TabRegionsDeps) {
       for (const [key, m] of mounted) {
         m.panel.classList.toggle('on', key === open)
         m.panel.inert = key !== open
+        m.panel.ariaLabel = labelOf(all.find((t) => t.key === key)!)
       }
       handOpen(all)
       const name = formOf()
@@ -453,7 +483,7 @@ export function tabRegions(deps: TabRegionsDeps) {
      * resizes; the morph keeps the scroller, and where the viewer left it, through every other draw.
      */
     function tabsScroll(all: TabOf[], adds: string) {
-      const fixed = all.filter((t) => !t.showing && paneCommand(t.view.id))
+      const fixed = all.filter((t) => !ofSubject(t) && paneCommand(t.view.id))
       const rest = all.filter((t) => !fixed.includes(t))
       morphPanel(strip, ownerHtml([...fixed, ...rest]) + tabSetHtml('scroll', `${tabsHtml(fixed)}<span class="tab-scroll">${tabsHtml(rest)}</span>`) + adds)
       const scroller = (scrollerOf() as HTMLElement)
@@ -535,7 +565,7 @@ export function tabRegions(deps: TabRegionsDeps) {
         const added = addsAt.firstElementChild ? addsAt.firstElementChild.getBoundingClientRect().width + gapOf(strip) : 0
         const free = strip.clientWidth - added
         if (widthOf(all) <= free) return { drawn: all, tucked: [], tight: false }
-        const kept = all.filter((t) => (!t.showing && paneCommand(t.view.id)) || t.key === open)
+        const kept = all.filter((t) => (!ofSubject(t) &&paneCommand(t.view.id)) || t.key === open)
         let left = free - moreWidth - widthOf(kept)
         const filled = new Set(kept)
         const picked = all.find((t) => t.key === swapped && !filled.has(t))
@@ -551,7 +581,7 @@ export function tabRegions(deps: TabRegionsDeps) {
 
       const itemOf = (t: TabOf): MenuItem => {
         const words = wordsOf(t)
-        return { value: itemKey(t), label: t.showing ? shownTitle(t.showing) : t.view.words.label, ...(words.text && { hint: words.text }) }
+        return { value: itemKey(t), label: labelOf(t), ...(words.text && { hint: words.text }) }
       }
 
       return {
@@ -612,10 +642,10 @@ export function tabRegions(deps: TabRegionsDeps) {
       scroller.classList.toggle('more-after', !whole && scroller.scrollLeft + scroller.clientWidth < scroller.scrollWidth - 1)
     }
 
-    /** The pane naming tab `t`: on a showing's subject, or on its own with what it shows below it. */
+    /** The pane naming tab `t`: on a showing's or a given tab's subject, or on its own with what it shows below it. */
     function paneOf(t: TabOf): Pane {
       const shows = below.get(t.key)
-      return { view: t.view.id, ...((t.showing || shows) && { subject: t.subject.key }), ...shows }
+      return { view: t.view.id, ...((ofSubject(t) || shows) && { subject: t.subject.key }), ...shows }
     }
 
     /** Opens the tab `key`: through the location for the main pane's worker. */
@@ -654,6 +684,8 @@ export function tabRegions(deps: TabRegionsDeps) {
       const target = (e.target as Element)
       const line = (target.closest('[data-menu-line]') as HTMLElement | null)
       if (line) return deps.runLine(((line.closest('tower-menu-area') as HTMLElement).getAttribute('payload') as string), (line.dataset.menuLine as string))
+      const shut = (target.closest('[data-close-tab]') as HTMLElement | null)?.dataset.closeTab
+      if (shut) return tabsOf().find((t) => t.key === shut)?.given?.close()
       if (target.closest('[data-unshow], [data-file-call], [data-added], .shown-adds, tower-menu-button')) return
       const key = (target.closest('[data-tab]') as HTMLElement | null)?.dataset.tab
       const t = key && tabsOf().find((t) => t.key === key)
