@@ -4,11 +4,11 @@ import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
 import vm from 'node:vm'
-import { API_VERSION, HOOKS } from '../src/shared/api.ts'
+import { API_STAMP, API_VERSION, HOOKS } from '../src/shared/api.ts'
 import { designCss } from '../src/shared/design.ts'
 import { CHARACTER_WORDS, PALETTE_WORDS, SCALE_WORDS, type TokenWords } from '../src/shared/design-words.ts'
 import { ADDS, BADGE_TONES, BUNDLED, CTX_SINCE, MANIFEST_SCHEMA, PROBLEM_CODES, RESERVED } from '../src/shared/extensions.ts'
-import { clientModule, towerClient } from '../src/tower/served.ts'
+import { clientModule, staticImports, towerClient } from '../src/tower/served.ts'
 import { FACT_KINDS } from '../src/shared/rate-limits.ts'
 import { CLI_REGIONS, type Region } from '../src/shared/regions.ts'
 import { declaredAt } from '../src/renderers.ts'
@@ -18,7 +18,7 @@ import { libUiUrls } from '../src/tower/served.ts'
 /**
  * Holds what the tower serves to `test/served-exports.json`, and what extensions build on beside it: a removal without a
  * major, or any other difference from the list, fails. `npm run served:update` (`UPDATE_SERVED=1`) rewrites the list from what is served now, a new
- * library name stamped with this minor, a known one keeping its `since`; commit it.
+ * library name stamped with `API_STAMP` (pending between releases, `src/shared/versions.ts`), a known one keeping its `since`; commit it.
  */
 
 /** What renderers may build on, by URL, as of the API major it was written at: the tower's elements by tag. */
@@ -99,8 +99,8 @@ test('the served modules keep every export renderers may import, until the API m
   const listed: Served = JSON.parse(readFileSync(LIST, 'utf8'))
   const now = servedNow()
   const major = Number(API_VERSION.split('.')[0])
-  const library = libraryNow(listed.library, API_VERSION)
-  const libUi = await libUiNow(listed.libUi, API_VERSION)
+  const library = libraryNow(listed.library, API_STAMP)
+  const libUi = await libUiNow(listed.libUi, API_STAMP)
   const heldBy = (mod: Library[string] | undefined) => ({ ...mod?.values, ...mod?.types })
   const gone = [
     ...Object.entries(listed.served).flatMap(([url, names]) => names.filter((n) => !now[url]?.includes(n)).map((n) => `  ${url}  ${n}`)),
@@ -261,4 +261,20 @@ test("a bundled client's imports of the library, /tower.js and an extension's cl
     rmSync(outside, { recursive: true })
     rmSync(inside, { recursive: true })
   }
+})
+
+test("a page module's static imports are what its page preloads, its dynamic imports of any shape left to run", async () => {
+  const source = [
+    "import { greet } from './static.js'",
+    "import '/lib/words.js'",
+    "export { b } from '../shared/b.js'",
+    "export * from './all.js'",
+    "const part = 'hello'",
+    "await import(`./parts/${part}.js`)",
+    "await import(`./${part}`)",
+    "await import('./literal.js')",
+    "console.log(import.meta.url, \"import './in-a-string.js'\")",
+    "// import './in-a-comment.js'",
+  ].join('\n')
+  assert.deepEqual(await staticImports('/r/page/main.js', source), ['/r/page/static.js', '/lib/words.js', '/r/shared/b.js', '/r/page/all.js'])
 })

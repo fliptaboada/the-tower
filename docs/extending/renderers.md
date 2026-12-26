@@ -33,6 +33,11 @@ writes, and the config adds the extension by its folder. `renderer` names the on
 - A name the core declares (`page`, `week`, `doc`) overrides that renderer's fields as an extension's does: `{ "week": { "settings": … } }`
   keeps its root. No extension may take one of those names.
 
+Use plain paths in module imports. Unless the page supplies its own import map, the tower adds one and can
+give renderer modules a `?tower-hash=…` query for immutable caching. You will see it in `import.meta.url`.
+Resolve nearby files with `new URL('./asset.svg', import.meta.url)`, which drops the query. Reload the page
+if a module revision has expired.
+
 A renderer says where it draws in `renderer.json` at its root, and `GET /renderers` serves what it declares beside its
 fields; a renderer with no file declares nothing. The tower page's is `renderers/page/renderer.json`:
 
@@ -53,6 +58,10 @@ Its keys are those a `Renderer` of `/lib/board.js` carries, each region a `Regio
   offer only the views that ask for it (`optIn`), and a view or a command may leave one (`optsOut`:
   [Views](views.md#views)); its `overflows` are
   [When a region is full](regions.md#when-a-region-is-full).
+  Give each place a `short` heading beside its `description`. Mark a region that opens views on any subject
+  with `anySubject: true`. Its `presents` can list `palette`, `spawn`, `themes`, `renderers` and `screen` for commands without
+  a subject, hire fields, theme choices, rail entries and screen-specific notices. Pass the renderer list from `GET /renderers` with the drawer to distinguish those notices. The library's `placements` uses these declarations
+  to group an extension's contributions when a reader opens its details.
 - `kit`: what it lends the views it hosts: a view is offered only where the kit holds every member it `needs`
   ([Views](views.md#views)).
 - `keeps`: the chords it takes for itself, as the config's `keys` writes them: no extension's default chord takes one.

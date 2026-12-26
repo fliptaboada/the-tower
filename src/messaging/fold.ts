@@ -4,7 +4,7 @@
  * message's words stay in its line, found by `month` and `offset`.
  */
 import type { Fact, Message, Ref } from './facts.ts'
-import { channelHome, inboxHome, placeOf, threadKey, USER } from './keys.ts'
+import { channelHome, inboxHome, messageNumber, placeOf, threadKey, USER } from './keys.ts'
 
 /** A line of the log: its fact, the month file it is in (`2026-12`) and its byte offset there. */
 export type Line = { fact: Fact; month: string; offset: number }
@@ -12,8 +12,8 @@ export type Line = { fact: Fact; month: string; offset: number }
 /** A label on a message: the worker that set it last, when, and what it points at. */
 export type Label = { w: string; at: string; ref?: Ref }
 
-/** An indexed message: where its thread is, who wrote it, where its line is, and every worker it reached. */
-export type Indexed = { root: number; home: string; w: string; month: string; offset: number; reached: string[] }
+/** An indexed message: where its thread is, who wrote it, where its line is, and every worker it reached with why (`reachOf`). */
+export type Indexed = { at: number; root: number; home: string; w: string; month: string; offset: number; reach: ReadonlyMap<string, string[]> }
 
 export type State = {
   /** The last `n` folded: the writer's next fact is one past it. */
@@ -30,8 +30,13 @@ export type State = {
   homes: Map<string, number[]>
   /** Each worker's messages, in order. */
   authored: Map<string, number[]>
+  /** The messages each worker wrote or was reached by, in order: a worker's activity, read without a walk of the log. */
+  involved: Map<string, number[]>
   /** What each worker still has: by worker, each message's reasons. A reply's `ack`, an `ack`, a `react` and a `label` clear the writer's own. */
   pending: Map<string, Map<number, string[]>>
+  /** When each worker cleared each message it had, by message then worker, in epoch ms: one cleared stays cleared. */
+  clears: Map<number, Map<string, number>>
+  cooldowns: Map<string, { session: string; seconds: number }>
   /** Each worker's follows: by target, the session that followed it last. */
   follows: Map<string, Map<string, string>>
   /** Each message's reactions: by emoji, the workers who gave it. */
@@ -50,7 +55,10 @@ export const emptyState = (): State => ({
   threads: new Map(),
   homes: new Map(),
   authored: new Map(),
+  involved: new Map(),
   pending: new Map(),
+  clears: new Map(),
+  cooldowns: new Map(),
   follows: new Map(),
   reactions: new Map(),
   labels: new Map(),
@@ -66,11 +74,14 @@ const pushed = <K>(map: Map<K, number[]>, key: K, n: number) => updated(map, key
 export const placeIn = (state: State, m: Message): { root: number; home: string } =>
   m.t === 'post' ? { root: m.n, home: m.home } : { root: state.msgs.get(m.re)!.root, home: state.msgs.get(m.re)!.home }
 
-/** Every worker a message reaches, each with its reasons, its author left out. */
+/** Every worker a message reaches, each with its reasons, each reason once, its author left out. */
 export const reachOf = (state: State, m: Message): Map<string, string[]> => {
   const { root, home } = placeIn(state, m)
   const reasons = new Map<string, string[]>()
-  const add = (w: string, reason: string) => reasons.set(w, [...(reasons.get(w) ?? []), reason])
+  const add = (w: string, reason: string) => {
+    const held = reasons.get(w) ?? []
+    if (!held.includes(reason)) reasons.set(w, [...held, reason])
+  }
   const thread = threadKey(root)
   for (const [w, ons] of state.follows) {
     if (ons.has(home)) add(w, `follow ${home}`)
@@ -88,9 +99,12 @@ export const reachOf = (state: State, m: Message): Map<string, string[]> => {
   return reasons
 }
 
-const cleared = (state: State, w: string, ids: number[]) => {
-  if (!ids.some((id) => state.pending.get(w)?.has(id))) return
-  updated(state.pending, w, (held) => new Map([...held!].filter(([m]) => !ids.includes(m))))
+const cleared = (state: State, w: string, ids: number[], at: string) => {
+  const held = state.pending.get(w)
+  const now = ids.filter((id) => held?.has(id))
+  if (!now.length) return
+  updated(state.pending, w, () => new Map([...held!].filter(([m]) => !now.includes(m))))
+  for (const m of now) updated(state.clears, m, (by) => new Map(by).set(w, Date.parse(at)))
 }
 
 const followsChanged = (state: State, w: string, f: (ons: Map<string, string>) => void) =>
@@ -131,30 +145,35 @@ export const step = (state: State, { fact, month, offset }: Line): State => {
     case 'reply': {
       const { root, home } = placeIn(state, fact)
       const reach = reachOf(state, fact)
-      state.msgs.set(fact.n, { root, home, w: fact.w, month, offset, reached: [...reach.keys()] })
+      state.msgs.set(fact.n, { at: Date.parse(fact.at), root, home, w: fact.w, month, offset, reach })
       pushed(state.threads, root, fact.n)
       if (root === fact.n) pushed(state.homes, home, fact.n)
       pushed(state.authored, fact.w, fact.n)
+      for (const w of [fact.w, ...reach.keys()]) pushed(state.involved, w, fact.n)
       for (const [w, reasons] of reach) updated(state.pending, w, (held) => new Map(held).set(fact.n, reasons))
-      cleared(state, fact.w, fact.ack ?? [])
+      cleared(state, fact.w, fact.ack ?? [], fact.at)
       break
     }
     case 'ack':
-      cleared(state, fact.w, fact.ids)
+      cleared(state, fact.w, fact.ids, fact.at)
       break
     case 'react':
       reactionsChanged(state, fact.m, fact.emoji, (ws) => ws.add(fact.w))
-      cleared(state, fact.w, [fact.m])
+      cleared(state, fact.w, [fact.m], fact.at)
       break
     case 'unreact':
       reactionsChanged(state, fact.m, fact.emoji, (ws) => ws.delete(fact.w))
       break
     case 'label':
       labelsChanged(state, fact.m, (words) => words.set(fact.word, { w: fact.w, at: fact.at, ...(fact.ref && { ref: fact.ref }) }))
-      cleared(state, fact.w, [fact.m])
+      cleared(state, fact.w, [fact.m], fact.at)
       break
     case 'unlabel':
       labelsChanged(state, fact.m, (words) => words.delete(fact.word))
+      break
+    case 'cooldown':
+      if (fact.seconds === null) state.cooldowns.delete(fact.w)
+      else state.cooldowns.set(fact.w, { session: fact.by, seconds: fact.seconds })
       break
     case 'follow':
       followsChanged(state, fact.w, (ons) => ons.set(fact.on, fact.by))
@@ -163,6 +182,7 @@ export const step = (state: State, { fact, month, offset }: Line): State => {
       followsChanged(state, fact.w, (ons) => ons.delete(fact.on))
       break
     case 'retire':
+      if (fact.endsCooldown) state.cooldowns.delete(fact.w)
       followsChanged(state, fact.w, (ons) => (fact.ends ?? []).forEach((on) => ons.delete(on)))
       state.retired.add(fact.session)
       break
@@ -179,7 +199,10 @@ export const copyState = (state: State): State => ({
   threads: new Map(state.threads),
   homes: new Map(state.homes),
   authored: new Map(state.authored),
+  involved: new Map(state.involved),
   pending: new Map(state.pending),
+  clears: new Map(state.clears),
+  cooldowns: new Map(state.cooldowns),
   follows: new Map(state.follows),
   reactions: new Map(state.reactions),
   labels: new Map(state.labels),
@@ -196,7 +219,7 @@ export const fold = (lines: Iterable<Line>): State => {
 /** A page of a list in `n` order: up to `limit` before or after a cursor, oldest first. */
 export type Page = ({ before: number } | { after: number }) & { limit: number }
 
-const paged = (ns: number[], page: Page): number[] =>
+export const paged = (ns: number[], page: Page): number[] =>
   'before' in page ? ns.filter((n) => n < page.before).slice(-page.limit) : ns.filter((n) => n > page.after).slice(0, page.limit)
 
 /** What a worker still has, in `n` order, each with its reasons. */
@@ -205,6 +228,23 @@ export const pending = (state: State, w: string): { m: number; reasons: string[]
 
 /** A worker's messages. */
 export const sent = (state: State, w: string, page: Page): number[] => paged(state.authored.get(w) ?? [], page)
+
+/** A numbered hit comes first. Only an explicit message id rules out searching other threads by text. */
+export const recentThreads = (state: State, home: string | undefined, q: string) => {
+  const number = messageNumber(q)
+  const root = number === undefined ? undefined : state.msgs.get(number)?.root
+  const exact = number !== undefined && q.startsWith('m')
+  const roots = exact ? (root ? [root] : []) : home ? state.homes.get(home) ?? [] : state.threads.keys()
+  const threads = []
+  for (const id of roots) {
+    const post = state.msgs.get(id)!
+    if (home && post.home !== home) continue
+    const ns = state.threads.get(id)!
+    const last = ns.at(-1)!
+    threads.push({ root: id, home: post.home, ns, last, at: state.msgs.get(last)!.at, numbered: id === root })
+  }
+  return threads.sort((a, b) => Number(b.numbered) - Number(a.numbered) || b.at - a.at || b.last - a.last)
+}
 
 /** A thread's messages, its root first. */
 export const thread = (state: State, root: number, page: Page): number[] => paged(state.threads.get(root) ?? [], page)
@@ -215,7 +255,7 @@ export const history = (state: State, home: string, page: Page): number[] =>
 
 /** The peers paired with an inbox owner by the root of a direct conversation. */
 export const peersOf = (msg: Indexed, owner: string): string[] =>
-  msg.w === owner ? msg.reached : [msg.w]
+  msg.w === owner ? [...msg.reach.keys()] : [msg.w]
 
 /**
  * The direct messages between two workers, or a worker and the user: the threads in either's inbox the other opened, or
@@ -238,9 +278,12 @@ export const followsOf = (state: State, w: string): { on: string; session: strin
 /** The workers following a home or thread. */
 export const followers = (state: State, on: string): string[] => [...state.follows].filter(([, ons]) => ons.has(on)).map(([w]) => w)
 
+/** When a worker cleared a message it had, in epoch ms: `undefined` while it still has it, or never had it. */
+export const clearedAt = (state: State, m: number, w: string): number | undefined => state.clears.get(m)?.get(w)
+
 /** Who a message reached, and who of them still has it. */
 export const reach = (state: State, m: number): { reached: string[]; pending: string[] } => {
-  const reached = state.msgs.get(m)!.reached
+  const reached = [...state.msgs.get(m)!.reach.keys()]
   return { reached, pending: reached.filter((w) => state.pending.get(w)?.has(m)) }
 }
 
@@ -256,13 +299,20 @@ export const isWorkerInbox = (home: string): boolean => {
   return place.t === 'inbox' && place.owner !== USER
 }
 
-/** A fact as the facts read gives it: a message, or a reaction or label on one, with its thread's root and home. */
-export type Enriched = Fact & { root?: number; home?: string }
+/**
+ * A fact as the facts read gives it: a message, or a reaction or label on one, with its thread's root and home; a
+ * message also with every worker it reached, by worker key, and why (`reachOf`'s reasons: `to`, `reply`, `inbox`,
+ * `direct`, `follow <home or thread>`), its author never among them (@since 2.185).
+ */
+export type Enriched = Fact & { root?: number; home?: string; reach?: Record<string, string[]> }
 
-/** `fact` with its thread's root and home, when it is a message or names one. */
+/** `fact` with its thread's root and home, when it is a message or names one, and a message's reach. */
 export const enriched = (state: State, fact: Fact): Enriched => {
-  const m = fact.t === 'post' || fact.t === 'reply' ? fact.n : fact.t === 'react' || fact.t === 'unreact' || fact.t === 'label' || fact.t === 'unlabel' ? fact.m : undefined
-  const msg = m === undefined ? undefined : state.msgs.get(m)
+  if (fact.t === 'post' || fact.t === 'reply') {
+    const msg = state.msgs.get(fact.n)!
+    return { ...fact, root: msg.root, home: msg.home, reach: Object.fromEntries(msg.reach) }
+  }
+  const msg = fact.t === 'react' || fact.t === 'unreact' || fact.t === 'label' || fact.t === 'unlabel' ? state.msgs.get(fact.m) : undefined
   return msg ? { ...fact, root: msg.root, home: msg.home } : fact
 }
 

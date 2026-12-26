@@ -6,7 +6,7 @@
   "in": "tower",
   "status": "accepted",
   "date": "2026-10-06",
-  "reviewed": "2026-12-22",
+  "reviewed": "2026-12-25",
   "refs": ["hub/extensions/reviews/client/thread.ts#threadMount", 
     "hub/extensions/reviews/extension.json",
     "hub/extensions/reviews/server.ts",
@@ -35,7 +35,6 @@
     "hub/extensions/reviews/client/reviews.ts#resolvedIn",
     "hub/extensions/reviews/client/reviews.ts#unseenBy",
     "hub/src/directory.ts",
-    "hub/src/mod/skills/handbook/SKILL.md",
     "hub/src/changes.ts#changesIn",
     "hub/src/worktrees.ts#cut",
     "hub/src/worktrees.ts#ownCommits",
@@ -160,7 +159,7 @@ checkout's unlanded work, sometimes pointing at code. One primitive covers all o
   ([`mountThread`](ref:hub/extensions/reviews/client/thread.ts#mountThread)): the same view as a worker's Reviews tab,
   over the place [`floorThread`](ref:hub/extensions/reviews/client/panel.ts#floorThread) gives it, read as the worker on
   duty in the checkout, so a note's lines and where its anchors stand are reached only while one is.
-- *Workers:* reviews' words under `tower x reviews` ([[cli-words]]). `thread [checkout]` is the read `thread/<project>`: the thread, the notes new to the caller and the repos an anchor can name. `note [--on <checkout>] [--re <k>] [--at repo:path:<line>[-<line>] …]` is the verb `reviews/note`, the text form of `append`: it signs with the calling worker's callsign and quotes each anchor from the checkout's files where the tower runs, from the caller's own copy when it is a fork of that checkout. `resolve <k> … [--on <checkout>]` fills the checkout and author from its caller. A checkout is always a name (`daniel-16`, `main`): the schema of `thread`, `note` and `resolve` refuses anything else, a path included, and the refusal carries the field's description, which says what to pass; a path would otherwise read as a thread nobody wrote. Both take a note's number as `3` or `n3`, which is how workers type it first. `send <CALLSIGN>` is Send for workers, through `tower/submit`. `review` and `send` find their worker on any floor.
+- *Workers:* reviews' words under `tower x reviews` ([[cli-words]]). `thread [checkout]` is the read `thread/<project>`: the thread, the notes new to the caller and the repos an anchor can name. `note [--on <checkout>] [--re <k>] [--at repo:path:<line>[-<line>] …]` is the verb `reviews/note`, the text form of `append`: it requires nonblank text on stdin or in `--body` even with anchors, signs with the calling worker's callsign and quotes each anchor from the checkout's files where the tower runs, from the caller's own copy when it is a fork of that checkout. `resolve <k> … [--on <checkout>]` fills the checkout and author from its caller. A checkout is always a name (`daniel-16`, `main`): the schema of `thread`, `note` and `resolve` refuses anything else, a path included, and the refusal carries the field's description, which says what to pass; a path would otherwise read as a thread nobody wrote. Both take a note's number as `3` or `n3`, which is how workers type it first. `send <CALLSIGN>` is Send for workers, through `tower/submit`. `review` and `send` find their worker on any floor.
 - *One file per note, threads worked out from replies naming their parent:* nobody can read the thread as one file.
 - *A thread per branch or per repo:* one ticket spanning repos would split into several threads.
 - *Resolving by rewriting a note* (`reviews/edit`): ends append-only, and a thread's file would no longer be its

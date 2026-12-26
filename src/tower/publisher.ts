@@ -8,6 +8,7 @@
 import type http from 'node:http'
 import type { Writable } from 'node:stream'
 import { defineResource, type StartedResource } from 'braided'
+import type { PerfResource, Cause } from './perf.ts'
 import { logged } from '../logged.ts'
 import { allCards, archiveOf, boardOf as boardFrom, callsignLookup, placedOn, type Board, type Card, type SystemView, type Viewers } from '../bridge/board.ts'
 import { foldBoard, SLOW_MS } from '../bridge/folds.ts'
@@ -28,7 +29,7 @@ export const PUBLISH_DEBOUNCE_MS = 150
 /** Time alone moves the board: a worker goes quiet long enough to look stuck. */
 const CLOCK_PUBLISH_MS = 60_000
 
-type Deps = { 'core:config': ConfigResource; 'core:system': SystemResource; 'core:extensions': ExtensionsResource }
+type Deps = { 'core:perf': PerfResource; 'core:config': ConfigResource; 'core:system': SystemResource; 'core:extensions': ExtensionsResource }
 
 /** How long a first board waits for the machine's read: a repo that hangs holds that read for a minute or more. */
 const FIRST_BOARD_WAIT_MS = 3000
@@ -47,26 +48,35 @@ type ArchiveKey = { changes: number; config: string; viewers: string; day: numbe
 const sameKey = (a: ArchiveKey, b: ArchiveKey) => a.changes === b.changes && a.config === b.config && a.viewers === b.viewers && a.day === b.day
 
 export const publisher = defineResource({
-  dependencies: ['core:config', 'core:system', 'core:extensions'],
-  start: ({ 'core:config': { paths, read: readConfig, served }, 'core:system': system, 'core:extensions': extensions }: Deps) => {
+  dependencies: ['core:perf', 'core:config', 'core:system', 'core:extensions'],
+  start: ({ 'core:perf': perf, 'core:config': { paths, read: readConfig, served }, 'core:system': system, 'core:extensions': extensions }: Deps) => {
     const boardClients = new Map<http.ServerResponse, Writable>()
     const changeClients = new Map<http.ServerResponse, Writable>()
+    const refreshListeners = new Set<(board: Board) => void>()
     const boardListeners = new Set<(board: Board) => void>()
     /** The board every client and listener holds. */
     let published = ''
     /** The board `published` carries, which the next change is taken from: none while the tower can't build one. */
     let publishedBoard: Board | undefined
-    const hasReaders = () => boardClients.size > 0 || changeClients.size > 0 || boardListeners.size > 0
+    /** When `published` was built, forgotten if a publish was skipped for lack of readers. */
+    let builtAt: number | undefined
+    /** Board clients waiting for the next publish to be sent their first board, with the clients they join then. */
+    const starting = new Map<http.ServerResponse, { out: Writable; clients: Map<http.ServerResponse, Writable> }>()
+    let waiting: PromiseWithResolvers<Board> | undefined
+    const hasReaders = () => waiting !== undefined || boardClients.size > 0 || changeClients.size > 0 || starting.size > 0 || boardListeners.size > 0 || refreshListeners.size > 0
 
     /** The board as a message, and the board when the tower could build it; a failure of the tower's own also goes to its log. */
-    const built = (): { text: string; board?: Board } => {
+    const built = (cause: Cause): { text: string; board: Board } | { text: string; board?: undefined; error: unknown } => {
       try {
-        const board = boardOf()
-        return { text: JSON.stringify({ v: API_VERSION, served, board } satisfies BoardMsg), board }
+        const start = perf.active && performance.now()
+        const board = derive()
+        const text = JSON.stringify({ v: API_VERSION, served, board } satisfies BoardMsg)
+        if (start !== undefined) perf.active?.board(start, cause, board, text)
+        return { text, board }
       } catch (err) {
         const { code, message } = errorOf(err)
         if (code === 'internal') console.error('board:', err)
-        return { text: JSON.stringify({ v: API_VERSION, served, error: { code, message } } satisfies BoardMsg) }
+        return { error: err, text: JSON.stringify({ v: API_VERSION, served, error: { code, message } } satisfies BoardMsg) }
       }
     }
 
@@ -105,7 +115,7 @@ export const publisher = defineResource({
     const changingViewers = (change: () => void) => {
       const was = JSON.stringify(viewersNow())
       change()
-      if (JSON.stringify(viewersNow()) !== was) schedulePublish()
+      if (JSON.stringify(viewersNow()) !== was) schedulePublish('change')
     }
 
     /** Whether a board stream open now belongs to `viewer`: the viewer verbs take only those. */
@@ -170,7 +180,7 @@ export const publisher = defineResource({
      * The core's board, then every running extension's folds on it (`foldBoard`), and the extensions with what they
      * found.
      */
-    const boardOf = (): Board => {
+    const derive = (): Board => {
       if (folding) throw new Error('ctx.board() was called inside a fold: a fold reads the board as its ctx.board')
       const view = viewOf()
       const key = keyOf(view)
@@ -178,6 +188,7 @@ export const publisher = defineResource({
       folding = true
       try {
         const folded = foldBoard({ board: core, cards, callsignOf: callsignLookup(view), folders: extensions.folders(), subjects: extensions.subjects(), now: view.now, clock: () => performance.now() })
+        perf.active?.folded('board', folded.spent)
         const board = frozen({ ...folded.board, extensions: extensions.folded(folded.problems, view.now) })
         last = { key, at: view.now, board }
         return board
@@ -186,7 +197,15 @@ export const publisher = defineResource({
       }
     }
 
-    /** The last board `boardOf` built, frozen, with its key and the instant it was built at. */
+    const boardOf = (): Board => {
+      if (!perf.active) return derive()
+      const start = performance.now()
+      const board = derive()
+      perf.active.board(start, 'direct', board, null)
+      return board
+    }
+
+    /** The last board `derive` built, frozen, with its key and the instant it was built at. */
     let last: { key: ArchiveKey; at: number; board: Board } | undefined
 
     /**
@@ -205,7 +224,7 @@ export const publisher = defineResource({
     let changes = 0
     const changed = () => {
       changes++
-      schedulePublish()
+      schedulePublish('change')
     }
 
     /**
@@ -255,6 +274,7 @@ export const publisher = defineResource({
       folding = true
       try {
         const folded = foldBoard({ board: { ...core, floors }, cards, callsignOf: callsignLookup(view), folders, subjects: extensions.subjects(), now, clock: () => performance.now() })
+        perf.active?.folded('archive', folded.spent)
         for (const { id, problem } of folded.problems.filter((p) => p.problem.code !== 'slow')) console.error(`${id}: ${problem.message} (${problem.path}${problem.subject ? `, ${problem.subject}` : ''}), folding ${project}'s archive`)
         for (const [id, ms] of folded.spent) if (ms > SLOW_MS) console.error(`${id}: its card folds took ${Math.round(ms)} ms of one read of ${project}'s archive, over ${SLOW_MS} ms: the read waits on them`)
         const ids = new Set(archived.map((c) => c.id))
@@ -282,8 +302,23 @@ export const publisher = defineResource({
       for (const listener of boardListeners) logged('board listener', listener)(board)
     }
 
-    const publish = () => {
-      if (hasReaders()) take(built())
+    const publish = (cause: Cause) => {
+      if (!hasReaders()) {
+        builtAt = undefined
+        return
+      }
+      const next = built(cause)
+      builtAt = Date.now()
+      if (next.board) waiting?.resolve(next.board)
+      else waiting?.reject(next.error)
+      waiting = undefined
+      take(next)
+      for (const [res, { out, clients }] of starting) {
+        send(out, published)
+        clients.set(res, out)
+      }
+      starting.clear()
+      if (publishedBoard) for (const listener of refreshListeners) logged('refresh listener', listener)(publishedBoard)
     }
 
     /** Clients still reading an event sent earlier: each is sent the newest whole board once it has, the ones between skipped. */
@@ -300,16 +335,16 @@ export const publisher = defineResource({
     }
 
     let publishTimer: NodeJS.Timeout | undefined
-    const schedulePublish = () => {
+    const schedulePublish = (cause: Cause) => {
       publishTimer ??= setTimeout(() => {
         publishTimer = undefined
-        publish()
+        publish(cause)
       }, PUBLISH_DEBOUNCE_MS)
     }
 
     const unsubscribe = system.onChange(changed)
     const unheard = extensions.onChange(changed)
-    const clock = setInterval(schedulePublish, CLOCK_PUBLISH_MS)
+    const clock = setInterval(() => schedulePublish('clock'), CLOCK_PUBLISH_MS)
 
     type Viewer = { viewer: string; renderer?: string } | undefined
 
@@ -319,31 +354,78 @@ export const publisher = defineResource({
     /** A `/board/changes` client: the whole board, then each change from it. */
     const streamChanges = (req: http.IncomingMessage, res: http.ServerResponse, viewer: Viewer) => openBoardStream(req, res, viewer, changeClients)
 
-    /** A board client observes the machine while it holds the board, so its first board already says what runs, unless a read hangs: what it hasn't read yet comes on later boards. */
+    /** Even a reader that accepts the pending debounce must not see a board left behind while nobody watched. */
+    const available = () => builtAt !== undefined && Date.now() - builtAt < CLOCK_PUBLISH_MS
+
+    /** The exemptions on GET /extensions can trail a change until the scheduled publish. */
+    const latestBoard = () => publishedBoard && available() ? publishedBoard : boardOf()
+
+    /**
+     * Whether the published board is the board now: built since the last change the system, the extensions or a viewer
+     * reported, and within the clock, which moves the board on its own. With no reader, changes publish nothing, so it
+     * goes stale until a client asks.
+     */
+    const current = () => available() && publishTimer === undefined
+
+    /** One-shot reads share the streams' next publish when the last one is missing, stale or failed. */
+    const currentBoard = (): Promise<Board> => {
+      if (current() && publishedBoard) return Promise.resolve(publishedBoard)
+      waiting ??= Promise.withResolvers<Board>()
+      schedulePublish('client')
+      return waiting.promise
+    }
+
+    async function firstRead(read: Promise<unknown>) {
+      let waited: NodeJS.Timeout | undefined
+      try {
+        await Promise.race([read, new Promise((resolve) => (waited = setTimeout(resolve, FIRST_BOARD_WAIT_MS)))])
+      } finally {
+        clearTimeout(waited)
+      }
+    }
+
+    /** Peer names and checkout paths need the same machine observation as a stream's first event. */
+    async function observedBoard(): Promise<Board> {
+      const { release, read } = system.watchMachine()
+      try {
+        await firstRead(read)
+        return await currentBoard()
+      } finally {
+        release()
+      }
+    }
+
+    /**
+     * A board client observes the machine while it holds the board, so its first board already says what runs, unless a
+     * read hangs: what it hasn't read yet comes on later boards (a read that finds the machine moved reports a change).
+     * It is sent the published board while that is current, else the next publish's, within the debounce: clients that
+     * connect together share one build, and none is a broadcast of its own.
+     */
     async function openBoardStream(req: http.IncomingMessage, res: http.ServerResponse, viewer: Viewer, clients: Map<http.ServerResponse, Writable>) {
       let gone = false
       const { release, read } = system.watchMachine()
-      if (viewer !== undefined) streamsOf.set(res, viewer)
+      if (viewer !== undefined) changingViewers(() => streamsOf.set(res, viewer))
       req.on('close', () => {
         gone = true
-        const out = clients.get(res)
+        const out = clients.get(res) ?? starting.get(res)?.out
         clients.delete(res)
+        starting.delete(res)
         if (out) behind.delete(out)
         viewerGone(res)
         release()
       })
-      let waited: NodeJS.Timeout | undefined
       try {
-        await Promise.race([read, new Promise((resolve) => (waited = setTimeout(resolve, FIRST_BOARD_WAIT_MS)))])
+        await firstRead(read)
       } catch (err) {
         release()
         throw err
-      } finally {
-        clearTimeout(waited)
       }
       if (gone) return
-      take(built())
       const out = eventStream(req, res)
+      if (!current()) {
+        starting.set(res, { out, clients })
+        return schedulePublish('client')
+      }
       out.write(`data: ${published}\n\n`)
       clients.set(res, out)
     }
@@ -354,25 +436,33 @@ export const publisher = defineResource({
       unheard()
       clearInterval(clock)
       clearTimeout(publishTimer)
+      waiting?.reject(new Error('The board publisher stopped'))
+      waiting = undefined
       clearTimeout(sharedUntil)
       shared = undefined
-      for (const out of [...boardClients.values(), ...changeClients.values()]) out.end()
+      for (const out of [...boardClients.values(), ...changeClients.values(), ...[...starting.values()].map((s) => s.out)]) out.end()
       boardClients.clear()
+      starting.clear()
       changeClients.clear()
       boardListeners.clear()
+      refreshListeners.clear()
       streamsOf.clear()
       actedAt.clear()
     }
 
-    /** Calls `listener` with the board now, then with each board built that differs from the last, until the returned function is called. */
-    const onBoard = (listener: (board: Board) => void) => {
-      const now = built()
-      if (now.board) listener(frozen(now.board))
-      boardListeners.add(listener)
-      return () => void boardListeners.delete(listener)
+    const subscribe = (listeners: Set<(board: Board) => void>) => (listener: (board: Board) => void) => {
+      const board = current() && publishedBoard ? publishedBoard : built('listener').board
+      if (board) listener(frozen(board))
+      listeners.add(listener)
+      return () => void listeners.delete(listener)
     }
 
-    return { board: boardNow, everyCard, archivedCards, streamBoard, streamChanges, onBoard, viewerActive, viewerSelected, stop }
+    /** The board now and whenever its content changes. */
+    const onBoard = subscribe(boardListeners)
+    /** The board now and after every debounced refresh, even when only facts outside the board changed. */
+    const onRefresh = subscribe(refreshListeners)
+
+    return { board: boardNow, currentBoard, observedBoard, latestBoard, everyCard, archivedCards, streamBoard, streamChanges, onBoard, onRefresh, viewerActive, viewerSelected, stop }
   },
   halt: ({ stop }) => stop(),
 })

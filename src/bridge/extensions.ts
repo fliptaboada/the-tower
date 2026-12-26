@@ -4,7 +4,8 @@
  * fully met graph reaches braided. The registry, what the board and `GET /extensions` show, is derived from what was
  * resolved and how each start went.
  */
-import { offeredSettings, type OfferedSetting } from '../shared/settings-offered.ts'
+import { contributionsOf, previewContributions } from './contributions.ts'
+import { offeredSettings } from '../shared/settings-offered.ts'
 import { zodOf } from '../shared/json-schema.ts'
 import path from 'node:path'
 import { z } from 'zod'
@@ -15,6 +16,7 @@ import { HOOKS, VERBS, type Query } from '../shared/api.ts'
 import { wordsOf, type Word, type WordField } from '../shared/cli-words.ts'
 import { BUILT_IN_RENDERERS, RUNTIMES, type ContributedRenderer } from '../shared/model.ts'
 import { USER_LAYOUT_KEYS, type RendererRegions } from '../shared/regions.ts'
+import { CORE_VIEWS } from '../shared/views.ts'
 import { FACT_KINDS } from '../shared/rate-limits.ts'
 import type { Config, ExtensionConfig } from '../shared/model.ts'
 import type { Reads } from '../shared/shelf-page.ts'
@@ -27,7 +29,7 @@ import { offOn, type ContributedItems, type ExtensionStores } from './stores.ts'
  * `escapes`: each link by which its manifest, its contract or a path its manifest names (`key`) leads outside the
  * folder, in words; a folder with any is read no further.
  */
-export type Found = { id: string; bundled: boolean; offUntilOn?: true; dir?: string; text?: string; contract?: string; client?: ClientRead; claudePluginLack?: 'folder' | 'plugin.json'; skillLacks?: string[]; items?: ContributedItems; escapes?: { key: string; message: string }[] }
+export type Found = { id: string; bundled: boolean; offUntilOn?: true; dir?: string; text?: string; contract?: string; client?: ClientRead; claudePluginLack?: 'folder' | 'plugin.json'; skills?: string[]; skillLacks?: string[]; items?: ContributedItems; escapes?: { key: string; message: string }[] }
 
 /**
  * A client folder's modules as discovery read them: each by the path it is served at below `/x/<cap>/` (a `.ts` as
@@ -36,7 +38,7 @@ export type Found = { id: string; bundled: boolean; offUntilOn?: true; dir?: str
 export type ClientRead = { exports: Record<string, string[]>; unreadable: Record<string, string>; svgs: string[] }
 
 /** What `contract.json` holds: the names of a capability's contract at a major, which leave only when the major moves. */
-export type Contract = { provides: string; major: number; names: string[] }
+type Contract = { provides: string; major: number; names: string[] }
 
 const ContractFile = z.strictObject({ provides: z.string(), major: z.int().nonnegative(), names: z.array(z.string()) })
 
@@ -57,7 +59,7 @@ const wordContractNames = (word: Word): string[] => {
  * The names of a manifest's contract, each by its kind: `verbs.<name>`, `reads.<path>`, `facts.<name>`,
  * `streams.<name>.<code>`, `collections.<name>`, its client modules' exports, `client.<module>#<export>`, and its words.
  */
-export const contractNames = (manifest: Manifest, client: ClientRead | undefined): string[] => [
+const contractNames = (manifest: Manifest, client: ClientRead | undefined): string[] => [
   ...Object.keys(manifest.verbs ?? {}).map((name) => `verbs.${name}`),
   ...Object.keys(manifest.reads ?? {}).map((name) => `reads.${name}`),
   ...Object.keys(manifest.facts ?? {}).map((name) => `facts.${name}`),
@@ -107,10 +109,10 @@ export type CompiledVerb = { spec: NonNullable<Manifest['verbs']>[string]; input
 export type CompiledRead = { spec: NonNullable<Manifest['reads']>[string]; query?: z.ZodType; reply: z.ZodType }
 
 /** What a read that serves a file answers: the file, by its absolute path. */
-export const FILE_SERVED = z.strictObject({ file: z.string().refine((file) => path.isAbsolute(file), 'an absolute path') })
+const FILE_SERVED = z.strictObject({ file: z.string().refine((file) => path.isAbsolute(file), 'an absolute path') })
 
 /** What a read that serves bytes answers: `ReadBytes`, a media type and the bytes it made. */
-export const BYTES_SERVED = z.strictObject({ t: z.literal('bytes'), type: z.string().regex(/^[\w.+-]+\/[\w.+-]+$/, 'a media type, such as application/zip'), bytes: z.instanceof(Uint8Array) })
+const BYTES_SERVED = z.strictObject({ t: z.literal('bytes'), type: z.string().regex(/^[\w.+-]+\/[\w.+-]+$/, 'a media type, such as application/zip'), bytes: z.instanceof(Uint8Array) })
 
 /** A fold a manifest declares: the zod of the `x` it makes, what it adds, and the fold itself when the manifest projects it. */
 export type CompiledFold = { x?: z.ZodType; adds: Add[]; projected?: Fold }
@@ -119,7 +121,7 @@ export type CompiledFold = { x?: z.ZodType; adds: Add[]; projected?: Fold }
  * A card's fold that the manifest projects: each kind the newest value of its fact over the card's lineage, none when
  * that is blank (empty or only whitespace), null or never written.
  */
-export const projectedFold =
+const projectedFold =
   (project: Projected): Fold =>
   (_card, { own }) =>
     Object.fromEntries(
@@ -131,13 +133,14 @@ export const projectedFold =
 
 type Projected = NonNullable<NonNullable<Manifest['folds']>[string]['project']>
 /** A hook of a manifest, its payload and answer schemas as zod. */
-export type CompiledHook = { spec: NonNullable<Manifest['hooks']>[string]; payload: z.ZodType; answer: z.ZodType }
+type CompiledHook = { spec: NonNullable<Manifest['hooks']>[string]; payload: z.ZodType; answer: z.ZodType }
 
 /** A spawn field of a manifest, its value's schema as zod. */
 export type CompiledField = { spec: NonNullable<NonNullable<Manifest['spawn']>['fields']>[string]; schema: z.ZodType }
 
 /** An extension that may start. `requires` and `wants`: the capabilities it starts after, the core aside. `off`: its floors off. */
 export type Accepted = {
+  skills?: string[]
   id: string
   bundled: boolean
   /** A bundled extension that ships off, turned on by the config. */
@@ -174,10 +177,10 @@ export type Accepted = {
 }
 
 /** A manifest's store schemas as zod: each session fact's by name, each stream's codes by stream. */
-export type StoreSchemas = { facts: Map<string, z.ZodType>; streams: Map<string, Map<string, z.ZodType>> }
+type StoreSchemas = { facts: Map<string, z.ZodType>; streams: Map<string, Map<string, z.ZodType>> }
 
 /** An extension that may not start, and why. */
-export type Refusal = { id: string; bundled: boolean; offUntilOn?: true; dir?: string; state: 'refused' | 'skipped' | 'off'; manifest?: Manifest; renderers: string[]; problems: LoadProblem[] }
+export type Refusal = { skills?: string[]; id: string; bundled: boolean; offUntilOn?: true; dir?: string; state: 'refused' | 'skipped' | 'off'; manifest?: Manifest; renderers: string[]; problems: LoadProblem[] }
 
 /** `order`: the accepted, each after what it depends on. */
 export type Resolved = { order: string[]; accepted: Map<string, Accepted>; refused: Map<string, Refusal> }
@@ -247,12 +250,6 @@ export const parseSettings = (schema: z.ZodType, value: unknown, at: string): { 
   return parsed.success ? { ok: true, value: parsed.data } : { ok: false, problems: issuesOf(parsed.error.issues).map((i) => ({ path: [at, i.path].filter(Boolean).join('.'), message: i.message })) }
 }
 
-/** The settings a manifest's schema offers in the settings dialog, when it marks any. */
-const offeredOf = (manifest: Manifest): { offeredSettings?: OfferedSetting[] } => {
-  const { offered } = offeredSettings(manifest.settings)
-  return offered.length ? { offeredSettings: offered } : {}
-}
-
 /** A found folder's manifest, when it reads and parses. */
 export const manifestOf = (found: Found): Manifest | undefined => {
   if (found.text === undefined) return undefined
@@ -300,8 +297,12 @@ const CORE_READS: string[] = Object.keys({
   'conversations/<id>': true,
   'conversations/<id>/<conversation>': true,
   'conversations/<id>/tool/<call>': true,
+  'timeline/<id>': true,
   'archive/<project>': true,
+  'board/workers': true,
+  'board/workers/<id>': true,
   'board/summary': true,
+  perf: true,
   jobs: true,
   'changes/<id>': true,
   stats: true,
@@ -312,6 +313,7 @@ const CORE_READS: string[] = Object.keys({
   patterns: true,
   'shelf/<project>/<n>': true,
   'shelf/<project>/<n>/<file>': true,
+  'upload/<name>': true,
   'collection/<project>/<collection>/<item>': true,
   'titles/shelf/<project>/<n>': true,
   'titles/collection/<project>/<collection>': true,
@@ -321,11 +323,19 @@ const CORE_READS: string[] = Object.keys({
   extensions: true,
   'extensions/preview': true,
   'messaging/pending': true,
+  'messaging/activity': true,
+  'messaging/reach': true,
   'messaging/sent': true,
+  'document/<project>/<repo>/<path>': true,
+  'messaging/participants': true,
+  'messaging/documents': true,
+  'messaging/locations': true,
+  'messaging/threads': true,
   'messaging/thread/<m>': true,
   'messaging/history': true,
   'messaging/facts': true,
   'messaging/channels': true,
+  'messaging/cooldown': true,
   'messaging/follows': true,
   'messaging/followers': true,
   'messaging/notice': true,
@@ -680,7 +690,7 @@ const compileFields = (manifest: Manifest, provides: string): { fields: Map<stri
   return { fields, problems }
 }
 
-export type Read = {
+type Read = {
   found: Found
   claims?: string
   manifest?: Manifest
@@ -855,10 +865,15 @@ const oldShapeProblems = (raw: unknown): LoadProblem[] => [
     : []),
 ]
 
-/** A view's regions are among the manifest's own, and a region holding views says the room it gives. */
+/** A view's regions are among the manifest's own, a view replaces a core view, and a region holding views says the room it gives. */
 const viewProblems = (manifest: Manifest): LoadProblem[] => [
   ...Object.entries(manifest.views ?? {}).flatMap(([name, view]) =>
     (view.regions ?? []).filter((id) => !manifest.regions?.[id]).map((id) => error('invalid', `views.${name} declares region ${id}, which regions doesn't hold`, `views.${name}.regions`)),
+  ),
+  ...Object.entries(manifest.views ?? {}).flatMap(([name, view]) =>
+    view.replaces !== undefined && !CORE_VIEWS.some((core) => core.id === view.replaces)
+      ? [error('invalid', `views.${name} replaces ${view.replaces}, which is no core view: name one of ${CORE_VIEWS.map((core) => core.id).join(', ')}`, `views.${name}.replaces`)]
+      : [],
   ),
   ...Object.entries(manifest.regions ?? {}).flatMap(([id, region]) =>
     region.holds.includes('views') && !region.scale ? [error('invalid', `regions.${id} holds views: give the scale each gets, chip, row, cell or pane`, `regions.${id}.scale`)] : [],
@@ -1055,7 +1070,7 @@ export const resolve = (found: Found[], config: Config, tower: string): Resolved
   const entries = config.extensions ?? {}
   const refused = new Map<string, Refusal>()
   const refuse = (read: Read, state: Refusal['state'], problems: LoadProblem[]) =>
-    refused.set(read.found.id, { id: read.found.id, bundled: read.found.bundled, ...(read.found.offUntilOn && { offUntilOn: true }), ...(read.found.dir && { dir: read.found.dir }), state, ...(read.manifest && { manifest: read.manifest }), renderers: renderersNamed(read), problems })
+    refused.set(read.found.id, { skills: read.found.skills, id: read.found.id, bundled: read.found.bundled, ...(read.found.offUntilOn && { offUntilOn: true }), ...(read.found.dir && { dir: read.found.dir }), state, ...(read.manifest && { manifest: read.manifest }), renderers: renderersNamed(read), problems })
 
   const reads = found.map((f) => readOne(f, entries[f.id], tower))
   const off = reads.filter((r) => entries[r.found.id]?.off ?? r.found.offUntilOn === true)
@@ -1149,12 +1164,18 @@ export const resolve = (found: Found[], config: Config, tower: string): Resolved
     for (const r of remaining()) {
       const down = requiredOf(r.manifest!).filter((cap) => !running(cap))
       if (!down.length) continue
-      refused.set(r.found.id, { id: r.found.id, bundled: r.found.bundled, ...(r.found.offUntilOn && { offUntilOn: true }), ...(r.found.dir && { dir: r.found.dir }), state: 'skipped', manifest: r.manifest, renderers: renderersNamed(r), problems: [...r.problems, ...down.map((cap) => error('skipped', `${cap} is not running: its problems first`, `requires.${cap}`))] })
+      refused.set(r.found.id, { skills: r.found.skills, id: r.found.id, bundled: r.found.bundled, ...(r.found.offUntilOn && { offUntilOn: true }), ...(r.found.dir && { dir: r.found.dir }), state: 'skipped', manifest: r.manifest, renderers: renderersNamed(r), problems: [...r.problems, ...down.map((cap) => error('skipped', `${cap} is not running: its problems first`, `requires.${cap}`))] })
       changed = true
     }
   }
 
   const kept = remaining()
+  const replacing = kept.flatMap((r) => Object.entries(r.manifest!.views ?? {}).flatMap(([name, view]) => (view.replaces ? [{ core: view.replaces, name, r }] : [])))
+  for (const [core, claims] of Map.groupBy(replacing, (c) => c.core)) {
+    if (claims.length < 2) continue
+    const message = `${claims.map((c) => `${c.r.found.id}'s ${c.name}`).join(' and ')} all replace ${core}, so none does and ${core} opens as it is: turn all but one off with extensions.<id>.off`
+    for (const c of claims) c.r.problems = [...c.r.problems, warn('conflict', message, `views.${c.name}.replaces`)]
+  }
   const requiresByCap = new Map(kept.map((r) => [capabilityOf(r.manifest!), requiredOf(r.manifest!)]))
   const accepted = new Map(
     kept.map((r): [string, Accepted] => {
@@ -1176,6 +1197,7 @@ export const resolve = (found: Found[], config: Config, tower: string): Resolved
           id: r.found.id,
           bundled: r.found.bundled,
           ...(r.found.offUntilOn && { offUntilOn: true }),
+          skills: r.found.skills,
           dir: r.found.dir!,
           text: r.found.text!,
           manifest,
@@ -1219,37 +1241,6 @@ export const PROBLEMS_SHOWN = 20
 const haltProblems = (outcome: Outcome | undefined): ExtensionProblem[] =>
   outcome?.halt !== undefined ? [{ lane: 'halt', level: 'error', code: 'failed', message: outcome.halt, at: outcome.at, count: 1 }] : []
 
-/** A manifest's slots as the board shows them. */
-const slotsOf = (manifest: Manifest | undefined): ExtensionView['slots'] =>
-  Object.entries(manifest?.slots ?? {}).map(([name, slot]) => ({ name, scope: slot.scope ?? 'system', when: slot.when }))
-
-/** A manifest's verbs as the board shows them, by qualified name. */
-const verbsOf = (manifest: Manifest | undefined): ExtensionView['verbs'] =>
-  Object.entries(manifest?.verbs ?? {}).map(([name, v]) => ({
-    name: `${capabilityOf(manifest!)}/${name}`,
-    scope: v.scope,
-    ...(v.description !== undefined && { description: v.description }),
-    ...(v.words && { words: v.words }),
-    ...(v.deprecated && { deprecated: v.deprecated }),
-  }))
-
-/** A manifest's reads as the board shows them, by path below its capability. */
-const readsOf = (manifest: Manifest | undefined): ExtensionView['reads'] =>
-  Object.entries(manifest?.reads ?? {}).map(([path, r]) => ({
-    path,
-    scope: r.scope,
-    ...(r.description !== undefined && { description: r.description }),
-    ...(r.deprecated && { deprecated: r.deprecated }),
-  }))
-
-/** A manifest's session facts as the board shows them. */
-const factsOf = (manifest: Manifest | undefined): ExtensionView['facts'] =>
-  Object.entries(manifest?.facts ?? {}).map(([name, f]) => ({
-    name,
-    ...(f.description !== undefined && { description: f.description }),
-    ...(f.writable && { writable: f.writable }),
-  }))
-
 /**
  * Problems of the calls an extension answered or made, newest first, kept by the tower as they happen: one already
  * listed (the same lane, code, path and message) counts once more, dated by its latest.
@@ -1259,38 +1250,8 @@ export const withProblem = (problems: ExtensionProblem[], problem: Omit<Extensio
   return [{ ...problem, count: (same?.count ?? 0) + 1 }, ...problems.filter((p) => p !== same)].slice(0, PROBLEMS_SHOWN)
 }
 
-/** A manifest's client commands as the board shows them. */
-const commandsOf = (manifest: Manifest | undefined): ExtensionView['commands'] =>
-  Object.entries(manifest?.commands ?? {}).map(([name, c]) => ({
-    name,
-    module: c.module,
-    export: c.export,
-    words: c.words,
-    ...(c.on && { on: c.on }),
-    ...(c.accepts && { accepts: c.accepts }),
-    ...(c.keys && { keys: c.keys }),
-    ...(c.optsOut && { optsOut: c.optsOut }),
-    ...(c.deprecated && { deprecated: c.deprecated }),
-  }))
 /** A region's fields in one order, compared across the manifests that declare it. */
 const regionShape = (r: NonNullable<Manifest['regions']>[string]) => ({ subject: r.subject, holds: [...r.holds].sort(), scale: r.scale, arity: r.arity, description: r.description, layout: r.layout })
-
-/** A manifest's views as the board shows them, qualified. */
-const viewsOf = (manifest: Manifest | undefined): ExtensionView['views'] =>
-  Object.entries(manifest?.views ?? {}).map(([name, { module, export: exported, ...view }]) => ({ id: `${capabilityOf(manifest!)}/${name}`, module, export: exported, ...view }))
-
-/** The regions a manifest's views declare, by id. */
-const regionsOf = (manifest: Manifest | undefined): ExtensionView['regions'] => Object.entries(manifest?.regions ?? {}).map(([id, { layout: _, ...region }]) => ({ id, ...region }))
-
-/** The default layout of the regions a manifest declares, by id: none when it gives none. */
-const layoutsOf = (manifest: Manifest | undefined): Pick<ExtensionView, 'layout'> => {
-  const given = Object.entries(manifest?.regions ?? {}).flatMap(([id, region]) => (region.layout ? [[id, region.layout] as const] : []))
-  return given.length ? { layout: Object.fromEntries(given) } : {}
-}
-
-/** A manifest's own subject kinds as the board shows them, qualified. */
-const subjectsOf = (manifest: Manifest | undefined): ExtensionView['subjects'] =>
-  Object.entries(manifest?.subjects ?? {}).map(([kind, s]) => ({ kind: `${capabilityOf(manifest!)}.${kind}`, in: s.in, list: s.list }))
 
 /** A link of a chain as ordering reads it: its capability, and the capabilities its manifest says it runs before and after. */
 export type Link = { cap: string; before: string[]; after: string[] }
@@ -1356,14 +1317,6 @@ const wrappingOf = (started: Accepted[], now: number) => {
   return { chains, answers, problems }
 }
 
-/** The spawn fields a manifest's form draws, when it has any. */
-const spawnOf = (manifest: Manifest | undefined): Pick<ExtensionView, 'spawn'> => {
-  const fields = Object.entries(manifest?.spawn?.fields ?? {})
-    .filter(([, f]) => f.form !== false)
-    .map(([name, f]) => ({ name, words: f.words, ...(f.options && { options: f.options.from }) }))
-  return fields.length ? { spawn: { fields } } : {}
-}
-
 /** What `resolved` makes of the extension `id`, when it found one. */
 const outcomeOf = (resolved: Resolved, id: string): PreviewOutcome | undefined => {
   const accepted = resolved.accepted.get(id)
@@ -1380,7 +1333,9 @@ export const previewOf = (before: Resolved, after: Resolved, id: string): Extens
     const now = outcomeOf(after, other)!
     return JSON.stringify(was) === JSON.stringify(now) ? [] : [{ ...now, was: was.state }]
   })
-  return { ...outcomeOf(after, id)!, affected }
+  const candidate = after.accepted.get(id)
+  const contributions = candidate && previewContributions(candidate.manifest, candidate.skills ?? [])
+  return { ...outcomeOf(after, id)!, affected, ...(contributions && { contributions }) }
 }
 
 /** Bundled first, then by id. */
@@ -1429,18 +1384,8 @@ export const registry = (
       ...(a.off.length && { off: a.off }),
       ...(a.schema && { settings: a.settings }),
       ...(Object.keys(a.floorSettings).length && { floorSettings: a.floorSettings }),
-      ...offeredOf(a.manifest),
+      ...contributionsOf(a.manifest, a.skills),
       problems: [...(calls.get(id) ?? []), ...startProblems, ...stamp(a.problems, now)].slice(0, PROBLEMS_SHOWN),
-      verbs: verbsOf(a.manifest),
-      reads: readsOf(a.manifest),
-      facts: factsOf(a.manifest),
-      commands: commandsOf(a.manifest),
-      slots: slotsOf(a.manifest),
-      subjects: subjectsOf(a.manifest),
-      views: viewsOf(a.manifest),
-      regions: regionsOf(a.manifest),
-      ...layoutsOf(a.manifest),
-      ...spawnOf(a.manifest),
       ...(a.guidance && { guidance: a.guidance }),
     }
   })
@@ -1455,15 +1400,8 @@ export const registry = (
       ...(r.dir && { path: r.dir }),
       state: r.state,
       problems: [...haltProblems(outcomes.get(r.id)), ...stamp(r.problems, now)].slice(0, PROBLEMS_SHOWN),
-      verbs: verbsOf(r.manifest),
-      reads: readsOf(r.manifest),
-      facts: factsOf(r.manifest),
-      commands: commandsOf(r.manifest),
-      slots: slotsOf(r.manifest),
-      subjects: subjectsOf(r.manifest),
-      views: viewsOf(r.manifest),
-      regions: regionsOf(r.manifest),
-      ...layoutsOf(r.manifest),
+      ...contributionsOf(r.manifest, r.skills),
+      ...(r.manifest?.guidance && { guidance: r.manifest.guidance }),
     }),
   )
   const stores = resolved.order.map((id) => {
@@ -1497,7 +1435,7 @@ const namesMismatch = (lane: 'verbs' | 'reads' | 'around' | 'answers' | 'slots',
 }
 
 /** Whether a manifest's floor or board folds give slots, which `start`'s `slots['*']` fires. */
-export const foldsSlots = (manifest: Manifest): boolean => foldsAdd(manifest, 'slots')
+const foldsSlots = (manifest: Manifest): boolean => foldsAdd(manifest, 'slots')
 
 const foldsAdd = (manifest: Manifest, add: Add): boolean => Object.values(manifest.folds ?? {}).some((fold) => fold.adds?.includes(add))
 

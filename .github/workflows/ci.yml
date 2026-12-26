@@ -1,11 +1,10 @@
-# Every pull request, and main, gets the checks a release gets (release.yml) and Tower 3D, the tower page and the
-# example renderer booted in headless Chrome, then proves they left the tree as committed and the knowledge base consistent. A pull request runs on
+# Pull requests, main and releases share these jobs. A pull request runs on
 # its merge commit, whose first parent is the base it was merged onto: origin/<base> is set to it, so main moving during
 # the run leaves kb verify reading the same base.
 #
-# `check` runs on Linux: nothing in it needs macOS, and Linux runners are the ones GitHub has to spare. Only Tower.app's
-# Swift needs a Mac, so `swift` runs on one only when the change touches `apps/macos/`, and is skipped otherwise.
-# release.yml still runs every check on macOS, the platform the tower runs on.
+# Add every merge-blocking Linux job to `check.needs`. `npm run check` runs that list in order, checking each job's
+# tree for changes. Only Tower.app's Swift needs a Mac, so `swift` runs on one only when the change touches `apps/macos/`.
+# release.yml calls this workflow after validating the release stamps and tag notes.
 #
 # The main ruleset requires `check` and `swift` by name (a skipped `swift` passes): renaming either job leaves every
 # pull request waiting for a check that never reports, so a rename changes the ruleset too.
@@ -15,27 +14,59 @@
 # names the Chrome it ran in, and keeps the shots taken up to a failure. Its WebKit half needs a Mac and stays manual.
 name: ci
 on:
+  workflow_call:
   pull_request:
   push:
     branches: [main]
 jobs:
-  check:
+  typecheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - &node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24.12
+          cache: npm
+      - &install
+        run: npm ci
+      - run: npm run typecheck
+      - name: No side stripes in the CSS
+        run: npm run tool:tells
+      - &clean
+        name: The checkout is clean
+        run: test -z "$(git status --porcelain)" || { git status; git diff; exit 1; }
+
+  test-api:
     runs-on: ubuntu-latest
     env:
       CHROME: google-chrome
     steps:
       - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: npm run typecheck
-      - run: npm test
-      - name: No side stripes in the CSS
-        run: npm run tool:tells
+      - *node
+      - *install
+      - run: npm run test:api
+      - *clean
+
+  test-rest:
+    runs-on: ubuntu-latest
+    env:
+      CHROME: google-chrome
+    steps:
+      - uses: actions/checkout@v7
+      - *node
+      - *install
+      - run: npm run test:rest
+      - *clean
+
+  boots:
+    runs-on: ubuntu-latest
+    env:
+      CHROME: google-chrome
+    steps:
+      - uses: actions/checkout@v7
+      - *node
+      - *install
       - run: npm run build
       - name: Tower 3D boots in headless Chrome
         run: npm run test:tower3d-boot
@@ -45,20 +76,55 @@ jobs:
         run: npm run test:atrium-boot
       - name: The morph keeps what the DOM holds, in headless Chrome
         run: npm run test:morph
-      - name: Tests and builds added and rewrote no file
-        run: test -z "$(git status --porcelain)" || { git status; git diff; exit 1; }
+      - *clean
+
+  stamps:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - *node
+      - *install
+      - name: Every version stamp is the last release's or pending
+        run: npm run -s tool:stamps -- check
+      - name: A pull request that adds to the API stamps it pending
+        if: github.event_name == 'pull_request'
+        run: npm run -s tool:stamps -- added HEAD^1
+      - *clean
+
+  kb:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - *node
+      - *install
       - name: A pull request's base is the one its merge commit was made on
         if: github.event_name == 'pull_request'
         run: git update-ref "refs/remotes/origin/${{ github.base_ref }}" HEAD^1
-      - name: A pull request that moves API_VERSION moves it past the base's
-        if: github.event_name == 'pull_request'
-        run: npx tsx scripts/api-version-check.ts HEAD^1 HEAD^2
+      - name: Verify the full knowledge base at the release commit even if main has moved
+        if: github.ref_type == 'tag'
+        run: git update-ref refs/remotes/origin/main HEAD
       - name: The knowledge base verifies
         run: node .claude/skills/kb/tool/kb.mjs verify
       - name: A pull request's own kb suspects, as warnings
         if: github.event_name == 'pull_request'
         run: |
           node .claude/skills/kb/tool/kb.mjs verify --since "origin/${{ github.base_ref }}" | grep ': suspect: ' | while IFS= read -r line; do echo "::warning title=kb suspect::${line#"${line%%[![:space:]]*}"}"; done || true
+      - *clean
+
+  check:
+    needs: [typecheck, test-api, test-rest, boots, stamps, kb]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: All required Linux jobs passed
+        run: |
+          for result in ${{ join(needs.*.result, ' ') }}; do
+            test "$result" = success || exit 1
+          done
 
   lib-ui:
     runs-on: ubuntu-latest
@@ -67,11 +133,8 @@ jobs:
       CHROME: google-chrome
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
+      - *node
+      - *install
       - name: The Chrome it runs in
         run: echo "::notice title=lib-ui ran in::$("$CHROME" --version)"
       - name: The tower's elements in the playground, in headless Chrome
@@ -97,8 +160,14 @@ jobs:
         env:
           BEFORE: ${{ github.event.before }}
         run: |
-          if [ "${{ github.event_name }}" = pull_request ]; then base=HEAD^1; else base="$BEFORE"; fi
-          if ! git cat-file -e "$base^{commit}" 2>/dev/null; then echo swift=true >> "$GITHUB_OUTPUT"
+          if [ "${{ github.event_name }}" = pull_request ]; then
+            base=HEAD^1
+          elif [ "$GITHUB_REF_TYPE" = tag ]; then
+            base=$(git describe --abbrev=0 --match 'v*.*.*' HEAD^) || base=
+          else
+            base="$BEFORE"
+          fi
+          if [ -z "$base" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then echo swift=true >> "$GITHUB_OUTPUT"
           elif git diff --quiet "$base" HEAD -- apps/macos; then echo swift=false >> "$GITHUB_OUTPUT"
           else echo swift=true >> "$GITHUB_OUTPUT"; fi
 

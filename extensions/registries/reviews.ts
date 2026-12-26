@@ -1,5 +1,6 @@
 /**
- * Reviews of registry entries, folded from registries' `reviews` stream: `r` a reviewer hired on a review copy, `v` a
+ * Reviews of registry entries, folded from registries' `reviews` stream: `r` a review started on a review copy, before
+ * its reviewer is hired, `h` the session hired for it, `f` its hire refused, `v` a
  * verdict on a content id (with a `base` content id when it judged an update from it), `l` the user lifting a block.
  * A verdict's scope is its `{content, base}`: one without `base` judged the whole folder, one with it judged a diff.
  * The effective verdict of a scope is its newest, except that a `block` the user hasn't lifted stays: a newer `pass`
@@ -12,14 +13,18 @@ export const REVIEWS = 'reviews'
 export type Verdict = 'pass' | 'concerns' | 'block'
 export const VERDICTS: readonly Verdict[] = ['pass', 'concerns', 'block']
 
-/** A reviewer hired: its session and runtime, what it reviews (`copy` the review copy's folder name) and who asked. */
-export type Hired = { review: string; session: string; runtime?: string; content: string; base?: string; url: string; commit: string; dir: string; copy: string; baseCopy?: string; by: string; at: number }
+/**
+ * A review started: what it reviews (`copy` the review copy's folder name), its runtime and who asked, then the session
+ * hired for it, or why its hire failed. Neither yet: its hire is under way, or the tower stopped before it answered.
+ */
+export type Hired = { review: string; session?: string; failed?: string; runtime?: string; content: string; base?: string; url: string; commit: string; dir: string; copy: string; baseCopy?: string; by: string; at: number }
 
 /**
  * A verdict given: by the review's reviewer, or by the user on a review of their own. `report` the item of `reports` it
- * rests on; `runtime` the runtime the reviewer ran on, absent for the user's own.
+ * rests on; `headline` its finding in one line, as the one who gave it stated it; `runtime` the runtime the reviewer
+ * ran on, absent for the user's own.
  */
-export type Given = { review: string; content: string; base?: string; url: string; commit: string; dir: string; verdict: Verdict; report: string; by: string; runtime?: string; at: number }
+export type Given = { review: string; content: string; base?: string; url: string; commit: string; dir: string; verdict: Verdict; report: string; headline?: string; by: string; runtime?: string; at: number }
 
 export type ReviewsState = {
   hired: Record<string, Hired>
@@ -36,6 +41,14 @@ export const stepReviews = (state: ReviewsState, [at, code, fact]: StreamFact): 
     case 'r': {
       const hired = { ...(fact as Omit<Hired, 'at'>), at }
       return { ...state, hired: { ...state.hired, [hired.review]: hired } }
+    }
+    case 'h':
+    case 'f': {
+      const { review, ...rest } = fact as { review: string; session?: string; message?: string }
+      const hired = state.hired[review]
+      if (!hired) return state
+      const answered = code === 'h' ? { session: rest.session! } : { failed: rest.message! }
+      return { ...state, hired: { ...state.hired, [review]: { ...hired, ...answered } } }
     }
     case 'v':
       return { ...state, verdicts: [...state.verdicts, { ...(fact as Omit<Given, 'at'>), at }] }
@@ -75,7 +88,7 @@ export const coveringVerdict = (state: ReviewsState, content: string, base?: str
 }
 
 /** A verdict as the catalog and a summary show it among a folder's history: `lifted` when the user lifted that block. */
-export type PastVerdict = Pick<Given, 'review' | 'verdict' | 'content' | 'commit' | 'by' | 'report' | 'at'> & { base?: string; runtime?: string; lifted?: true }
+export type PastVerdict = Pick<Given, 'review' | 'verdict' | 'content' | 'commit' | 'by' | 'report' | 'at'> & { base?: string; headline?: string; runtime?: string; lifted?: true; unreviewed?: true }
 
 /**
  * Every verdict given on a folder of a source, whatever its content, newest first: a block is keyed to the content it
@@ -84,10 +97,12 @@ export type PastVerdict = Pick<Given, 'review' | 'verdict' | 'content' | 'commit
 export const folderVerdicts = (state: ReviewsState, url: string, dir: string): PastVerdict[] =>
   state.verdicts
     .filter((v) => v.url === url && v.dir === dir)
-    .map(({ review, verdict, content, commit, by, report, at, base, runtime }, i, all): PastVerdict => ({
+    .map(({ review, verdict, content, commit, by, report, at, base, headline, runtime }, i, all): PastVerdict => ({
       review, verdict, content, commit, by, report, at,
       ...(base && { base }),
+      ...(headline && { headline }),
       ...(runtime && { runtime }),
+      ...(!Object.hasOwn(state.hired, review) && { unreviewed: true }),
       ...(isLifted(state, all[i]!) && { lifted: true as const }),
     }))
     .reverse()
@@ -102,7 +117,30 @@ export type Worker = { id: string; callsign: string; live: boolean }
  * The worker a hire's session runs as, while that session itself runs: only it may give the review's verdict, so a
  * review whose session exited, went home or was resumed as another can't be answered by its reviewer any more.
  */
-export const reviewerRunning = (cards: readonly Worker[], session: string): Worker | undefined => cards.find((c) => c.id === session && c.live)
+export const reviewerRunning = (cards: readonly Worker[], session: string | undefined): Worker | undefined => (session === undefined ? undefined : cards.find((c) => c.id === session && c.live))
+
+/** A review that stopped: its reviewer no longer runs and no verdict came of it. */
+export type Stopped = { review: string; url: string; dir: string; commit: string; content: string; base?: string; at: number }
+
+/** How long a review's hire may go unanswered (no `h`, no `f`) before the review counts as stopped. */
+export const HIRE_ANSWER_MS = 60_000
+
+/**
+ * The reviews that stopped without a verdict, as of `now`: of each content and base, the newest review, when its hire
+ * failed, its reviewer no longer runs, or its hire went unanswered for `HIRE_ANSWER_MS` (the tower stopped or the
+ * record of the hire failed), and no verdict on that scope came after it. A newer review, or a verdict the user gave,
+ * settles an older one. One whose hire is still under way hasn't stopped; one whose `h` comes late is stopped no more.
+ */
+export const stoppedOf = (state: ReviewsState, cards: readonly Worker[], now: number): Stopped[] => {
+  const newest = new Map<string, Hired>()
+  for (const h of Object.values(state.hired)) {
+    const scope = `${h.content} ${h.base ?? ''}`
+    if ((newest.get(scope)?.at ?? -Infinity) <= h.at) newest.set(scope, h)
+  }
+  return [...newest.values()]
+    .filter((h) => !state.verdicts.some((v) => v.content === h.content && v.base === h.base && v.at >= h.at) && (h.failed !== undefined || (h.session === undefined ? now - h.at >= HIRE_ANSWER_MS : !reviewerRunning(cards, h.session))))
+    .map(({ review, url, dir, commit, content, base, at }) => ({ review, url, dir, commit, content, ...(base && { base }), at }))
+}
 
 /** A review of the same scope that hasn't been answered and whose reviewer's session runs: a second review of it waits on that one. */
 export const liveReview = (state: ReviewsState, cards: readonly Worker[], content: string, base: string | undefined): { hired: Hired; worker: Worker } | undefined => {
@@ -125,7 +163,7 @@ export type Who = { t: 'user' } | { t: 'worker'; session: string } | { t: 'other
 export const verdictRefusal = (who: Who, hired: Hired | undefined): string | undefined => {
   if (who.t === 'user') return undefined
   if (who.t === 'other') return `a verdict is the user's or its reviewer's, never ${who.what}'s`
-  if (!hired) return 'a worker gives a verdict only on the review it was hired for: this review has no reviewer'
+  if (!hired || hired.session === undefined) return 'a worker gives a verdict only on the review it was hired for: this review has no reviewer'
   if (who.session !== hired.session) return `only the session hired for ${hired.review} (${hired.session}) gives its verdict: never another worker, nor a resume or fork of the reviewer, which may run without its profile`
   return undefined
 }

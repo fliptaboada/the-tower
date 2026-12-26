@@ -7,14 +7,21 @@ import { z } from 'zod'
 import { AUTHOR, RUNTIMES, WORKTREE_NAME } from './model.ts'
 import type { Words } from './extensions.ts'
 import type { Restored } from './launch.ts'
+import { readStamps } from './versions.ts'
+
+/** `API_VERSION` as this tree writes it: the last release's, or pending once a pull request adds to the API. */
+export const API_STAMP = '2.186'
 
 /**
  * `<major>.<minor>`. The minor moves when the API adds something an older renderer reads past: a board field, a verb,
  * a read, a stream. The major moves, and the minor returns to 0, when a change breaks a renderer: a rename, a removal, a
  * changed meaning a renderer would misread; the release's notes say why. A changed meaning that leaves every renderer's
  * reading right moves the minor, such as a verb that now also clears what a read lists, which the read then lists less.
+ * It moves once per release, which is what renderers see: a pull request that adds writes `API_STAMP` pending, the major
+ * then `.%NEXT:tower%`, as it stamps what it adds, and the tower reads it as the number that release gives it
+ * (`src/shared/versions.ts`), which the release then writes (`npm run tool:stamps -- release`).
  */
-export const API_VERSION = '2.142'
+export const API_VERSION = readStamps(API_STAMP)
 
 const id = z.string().min(1)
 
@@ -235,6 +242,7 @@ const reachedParty = z.object({ w: z.string(), name: z.string(), onDuty: z.boole
 
 const followTarget = id.describe('A thread by any message number of its root (`m412`, `412`, `thread:412`), `#<channel>`, an absolute path (its document), or a home key. Never an inbox: its mail reaches its owner already.')
 
+const worktreeOnly = z.array(z.string()).optional().describe("Absolute paths in the sender's worktree with no main copy. Present only when there are files to preserve. @since 2.163")
 const messageWritten = z.object({ t: z.literal('written'), n: messageNumber.describe("The fact's number in the messaging log: a message's id, `m<n>`.") })
 
 const followWritten = messageWritten.extend({
@@ -263,6 +271,7 @@ const MESSAGING_VERBS = {
       .describe("Open a thread with a message. It reaches the home's followers, an inbox's owner and each `to`, never its author. A worker or the user opening it at a channel, a document or a path follows its thread (since 2.110). @since 2.105"),
     reply: messageWritten.extend({
       reached: z.array(reachedParty),
+      worktreeOnly,
       followed: z.string().optional().describe('The thread its author now follows (`thread:<n>`), when it opened at a channel or a document. @since 2.110'),
     }),
   },
@@ -272,6 +281,7 @@ const MESSAGING_VERBS = {
       .describe("Answer a message in its thread. Acks the reply names are published with it, or not at all. The user replying in a thread at a channel, a document or a path follows it (since 2.110). @since 2.105"),
     reply: messageWritten.extend({
       reached: z.array(reachedParty),
+      worktreeOnly,
       followed: z.string().optional().describe('The thread the user now follows (`thread:<root>`), when they replied in one at a channel, a document or a path they didn\'t follow. @since 2.110'),
     }),
   },
@@ -310,6 +320,10 @@ const MESSAGING_VERBS = {
     input: z.strictObject({ m: messageNumber, word: labelWord }).describe('Take a label off a message, whoever set it. Refused (`inactive`) when the message has no such label. @since 2.134'),
     reply: messageWritten,
   },
+  'messaging/set-cooldown': {
+    input: z.strictObject({ seconds: z.int().nonnegative().nullable() }).describe("Set the calling worker's mail notice interval until assignment end. Null restores the tower default. @since 2.159"),
+    reply: messageWritten,
+  },
   'messaging/follow': {
     input: z.strictObject({ on: followTarget }).describe("Follow a home or a thread: every message there reaches the caller's worker until it unfollows or its assignment ends. Following again records the newer session. @since 2.106"),
     reply: followWritten,
@@ -319,7 +333,7 @@ const MESSAGING_VERBS = {
     input: z
       .strictObject({ worker: id.describe('`@CALLSIGN` (the one worker on duty holding it, else the one worker that ever held it) or a worker key.') })
       .describe(
-        "End a worker's assignment by hand: the follows its sessions made end, its pending mail stays. For follows a session left behind with no end the tower saw (a host stop, a lost session); an exit or a let-go ends them on its own. Refused while the worker's session is live. @since 2.106",
+        "End a worker's assignment by hand: its follows and cooldown override end, its pending mail stays. For follows a session left behind with no end the tower saw (a host stop, a lost session); an exit or a let-go ends them on its own. Refused while the worker's session is live. @since 2.106",
       ),
     reply: messageWritten.extend({ ends: z.array(z.string()).describe('The follows it ended.') }),
   },
@@ -380,7 +394,15 @@ export const VERBS = {
     input: z
       .object({ id, text: z.string().min(1), by })
       .describe(
-        "Type a prompt into the session's composer and submit it, only while the worker sits at its prompt (idle, done, failed or watching) with nothing in its composer: refused `not_at_prompt` or `composer_holds` otherwise, checked as the call arrives, and `not_plain` for text opening with `/` or `!`, which Claude's composer runs as a command: run it in the worker's terminal. @since 1.136 for `not_plain`. If the worker moves while the text is typed (a turn starts, someone types), Enter is not pressed and it answers `moved`: the text waits unsent in the composer. @since 1.134. Answers once the runtime logs the prompt, and `not_taken` when it logs none within 10 s. @since 2.130",
+        "Type a prompt into the session's composer and submit it, only while the worker sits at its prompt (idle, done, failed or watching) with nothing in its composer: refused `not_at_prompt` or `composer_holds` otherwise, checked as the call arrives (a composer the log says may hold text is read off the worker's screen where its runtime draws one: drawn empty, the prompt is sent; holding text, `composer_holds` quotes it; not drawn, as under a menu, `composer_unseen`; @since 2.181), and `not_plain` for text opening with `/` or `!`, which Claude's composer runs as a command: run it in the worker's terminal. @since 1.136 for `not_plain`. If the worker moves while the text is typed (a turn starts, someone types), Enter is not pressed and it answers `moved`: the text waits unsent in the composer. @since 1.134. Answers once the runtime logs the prompt, and `not_taken` when it logs none within 10 s. @since 2.130",
+      ),
+    reply: ok,
+  },
+  'submit/after-clear': {
+    input: z
+      .object({ id, text: z.string().min(1), by })
+      .describe(
+        "`submit/at-prompt`, with a composer its screen draws holding text cleared first: a Delete and a Backspace for each character drawn, a round at a time, until the screen draws it empty, then the prompt typed. Both only edit text: it neither interrupts a turn nor arms the runtime's exit, as Ctrl+C does. Refused `composer_unseen` where the screen doesn't draw the composer, `composer_holds` on a runtime whose composer the tower doesn't read, while a pasted file is still being read, or when a round left the drawn text as it was or someone typed meanwhile, the rest of the text then left where it was. @since 2.181",
       ),
     reply: ok,
   },
@@ -617,7 +639,7 @@ export const VERBS = {
       kept: z.array(z.string()).optional().describe("Each branch kept instead of deleted, with why (`<branch> in <dir>: kept, …`)."),
       x: z.record(z.string(), discardRecorded).optional().describe("Each extension's answer to `tower/discard.record`, by capability."),
       done: z
-        .record(z.string(), z.union([discardRecorded, z.object({ code: z.string(), message: z.string() }).describe('Why its answer failed: the discard is done regardless.')]))
+        .record(z.string(), z.union([answerFailed.describe('Why its answer failed: the discard is done regardless.'), discardRecorded]))
         .optional()
         .describe("Each extension's answer to `tower/discard.done`, by capability, once the worktree is gone. @since 1.94"),
     }),
@@ -737,8 +759,26 @@ export type BoardSummary = z.infer<typeof BOARD_SUMMARY>
 export type FloorSummary = BoardSummary['floors'][number]
 export type CardSummary = FloorSummary['cards'][number]
 
+const timing = { at: z.number(), ms: z.number() }
+const PERF = z.object({
+  since: z.number(),
+  until: z.number(),
+  boards: z.array(z.object({
+    ...timing,
+    cause: z.enum(['change', 'clock', 'client', 'listener', 'direct']),
+    bytes: z.number().nullable().describe('UTF-8 board message bytes, null for a direct build without serialization.'),
+    cards: z.number(),
+  })),
+  folds: z.array(z.object({ ...timing, id: z.string(), source: z.enum(['board', 'archive']) })),
+  requests: z.array(z.object({ ...timing, route: z.string() })),
+  lag: z.array(z.object({ at: z.number(), count: z.number(), meanMs: z.number(), maxMs: z.number() })),
+}).describe('Recent server timings, oldest first. Reading starts or extends observation for one minute. Times are epoch ms. @since 2.183')
+
+/** Recent server timings from GET /perf. @since 2.183 */
+export type ServerTimings = z.infer<typeof PERF>
+
 /** The reads whose reply the API declares as a schema, served at `/schema` as the read's `reply`. */
-export const READ_REPLIES = { 'board/summary': BOARD_SUMMARY }
+export const READ_REPLIES = { perf: PERF, 'board/summary': BOARD_SUMMARY }
 
 const page = {
   before: z.coerce.number().int().positive().optional().describe('Only messages before this number, the latest of them.'),
@@ -751,19 +791,44 @@ const worker = id.optional().describe("Whose: `@CALLSIGN`, `@user` or a worker k
 /** Messaging's reads (decision `messaging-log`). @since 2.105 */
 const MESSAGING_QUERIES = {
   'messaging/pending': z.object({ worker }).describe('What a worker still has, oldest first, each message with why it reached them. @since 2.105'),
+  'messaging/reach': z.strictObject({
+    home: id.describe('A post home, or m<number> or thread:<number> to preview a reply to that message.'),
+    to: id.max(12000).regex(/^[^,\s]+(?:,[^,\s]+)*$/).optional().describe('Comma-separated addressees without spaces.'),
+    mentions: id.max(12000).regex(/^[A-Za-z0-9_-]+(?:,[A-Za-z0-9_-]+)*$/).optional().describe('Comma-separated words without @ from mentionsIn(text) in /lib/markdown.js. Omit for none.'),
+  }).describe('Who would receive this message now, with reasons, resolved mentions and any unknown or ambiguous mentions. While unknown is nonempty the audience is provisional and sending is refused. Writes nothing. @since 2.173'),
+  'messaging/activity': z.object({
+    worker, with: id.optional(), thread: z.string().regex(/^m?[1-9]\d*$/).optional(),
+    since: z.coerce.number().int().optional(), until: z.coerce.number().int().optional(), ...page,
+  }).describe('Sent and received by worker (including cleared), or their direct conversation with another worker (with), or a thread by message number alone. Filter by epoch ms [since, until), page by message number. Each message includes reached parties, each with when it cleared the message (clearedAt, epoch ms, since 2.172), and threadSize (root and all replies). @since 2.165'),
   'messaging/sent': z.object({ worker, ...page }).describe('A worker\'s own messages, each with who it reached and who still has it. @since 2.105'),
-  'messaging/thread/<m>': z.object(page).describe('The thread of a message, its root first, and who the message reached and who still has it. @since 2.105'),
+  'messaging/participants': z
+    .object({ name: z.string().min(1).describe('An absolute path, doc: or path: home, or doc-copy: key.') })
+    .describe('A document’s home and participants with reasons, worktree holder first, then first showing, other showings and discussion authors. @since 2.171'),
+  'messaging/documents': z
+    .object({ names: z.string().min(1).max(12000).describe('Newline-separated doc: or path: homes, doc-copy: keys or absolute repo paths. Outside repos use explicit path: homes.') })
+    .describe('Current copies and message counts for documents (including path: discussions since 2.171), keyed by the requested names. @since 2.161'),
+  'messaging/locations': z
+    .object({ ids: z.string().regex(/^[1-9]\d*(,[1-9]\d*)*$/).max(12000).describe('Comma-separated message numbers.') })
+    .describe('The home and thread root of each message, omitting unknown numbers. @since 2.158'),
+  'messaging/threads': z.object({
+    q: z.string().optional().describe('Case-insensitive text anywhere in the thread. Digits also put the matching message’s thread first. Prefix the number with m for that thread alone.'),
+    with: id.optional().describe('An author, explicit addressee or inbox owner anywhere in the thread, by @CALLSIGN, @user or worker key.'),
+    home: id.optional().describe('Exact home by key, #channel, @inbox owner or absolute document path.'),
+    limit: z.coerce.number().int().positive().default(50),
+  }).describe('Threads matching all filters, latest message first, with total before limit. A reply number finds its thread. @since 2.170'),
+  'messaging/thread/<m>': z.object(page).describe('The thread of a message, its root first, including document paths and counts (since 2.161), and who the message reached and who still has it. @since 2.105'),
   'messaging/history': z
     .object({ home: id.describe('`#<channel>`, `@CALLSIGN` or `@user` (the direct messages between the caller and them; the caller naming themself, their whole inbox), an absolute path, or a home key.'), ...page })
-    .describe('Every message at a home, or between the caller and a worker, in order. @since 2.105'),
+    .describe('Every message at a home, or between the caller and a worker, in order, including document paths and counts (since 2.161). @since 2.105'),
   'messaging/facts': z
     .object({
       after: z.coerce.number().int().nonnegative().default(0).describe('The cursor: facts after this number.'),
       limit: z.coerce.number().int().min(1).max(1000).default(500),
       home: z.string().optional().describe('Only messages, reactions and labels at homes starting with this.'),
     })
-    .describe("The log's facts in order, a message's, a reaction's and a label's (since 2.134) with their thread's `root` and `home`. @since 2.105"),
+    .describe("The log's facts in order, a message's, a reaction's and a label's (since 2.134) with their thread's `root` and `home`, a message's with `reach`, each worker it reached and why (since 2.185). @since 2.105"),
   'messaging/channels': z.object({}).describe('Every channel, with its current name and description. @since 2.105'),
+  'messaging/cooldown': z.object({}).describe('The mail cooldown in seconds and its source for the calling worker. @since 2.159'),
   'messaging/follows': z.object({ worker }).describe('What a worker follows, each with the session that followed it last. @since 2.106'),
   'messaging/followers': z.object({ on: followTarget }).describe('The workers following a home or a thread. @since 2.106'),
   'messaging/notice': z
@@ -779,6 +844,11 @@ const MESSAGING_QUERIES = {
  */
 export const QUERIES = {
   ...MESSAGING_QUERIES,
+  'document/<project>/<repo>/<path>': z.object({
+    checkout: z.string().min(1).optional().describe('After a main checkout miss, try only this checkout. @since 2.164'),
+  }).describe('A document in the main checkout or a current worktree.'),
+  'board/workers': z.object({}).describe("Each floor's crews and how to reach them. @since 2.183"),
+  'board/workers/<id>': z.object({}).describe("One session's working context, or `not_found` when absent from the board. @since 2.183"),
   'board/summary': z
     .object({ project: id.optional().describe('Only this floor, `not_found` when the board has none of its id.') })
     .describe('The board as a summary: the health, and each floor with its counts and compact cards (@since 2.103).'),
@@ -849,8 +919,9 @@ export const TRANSPORT = {
 /** `not_shown`, `no_option`, `not_offered`, `mismatch`: why an ask was not answered (`ask/answer`, `ask/trust`). @since 2.63 */
 /** `unsettled`: not yet, and the same call a moment later may succeed: the caller's session hasn't settled into a worker, or messaging is still opening. @since 2.105 */
 /** `not_attached`: the runtime did not take an image pasted in the prompt, and the prompt was not sent (`submit`, `submit/at-prompt`). @since 2.102. The tower clears what it typed of it from a composer that held nothing before, and the message says what waits there when it can't. @since 2.104 */
+/** `composer_unseen`: the log says the composer may hold text, and the screen doesn't draw it to check, as when a menu covers it (`submit/at-prompt`, `submit/after-clear`): look at the worker's terminal. @since 2.181 */
 /** `not_taken`: the keys were typed and Enter pressed, but the runtime logged no prompt within 10 s: something in its terminal holds the keyboard, such as Codex's file viewer (`submit`, `submit/at-prompt`). @since 2.130 */
-export const ERROR_CODES = ['invalid', 'not_found', 'refused', 'unavailable', 'exists', 'would_lose', 'lost', 'offline', 'worktree_failed', 'config', 'limited', 'internal', 'not_at_prompt', 'composer_holds', 'moved', 'not_plain', 'changed', 'not_shown', 'no_option', 'not_offered', 'mismatch', 'not_attached', 'unsettled', 'not_taken'] as const
+export const ERROR_CODES = ['invalid', 'not_found', 'refused', 'unavailable', 'exists', 'would_lose', 'lost', 'offline', 'worktree_failed', 'config', 'limited', 'internal', 'not_at_prompt', 'composer_holds', 'moved', 'not_plain', 'changed', 'not_shown', 'no_option', 'not_offered', 'mismatch', 'not_attached', 'unsettled', 'not_taken', 'composer_unseen'] as const
 /** An error's shape, checked: its type is what the API answers, branch on `code`, show `message`. */
 export const ApiError = z.object({ t: z.literal('error'), code: z.enum(ERROR_CODES), message: z.string() })
 
@@ -883,6 +954,7 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   not_attached: 409,
   unsettled: 503,
   not_taken: 409,
+  composer_unseen: 409,
 }
 
 /** An error as the API answers it. */

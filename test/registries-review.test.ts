@@ -5,7 +5,7 @@ import path from 'node:path'
 import { test } from 'node:test'
 import { fileIn, indexCopy } from '../extensions/registries/copy.ts'
 import { claudeArgs, codexArgs, opencodeConfig, RULE } from '../extensions/registries/profiles.ts'
-import { coveringVerdict, effectiveVerdict, liveReview, NO_REVIEWS, stepReviews, verdictRefusal, type Given, type Hired, type ReviewsState, type Worker } from '../extensions/registries/reviews.ts'
+import { coveringVerdict, effectiveVerdict, folderVerdicts, HIRE_ANSWER_MS, liveReview, NO_REVIEWS, stepReviews, stoppedOf, verdictRefusal, type Given, type Hired, type ReviewsState, type Worker } from '../extensions/registries/reviews.ts'
 import { quoted, summaryText } from '../extensions/registries/summary.ts'
 import { pageText, PART_CHARS, PART_LINES, partsOf, textOf } from '../extensions/registries/pages.ts'
 
@@ -17,6 +17,16 @@ const hire = (state: ReviewsState, review: string, session: string, content = C,
   stepReviews(state, [1, 'r', { review, session, content, ...(base && { base }), ...at, copy: `${review}-1`, by: 'user' } satisfies Omit<Hired, 'at'>])
 const give = (state: ReviewsState, review: string, verdict: Given['verdict'], t: number, content = C, base?: string): ReviewsState =>
   stepReviews(state, [t, 'v', { review, content, ...(base && { base }), ...at, verdict, report: `${review}.md`, by: 'X-1' } satisfies Omit<Given, 'at'>])
+
+test('a user verdict is unreviewed only when there was no hire for that review', () => {
+  const userPass = (state: ReviewsState, review: string) =>
+    stepReviews(state, [2, 'v', { ...at, review, content: C, verdict: 'pass', report: 'report.md', by: 'user' }])
+  const state = userPass(userPass(hire(NO_REVIEWS, 'first', 's1'), 'first'), 'second')
+  assert.deepEqual(folderVerdicts(state, at.url, at.dir).map((v) => [v.review, v.unreviewed]), [
+    ['second', true],
+    ['first', undefined],
+  ])
+})
 
 test('a block stands until the user lifts it: a newer pass does not replace it', () => {
   let s = give(give(NO_REVIEWS, 'r1', 'block', 10), 'r2', 'pass', 20)
@@ -152,4 +162,28 @@ test('parts: every line numbered, none longer than a part, control bytes escaped
   const page = pageText('"a.ts"', parts[0]!, 1, parts.length, (n) => `next ${n}`)
   assert.match(page, /^"a.ts", part 1 of 3\n/)
   assert.match(page, /\(continued in part 2: `next 2`\)$/)
+})
+
+test('a review stopped when its reviewer no longer runs and no verdict came of it, until a newer one settles it', () => {
+  let s = hire(NO_REVIEWS, 'r1', 's1')
+  assert.deepEqual(stoppedOf(s, [worker('s1')], 10), [], 'its reviewer still runs')
+  assert.deepEqual(stoppedOf(s, [{ ...worker('s1'), live: false }], 10).map((r) => r.review), ['r1'], 'it exited without a verdict')
+  assert.deepEqual(stoppedOf(s, [], 10).map((r) => r.review), ['r1'], 'it went home')
+  assert.deepEqual(stoppedOf(hire(s, 'r2', 's2'), [worker('s2')].map((w) => ({ ...w, live: true })), 10), [], 'a newer review of the same content runs')
+  assert.deepEqual(stoppedOf(give(s, 'user-1', 'pass', 5), [], 10), [], 'a verdict on its content came after it')
+  s = hire(s, 'r3', 's3', B)
+  assert.deepEqual(stoppedOf(give(s, 'r1', 'pass', 5), [], 10).map((r) => r.review), ['r3'], 'each content and base apart')
+})
+
+test('a review is recorded before its hire: none stopped while the hire runs, its session once hired, stopped when the hire is refused', () => {
+  const started = stepReviews(NO_REVIEWS, [1, 'r', { review: 'r1', content: C, ...at, copy: 'r1-1', by: 'user' }])
+  assert.deepEqual(stoppedOf(started, [], 10), [], 'its hire is under way')
+  assert.deepEqual(stoppedOf(started, [], 1 + HIRE_ANSWER_MS).map((r) => r.review), ['r1'], 'its hire went unanswered')
+  assert.equal(verdictRefusal({ t: 'worker', session: 's1' }, started.hired.r1), 'a worker gives a verdict only on the review it was hired for: this review has no reviewer')
+  const hired = stepReviews(started, [2, 'h', { review: 'r1', session: 's1' }])
+  assert.equal(hired.hired.r1!.session, 's1')
+  assert.equal(verdictRefusal({ t: 'worker', session: 's1' }, hired.hired.r1), undefined)
+  assert.deepEqual(stoppedOf(hired, [worker('s1')], 1 + HIRE_ANSWER_MS), [], 'its reviewer runs, its h however late')
+  const refused = stepReviews(started, [2, 'f', { review: 'r1', message: 'hiring is off' }])
+  assert.deepEqual(stoppedOf(refused, [], 10).map((r) => r.review), ['r1'], 'its hire was refused')
 })

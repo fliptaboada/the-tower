@@ -27,6 +27,9 @@ export const ICON = {
   sidebar: stroke('<rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M6 2.5v11"/>'),
   draft: stroke('<path d="M10.8 2.2 13.8 5.2 5.5 13.5l-3.6.6.6-3.6z"/><path d="m9.3 3.7 3 3"/>'),
   branch: stroke('<circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><circle cx="11.5" cy="4.5" r="1.5"/><path d="M4.5 5v6M11.5 6c0 3.2-7 2.3-7 5"/>'),
+  lock: stroke('<rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5 7V5a3 3 0 0 1 6 0v2M8 10v1.5"/>'),
+  person: stroke('<circle cx="8" cy="5.5" r="2.8"/><path d="M2.5 14c.6-2.9 2.8-4.3 5.5-4.3s4.9 1.4 5.5 4.3"/>'),
+  export: stroke('<path d="M8 2.5v7.5M5 5.5l3-3 3 3"/><path d="M3 9.5v4h10v-4"/>'),
   thread: stroke('<path d="M2.5 3.5h11v7.5H7.2L4.2 13.5V11H2.5z"/>'),
   react: stroke('<path d="M13.7 8.3A5.7 5.7 0 1 1 7.7 2.3"/><path d="M5.6 9.6s.9 1.3 2.4 1.3 2.4-1.3 2.4-1.3M6 6.4h.01M10 6.4h.01M11 3.5h4M13 1.5v4"/>', 1.4),
   archive: stroke('<rect x="1.5" y="2.5" width="13" height="3.2" rx=".8"/><path d="M2.5 5.7v6.8a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1V5.7M6.5 8.5h3"/>'),
@@ -44,6 +47,11 @@ export const ICON = {
   back: stroke('<path d="m10 4-4 4 4 4"/>', 1.6),
   check: stroke('<path d="m3.5 8.5 3 3 6-7"/>', 2),
   warn: stroke('<path d="M7.1 2.6a1 1 0 0 1 1.8 0l5.4 9.9a1 1 0 0 1-.9 1.5H2.6a1 1 0 0 1-.9-1.5z"/><path d="M8 6.3v3.2"/><circle cx="8" cy="11.6" r=".5" fill="currentColor"/>'),
+  shield: stroke('<path d="M8 1.8 13 3.6v4.1c0 3.1-2.1 5.5-5 6.5-2.9-1-5-3.4-5-6.5V3.6z"/>', 1.4),
+  shieldCheck: stroke('<path d="M8 1.8 13 3.6v4.1c0 3.1-2.1 5.5-5 6.5-2.9-1-5-3.4-5-6.5V3.6z"/><path d="m5.6 7.9 1.7 1.7 3.2-3.3"/>', 1.4),
+  shieldX: stroke('<path d="M8 1.8 13 3.6v4.1c0 3.1-2.1 5.5-5 6.5-2.9-1-5-3.4-5-6.5V3.6z"/><path d="m6 6 4 4M10 6l-4 4"/>', 1.4),
+  shieldDash: stroke('<path d="M8 1.8 13 3.6v4.1c0 3.1-2.1 5.5-5 6.5-2.9-1-5-3.4-5-6.5V3.6z"/><path d="M5.75 8h4.5"/>', 1.4),
+  power: stroke('<path d="M8 2v5.5"/><path d="M4.6 4.2a5 5 0 1 0 6.8 0"/>', 1.4),
   diff: stroke('<path d="M5 2.5v6M2 5.5h6M2 12.5h6"/><path d="M11 2.5v11M9 11.5l2 2 2-2"/>'),
   compact: stroke('<path d="M3 4h10M3 8h10M3 12h10"/>'),
   answer: stroke('<path d="M3.5 2.5v5a2.5 2.5 0 0 0 2.5 2.5h7"/><path d="m10.5 7.5 2.5 2.5-2.5 2.5"/>', 1.4),
@@ -85,7 +93,7 @@ const RUNTIME_ICON: Record<Runtime, string> = {
   opencode: on24('<path d="M16 6H8v12h8V6zm4 16H4V2h16v20z"/>'),
 }
 
-/** A worker's face by the runtime it runs (`Card.runtime`): its runtime's mark, or a shell for a runtime the tower doesn't name. @since 2.134 */
+/** A worker's face by the runtime it runs (`Card.runtime`): its runtime's mark, or a shell for a runtime the tower doesn't name. @since 2.154 */
 export const runtimeIcon = (runtime: string) => (isRuntime(runtime) ? RUNTIME_ICON[runtime] : ICON.shell)
 
 /** A remote's icon: GitHub's mark for github.com, an outward arrow for any other host. */
@@ -99,7 +107,7 @@ export const GIST_ICON: Record<Gist['kind'], string> = {
   broken: ICON.close, blocked: ICON.warn, asks: ICON.warn, compacts: ICON.compact, runs: ICON.settings, answer: ICON.answer, prompt: ICON.prompt,
 }
 
-/** The marks shared words carry as text (`⎇ tower/odin-07`, cards.ts), each with the icon drawn in its place. */
+/** The marks shared words carry as text (`⎇ tower/odin-07`, worker-details.ts), each with the icon drawn in its place. */
 const MARK_ICON: Record<string, string> = { '⎇': ICON.branch, '◇': ICON.thread, '▤': ICON.archive }
 
 /** Escaped html of shared words with their marks drawn as icons: a mark stands alone between spaces or at an edge. */

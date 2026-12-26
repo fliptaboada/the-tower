@@ -6,9 +6,12 @@
 import type { Board, Card, Floor, FloorItem } from '../bridge/board.ts'
 import type { CardVerb, ConversationVerb, FloorVerb, ResourceVerb } from '../bridge/verbs.ts'
 import type { Capability } from './capabilities.ts'
-import { actionWords, addedActions, boardSubject, cardSubject, floorSubject, gistLine, itemKey, itemSubject, heededWaits, offersReap, reapLine, unboundCommands, type Heed } from './cards.ts'
+import { actionWords, addedActions, unboundCommands } from './adds.ts'
+import { gistLine } from './status-words.ts'
+import { offersReap, reapLine } from './tidy.ts'
+import { heededWaits, type Heed } from './waits.ts'
 import type { Action, Added, Words } from './extensions.ts'
-import type { Subject } from './subjects.ts'
+import { type Subject, boardSubject, cardSubject, floorSubject, itemKey, itemSubject } from './subjects.ts'
 import { offDutyVerb } from './duty.ts'
 import { chordsOf, COMMANDS, panesOf } from './keymap.ts'
 import { earlierLabel, VERB_WORDS, verbHint, verbId, type VerbId } from './verb-words.ts'
@@ -133,15 +136,16 @@ export const RELOAD_ENTRY: Entry = {
  * Verbs the palette leaves out: a prompt is typed in the worker's terminal, a worker is ended by sending it home, a
  * worktree is chosen in the new-worker form.
  */
-const UNLISTED: ReadonlySet<VerbId> = new Set(['card/submit', 'card/prompt', 'card/kill', 'floor/cut'])
+const UNLISTED: ReadonlySet<VerbId> = new Set(['card/submit', 'card/prompt', 'card/clear-and-prompt', 'card/kill', 'floor/cut'])
 
 /**
- * Global commands another entry runs, so the palette doesn't list them as commands: the palette's own, `spawn` by each
+ * Commands reached elsewhere: the palette's own, `spawn` by each
  * floor's entry, `send-home` by the selected worker's own Send home or Let go while it offers one.
+ * Only the passage toolbar and its frame can act on a pick. Opening the palette takes focus away from both.
  */
-const RUN_ELSEWHERE: ReadonlySet<string> = new Set(['palette', 'spawn', 'send-home'])
+const RUN_ELSEWHERE: ReadonlySet<string> = new Set(['palette', 'spawn', 'send-home', 'note-passage'])
 
-/** Commands only a terminal or a text field runs, and those another entry runs, are not listed in it. */
+/** Commands only a terminal or a text field runs, and those reached elsewhere, are not listed in it. */
 const listedCommand = (id: string, scope: string) => scope === 'global' && !RUN_ELSEWHERE.has(id)
 
 const PANE_COMMANDS: ReadonlySet<string> = new Set(COMMANDS.filter((c) => c.group === 'Panes').map((c) => c.id))

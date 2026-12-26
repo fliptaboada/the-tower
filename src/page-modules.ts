@@ -3,6 +3,7 @@
  * files on disk, an export's carried bytes. Nothing here reads a file but through the caller's `read`, and esbuild is
  * given no folder to search.
  */
+import { init as initLexer, parse as lexModule, type DynamicImport, type Import } from 'es-module-lexer'
 import { build, transform, type BuildFailure, type Plugin, type TransformFailure } from 'esbuild'
 
 /** A start tag as written: where it starts and ends in the page's text, and whether it closes itself (`/>`). */
@@ -15,6 +16,11 @@ const NAMED: Record<string, string> = { amp: '&', quot: '"', apos: "'", lt: '<',
 /** An attribute's value as the browser reads it: the common named references and every numeric one decoded. */
 export const entity = (s: string) => s.replace(/&(?:#(\d+)|#x([0-9a-f]+)|(amp|quot|apos|lt|gt|nbsp));/gi, (m, dec?: string, hex?: string, name?: string) =>
   dec ? String.fromCodePoint(Number(dec)) : hex ? String.fromCodePoint(parseInt(hex, 16)) : NAMED[name!.toLowerCase()] ?? m)
+
+const attrEsc = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;')
+
+/** A start tag written again from its attributes, as the browser reads them. */
+export const tagText = (tag: Tag, attrs: ReadonlyMap<string, string>) => `<${tag.name}${[...attrs].map(([k, v]) => ` ${k}="${attrEsc(v)}"`).join('')}>`
 
 /** Text blanked to spaces, its line breaks kept, so places in it are places in the text. */
 const blank = (text: string) => text.replace(/[^\n]/g, ' ')
@@ -184,11 +190,47 @@ const JOINT = 'joint'
 
 const isBuildFailure = (e: unknown): e is BuildFailure => e instanceof Error && Array.isArray((e as Partial<BuildFailure>).errors)
 
+/** Why esbuild is given none of a module, and where in it. */
+type Withheld = { why: string; at: number }
+
+/** Whether a dynamic import's name is computed as it runs: not one string, and not a template with nothing to fill in. */
+const computed = (i: Import): i is DynamicImport => i.type === 'dynamic' && (i.specifier === undefined || i.glob)
+
+/** Whether a computed name starts from a relative path, which resolves against the page once bundled into it, not against the module. */
+const relative = (i: DynamicImport, text: string) => i.glob ? i.specifier!.startsWith('.') : /^[(\s]*['"`]\./.test(text.slice(i.start, i.end))
+
 /**
- * esbuild's failure for an import it would expand into every file a pattern matches (``import(`./x/${n}.js`)``,
- * `require('./x/' + n)`): with no `resolveDir` it has no folder to search, and names the pattern with a `*`.
+ * A module's text as esbuild is given it, or why it is withheld. esbuild expands an import of a pattern
+ * (``import(`./x/${n}.js`)``, folded from `'' + './x/' + n` too) into every file below the module's folder that
+ * matches it, read from disk without asking a plugin, from the folder the process started in when a module has none,
+ * and a climb (`../`) reaches any folder from any. So every computed name passes through a function as it runs, which
+ * esbuild never expands, and one that starts from a relative path is withheld. Only a name led by its relative
+ * literal is withheld (one behind a ternary or folded from `'' + './'` is kept, to resolve against the page): the
+ * wrap is what keeps esbuild off the disk, the withholding a best effort. A module the lexer can't read is given
+ * as written when esbuild can't parse it either, since it then fails before resolving anything, in esbuild's words.
  */
-const GLOB = /^Could not resolve (?:import|require)\(".*\*.*"\)$/
+const forBuild = async (text: string): Promise<{ t: 'text'; text: string } | { t: 'withheld'; withheld: Withheld }> => {
+  await initLexer()
+  let imports: readonly Import[]
+  try {
+    ;[imports] = lexModule(text)
+  } catch (e) {
+    try {
+      await transform(text, { loader: 'js' })
+    } catch (failure) {
+      if (isTransformFailure(failure)) return { t: 'text', text }
+      throw failure
+    }
+    return { t: 'withheld', withheld: { why: `its imports couldn't be read (${(e as Error).message})`, at: (e as { idx: number }).idx } }
+  }
+  const names = imports.filter(computed)
+  const fromRelative = names.find((i) => relative(i, text))
+  if (fromRelative) return { t: 'withheld', withheld: { why: 'an import of a computed name', at: fromRelative.start } }
+  return { t: 'text', text: names.toReversed().reduce((t, i) => `${t.slice(0, i.start)}((name) => name)(${t.slice(i.start, i.end)})${t.slice(i.end)}`, text) }
+}
+
+/** The line of a place in a text, counted from 1. */
+const lineAt = (text: string, at: number) => text.slice(0, at).split('\n').length
 
 /** How one import resolves: a placed file or an inline module to read, or a specifier left as written. */
 type Resolve<R> = (spec: string, namespace: string, importer: string, unresolved: Unresolved<R>[]) => { path: string; namespace?: string; external?: boolean }
@@ -198,13 +240,17 @@ type Built<R> = { t: 'built'; text: string; used: readonly string[]; unresolved:
 
 /**
  * One esbuild build whose only entry is `contents`, every import answered by `resolve` and every module read through
- * the source or from the page's inline text. No module is given a `resolveDir`, so esbuild reads nothing from disk on
- * its own: an import it would expand from a pattern fails, named as an import of a computed name.
+ * the source or from the page's inline text, as `forBuild` gives it, so esbuild reads nothing from disk on its own.
+ * `require` is read as the global it is in a browser, never as an import esbuild resolves.
  */
 const built = async <R>(contents: string, source: ModuleSource<R>, idOf: (name: string) => string, entries: readonly ModuleEntry[], resolve: Resolve<R>): Promise<Built<R>> => {
   const used = new Set<string>()
   const unresolved: Unresolved<R>[] = []
-  const load = (text: string) => ({ contents: text, loader: 'js' as const })
+  const load = async (text: string, file: string) => {
+    const given = await forBuild(text)
+    return given.t === 'text' ? { contents: given.text, loader: 'js' as const }
+      : { errors: [{ text: given.withheld.why, location: { file, line: lineAt(text, given.withheld.at) } }] }
+  }
   const plugin: Plugin = {
     name: 'placed-only',
     setup(b) {
@@ -212,21 +258,23 @@ const built = async <R>(contents: string, source: ModuleSource<R>, idOf: (name: 
       b.onLoad({ filter: /.*/, namespace: JOINT }, () => ({ contents, loader: 'js' }))
       b.onLoad({ filter: /.*/, namespace: PAGE }, (a) => {
         const entry = entries[Number(a.path)]!
-        return load(entry.t === 'inline' ? entry.text : '')
+        return load(entry.t === 'inline' ? entry.text : '', `${PAGE}:${a.path}`)
       })
       b.onLoad({ filter: /.*/, namespace: FILE }, async (a) => {
         const file = idOf(a.path)
         used.add(file)
+        let text: string
         try {
-          return load(await source.read(file))
+          text = await source.read(file)
         } catch (err) {
           return { errors: [{ text: (err as Error).message, detail: file }] }
         }
+        return load(text, `${FILE}:${a.path}`)
       })
     },
   }
   try {
-    const { outputFiles } = await build({ entryPoints: ['entry'], bundle: true, write: false, format: 'esm', logLevel: 'silent', plugins: [plugin] })
+    const { outputFiles } = await build({ entryPoints: ['entry'], bundle: true, write: false, format: 'esm', logLevel: 'silent', define: { require: 'globalThis.require' }, plugins: [plugin] })
     return { t: 'built', text: outputFiles[0].text, used: [...used], unresolved }
   } catch (e) {
     if (!isBuildFailure(e)) throw e
@@ -236,7 +284,7 @@ const built = async <R>(contents: string, source: ModuleSource<R>, idOf: (name: 
     const where: Where | undefined = unread !== undefined ? { file: unread, line: undefined }
       : file === undefined ? undefined
         : { file: file.startsWith(`${PAGE}:`) ? null : idOf(file.replace(/^[a-z]+:/, '')), line: first.location!.line }
-    return { t: 'failed', why: GLOB.test(first.text) ? 'an import of a computed name' : first.text, where, used: [...used] }
+    return { t: 'failed', why: first.text, where, used: [...used] }
   }
 }
 

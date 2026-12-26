@@ -4,8 +4,8 @@
   "name": "tower",
   "summary": "tower init | doctor | config | up | down | update | spawn | resume | submit | kill | live | ls | ps | reap | screen | attach | app | types, beside the workers' verbs of the same command.",
   "in": "cli",
-  "reviewed": "2026-12-22",
-  "refs": ["hub/src/cli.ts", "hub/src/cli-verbs.ts#CLI_VERBS", "hub/src/cli-verbs.ts#movedLine", "hub/src/directory.ts#wordOwners", "hub/src/cli.ts#USER_RUNS", "hub/src/directory.ts#WORKER_RUNS", "hub/src/shared/api.ts#callerHeaders", "hub/src/cli.ts#towerCommand", "hub/src/cli.ts#readSessions", "hub/src/mod/bin/tower", "hub/package.json", "hub/src/checkpoints.ts#foldLog", "hub/src/attach.ts#attach", "hub/src/machine.ts#bringUp", "hub/src/machine.ts#bringDown", "hub/src/init.ts#init", "hub/src/doctor.ts#doctor", "hub/src/update.ts#update", "hub/src/config-check.ts#configProblems", "hub/src/config-cli.ts#parseConfigArgs", "hub/src/config-edit.ts#configValueAt", "hub/src/cli-error.ts#reported", "hub/src/app.ts#openApp", "hub/src/types.ts#writeTypes", "hub/docs/config.md"],
+  "reviewed": "2026-12-25",
+  "refs": ["hub/src/cli.ts", "hub/src/cli-verbs.ts#CLI_VERBS", "hub/src/cli-verbs.ts#movedLine", "hub/src/directory.ts#wordOwners", "hub/src/cli.ts#USER_RUNS", "hub/src/directory.ts#WORKER_RUNS", "hub/src/shared/api.ts#callerHeaders", "hub/src/cli.ts#towerCommand", "hub/src/cli.ts#readSessions", "hub/src/mod/bin/tower", "hub/src/cli-start.ts", "hub/package.json", "hub/src/checkpoints.ts#foldLog", "hub/src/attach.ts#attach", "hub/src/machine.ts#bringUp", "hub/src/machine.ts#bringDown", "hub/src/init.ts#init", "hub/src/doctor.ts#doctor", "hub/src/update.ts#update", "hub/src/config-check.ts#configProblems", "hub/src/config-cli.ts#parseConfigArgs", "hub/src/config-edit.ts#configValueAt", "hub/src/cli-error.ts#reported", "hub/src/app.ts#openApp", "hub/src/types.ts#writeTypes", "hub/docs/config.md"],
   "links": [
     { "to": "host-daemon", "verb": "calls", "carries": "write, resize, kill, live and fact (a worker's kill named in the target's log) over control.sock" },
     { "to": "host-daemon", "verb": "triggers", "carries": "tower up: starts it detached, unless its socket already answers" },
@@ -16,6 +16,7 @@
     { "to": "system-root", "verb": "reads", "carries": "every session log from its checkpoint on for ls and kill, a whole log for screen and resume's conversation; tails one for attach (ps reads the process table only; reap reads it and checks each session's log in the root)" },
     { "to": "system-root", "verb": "writes", "carries": "cache/facts/<id>.v8, the checkpoints of the logs ls and kill fold" },
     { "to": "system-root", "verb": "writes", "carries": "cache/types/<API_VERSION>-<hash>/, the declarations tower types builds" },
+    { "to": "system-root", "verb": "writes", "carries": "cache/compile/, Node's compile cache for the command's own modules" },
     { "to": "tower-server", "verb": "calls", "carries": "tower spawn, resume and config get|add|append|set|remove: POST /spawn, POST /resume, GET /config and POST /config/*, refused with the fix `tower up` when it is not running" },
     { "to": "tower-server", "verb": "triggers", "carries": "tower update: stops it, moves the checkout to the newest release, starts it again" },
     { "to": "log-reductions", "verb": "uses", "carries": "foldLog, withLiveness, screenAt, snapshot, conversationsOf" }
@@ -28,8 +29,13 @@ over `job/start`, `job/cancel` and `GET /jobs`, its env given by `--env`, never 
 puts it on the user's (`bin` in `package.json`).
 
 Both run [`src/mod/bin/tower`](ref:hub/src/mod/bin/tower), a shell script that follows its symlinks to the checkout and
-becomes one node process: `node --import` of the checkout's own tsx loader (ESM and CommonJS, as the daemons load it),
-by its file URL, so the caller's folder resolves nothing. It runs no tsx CLI, which binds an IPC socket under `$TMPDIR`
+becomes one plain node process on [`src/cli-start.ts`](ref:hub/src/cli-start.ts): Node strips the types itself, with no
+loader to resolve from the caller's folder, which is why the code the command loads is erasable syntax only and imports
+types with `import type` (`tsconfig.json`'s `erasableSyntaxOnly` and `verbatimModuleSyntax`). The entry turns on Node's
+compile cache in the system root's `cache/compile/` before `src/cli.ts` loads, unless there is no root yet: it saves
+about 50 ms a call, keeps V8's code per module under a folder named by Node's version, checks each entry against its
+module's source, and sets no environment, so nothing the command starts inherits it. Deleting it costs one slower call.
+The daemons, tests, scripts and extensions' server code stay on tsx. It runs no tsx CLI, which binds an IPC socket under `$TMPDIR`
 that a sandbox may forbid.
 
 The verbs are data: one table, [`CLI_VERBS`](ref:hub/src/cli-verbs.ts#CLI_VERBS), each entry's name, whose it is
@@ -41,7 +47,7 @@ answering, it is the plain unknown verb. The handlers stay beside their
 logic, keyed by the table's names: the user's in [`USER_RUNS`](ref:hub/src/cli.ts#USER_RUNS), the workers' in
 [`WORKER_RUNS`](ref:hub/src/directory.ts#WORKER_RUNS), each typed to hold exactly the verbs of its `of`, so a verb without
 a handler, a handler without a verb or two verbs of one name fail the typecheck. `src/cli.ts` dispatches; importing
-the table or the directory runs nothing. `tower m` runs messaging's words, the core's own table read by the same word machinery ([[messaging-log]]).
+the table or the directory runs nothing. `tower m` runs messaging's words, the core's own table read by the same word machinery ([[messaging-cli]]).
 
 It does not use [[live-system]]: each command reads the logs it needs and exits. `ls` and `kill` fold every log from
 its checkpoint on ([`readSessions`](ref:hub/src/cli.ts#readSessions), [[fold-checkpoints]]). `spawn` and `resume`
@@ -50,6 +56,11 @@ which composes the launch, holds callsigns and conversations and queues resumes 
 they fail with the fix `tower up` ([`towerCommand`](ref:hub/src/cli.ts#towerCommand)). `resume` reads the source's
 log only for its latest saved conversation.
 
+`tower agents` reads `GET /board/workers` for each floor's crews, including their links across floors.
+`tower whoami` reads [one session's context](ref:hub/src/directory.ts#readContext) at `GET /board/workers/<id>`. A project-scoped
+`tower x` word gets the caller's floor from `GET /board/summary`. None of these needs a board stream.
+The command still follows the stream when waiting for a hire to appear.
+
 Every request the command makes of the tower claims its caller in headers ([`callerHeaders`](ref:hub/src/shared/api.ts#callerHeaders)):
 `tower-client: cli`, and `tower-session` with the session's `TOWER_SESSION_ID` when a worker runs it, which the tower
 reads as the call's caller, not authenticated ([[extensions]]). Every word after `tower` is the core's; an extension's
@@ -57,8 +68,10 @@ doors, verbs and reads are reached under one of them, typed as words with flags,
 ([[cli-words]]). `tower x` alone lists the running extensions, each with its brief, and `tower x <capability>` prints
 what it tells the workers, its words, then its doors, verbs and reads. A word that is a capability's name or an
 extension's word, typed at the top, exits 1 naming its form under `tower x` ([`movedLine`](ref:hub/src/cli-verbs.ts#movedLine)). `tower whoami`
-says the worker's own context use, as last measured, and ends with the brief of each extension on the worker's floor
-that gives guidance ([[extensions]]); `tower agents` says each worker's ([[agent-directory]]).
+shows the worker's live context use when measured, checkout and fork details, floor, shelf, collections, tower
+address, config commands and each running extension's guidance brief for that floor ([[extensions]]).
+The launch brief owns the checkout safety rules ([[brief-first]]). `tower agents` shows context use across
+workers ([[agent-directory]]).
 
 `submit` asks the tower's `submit`, which refuses a worker that asks something or waits on a screen
 ([[submit-at-prompt]]) and fails `not_taken` when the runtime logs no prompt after Enter, and passes `TOWER_SESSION_ID` as `by`, so a worker's prompt is named in the target's log

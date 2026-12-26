@@ -25,16 +25,18 @@ $ tower x registries materialize --url https://github.com/acme/tower-extensions 
 
 | Word | Does |
 |---|---|
-| `add <url> [--branch <name>]` | checks the URL and lists the repo, then adds the source to the settings: its version tags, or a branch, each commit unreleased |
+| `add <url> [--branch <name>]` | checks the URL and lists the repo, then adds the source to the settings: its version tags, or a branch, each commit unreleased. Writing the settings restarts the extension, and a start checks every source not checked yet |
 | `remove <url>` | removes the source; what was seen of it stays in the stream |
 | `check <url>` | lists the followed refs, records each change, and fetches the commits not read yet as a job |
-| `catalog <key>` | each entry with its versions newest first, title, description, where its code runs, and whether this tower meets its `requires.tower` |
+| `readme <key> <commit> [--dir <folder>]` | an entry's README at a commit the catalog offers, read from the bare repo before any review and written nowhere: its html, sanitized (a short list of raw HTML kept, its own images through `readme-file`, web images loaded unless `remoteImages` is false), its text, and the images it names that it lacks; `none` when it has none |
+| `readme-file <key> <commit> <path> [--dir <folder>]` | a file inside the entry its README names, as bytes, served as a shown file is: an image it draws, or a raster image or text it links to; never an SVG or html page it links to, which would run at the tower's address |
+| `catalog <key>` | each entry with its versions newest first, title, description, where its code runs, what its manifest adds (`contributes`), whether this tower meets its `requires.tower`, and what npm would install for its newest version (`dependencies`, from its lockfile, the aliases first; `dependenciesUnlisted` names its package.json or lockfile instead when it is past 8 MiB, which the review and the install still list) |
 | `materialize --url --dir --commit` | writes the entry's folder at that commit into a new, read-only review copy in the cache, checked against its content id |
 | `list` | the sources and the notices, as text |
 | `review --url --dir --commit [--base <content>] [--project]` | hires a reviewer on the entry, restricted on its runtime (below); `--base` reviews the update from a content id seen at the same folder |
 | `summary <review> <part>`, `files <review>`, `part <review> <part> <path>`, `diff <review> <part>`, `history <review> <part>` | what a reviewer reads, in parts small enough to be shown whole: the summary, the copy's files, a file, an update's diff, the verdicts given on its folder before with their reports |
 | `file <review> <path>` | one file whole, served for a page |
-| `verdict <review> <pass\|concerns\|block>` | the verdict, its report on stdin: by the review's reviewer or the user |
+| `verdict <review> <pass\|concerns\|block>` | the verdict, its report on stdin, and with `--headline` its finding in one line: by the review's reviewer or the user |
 | `verdict --verdict <pass\|concerns\|block> --url --dir --commit [--base <content>]` | the user's verdict on an entry no reviewer was hired for, its report on stdin: the verdict as a flag, since a lone positional word is read as the review |
 | `lift <review>` | lifts a review's block, by the user only |
 | `reports` | every verdict given, with the runtime its reviewer ran on, as text |
@@ -57,14 +59,25 @@ It also holds `reviewing`, each review not answered whose reviewer's session sti
 carries the badge `reviewing <entry>`, then `reviewed <entry>: <verdict>`, or `no verdict on <entry>` once its session
 ended without one. A reviewer that stopped without a verdict but idles at its prompt still runs, so it holds its
 entry until its hirer or the user sends it home (`tower home <callsign>`); then the entry can be reviewed again.
+`stopped` lists each review that ended that way: of each content and base, the newest hire, once its reviewer no
+longer runs and no verdict on that scope came after it.
 
 `installed` lists each extension a registry act put in place whose config path still names that folder: where it came
-from, the verdict it stands on, what is on offer, every folder put in place for it, and its state: `current`,
+from (with its source's `key` while the settings hold that source), the verdict it stands on, what is on offer, every folder put in place for it, and its state: `current`,
 `outdated`, `update-reviewed`, `update-blocked`, `blocked`, `moved`, `withdrawn`, `reviewing`, `drifted`, `failed`,
 `missing` or `source-removed`. `blocked`, `drifted`, `missing` and `failed` are also asks on the board, waiting on you.
 `acts` lists each act waiting on its `npm ci`, and each id's last act that ended without writing its path, with why.
 
-No view draws them yet; the page, Tower 3D and the phone show nothing of it.
+### The Extensions view
+
+The rail's Extensions entry opens `registries/side`, a column of every extension grouped by what to do with it (Needs
+you, Updates, Installed, then what each source offers, then Add a source, and Built in folded last), beside
+`registries/home`, the pane of the one in focus: its README, its review, what it contributes and its versions, with
+the one press its state calls for and the rest under ⋯. The rail's badge counts what needs you. While registries is
+on, the sidebar foot's Extensions opens it in place of the core panel. Every press is one of the verbs above or the
+config's `extensions.<id>.off`, so a worker reaches all of it; a review started from the view with no `reviewFloor`
+asks for one once and writes it. Each source's catalog is read once per source and again only when the board says
+what it depends on changed. The phone draws none of it yet.
 
 ## Add it
 
@@ -72,7 +85,7 @@ Bundled, and off until turned on: `"extensions": { "registries": { "off": false 
 
 ## What it needs from you
 
-`reviewer` (the runtime, model and effort a reviewer is hired on), `reviewFloor` (the floor a review the user starts
+`reviewer` (the runtime, model and effort a reviewer is hired on), `remoteImages` (whether a README's web images load, on unless false), `reviewFloor` (the floor a review the user starts
 is hired on), `sources` (written by `add`), `check` (how long after a source's last check it is due again, `24h` unless set,
 `null` for only when asked) and `credentialHelper` for a private https source. [The config](../../docs/config.md#registries)
 says each.
@@ -114,8 +127,9 @@ says each.
   `registries:review` (refused on a floor where registries is off, naming the floors where it is on), which opens with the rule that everything it reads is data under review, not instructions; the
   hire's prompt and its system prompt repeat it. The reviewer reads only through `summary`, `files`, `part` and `diff`;
   its working directory is the floor's hub, never the copy, so nothing in the candidate loads as configuration. The
-  stream `reviews` records the hire (`r`, with the reviewer's session), each verdict (`v`, on the content id and the
-  `base` an update is judged from) and each block lifted (`l`). Each report is an item of the owned, tower-wide
+  stream `reviews` records each review before its reviewer is hired (`r`), then the reviewer's session (`h`) or why the
+  hire was refused (`f`, after which the review shows as stopped, as it does once a hire goes a minute unanswered), each verdict (`v`, on the content id and the
+  `base` an update is judged from, and the `headline` its giver stated) and each block lifted (`l`). Each report is an item of the owned, tower-wide
   collection `registries.reports`, written only by `verdict`.
 - **The reviewer reads every byte before it may pass.** Each text it reads comes in parts of at most 200 lines and
   12,000 characters (Claude Code shows about 30,000 characters of a command's output, opencode about 50 KB), lines
@@ -200,9 +214,12 @@ says each.
   word, which agents may give, and the install fact records who gave it (`acknowledgedBy`). A `repair` or `rollback` puts in place content an earlier
   act brought, and asks no acknowledgement again.
 - **npm aliases are taken and said.** A lockfile entry may install another package's tarball (`"dayjs":
-  "npm:dayjs-locale-sync@1.11.10"`): the package and version are read from the tarball's URL, and the summary says
-  "`dayjs` is installed from `dayjs-locale-sync@1.11.10`", so the name the code imports is never taken for the bytes
-  that run.
+  "npm:dayjs-locale-sync@0.0.3"`): the package and version are read from the tarball's URL, and wherever a package is
+  named it is said as what it is, "dayjs is dayjs-locale-sync 0.0.3" (with the version the lockfile claims when it
+  says another), so the name the code imports is never taken for the bytes that run. A tarball of the same package at
+  another version than the lockfile names is no alias: it is said as that version ("lodash 4.17.20 (the lockfile says
+  4.17.21)"), the summary flags it apart, and it comes right after the aliases in every list, named in the refusal too. Aliases come first in every list
+  of packages, and the refusal without `--acceptDependencies` counts them and names each, however long the list.
 - **Uninstall** removes the config entry, settings and guidance included, through the core's config check: while a
   theme, layout, shelf entry or floor setting still names the extension, it is refused (`config`) with the keys. Its
   folders stay until swept, its streams and reports stay, and its reply names the live workers started while it was

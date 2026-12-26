@@ -6,7 +6,7 @@
   "in": "bridge",
   "status": "accepted",
   "date": "2026-10-07",
-  "reviewed": "2026-12-21",
+  "reviewed": "2026-12-24",
   "refs": ["hub/src/checkpoints.ts#foldLog", "hub/src/checkpoints.ts#FOLD", "hub/src/checkpoints.ts#sourceHash", "hub/src/checkpoints.ts#writeCheckpoint", "hub/src/tail.ts#readHeader", "hub/src/tail.ts#readEvents", "hub/src/tail.ts#factEvents", "hub/src/system.ts#watchSystem", "hub/src/cli.ts", "hub/src/archive.ts#archiveLog", "hub/src/shared/paths.ts#systemPaths", "hub/test/checkpoints.test.ts"],
   "links": [
     { "to": "system-root", "verb": "writes", "carries": "cache/facts/<id>.v8: a checkpoint per log, moved to its last full line by each fold that read past it" }
@@ -22,7 +22,7 @@ kind of stored state ([[logs-are-facts]]).
 
 **How.** [`foldLog`](ref:hub/src/checkpoints.ts#foldLog) reads a log's header, takes the checkpoint at
 `cache/facts/<id>.v8` if it holds, folds the complete lines after its offset onto its facts, and moves the checkpoint
-to the new offset when it read anything. A checkpoint is `{fold, header, offset, facts}`:
+to the new offset when it read anything. A checkpoint is `{fold, header, offset, facts, escape}`:
 
 - **It holds** when `fold` is this code's hash, `offset` is within the log's size and `header` equals the log's.
   Otherwise, or when the file can't be deserialized (said in the reader's log), the log is folded from its start and a
@@ -36,15 +36,16 @@ to the new offset when it read anything. A checkpoint is `{fold, header, offset,
   code runs and is not followed, so a type reaching the board and `API_VERSION` doesn't retire every checkpoint at
   nearly every landing. An import mixing types and values (`import { type A, b }`) is followed.
 - **Resuming on a line boundary**: the fold continues with [`readEvents`](ref:hub/src/tail.ts#readEvents) from the
-  offset, its filter ([`factEvents`](ref:hub/src/tail.ts#factEvents)) seeded with the checkpoint's state, so it skips
-  exactly what a fold from the start skips. A live log's tail goes on from where its fold stopped.
+  offset, its filter ([`factEvents`](ref:hub/src/tail.ts#factEvents)) seeded with the checkpoint's state and
+  `escape`, the unfinished [[codex]] state escape from the last output line or the empty string. The live tail
+  takes both from the fold too. Losing the opening across either boundary can hide a failed turn or a dialog change.
 - **Format**: `node:v8` serialization, which round-trips the facts exactly (a key holding `undefined`, `NaN`), written
   whole to a dot file and renamed into place ([`writeCheckpoint`](ref:hub/src/checkpoints.ts#writeCheckpoint)).
 - **A broken log** ([[broken-logs]]): `broken` is a fact, so a checkpoint holds it. One made before the event the fold
   can't follow meets it again; one made after reads on with [`afterBreak`](ref:hub/src/tail.ts#afterBreak), folding
   only a `tower.letGo` ([[let-go]]).
 - **Failures**: a write the file system refuses (`ENOSPC`, `EDQUOT`, `EACCES`, `EPERM`, `EROFS`) is said once per
-  process and the fold goes on without it; any other error is thrown.
+  reader thread and the fold goes on without it; any other error is thrown.
 - **Archived logs**: [`archiveLog`](ref:hub/src/archive.ts#archiveLog) folds a log to its end before gzipping it, and
   that checkpoint holds without inflating the archive ([[log-retention]]).
 - **Readers**: [`watchSystem`](ref:hub/src/system.ts#watchSystem), `tower ls` and `tower kill`
@@ -52,8 +53,10 @@ to the new offset when it read anything. A checkpoint is `{fold, header, offset,
   ([`refuseCuttingOff`](ref:hub/src/cli.ts#refuseCuttingOff)), and `archiveLog`. Screens and single-log reads (`tower resume`, a brief)
   read the log whole and keep no checkpoint.
 
-[`test/checkpoints.test.ts`](ref:hub/test/checkpoints.test.ts) resumes every fixture from a checkpoint at every event
-boundary and asserts the facts deep-equal the fold from the start, and checks the misses and the hash's coverage.
+[`test/checkpoints.test.ts`](ref:hub/test/checkpoints.test.ts) appends each fixture one event at a time. At every boundary
+it resumes the previous checkpoint and compares the facts, offset and saved checkpoint with an uninterrupted
+filtered fold. At EOF it resumes again and compares with the raw fixture's facts. This checks every transition
+in one pass. The suite also checks misses and the hash's coverage.
 
 **Alternatives considered.**
 - A version constant bumped by hand: a change that forgets it serves stale facts silently, the one failure a cache
@@ -69,4 +72,5 @@ boundary and asserts the facts deep-equal the fold from the start, and checks th
 - Checkpoints beside the logs: `sessions/` is the facts, and its directory watch would wake on them.
 
 **Impact.** Start time is proportional to what was appended since the last read; a cold start (no cache, or a fold
-code change) folds every log once and writes every checkpoint.
+code change) folds every log and writes its checkpoint. The [[live-system]] can spread cold archives across
+short-lived threads. A complete checkpoint passes the same header, size and hash checks on either path.

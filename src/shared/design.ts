@@ -122,6 +122,9 @@ export const palettes = {
 /** A colour scheme: `light` or `dark`. */
 export type Scheme = keyof typeof palettes
 
+/** The scheme a toggle will draw given the one currently on screen. */
+export const otherScheme = (drawn: Scheme): Scheme => drawn === 'dark' ? 'light' : 'dark'
+
 /**
  * A project's colour from config (picked for dark backgrounds) and its mixes, in percent of the project colour: `text`
  * and `wash` with ink and panel, a sign's `plate` and `plateEdge` on panel and its name, `plateText`, on ink. A floor's
@@ -474,7 +477,10 @@ export const PANE_FIT = `--fit-pad: var(--pane-pad, var(--sp-xl)); --fit-hair: m
  * `pressing` in `press.ts`) a bar sweeps along its foot in its text colour, which stays at full contrast.
  * An `.icon` (icons.ts) sits on the text beside it; an `.icon-btn` is a control that is only an icon, every close
  * included: at least `--control` square, quiet until hovered, then filled `--hover`, busy as a button is. A `.glyph` is an extension's SVG
- * (`--glyph: url(…)`) drawn as a mask in the ink around it, so it follows the palette as the core's icons do.
+ * (its inline `mask-image: url(…)`) drawn as a mask in the ink around it, so it follows the palette as the core's icons do. The url is
+ * the element's own `mask-image`, not a custom property the shorthand reads: WebKit resolves a `url()` reached through a
+ * variable again on every style recalc and paints the mask blank until it decodes, so the icon blinks whenever anything restyles the page.
+ * `--glyph: url(…)` is still read, for markup written before `glyphHtml` drew the url inline; such a glyph keeps the blink.
  */
 const COMPONENTS = `
 .tower-fit { ${PANE_FIT} }
@@ -484,7 +490,7 @@ const COMPONENTS = `
 .icon-btn .icon { width: var(--icon-m); height: var(--icon-m); }
 .icon-btn:hover { color: var(--ink); background: var(--hover); }
 .icon-btn small { padding-inline: var(--sp-xs); font-size: var(--fs-xs); }
-.glyph { display: inline-block; background: currentColor; mask: var(--glyph) center / contain no-repeat; }
+.glyph { display: inline-block; background: currentColor; mask-image: var(--glyph); mask-position: center; mask-size: contain; mask-repeat: no-repeat; }
 .eyebrow { font: var(--label-weight) var(--fs-s)/1 var(--ui); letter-spacing: var(--label-tracking); text-transform: var(--label-case); color: var(--muted); }
 .needs { --c: var(--needs); --on: var(--on-needs); --c-text: var(--needs-text); } .ready { --c: var(--ready); --on: var(--on-ready); --c-text: var(--ready-text); }
 .working { --c: var(--working); --on: var(--on-working); --c-text: var(--working-text); }
@@ -540,13 +546,13 @@ ${reduced("button[aria-busy='true']::after, .icon-btn[aria-busy='true']::after",
   color: var(--enamel); font: var(--fs-s)/1 var(--display); font-weight: calc(var(--display-weight) + 100); font-variant-numeric: tabular-nums; }
 .sign .name { font: 700 var(--fs-l)/1 var(--display); text-transform: var(--heading-case); letter-spacing: var(--heading-tracking); white-space: nowrap;
   overflow: hidden; text-overflow: ellipsis; }
-.spawn-form { --pp: var(--p, var(--accent)); --pe: color-mix(in oklab, var(--pp) var(--p-edge-mix), var(--ink)); display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; width: min(1000px, calc(100vw - 32px));
+.spawn-form { --pp: var(--p, var(--accent)); --pe: color-mix(in oklab, var(--pp) var(--p-edge-mix), var(--ink)); display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; grid-template-columns: minmax(0, 1fr); width: min(1000px, calc(100vw - 32px));
   min-height: min(680px, calc(100vh - 48px)); height: auto; max-height: calc(100vh - 48px); overflow: hidden; color: var(--ink); font: var(--fs-l)/1.45 var(--ui); }
 .spawn-form header { display: flex; align-items: center; gap: var(--sp-xl); padding: var(--sp-xl) var(--sp-2xl); border-bottom: 1px solid var(--line); }
 .spawn-form header .sign { flex: none; }
-.spawn-form h2 { margin: 0; color: var(--heading); font: var(--display-weight) var(--fs-xl)/1 var(--display); text-transform: var(--heading-case); letter-spacing: var(--heading-tracking); }
-.spawn-form :is(.opened-on, .draft) { margin-left: auto; color: var(--muted); font-size: var(--fs-s); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.spawn-form :is(.opened-on, .draft) b { color: var(--ink); }
+.spawn-form h2 { flex: none; margin: 0; white-space: nowrap; color: var(--heading); font: var(--display-weight) var(--fs-xl)/1 var(--display); text-transform: var(--heading-case); letter-spacing: var(--heading-tracking); }
+.spawn-form :is(.opened-on, .draft) { display: flex; align-items: baseline; min-width: 0; margin-left: auto; color: var(--muted); font-size: var(--fs-s); white-space: pre; }
+.spawn-form :is(.opened-on, .draft) b { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ink); }
 .spawn-form .cols { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); min-height: 0; }
 .spawn-form .task { display: flex; flex-direction: column; gap: var(--sp-m); padding: var(--sp-xl) var(--sp-2xl); border-right: 1px solid var(--line); min-height: 0; }
 .spawn-form .task > label { flex: 1; display: flex; flex-direction: column; gap: var(--sp-m); min-height: 0; }

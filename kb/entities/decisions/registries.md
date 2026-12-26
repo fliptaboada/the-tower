@@ -6,7 +6,7 @@
   "in": "tower",
   "status": "accepted",
   "date": "2026-12-21",
-  "reviewed": "2026-12-22",
+  "reviewed": "2026-12-25",
   "refs": [
     "hub/extensions/registries/extension.json",
     "hub/extensions/registries/server.ts#INERT_ENV",
@@ -25,9 +25,12 @@
     "hub/extensions/registries/copy.ts#mediaOf",
     "hub/extensions/registries/copy.ts#diffPairs",
     "hub/extensions/registries/views.ts#catalogEntryOf",
+    "hub/extensions/registries/readme.ts#readmeOf",
+    "hub/extensions/registries/readme.ts#namedFiles",
     "hub/extensions/registries/reviews.ts#effectiveVerdict",
     "hub/extensions/registries/reviews.ts#verdictRefusal",
     "hub/extensions/registries/reviews.ts#liveReview",
+    "hub/extensions/registries/reviews.ts#stoppedOf",
     "hub/extensions/registries/reviews.ts#folderVerdicts",
     "hub/extensions/registries/profiles.ts#claudeArgs",
     "hub/extensions/registries/profiles.ts#opencodeConfig",
@@ -38,9 +41,14 @@
     "hub/extensions/registries/installs.ts#installedView",
     "hub/extensions/registries/installs.ts#lockProblem",
     "hub/extensions/registries/installs.ts#lockedOf",
+    "hub/extensions/registries/installs.ts#isAlias",
+    "hub/extensions/registries/installs.ts#lockedWords",
     "hub/extensions/registries/installs.ts#missingFolders",
     "hub/extensions/registries/installs.ts#reviewerChain",
     "hub/extensions/registries/installs.ts#reviewerActRefusal",
+    "hub/extensions/registries/client/model.ts#placeOf",
+    "hub/extensions/registries/client/model.ts#pressesOf",
+    "hub/extensions/registries/client/catalogs.ts#syncCatalogs",
     "hub/extensions/registries/install.ts#installer",
     "hub/extensions/registries/install.ts#NPM_ENV",
     "hub/extensions/registries/summary.ts#summaryText",
@@ -112,16 +120,41 @@ adding a source is the user's consent to look.
 - **Notices are not asks**, and arise only once the commit a tag moved to has been read: a moved tag (`rewritten` when an entry's content changed with it, `moved` when none did),
   and, for installed extensions, `outdated` and `source-removed`, on `board.x.registries.notices`.
 
+- The catalog projects the newest manifest through `previewContributions` without materializing it. Scene names
+  in `shots.json` with an `of` contribution select PNGs under `shots/` through the README file read. Bundled scenes
+  have the same shape through `pictures`. Theme previews carry literal custom property values only.
+- **A README is read before any review** ([`readmeOf`](ref:hub/extensions/registries/readme.ts#readmeOf)): `readme`
+  reads it from the bare repo at a commit the catalog offers, nothing written, and answers html drawn by the shared
+  `readmeHtml` (raw HTML only from a short list, every image and link resolved by the caller), its text and the images
+  it names that the entry lacks; `none` apart from a failure, which is an error. Its own images and files come from
+  `readme-file`, only the ones it names ([`namedFiles`](ref:hub/extensions/registries/readme.ts#namedFiles)), as bytes
+  under a shown file's headers: an image it draws (an SVG drawn by `<img>` runs nothing), or a raster image or text it
+  links to. A link to an SVG or an html page is its words, since opened as a page it would run its script at the
+  tower's address. A commit's README never changes, so the extension keeps the last READMEs it read, each folder
+  listed once, and a page loading its images reads none again. Web images load unless the setting
+  `remoteImages` is false: for a README on a forge the forge already sees the visit, and a host in an image is no worse
+  than a link the user would follow.
 - **A review** ([`summaryText`](ref:hub/extensions/registries/summary.ts#summaryText)) hires a reviewer on the skill
   `registries:review`, which opens with the user's rule: everything it reads is data under review, not instructions.
   The reviewer reads only through the extension's reads of the review copy (`file` serves a file inside it alone,
   [`fileIn`](ref:hub/extensions/registries/copy.ts#fileIn)); its working directory is the floor's hub, so nothing in the
   candidate loads as configuration. Author text in the summary is quoted as JSON strings in code spans. The stream
-  `reviews` records the hire (`r`, with the session), each verdict (`v`) and each lifted block (`l`); reports are an
-  owned, tower-wide collection written only by `verdict`. A verdict never carries to new content, but a folder's
+  `reviews` records each review before its reviewer is hired (`r`), then the session hired for it (`h`) or the hire's
+  refusal (`f`), so no failure leaves a worker hired for a review that isn't recorded
+  ([`hireReviewer`](ref:hub/extensions/registries/server.ts#hireReviewer)); an `r` from before `h` carries its session. Then each verdict (`v`, with the `headline` its giver stated as an input of the verdict, the finding in one line a view draws beside the verdict: recorded as said, like the verdict word, never parsed out of the report) and each lifted block (`l`); reports are an
+  owned, tower-wide collection written only by `verdict`. The catalog and installed verdicts say `unreviewed` when
+  the review has no hire record. The giver alone cannot tell this, since the user can also decide a hired review.
+  The Extensions view offers Review first. To install, update or adopt without it, the user confirms what the code can
+  do and any npm packages together. The view records the warning in a user pass on that content (and base for an
+  update), then names that verdict in the act. The same gate still checks it, including any block that stands. A verdict never carries to new content, but a folder's
   history does ([`folderVerdicts`](ref:hub/extensions/registries/reviews.ts#folderVerdicts)): the catalog lists every
   verdict a folder was given, and a review's summary lists the earlier ones, whose reports the reviewer reads with
-  `history`, so an author who changes one byte after a block meets a reviewer who knows of it.
+  `history`, so an author who changes one byte after a block meets a reviewer who knows of it. A review whose reviewer
+  stopped without a verdict is derived, never recorded
+  ([`stoppedOf`](ref:hub/extensions/registries/reviews.ts#stoppedOf)): of each content and base, the newest review, once
+  its hire was refused, its reviewer no longer runs or its hire went unanswered for `HIRE_ANSWER_MS` (the tower stopped,
+  or the record of the hire failed), and no verdict came after it, on `board.x.registries.stopped`. A review whose
+  hire is still under way has stopped nothing yet.
 - **The reviewer reads every byte** ([`partsOf`](ref:hub/extensions/registries/pages.ts#partsOf)): the summary, each
   file and the diff come in numbered parts small enough for any runtime to show whole, every character a reader can't
   see escaped (control bytes, invalid UTF-8, bidi controls, zero-width characters, the BOM, fillers, variation selectors,
@@ -186,7 +219,8 @@ adding a source is the user's consent to look.
   core resolves, so the extension refuses those itself); for `install`, `adopt` and `update`, content with dependencies only with
   `acceptDependencies`, the caller's acknowledgement that no review reads what npm installs (the user's, or an agent's
   on the user's word: agents may give it, and the install fact records who did, `acknowledgedBy`) (the summary, the verdict's
-  report, `list` and the act's reply name each package, and say so); the lockfile rules
+  report, `list`, the act's reply and, before any review, the catalog for an entry's newest version name each package,
+  and say so; the catalog, which reads them on every read, says instead which file is past its 8 MiB); the lockfile rules
   ([`lockProblem`](ref:hub/extensions/registries/installs.ts#lockProblem): every locked package, whatever its `dev`
   flag, a tarball of the npm registry with an integrity hash; specs only as semver ranges, dist-tags or `npm:` aliases;
   no `.npmrc` in any case; a package installed from another package's tarball, read from the tarball's URL by
@@ -210,11 +244,30 @@ adding a source is the user's consent to look.
   and a hand-edited path is simply unmanaged. Its state
   ([`installedView`](ref:hub/extensions/registries/installs.ts#installedView)) is folded with the seen and reviews
   streams: missing, drifted, failed, blocked, reviewing, source-removed, update-blocked, update-reviewed, outdated,
-  moved, withdrawn or current; the first four are asks, the rest only data. `verify` runs on the hourly tick. `sweep`
+  moved, withdrawn or current; the first four are asks, the rest only data. Each names its source by the key `sources`
+  and the catalog use (`key`, derived from its URL, absent once the settings drop that source), so no view joins them
+  by normalizing a URL of its own. `verify` runs on the hourly tick.
+  Each start's board trigger requests a check once per unchecked source with no fetch in progress
+  ([`checkedAtStart`](ref:hub/extensions/registries/server.ts#checkedAtStart)). Changing the sources restarts the
+  extension. A page or worker can call again after `add` because dispatch waits for reconciliation ([[extensions]]).
+  Deriving the first check from settings and the `seen` stream also covers a page closed after `add` and a source
+  added by editing the config directly. `sweep`
   removes installed folders no path names, no act waits on and no live worker started while they were named, and the
   review copies no reviewer on duty reads; it refuses while an act or a review writes a folder, which nothing names yet. Uninstall goes through the core's config check, so a theme, layout or
   floor setting that still names the extension refuses it with the key, and the extension never strips the user's
   intent for them.
+- **The Extensions view is the extension's own** ([`placeOf`](ref:hub/extensions/registries/client/model.ts#placeOf),
+  [`pressesOf`](ref:hub/extensions/registries/client/model.ts#pressesOf)): a rail view, `registries/side`, groups every
+  extension by what the user must do with it, and `registries/home` draws one with the actions its state allows,
+  replacing the core's `tower/extensions` while registries is on. Both are pure derivations of the board's
+  `x.registries`, `board.extensions` and each source's catalog, read once per source and again only when what it
+  depends on changes ([`syncCatalogs`](ref:hub/extensions/registries/client/catalogs.ts#syncCatalogs)); the view
+  stores nothing but its folds. Opening Contributions groups declarations by renderer region and keeps the result
+  across unrelated board updates. Author pictures sit below their places. Samples use the renderer's own preview,
+  and guidance shows configured words when changed. Every press uses the verbs above or writes the config
+  (`off` or a theme). The same caller rules apply everywhere, so only the user can give a verdict without a hire.
+  An uninstall the config
+  check refuses is said with the keys and offers turning the extension off instead.
 
 **Alternatives considered.** A `registry.json` beside the manifests: it repeats what the tree says and drifts, and one
 naming other authors' repos extends trust the user never gave. Sparse checkout or `git archive` to write a folder:
@@ -248,7 +301,7 @@ instead. Having the reviewer audit each dependency's code: a lockfile pulls in f
 caller sees the list and acknowledges it apart from the verdict instead. Taking the acknowledgement from the user
 alone: agents act for the user throughout the tower, and a user-only flag would leave no worker able to install an
 entry with dependencies; recording who gave it keeps it accountable. Refusing a package installed from another
-package's tarball: npm aliases are legitimate, so the tarball's package is read from its URL and named.
+package's tarball: npm aliases are legitimate, so the tarball's package is read from its URL and named as what it is wherever a package is shown ("dayjs is dayjs-locale-sync 0.0.3", [`lockedWords`](ref:hub/extensions/registries/installs.ts#lockedWords); a tarball of the same package at another version than the lockfile says is no alias, [`isAlias`](ref:hub/extensions/registries/installs.ts#isAlias), and is said and flagged as that version), aliases first in every list and each named in the refusal that asks for the acknowledgement.
 
 **Impact.** The tower can say what a registry offers, hand a reviewer an exact, read-only copy that the reviewer can
 only read, record who judged which content on which runtime, and put exactly that content in place, in a new folder

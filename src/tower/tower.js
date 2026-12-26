@@ -249,8 +249,8 @@
    * @param {ShelfSelf | undefined} self
    */
   const publish = (msg, self) => {
-    checkVersion(msg.v)
     heardServed(msg.served)
+    checkVersion(msg.v)
     if ('error' in msg) {
       latest = { error: failure(msg.error.message, msg.error.code) }
       for (const fn of errorWatchers) fn(latest.error)
@@ -482,6 +482,7 @@
      */
     const fold = (msg, { changedBoard }, { frozen }) => {
       if (!('change' in msg)) return ((held = 'board' in msg ? frozen(msg.board) : undefined), publish(msg, self))
+      heardServed(msg.served)
       checkVersion(msg.v)
       if (!held) throw new Error('tower.js: the board stream sent a change with no board to apply it to: a change came first, or one before it failed to apply')
       const prev = held
@@ -961,7 +962,7 @@
       if (msg?.token !== token) return
       if (msg.t === 'hello') return (clearTimeout(proving), (held = undefined), (nonce = undefined), (paired = true), closeWatches(), sendPrefs(), sendPlaced(), sendBoard())
       if (msg.t === 'here') return void (nonce !== undefined && msg.nonce === nonce && proven())
-      if (!paired || msg.t === 'key' || msg.t === 'pick') return
+      if (!paired || msg.t === 'key' || msg.t === 'pick' || msg.t === 'marked') return
       if (msg.t === 'tower') return towerVerbs[msg.verb]?.(msg)
       if (msg.t === 'remember') {
         try { localStorage.setItem(memoryKey, JSON.stringify(msg.value)) } catch {}

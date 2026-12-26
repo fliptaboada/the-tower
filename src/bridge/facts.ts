@@ -7,6 +7,7 @@ import { heldAfter } from './composer.ts'
 import { isTyped } from './input.ts'
 import { delivered } from './messages.ts'
 import { BOOTING, nextState, type SessionState, type Status } from './status.ts'
+import { sliceWhole } from '../shared/format.ts'
 
 /** One of an account's limits: its window (`kind`), the percent used and when it starts again. */
 export type RateLimit = { kind: string; percentUsed: number; resetsAt?: string }
@@ -21,7 +22,7 @@ export type Shown = { kind: 'file' | 'url' | 'link'; target: string; title?: str
  * An item the worker put in one of its floor's collections (`tower keep`), and the conversation it was in.
  * `at`: seconds since the session's start.
  */
-export type Kept = { project: string; collection: string; id: string; conversation?: string; at: number }
+type Kept = { project: string; collection: string; id: string; conversation?: string; at: number }
 
 /** Tokens of one model step: fresh input, output, and the prompt cache read and written. */
 export type Tokens = { input: number; output: number; cacheRead: number; cacheWrite: number }
@@ -79,7 +80,7 @@ export type Facts = {
   /** Claude's conversations this session held, in order: `/clear` moves it to a new one. */
   conversations: Conversation[]
   /** What the worker showed, oldest first: showing a target again moves it last. */
-  shown: Shown[]
+  shown: (Shown & { firstAt: number })[]
   /** What the worker kept, oldest first. */
   kept: Kept[]
   /** The sessions the worker hired (`spawn` with `hire`: `tower hire`, or an extension's verb that hires), oldest first. */
@@ -88,7 +89,7 @@ export type Facts = {
   typedAt?: number
   /** How many times someone typed into the session. */
   typed: number
-  /** When Claude's composer may have started holding text, until a prompt submitted from it empties it (`heldAfter`). */
+  /** When Claude's composer may have started holding text, until something empties it (`heldAfter`). */
   heldSince?: number
   /** When Claude last raised a hook or a mod event, its subagents' included. */
   heardAt?: number
@@ -158,6 +159,9 @@ export type Facts = {
   wakes?: number
   /** When the tower logged the session's latest wake (epoch ms). */
   wokeAt?: number
+  /** Epoch milliseconds of the last settled notice and the latest notice still subject to the user's stop. */
+  settledNoticedAt?: number
+  takenNoticedAt?: number
   /** The session's latest wake while its runtime has neither taken nor refused its notice (`tower.noticed`). */
   outstanding?: { wake: number; through: number }
   /** The largest `through` the session's runtime took or refused the tower's notice for (`tower.noticed`). */
@@ -278,7 +282,7 @@ export const NOTICED = 'tower.noticed'
 export const NOTICE_FAILED = 'tower.notice-failed'
 
 /** The fact a worker logs in its own log to go home once its turn ends (`tower home <its callsign>`). */
-export const LEAVE = 'tower.leave'
+const LEAVE = 'tower.leave'
 
 /** The worker asked to go home and no turn of its main loop runs: its latest answer is folded, so it can go. */
 export const leavesNow = (facts: Facts): boolean => facts.leaveAt !== undefined && facts.turnStartedAt === undefined
@@ -328,7 +332,7 @@ export const HIRED = 'tower.hire'
 const SAYS_KEPT = 3
 const LINE_CHARS = 280
 
-const clip = (text: string) => (text.length > LINE_CHARS ? `${text.slice(0, LINE_CHARS - 1)}…` : text)
+const clip = (text: string) => (text.length > LINE_CHARS ? `${sliceWhole(text, LINE_CHARS - 1)}…` : text)
 
 /**
  * A runtime's cost is its conversation's running total: what a reading adds is its increase on the conversation's
@@ -476,7 +480,8 @@ const happeningFacts = (facts: Facts, t: number, { startedAt, label }: Reading, 
       return { ...facts, callsign: String(happening.callsign) }
     case 'tower.show': {
       const { kind, target, title } = happening as unknown as Omit<Shown, 'at'>
-      return { ...facts, shown: [...facts.shown.filter((s) => s.target !== target), { kind, target, title, at: t }] }
+      const firstAt = facts.shown.find((s) => s.target === target)?.firstAt ?? t
+      return { ...facts, shown: [...facts.shown.filter((s) => s.target !== target), { kind, target, title, at: t, firstAt }] }
     }
     case 'tower.keep': {
       const { project, collection, id } = happening as unknown as Omit<Kept, 'at' | 'conversation'>
@@ -519,11 +524,11 @@ const wokeAfter = (facts: Facts, through: number, at: number): Facts => {
  * A notice taken or refused, for the outstanding wake it names: by its number, or, from a mod that posts none, by a
  * `through` at least the wake's.
  */
-const noticedAfter = (facts: Facts, { through, wake, drop }: TowerFact): Facts => {
+const noticedAfter = (facts: Facts, { through, wake, drop }: TowerFact, at: number): Facts => {
   const n = Number(through)
   const its = facts.outstanding !== undefined && (wake !== undefined ? Number(wake) === facts.outstanding.wake : n >= facts.outstanding.through)
   const noticed = { ...facts, noticedThrough: Math.max(facts.noticedThrough ?? 0, n), ...(its && { outstanding: undefined }) }
-  return drop !== undefined ? { ...noticed, refusedThrough: Math.max(facts.refusedThrough ?? 0, n) } : { ...noticed, takenThrough: Math.max(facts.takenThrough ?? 0, n) }
+  return drop !== undefined ? { ...noticed, refusedThrough: Math.max(facts.refusedThrough ?? 0, n) } : { ...noticed, takenNoticedAt: at, takenThrough: Math.max(facts.takenThrough ?? 0, n) }
 }
 
 /**
@@ -536,7 +541,8 @@ const settledAfter = (facts: Facts, event: NormalEvent): Facts => {
   if (happening.t === 'prompt' && facts.refusedThrough !== undefined) return { ...facts, refusedThrough: undefined }
   if (happening.t !== 'turn.ended' || happening.agent !== undefined || facts.takenThrough === undefined) return facts
   const stoppedByUser = happening.reason === 'aborted' && facts.stoppedBy === 'user'
-  return { ...facts, takenThrough: undefined, ...(!stoppedByUser && { coveredThrough: Math.max(facts.coveredThrough ?? 0, facts.takenThrough) }) }
+  const cleared = { ...facts, takenThrough: undefined, takenNoticedAt: undefined }
+  return stoppedByUser ? cleared : { ...cleared, coveredThrough: Math.max(facts.coveredThrough ?? 0, facts.takenThrough), settledNoticedAt: facts.takenNoticedAt }
 }
 
 /** Who stopped the main loop's last turn (`Facts.stoppedBy`), read in the state before the event. */
@@ -581,7 +587,7 @@ const stepAfter = (reading: Reading, facts: Facts, event: NormalEvent): Facts =>
   if (event[1] !== 'e') return next
   if (event[2].t === LET_GO) return { ...next, letGoAt: event[0] }
   if (event[2].t === WAKE) return wokeAfter(next, Number(event[2].through), startedAt + event[0] * 1000)
-  if (event[2].t === NOTICED) return noticedAfter(next, event[2])
+  if (event[2].t === NOTICED) return noticedAfter(next, event[2], startedAt + event[0] * 1000)
   if (event[2].t === NOTICE_FAILED) return next
   const stoppedBy = stoppedByAfter(facts, event)
   const stopped = stoppedBy !== facts.stoppedBy && { stoppedBy, ...(stoppedBy === 'user' && { userStopHolds: true as const }) }

@@ -6,12 +6,12 @@
   "in": "tower-core",
   "status": "accepted",
   "date": "2026-11-18",
-  "reviewed": "2026-12-22",
+  "reviewed": "2026-12-24",
   "refs": [
     "hub/src/shared/morph.ts#morph",
     "hub/src/shared/press.ts#pressingAs",
     "hub/src/shared/tips.ts#watchTips",
-    "hub/renderers/page/added.js#regionActionHtml",
+    "hub/src/shared/contribution-regions.ts#regionActionHtml",
     "hub/docs/extending/library.md"
   ]
 }
@@ -48,7 +48,7 @@ neither, so the morph and the writer take turns overwriting each other. Extensio
 
 Known cases, each fixed in the step that swaps its site onto the morph (the swap order of pass 3b). The tower page's
 region writer draws `data-tucked`, the `fresh` class and `aria-description` into the html it morphs into its holds
-(`renderers/page/added.js`); it still sets `data-region` and `data-subject` on the slots a view draws, and `data-tucked`
+(`src/shared/contribution-regions.ts`); it still sets `data-region` and `data-subject` on the slots a view draws, and `data-tucked`
 on the view's own controls it tucks: a view that morphs such a slot owns it, and one that morphs such a control
 updates its region after, so the fit writes the mark again before the frame is painted (the card head,
 `src/views/card.ts`). The Brief view's region slots are owned, with ids, their `display: contents` in its CSS

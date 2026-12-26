@@ -21,7 +21,7 @@ const refusal = (code: RefusalCode, message: string): Refusal => ({ code, messag
 const noMessage = (state: State, m: number): Refusal | undefined =>
   state.msgs.has(m) ? undefined : refusal('unknown', `${messageLabel(m)} is no message: read the thread for its number`)
 
-const notWorker = (world: World, key: string): Refusal | undefined => {
+export const notWorker = (world: World, key: string): Refusal | undefined => {
   if (key === USER) return undefined
   const w = world.workerOf(key)
   if (w === undefined) return refusal('not-worker', `${key} is no worker: address one by its worker key`)
@@ -42,7 +42,7 @@ const refRefusal = (state: State, ref: Ref): Refusal | undefined => (ref.t === '
 
 const ackRefusal = (state: State, w: string, ids: number[]): Refusal | undefined => {
   for (const id of ids) {
-    const reachedYou = state.pending.get(w)?.has(id) || state.msgs.get(id)?.reached.includes(w)
+    const reachedYou = state.pending.get(w)?.has(id) || state.msgs.get(id)?.reach.has(w)
     if (!reachedYou) return refusal('never-reached', `${messageLabel(id)} never reached you: acknowledge only what you were sent`)
   }
   return undefined
@@ -103,6 +103,8 @@ export const check = (state: State, fact: Fact, world: World): Refusal | undefin
       return noMessage(state, fact.m) ?? (fact.ref ? refRefusal(state, fact.ref) : undefined)
     case 'unlabel':
       return noMessage(state, fact.m) ?? (state.labels.get(fact.m)?.has(fact.word) ? undefined : refusal('inactive', `${messageLabel(fact.m)} has no label ${JSON.stringify(fact.word)}`))
+    case 'cooldown':
+      return state.retired.has(fact.by) ? refusal('inactive', 'This assignment ended. Set the cooldown from the current session.') : undefined
     case 'follow':
       return followRefusal(state, world, fact.on)
     case 'unfollow':

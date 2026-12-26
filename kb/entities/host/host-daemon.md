@@ -4,8 +4,8 @@
   "name": "Host daemon",
   "summary": "The detached Node process that spawns Claude sessions in PTYs, relays control requests, and appends output, input, hooks and exits to each session's log.",
   "in": "host",
-  "reviewed": "2026-12-21",
-  "refs": ["hub/src/host/main.ts#spawnSession", "hub/src/host/main.ts#handle", "hub/src/host/main.ts#appendFact", "hub/src/host/main.ts#checkFact", "hub/src/host/session.ts#checkSpawn", "hub/src/host/session.ts#sessionEnv", "hub/src/shared/launch.ts#hostSpawn", "hub/src/tower/dispatch.ts#start", "hub/src/tower/dispatch.ts#hostRefused", "hub/src/shared/protocol.ts#ToHost", "hub/src/shared/protocol.ts#jsonObject", "hub/src/shared/protocol.ts#checkSize", "hub/src/host/main.ts#LOG_BUFFER_BYTES", "hub/src/host/session.ts#hookFact"],
+  "reviewed": "2026-12-24",
+  "refs": ["hub/src/host/main.ts#spawnSession", "hub/src/host/main.ts#handle", "hub/src/host/main.ts#appendFact", "hub/src/host/main.ts#checkFact", "hub/src/host/session.ts#checkSpawn", "hub/src/host/session.ts#sessionEnv", "hub/src/shared/launch.ts#hostSpawn", "hub/src/tower/spawning.ts#start", "hub/src/tower/dispatch.ts#hostRefused", "hub/src/shared/protocol.ts#ToHost", "hub/src/shared/protocol.ts#jsonObject", "hub/src/shared/protocol.ts#checkSize", "hub/src/host/main.ts#LOG_BUFFER_BYTES", "hub/src/host/session.ts#hookFact"],
   "links": [
     { "to": "claude-code", "verb": "triggers", "carries": "a PTY running the spawn's whole argv (the config's argv command, then the runtime's args, for Claude starting with --plugin-dir for the tower mod), with the cwd checked by sessionDirs, the spawn's env over the host's, scrubbed, plus TOWER_SESSION_ID and TOWER_HOOKS_SOCKET" },
     { "to": "system-root", "verb": "writes", "carries": "sessions/<id>.jsonl: header (the spawn's runtime and command labels), the spawn's tower.* facts, then o/i/r/h/x events" },
@@ -28,13 +28,15 @@
   ([`runtimeOf`](ref:hub/src/shared/model.ts#runtimeOf)). The env is never logged. A spawn's `facts`, `tower.*` events only
   ([`checkFact`](ref:hub/src/host/main.ts#checkFact)), are logged as `h` events right after the header, in the same
   tick, so they come before the session's first output or hook whoever asked for the spawn, and whatever happens to
-  it afterwards. `fact` appends a `tower.*` event as an `h` event at the host's time: a running
+  it afterwards. The host opens the log asynchronously, so its `spawned` reply can arrive before the file exists.
+  A direct client can read the log once the session appears on the board ([[session-lifecycle]]).
+  `fact` appends a `tower.*` event as an `h` event at the host's time: a running
   session's like a hook, any other's to its plain log once closed, which is how a fact reaches a session an earlier
   host ran ([[let-go]]); an archived or unknown log is refused. The `live` reply carries the running ids and
   [`HOST_PROTOCOL`](ref:hub/src/shared/protocol.ts#HOST_PROTOCOL), bumped by any change to a host message: the board
   says `hostOutdated` while the running host speaks another or none. A host reads past a field it doesn't know, so a
   client checks the protocol before asking for what an older host would drop. The tower reads `live` just before each
-  spawn ([`start`](ref:hub/src/tower/dispatch.ts#start)) and needs the host to speak `HOST_PROTOCOL`: while one below
+  spawn ([`start`](ref:hub/src/tower/spawning.ts#start)) and needs the host to speak `HOST_PROTOCOL`: while one below
   it runs, a `spawn` or a `fact` is refused with `unavailable` naming the host restart
   ([`hostRefused`](ref:hub/src/tower/dispatch.ts#hostRefused)). `tower update` restarts the tower and never the host,
   so the tower is at least as new as the host it talks to.

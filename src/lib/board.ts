@@ -59,6 +59,9 @@ export {
   /** @provisional */ boardSubject,
   cardSubject,
   conversationSubject,
+  directSubject,
+  threadSubject,
+  documentSubject,
   fileSubject,
   floorSubject,
   itemKey,
@@ -123,6 +126,11 @@ export type {
 export type {
   Status,
 } from '../bridge/status.ts'
+export type {
+  ContextChange,
+  SessionTimeline,
+  StatusChange,
+} from '../bridge/timeline.ts'
 export type {
   CheckoutTip,
   FloorBranch,

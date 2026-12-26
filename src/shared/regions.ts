@@ -1,4 +1,4 @@
-import type { Add, Manifest } from './extensions.ts'
+import type { Add, ExtensionView, Manifest } from './extensions.ts'
 
 /**
  * Where a renderer draws what extensions contribute (decision `renderers-in-config`): its regions, each named by a
@@ -52,6 +52,12 @@ export type Region = {
   holds: Hold[]
   scale?: Scale
   arity?: 'one' | 'tabs' | 'all' | 'toolbar'
+  /** A heading for this place. @since 2.156 */
+  short?: string
+  /** The region opens views on any subject by display. @since 2.156 */
+  anySubject?: boolean
+  /** Other surfaces the renderer draws here. @since 2.156 */
+  presents?: ('spawn' | 'palette' | 'themes' | 'renderers' | 'screen')[]
   description?: string
   /**
    * The overflow forms the renderer draws this region in, its default first. Absent: it offers no choice, and a
@@ -182,7 +188,7 @@ export const CLI_REGIONS: Region[] = [{ id: 'card.whoami', subject: 'card', hold
  * none, `why` saying why when it is known; `kit`, what it lends the views it hosts; `layout`, its own and the config's
  * (since 1.138), which picks each region's form and budgets.
  */
-export type Drawer = { name: string; regions?: Region[]; why?: string; kit?: readonly KitMember[]; layout?: Layout }
+export type Drawer = { name: string; renderers?: readonly { name: string; madeFor?: MadeFor; listed?: boolean }[]; regions?: Region[]; why?: string; kit?: readonly KitMember[]; layout?: Layout }
 
 /** A region's form as a layout leaves it, and the budget it gives what lands there, when it gives one. @since 1.138 */
 export type RegionForm = { overflow: Overflow; budget?: number }
@@ -343,4 +349,40 @@ export const landingLine = (l: Landing): string => {
           : `${drawer}: ${why ?? `no region holds ${l.hold}`}`,
   )
   return `${l.what} ${l.on.length ? `on ${l.on.join(', ')}` : 'on no subject, run from a palette'} (${l.hold}): ${at.join('; ')}`
+}
+
+/** Whether a region can mount a view, independent of the subject currently open there. */
+export const fitsRegion = (v: Pick<ExtensionView['views'][number], 'scales' | 'needs' | 'optsInto' | 'regions'>, region: Region, kit: readonly KitMember[]) =>
+  (!region.scale || v.scales.includes(region.scale)) &&
+  (v.needs ?? []).every((m) => (kit as readonly string[]).includes(m)) &&
+  (!region.optIn || !!v.optsInto?.includes(region.id)) &&
+  !v.regions?.includes(region.id)
+
+/** The contributions a renderer can show, grouped by region before a subject is selected. @since 2.156 */
+export const placements = (drawer: Drawer, e: Omit<ExtensionView, 'state' | 'problems' | 'bundled'>) => {
+  const regions = [...(drawer.regions ?? []), ...e.regions]
+  const hosts = (r: Region, v: ExtensionView['views'][number]) =>
+    r.holds.includes('views') && fitsRegion(v, r, drawer.kit ?? []) && !leavesOut(r.id, drawer.layout, v.id, v.optsOut) &&
+    !drawer.layout?.[r.id]?.hidden?.includes(v.id)
+  return regions.flatMap((region) => {
+    const { id, presents } = region
+    const visible = (name: string, out?: string[]) => !leavesOut(id, drawer.layout, name, out) && !drawer.layout?.[id]?.hidden?.includes(name)
+    const views = e.views.filter((v) => hosts(region, v) && (draws(region, 'views', v.on) ||
+      (region.anySubject && !regions.some((r) => !r.anySubject && r.scale === region.scale && draws(r, 'views', v.on) && hosts(r, v)))))
+    const commands = e.commands.filter((c) => (c.on?.length ? draws(region, 'commands', c.on) : presents?.includes('palette')) &&
+      visible(`${e.provides}/${c.name}`, c.optsOut))
+    const additions = Object.entries(e.adds ?? {}).flatMap(([kind, parts]) =>
+      parts.filter((add) => add === 'actions' ? draws(region, 'verbs', [kind]) || (e.commands.length && draws(region, 'commands', [kind])) :
+        add !== 'slots' && draws(region, add, [kind])))
+    const adds = [...new Set(additions)]
+    const settings = (e.offeredSettings ?? []).filter((s) => id === `settings.${s.tab}`)
+    const fields = presents?.includes('spawn') ? e.spawn?.fields ?? [] : []
+    const themes = presents?.includes('themes') ? Object.entries(e.themes?.[drawer.name] ?? {}) : []
+    const renderers = (e.renderers ?? []).filter((name) => {
+      const target = drawer.renderers?.find((r) => r.name === name)
+      return name !== drawer.name && target?.listed !== false && presents?.includes(target?.madeFor ? 'screen' : 'renderers')
+    })
+    return views.length || commands.length || adds.length || settings.length || fields.length || themes.length || renderers.length
+      ? [{ region, views, commands, adds, settings, fields, themes, renderers }] : []
+  })
 }

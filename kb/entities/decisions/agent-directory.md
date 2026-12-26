@@ -6,7 +6,7 @@
   "in": "tower",
   "status": "accepted",
   "date": "2026-10-04",
-  "reviewed": "2026-12-21",
+  "reviewed": "2026-12-25",
   "refs": ["hub/src/cli-verbs.ts#CLI_VERBS", "hub/src/directory.ts#cardAt", "hub/src/directory.ts#cardFacts", "hub/src/shared/crews.ts#workerAt", "hub/src/shared/crews.ts#holdersOf", "hub/src/mod/bin/tower", "hub/src/mod/skills/handbook/SKILL.md", "hub/src/bridge/resources.ts#sessionClaudes", "hub/src/bridge/resources.ts#registrationFile", "hub/src/machine.ts#peersIn", "hub/src/bridge/board.ts#board", "hub/src/shared/launches.ts#resumeRequest", "hub/src/bridge/chains.ts#resumeName", "hub/src/shared/callsign.ts#callsigns", "hub/src/shared/launches.ts#spawnRequest", "hub/src/shared/spawn-form.ts#spawnCall"]
 }
 ---
@@ -38,11 +38,11 @@ name belongs to which callsign, floor or task.
   [`WORKER_RUNS`](ref:hub/src/directory.ts#WORKER_RUNS); [[tower-mod]] names them, and each verb's decision says what it does
   ([[review-threads]], [[reviewer]], [[crews]], [[leave]], [[let-go]], [[hiring-limits]], [[policies]], [[probes]], [[extensions]],
   [[open-files]], [[agent-show]], [[workers-edit-kept-items]]). `tower whoami` says who the worker is, its floor, its
-  shelf and collections and the config's path; `tower agents [--all]` and `tower agent <CALLSIGN>` read the running
-  tower's `/board` and `/conversations/<id>` through the [[renderer-api]]. Each says a worker's context use, the card's
+  shelf and collections and the config's path from `/board/workers/<id>`. `tower agents [--all]` reads the
+  crews at `/board/workers`. `tower agent <CALLSIGN>` reads `/board` and `/conversations/<id>` through the [[renderer-api]]. Each says a worker's context use, the card's
   `context` (share of the model's window, as the runtime last measured it: Claude's `session.measure` during a turn,
   not at every step; opencode's every step), said as possibly trailing the latest steps: `whoami` in a sentence, `agents` and `agent` as `context N%` beside the model, and nothing before
-  a first reading. The worker's brief points to them, so a worker reads its context use instead of guessing it. The directory folds no logs.
+  a first reading. The brief points to both commands before the first reading. The directory folds no logs.
 - `tower hire` sends what a quick hire in a renderer sends, built by the same
   [`spawnForm`](ref:hub/src/shared/spawn-form.ts#spawnForm) and [`spawnCall`](ref:hub/src/shared/spawn-form.ts#spawnCall)
   over the floor's offered calls, an extension's spawn fields given as `x.<cap>.<field> <value>`, on a prompt from stdin or from
@@ -58,8 +58,7 @@ name belongs to which callsign, floor or task.
   session is a tower worker, a callsign is not a `SendMessage` name, and the recipe to reach one ([[brief-first]],
   [[the-user]]). A resume's is ignored: `--resume` keeps the brief its conversation started with.
 - An opencode worker has no peer: opencode carries no messages between sessions, so its board runtime lists `peers`
-  in `absent`, and its brief, which the tower's opencode plugin adds to every request, tells it to say what another
-  worker needs in its answer for the user or its hirer to pass on.
+  in `absent`, and its brief, which the tower's opencode plugin adds to every request, directs it to `tower m send`.
 - A peer message is Claude Code's, visible in both sessions, and reaches only a Claude running now. Workers hold
   every verb of the renderer API ([[agents-have-every-capability]]).
 - The tower also carries messages of its own ([[messaging-log]]): addressed to a worker by its key, so they reach it

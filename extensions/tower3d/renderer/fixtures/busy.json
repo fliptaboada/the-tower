@@ -27,6 +27,9 @@
           "palette": [
             "Meta+K"
           ],
+          "note-passage": [
+            "Alt+Meta+M"
+          ],
           "scheme": [],
           "settings": [],
           "theme": [],
@@ -437,6 +440,15 @@
                     ]
                   },
                   {
+                    "verb": "clear-and-prompt",
+                    "call": [
+                      "submit/after-clear",
+                      {
+                        "id": "20261004-090014-alph"
+                      }
+                    ]
+                  },
+                  {
                     "verb": "brief"
                   },
                   {
@@ -512,6 +524,15 @@
                     "verb": "prompt",
                     "call": [
                       "submit/at-prompt",
+                      {
+                        "id": "20261004-090021-alph"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "clear-and-prompt",
+                    "call": [
+                      "submit/after-clear",
                       {
                         "id": "20261004-090021-alph"
                       }
@@ -927,6 +948,15 @@
                     ]
                   },
                   {
+                    "verb": "clear-and-prompt",
+                    "call": [
+                      "submit/after-clear",
+                      {
+                        "id": "20261004-090000-beta"
+                      }
+                    ]
+                  },
+                  {
                     "verb": "brief"
                   },
                   {
@@ -1132,6 +1162,15 @@
                     "verb": "prompt",
                     "call": [
                       "submit/at-prompt",
+                      {
+                        "id": "20261004-090014-beta"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "clear-and-prompt",
+                    "call": [
+                      "submit/after-clear",
                       {
                         "id": "20261004-090014-beta"
                       }
@@ -1442,6 +1481,15 @@
                     "verb": "prompt",
                     "call": [
                       "submit/at-prompt",
+                      {
+                        "id": "20261004-090000-gamm"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "clear-and-prompt",
+                    "call": [
+                      "submit/after-clear",
                       {
                         "id": "20261004-090000-gamm"
                       }
@@ -2010,6 +2058,9 @@
           "palette": [
             "Meta+K"
           ],
+          "note-passage": [
+            "Alt+Meta+M"
+          ],
           "scheme": [],
           "settings": [],
           "theme": [],
@@ -2420,6 +2471,15 @@
                     ]
                   },
                   {
+                    "verb": "clear-and-prompt",
+                    "call": [
+                      "submit/after-clear",
+                      {
+                        "id": "20261004-090014-alph"
+                      }
+                    ]
+                  },
+                  {
                     "verb": "brief"
                   },
                   {
@@ -2510,6 +2570,15 @@
                     "verb": "prompt",
                     "call": [
                       "submit/at-prompt",
+                      {
+                        "id": "20261004-090021-alph"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "clear-and-prompt",
+                    "call": [
+                      "submit/after-clear",
                       {
                         "id": "20261004-090021-alph"
                       }
@@ -2925,6 +2994,15 @@
                     ]
                   },
                   {
+                    "verb": "clear-and-prompt",
+                    "call": [
+                      "submit/after-clear",
+                      {
+                        "id": "20261004-090000-beta"
+                      }
+                    ]
+                  },
+                  {
                     "verb": "brief"
                   },
                   {
@@ -3130,6 +3208,15 @@
                     "verb": "prompt",
                     "call": [
                       "submit/at-prompt",
+                      {
+                        "id": "20261004-090014-beta"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "clear-and-prompt",
+                    "call": [
+                      "submit/after-clear",
                       {
                         "id": "20261004-090014-beta"
                       }
@@ -3440,6 +3527,15 @@
                     "verb": "prompt",
                     "call": [
                       "submit/at-prompt",
+                      {
+                        "id": "20261004-090000-gamm"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "clear-and-prompt",
+                    "call": [
+                      "submit/after-clear",
                       {
                         "id": "20261004-090000-gamm"
                       }
@@ -4008,6 +4104,9 @@
           "palette": [
             "Meta+K"
           ],
+          "note-passage": [
+            "Alt+Meta+M"
+          ],
           "scheme": [],
           "settings": [],
           "theme": [],
@@ -4509,6 +4608,15 @@
                     "verb": "prompt",
                     "call": [
                       "submit/at-prompt",
+                      {
+                        "id": "20261004-090021-alph"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "clear-and-prompt",
+                    "call": [
+                      "submit/after-clear",
                       {
                         "id": "20261004-090021-alph"
                       }
@@ -5136,6 +5244,15 @@
                     ]
                   },
                   {
+                    "verb": "clear-and-prompt",
+                    "call": [
+                      "submit/after-clear",
+                      {
+                        "id": "20261004-090014-beta"
+                      }
+                    ]
+                  },
+                  {
                     "verb": "brief"
                   },
                   {
@@ -5440,6 +5557,15 @@
                     "verb": "prompt",
                     "call": [
                       "submit/at-prompt",
+                      {
+                        "id": "20261004-090000-gamm"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "clear-and-prompt",
+                    "call": [
+                      "submit/after-clear",
                       {
                         "id": "20261004-090000-gamm"
                       }

@@ -2,7 +2,7 @@ import type * as THREE from 'three'
 import type { ShelfEntry } from '/lib/board.js'
 import type { Board, Card, GalleryShowing } from './api.ts'
 import type { Added, VerbAction } from '/lib/extension.js'
-import { HOST_MEANS, addedActions, base, can, cardSubject, cardsOf, sentHome, current, defaultWhere, findCard, hireBlocked, landedRow, whyNot, type DaemonVerb, pictureOf, sendTarget, shelfKind, shownTitle, addedTidyOf, tidyLine, waitingCards } from './cards.ts'
+import { heldWhy, addedActions, base, can, cardSubject, cardsOf, sentHome, current, defaultWhere, findCard, hireBlocked, landedRow, type DaemonVerb, pictureOf, sendTarget, shelfKind, shownTitle, addedTidyOf, tidyLine, waitingCards } from './cards.ts'
 import { drawerLabel, type Archive } from './archive.ts'
 import type { Clients } from './clients.ts'
 import { gameItem } from './games.ts'
@@ -109,10 +109,7 @@ export type Carried = Held & { title: string; tag: string }
  * What the building around you is doing, and what you carry, for the verbs that depend on them. `lost`: the tower
  * stopped answering, so the board on show can't say a daemon verb would run.
  */
-export type Scene = { sharing: boolean; framed: boolean; music: boolean; carrying: Carried | undefined; beer: boolean; cats: CatNames; lost: boolean; galleries: GalleryShowing[]; now: number }
-
-/** Why a daemon verb can't run now: the tower lost (`lost`), or a daemon it needs down (`whyNot`). */
-export const heldWhy = (board: Board, lost: boolean, verb: DaemonVerb) => (lost ? HOST_MEANS.unknown : whyNot(board, verb))
+type Scene = { sharing: boolean; framed: boolean; music: boolean; carrying: Carried | undefined; beer: boolean; cats: CatNames; lost: boolean; galleries: GalleryShowing[]; now: number }
 
 /** `offer` held back with its reason while `heldWhy` holds its verb. */
 const holding = (board: Board, scene: Scene, verb: DaemonVerb, offer: Offer): Offer => {
@@ -138,7 +135,7 @@ const floorOf = (board: Board, project: string) => board.floors.find((f) => f.id
  * What an act's offers read beyond the board and the scene: the extensions' words (a draft, a worker's review notes,
  * a floor's threads) and the drawers its archive's latest read fills.
  */
-export type OfferReads = Pick<Clients, 'draftItem' | 'cardReviews' | 'floorThreadsOf' | 'keepsThreads' | 'threadCheckout'> & Pick<Archive, 'drawersAt'>
+type OfferReads = Pick<Clients, 'draftItem' | 'cardReviews' | 'floorThreadsOf' | 'keepsThreads' | 'threadCheckout'> & Pick<Archive, 'drawersAt'>
 
 /** Whether a floor keeps review threads. */
 export const keepsThreads = (board: Board, project: string, reads: Pick<OfferReads, 'keepsThreads'>) => {

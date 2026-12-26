@@ -11,25 +11,27 @@
  * a check fetches again what a deleted repo held.
  */
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import type { Board, Card, Job } from '/lib/board.js'
-import { apiError, isApiError, type ApiError, type CallCtx, type Config, type FoldCtx, type LaunchParts, type LaunchRequest, type Part, type RunResult, type Start, type StreamFact } from '/lib/extension.js'
+import { previewContributions, apiError, isApiError, READ_BYTES_LIMIT, type ApiError, type CallCtx, type Config, type FoldCtx, type LaunchParts, type LaunchRequest, type Part, type RunResult, type Start, type StreamFact } from '/lib/extension.js'
 import { dependenciesIn, diffPairs, fileIn, indexCopy, partCount, readPart, renderParts, type CopyFile, type CopyIndex, type PartsFile } from './copy.ts'
 import { claudeArgs, claudeHandIn, codexArgs, codexHandIn, opencodeConfig, opencodeHandIn, RULE } from './profiles.ts'
-import { effectiveVerdict, folderVerdicts, isLifted, liveReview, NO_REVIEWS, REVIEWS, reviewerRunning, stepReviews, verdictRefusal, type Given, type Hired, type ReviewsState, type Verdict, type Who } from './reviews.ts'
+import { effectiveVerdict, folderVerdicts, isLifted, liveReview, NO_REVIEWS, REVIEWS, reviewerRunning, stepReviews, stoppedOf, verdictRefusal, type Given, type Hired, type ReviewsState, type Verdict, type Who } from './reviews.ts'
 import { summaryText, type SummaryInput } from './summary.ts'
 import { entryTagsAt, healthChange, isDue, noticesOf, NO_SEEN, offeredOf, refChanges, SEEN, sourceViewOf, step, type Installed, type SeenState, type SourceView } from './seen.ts'
 import { branchRef, coreCodeOf, failCodeOf, followed, gitWords, keyOf, lsRemoteRefs, normalUrl, sourceAt, splitSources, urlProblem, versionTagOf, withoutUserinfo, type FailCode, type Follow, type Source } from './sources.ts'
-import { entriesAt, GIT_TREE, manifestAt, materialize, TreeRefused, type Entry, type Git } from './tree.ts'
-import { catalogEntryOf, listText, oneLine, type CatalogEntry } from './views.ts'
+import { lsTree, blobText, entriesAt, GIT_TREE, manifestAt, materialize, skillNamesAt, TreeRefused, type Entry, type Git } from './tree.ts'
+import { picturesOf, themeValues, visibleText, catalogEntryOf, listText, oneLine, type CatalogEntry, type Unlisted } from './views.ts'
 import { installer } from './install.ts'
-import { actsOf, asksOf, dependenciesOf, reviewerActRefusal, installedView, INSTALLS, lockedLine, managedOf, NO_INSTALLS, stepInstalls, type ActView, type Dependencies, type InstallsState, type InstalledView, type Listed } from './installs.ts'
+import { namedFiles, readmeNameIn, readmeOf, type Named, type Readme } from './readme.ts'
+import { mediaTypeOf } from '/lib/files.js'
+import { actsOf, asksOf, dependenciesOf, reviewerActRefusal, installedView, INSTALLS, lockedLine, lockedOf, managedOf, needsPrepare, NO_INSTALLS, stepInstalls, type ActView, type Dependencies, type InstallsState, type InstalledView, type Listed } from './installs.ts'
 import { counted, ownStream, type Counted } from './own.ts'
 import { pageText, partsOf, unseenEscaped } from './pages.ts'
 
 type Reviewer = { runtime?: LaunchRequest['runtime']; model?: string; effort?: string }
-type Settings = { sources?: Source[]; check?: string | null; credentialHelper?: string; reviewer?: Reviewer; reviewFloor?: string }
+type Settings = { sources?: Source[]; check?: string | null; credentialHelper?: string; reviewer?: Reviewer; reviewFloor?: string; remoteImages?: boolean }
 
 /** The skill a reviewer starts on. */
 const REVIEW_SKILL = 'registries:review'
@@ -201,11 +203,17 @@ const start: Start = (ctx) => {
     }
   }
 
-  /** The source in the settings that `url` names, or why there is none. */
-  const sourceOf = (url: string): Source | ApiError => {
-    const bad = invalidSources().find((b) => b.url === withoutUserinfo(url))
-    if (bad && urlProblem(url)) return apiError('invalid', `${bad.problem}: fix it in the settings, or \`tower x registries remove\` it`)
-    return sourceAt(sources(), url)?.source ?? apiError('not_found', `${withoutUserinfo(url)} is not a source: \`tower x registries list\` lists them, \`add\` adds one`)
+  /**
+   * The source that `url` names in the config, or why there is none: the config, not the settings this start was given,
+   * which reach the extension only once the config reloads, so a `check` right after `add` finds what `add` wrote.
+   */
+  const sourceOf = async (url: string, c: CallCtx): Promise<Source | ApiError> => {
+    const listed = await configSources(c)
+    if (isApiError(listed)) return listed
+    const { good, bad } = splitSources(listed ?? [])
+    const named = bad.find((b) => b.url === withoutUserinfo(url))
+    if (named && urlProblem(url)) return apiError('invalid', `${named.problem}: fix it in the settings, or \`tower x registries remove\` it`)
+    return sourceAt(good, url)?.source ?? apiError('not_found', `${withoutUserinfo(url)} is not a source: \`tower x registries list\` lists them, \`add\` adds one`)
   }
 
   const fetched = async ({ job }: { job: string }, c: CallCtx): Promise<{ t: 'fetched'; url: string; commits: number } | ApiError> => {
@@ -284,6 +292,12 @@ const start: Start = (ctx) => {
   }
 
   const sourcesKey = (): string[] => ['extensions', ctx.id, 'settings', 'sources']
+
+  /**
+   * The sources this start asked to check because none was checked yet: `add` writes the config, which restarts the
+   * extension, so the new start checks what was added, for every caller, once each, whatever the check answers.
+   */
+  const checkedAtStart = new Set<string>()
 
   const configSources = async (c: CallCtx): Promise<Source[] | undefined | ApiError> => {
     const config = (await c.read('tower/config')) as Config | ApiError
@@ -451,7 +465,10 @@ const start: Start = (ctx) => {
     }
   }
 
-  /** Writes the review copies and hires the reviewer, then records the hire. */
+  /**
+   * Writes the review copies, records the review, then hires its reviewer and records the session hired, or that the
+   * hire failed: no failure leaves a worker hired for a review that isn't recorded.
+   */
   const hireReviewer = async ({ project, url, dir, commit, base, entry }: ReviewInput & { project: string; entry: Entry }, reviewer: Reviewer, runtime: LaunchRequest['runtime'], c: CallCtx): Promise<{ t: 'reviewing'; review: string; session: string; callsign?: string; content: string; base?: string } | ApiError> => {
     const baseCommit = base === undefined ? undefined : commitHolding(url, dir, base)
     if (base !== undefined && baseCommit === undefined) return apiError('not_found', `${withoutUserinfo(url)} was never seen holding ${base} at ${JSON.stringify(dir)}: review the whole folder, with no base`)
@@ -461,6 +478,7 @@ const start: Start = (ctx) => {
     if (baseCopy && isApiError(baseCopy)) return baseCopy
     const id = `${entry.content.slice(GIT_TREE.length, GIT_TREE.length + 8)}-${randomUUID().slice(0, 6)}`
     const by = callerCard(c)
+    await appendReview('r', { review: id, runtime, content: entry.content, ...(base && { base }), url: normalUrl(url), commit, dir, copy: copy.copy, ...(baseCopy && { baseCopy: baseCopy.copy }), by: by?.callsign ?? c.caller.t })
     const spawned = (await c.call('tower/spawn', {
       project,
       runtime,
@@ -470,14 +488,17 @@ const start: Start = (ctx) => {
       x: { [ctx.provides]: { review: id, ...(by && { by: by.callsign }) } },
       ...(by && { by: by.id, hire: true }),
     })) as { t: 'spawned'; id: string; callsign?: string } | ApiError
-    if (isApiError(spawned)) return spawned
-    await appendReview('r', { review: id, session: spawned.id, runtime, content: entry.content, ...(base && { base }), url: normalUrl(url), commit, dir, copy: copy.copy, ...(baseCopy && { baseCopy: baseCopy.copy }), by: by?.callsign ?? c.caller.t })
+    if (isApiError(spawned)) {
+      await appendReview('f', { review: id, message: spawned.message })
+      return spawned
+    }
+    await appendReview('h', { review: id, session: spawned.id })
     return { t: 'reviewing', review: id, session: spawned.id, ...(spawned.callsign && { callsign: spawned.callsign }), content: entry.content, ...(base && { base }) }
   }
 
-  type VerdictInput = { review?: string; url?: string; dir?: string; commit?: string; base?: string; verdict: Verdict; report: string }
+  type VerdictInput = { review?: string; url?: string; dir?: string; commit?: string; base?: string; verdict: Verdict; headline?: string; report: string }
 
-  const verdict = async (input: VerdictInput, c: CallCtx): Promise<{ t: 'verdict'; review: string; verdict: Verdict; report: string; effective: Verdict; dependencies?: Dependencies } | ApiError> => {
+  const verdict = async (input: VerdictInput, c: CallCtx): Promise<{ t: 'verdict'; review: string; verdict: Verdict; report: string; headline?: string; effective: Verdict; dependencies?: Dependencies } | ApiError> => {
     const caller = who(c)
     const report = input.report?.trim()
     if (!report) return apiError('invalid', 'A verdict rests on a report: give it on stdin')
@@ -498,7 +519,7 @@ const start: Start = (ctx) => {
       }
       scope = { review: hired.review, content: hired.content, ...(hired.base && { base: hired.base }), url: hired.url, commit: hired.commit, dir: hired.dir }
     } else {
-      if (caller.t !== 'user') return apiError('refused', 'blocked: only the user gives a verdict on an entry no reviewer was hired for')
+      if (caller.t !== 'user') return apiError('refused', 'blocked: only the user gives a verdict on an entry no reviewer was hired for. Ask the user to install it from the Extensions view: Install…, then Install without a review')
       const { url, dir, commit, base } = input
       if (url === undefined || dir === undefined || commit === undefined) return apiError('invalid', 'Name a review, or the entry you reviewed: `url`, `dir` and `commit`')
       const entry = entryAt(url, commit, dir)
@@ -525,10 +546,11 @@ const start: Start = (ctx) => {
       ].join('\n'),
     })
     const runtime = caller.t === 'worker' && input.review !== undefined ? reviewsNow().hired[input.review]?.runtime : undefined
-    const given = { ...scope, verdict: input.verdict, report: item.id, by, ...(runtime && { runtime }) }
+    const headline = input.headline?.trim()
+    const given = { ...scope, verdict: input.verdict, report: item.id, ...(headline && { headline }), by, ...(runtime && { runtime }) }
     const after = stepReviews(reviewsNow(), [Date.now(), 'v', given])
     await appendReview('v', given)
-    return { t: 'verdict', review: scope.review, verdict: input.verdict, report: item.id, effective: effectiveVerdict(after, scope.content, scope.base)!.verdict, ...(dependencies && { dependencies }) }
+    return { t: 'verdict', review: scope.review, verdict: input.verdict, report: item.id, ...(headline && { headline }), effective: effectiveVerdict(after, scope.content, scope.base)!.verdict, ...(dependencies && { dependencies }) }
   }
 
   const lift = async ({ review }: { review: string }, c: CallCtx): Promise<{ t: 'lifted'; review: string } | ApiError> => {
@@ -714,7 +736,7 @@ const start: Start = (ctx) => {
 
   const reportsText = () => {
     const state = reviewsNow()
-    const lines = state.verdicts.map((v) => `${v.review}  ${v.verdict}${isLifted(state, v) ? ' (lifted)' : ''}  ${v.content}${v.base ? ` from ${v.base}` : ''}  ${v.dir ? shownPath(v.dir) : '(root)'} of ${shownPath(v.url)}  by ${v.by}${v.runtime ? ` on ${v.runtime}` : ''}  report ${v.report}`)
+    const lines = state.verdicts.map((v) => `${v.review}  ${v.verdict}${state.hired[v.review] ? '' : ' (not reviewed)'}${isLifted(state, v) ? ' (lifted)' : ''}  ${v.content}${v.base ? ` from ${v.base}` : ''}  ${v.dir ? shownPath(v.dir) : '(root)'} of ${shownPath(v.url)}  by ${v.by}${v.runtime ? ` on ${v.runtime}` : ''}  report ${v.report}${v.headline ? `\n  ${JSON.stringify(unseenEscaped(v.headline))}` : ''}`)
     return { text: lines.length ? lines.join('\n') : 'No verdict given yet.' }
   }
 
@@ -773,7 +795,35 @@ const start: Start = (ctx) => {
     for (const { entry, versions } of Object.values(offered)) {
       const manifest = existsSync(path.join(bareOf(source.url), 'HEAD')) ? await manifestAt(git, versions[0]!.commit, entry.dir) : undefined
       if (!manifest && !entry.invalid) return apiError('not_found', `The cache no longer holds ${source.url}'s ${versions[0]!.ref}: check the source again`)
-      entries.push(catalogEntryOf(entry, versions, manifest, ctx.tower.version, folderVerdicts(reviewsNow(), url, entry.dir)))
+      const skills = manifest ? await skillNamesAt(git, versions[0]!.commit, entry.dir, manifest.skills) : []
+      const listed = catalogEntryOf(entry, versions, manifest, skills, ctx.tower.version, folderVerdicts(reviewsNow(), url, entry.dir))
+      if (manifest && !entry.invalid) {
+        const commit = versions[0]!.commit
+        const tree = entry.dir ? `${commit}:${entry.dir}` : `${commit}^{tree}`
+        const preview = previewContributions(manifest, skills)
+        if (preview) listed.preview = visibleText(preview) as CatalogEntry['preview']
+        const themes = Object.entries(preview?.themes ?? {}).flatMap(([renderer, names]) =>
+          Object.entries(names).map(([name, theme]) => ({ renderer, name, file: path.posix.normalize(theme.file) })))
+        const paths = ['shots.json', 'shots', ...themes.map(({ file }) => `:(literal)${file}`)]
+        try {
+          const files = new Map((await lsTree(git, tree, paths, ['-r']))
+            .filter((file) => /^100(644|755)$/.test(file.mode))
+            .map((file) => [file.name, file.oid]))
+          const recipe = files.get('shots.json')
+          if (recipe) listed.pictures = picturesOf(await blobText(git, recipe) ?? '', new Set(files.keys()), readmeFileUrl(key, commit, entry.dir))
+          const samples: NonNullable<CatalogEntry['samples']> = Object.create(null)
+          for (const { renderer, name, file } of themes) {
+            const oid = files.get(file)
+            const css = oid && await blobText(git, oid)
+            if (css) (samples[renderer] ??= Object.create(null))[name] = themeValues(css)
+          }
+          if (Object.keys(samples).length) listed.samples = samples
+        } catch (error) {
+          if (!(error instanceof TreeRefused || (error instanceof Error && error.message.startsWith('git ')))) throw error
+          listed.previewProblem = oneLine(error.message, 300)
+        }
+      }
+      entries.push(entry.invalid ? listed : { ...listed, ...(await dependenciesAt(bareOf(source.url), versions[0]!.commit, entry.dir)) })
     }
     const board = ctx.board()
     const views = installedViews(installsNow(), seenNow(), reviewsNow(), board, board.floors.flatMap((f) => f.cards)).filter((v) => v.url === url)
@@ -785,10 +835,170 @@ const start: Start = (ctx) => {
     return { key, url: source.url, follow: source.follow, releases, ...(seen.checkedAt !== undefined && { checkedAt: seen.checkedAt }), entries, ...(unread.length && { unread }) }
   }
 
+  /**
+   * An entry the catalog offers, at a commit the bare repo holds: its source, its bare repo, and the tree-ish of its
+   * folder. `not_found` for a source, commit or folder never offered, or one the cache lost, which a check fetches again.
+   */
+  const offeredAt = async (key: string, commit: string, dir: string): Promise<{ source: Source; bare: string; folder: string; at: (rel: string) => string } | ApiError> => {
+    const source = sources().find((s) => keyOf(s.url) === key)
+    if (!source) return apiError('not_found', `No source has the key ${key}: \`tower x registries list\` lists each source's key`)
+    if (!entryAt(source.url, commit, dir)) return apiError('not_found', `${withoutUserinfo(source.url)} offers no entry ${shownPath(dir)} at ${commit}: \`tower x registries catalog ${key}\` lists what it offers`)
+    const bare = bareOf(source.url)
+    if (!(await holds(bare, commit))) return apiError('not_found', `The cache no longer holds ${withoutUserinfo(source.url)} at ${commit.slice(0, 10)}: check the source again`)
+    return { source, bare, folder: dir === '' ? `${commit}^{tree}` : `${commit}:${dir}`, at: (rel) => `${commit}:${dir === '' ? '' : `${dir}/`}${rel}` }
+  }
+
+  /** What a git call in a bare repo writes, whole, through a file of the cache read back: \`ctx.run\` keeps 64 KiB of text, not bytes. */
+  const gitOut = async (bare: string, argv: string[]): Promise<Buffer | ApiError> => {
+    const out = path.join(repos, `.out-${randomUUID()}`)
+    try {
+      const r = await ctx.run(['sh', '-c', 'out=$1; shift; exec "$@" > "$out"', 'sh', out, 'git', ...flags(), `--git-dir=${bare}`, ...argv], { cwd: bare, env: INERT_ENV, timeoutMs: LOCAL_MS })
+      if (r.exit !== 0 || r.timedOut) return apiError('unavailable', `git ${argv[0]} failed: ${gitWords(r.stderr) || (r.timedOut ? 'it timed out' : `exit ${r.exit}`)}`)
+      return readFileSync(out)
+    } finally {
+      rmSync(out, { force: true })
+    }
+  }
+
+  /** A blob's bytes, at most `limit` of them. */
+  const blobBytes = async (bare: string, spec: string, limit: number): Promise<Uint8Array | ApiError> => {
+    const size = await gitIn(bare)(['cat-file', '-s', spec])
+    if (size.exit !== 0) return apiError('not_found', `${spec} is no file: ${gitWords(size.stderr)}`)
+    if (Number(size.stdout.trim()) > limit) return apiError('invalid', `${spec} is ${size.stdout.trim()} bytes, more than the ${limit} a page is served`)
+    const bytes = await gitOut(bare, ['cat-file', 'blob', spec])
+    return isApiError(bytes) ? bytes : new Uint8Array(bytes)
+  }
+
+  /** The most of a README read: a page draws it whole. */
+  const README_LIMIT = 1024 * 1024
+
+  type ReadmeFound = { name: string; text: string; named: Named } | { t: 'none' }
+
+  /**
+   * An entry's README at a commit, its text and the files it names that the entry holds and may serve, or none: its
+   * folder listed once, every file with its mode, a link or a submodule never served.
+   */
+  const readmeFound = async ({ bare, folder, at }: { bare: string; folder: string; at: (rel: string) => string }): Promise<ReadmeFound | ApiError> => {
+    const listed = await gitOut(bare, ['ls-tree', '-r', '-z', folder])
+    if (isApiError(listed)) return listed
+    const files = new Set(
+      listed
+        .toString('utf8')
+        .split('\0')
+        .flatMap((line) => (/^100(644|755) blob /.test(line) ? [line.slice(line.indexOf('\t') + 1)] : [])),
+    )
+    const name = readmeNameIn([...files].filter((f) => !f.includes('/')))
+    if (name === undefined) return { t: 'none' }
+    const bytes = await blobBytes(bare, at(name), README_LIMIT)
+    if (isApiError(bytes)) return bytes
+    const text = unseenEscaped(new TextDecoder().decode(bytes))
+    return { name, text, named: namedFiles(text, files) }
+  }
+
+  /** How many READMEs are kept read: a page asks for one, then for each of its images. */
+  const READMES_KEPT = 32
+  const readmes = new Map<string, Promise<ReadmeFound | ApiError>>()
+
+  /**
+   * An entry's README at a commit, read once while the tower runs: a commit's README never changes. A failure isn't
+   * kept, so the next ask reads it again.
+   */
+  const readmeAt = (found: { bare: string; folder: string; at: (rel: string) => string }): Promise<ReadmeFound | ApiError> => {
+    const key = `${found.bare}\0${found.folder}`
+    const kept = readmes.get(key) ?? readmeFound(found)
+    readmes.delete(key)
+    readmes.set(key, kept)
+    if (readmes.size > READMES_KEPT) readmes.delete(readmes.keys().next().value!)
+    void kept.then((got) => isApiError(got) && readmes.get(key) === kept && readmes.delete(key))
+    return kept
+  }
+
+  const bundledPictures = (id: string) => {
+    const root = ctx.board().extensions.find((e) => e.id === id && e.bundled)?.path
+    if (!root || !existsSync(path.join(root, 'shots.json')) || !existsSync(path.join(root, 'shots'))) return []
+    const files = new Set(readdirSync(path.join(root, 'shots'), { withFileTypes: true }).filter((f) => f.isFile()).map((f) => `shots/${f.name}`))
+    return picturesOf(readFileSync(path.join(root, 'shots.json'), 'utf8'), files, (rel) => `/${ctx.provides}/picture/${id}/${path.basename(rel)}`)
+  }
+
+  const picture = ({ params }: { params: Record<string, string> }) => {
+    const { id, file } = params
+    const root = ctx.board().extensions.find((e) => e.id === id && e.bundled)?.path
+    const url = `/${ctx.provides}/picture/${id}/${file}`
+    if (!root || !bundledPictures(id!).some((p) => p.light === url || p.dark === url))
+      return apiError('not_found', `No bundled picture named ${file} for ${id}`)
+    return { t: 'bytes' as const, type: 'image/png', bytes: readFileSync(path.join(root, 'shots', file!)) }
+  }
+
+  /** Where a page loads a file the README names: the `readme-file` read, by its URL. */
+  const readmeFileUrl = (key: string, commit: string, dir: string) => (rel: string) =>
+    `/${ctx.provides}/readme-file/${key}/${commit}/${rel.split('/').map(encodeURIComponent).join('/')}?dir=${encodeURIComponent(dir)}`
+
+  const readme = async ({ params, query }: { params: Record<string, string>; query: { dir?: string } }): Promise<Readme | { t: 'none' } | ApiError> => {
+    const dir = query.dir ?? ''
+    const at = await offeredAt(params.key!, params.commit!, dir)
+    if (isApiError(at)) return at
+    const got = await readmeAt(at)
+    if (isApiError(got) || 't' in got) return got
+    return readmeOf(got.name, got.text, got.named, readmeFileUrl(params.key!, params.commit!, dir), settings().remoteImages !== false)
+  }
+
+  const readmeFile = async ({ params, query }: { params: Record<string, string>; query: { dir?: string } }) => {
+    const dir = query.dir ?? ''
+    const at = await offeredAt(params.key!, params.commit!, dir)
+    if (isApiError(at)) return at
+    if (/^shots\/[\w-]+-(light|dark)\.png$/.test(params.path!)) {
+      const files = await lsTree(gitIn(at.bare), at.folder, [params.path!])
+      const file = files.find((f) => f.name === params.path && /^100(644|755)$/.test(f.mode))
+      if (file) {
+        const bytes = await blobBytes(at.bare, file.oid, READ_BYTES_LIMIT)
+        return isApiError(bytes) ? bytes : { t: 'bytes' as const, type: 'image/png', bytes }
+      }
+    }
+    const got = await readmeAt(at)
+    if (isApiError(got)) return got
+    if ('t' in got || !(got.named.images.has(params.path!) || got.named.links.has(params.path!)))
+      return apiError('not_found', `The README of ${shownPath(dir)} names no file ${shownPath(params.path!)} that it holds and may show: an image it draws, or a raster image or text it links to`)
+    const bytes = await blobBytes(at.bare, at.at(params.path!), READ_BYTES_LIMIT)
+    return isApiError(bytes) ? bytes : { t: 'bytes' as const, type: mediaTypeOf(params.path!), bytes }
+  }
+
+  /** The most of a package.json or lockfile the catalog reads, on every read, before anyone chose to review the entry. */
+  const PACKAGE_FILE_LIMIT = 8 * 1024 * 1024
+
+  /**
+   * What npm would install for an entry at a commit, read from its package.json and lockfile in the bare repo: none
+   * when it declares no dependencies, or its lockfile is missing or no JSON, which an install refuses with why; the
+   * file that is past `PACKAGE_FILE_LIMIT`, when one is, as `unlisted`: the review and the install still list them.
+   */
+  const dependenciesAt = async (bare: string, commit: string, dir: string): Promise<{ dependencies?: Dependencies; dependenciesUnlisted?: Unlisted }> => {
+    const json = async (file: string): Promise<{ value?: Record<string, unknown> } | { unlisted: Unlisted }> => {
+      const spec = `${commit}:${dir === '' ? '' : `${dir}/`}${file}`
+      const size = await gitIn(bare)(['cat-file', '-s', spec])
+      if (size.exit !== 0) return {}
+      const bytes = Number(size.stdout.trim())
+      if (bytes > PACKAGE_FILE_LIMIT) return { unlisted: { file, bytes, limit: PACKAGE_FILE_LIMIT } }
+      const blob = await gitOut(bare, ['cat-file', 'blob', spec])
+      if (isApiError(blob)) return {}
+      try {
+        const parsed = JSON.parse(blob.toString('utf8'))
+        return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed) ? { value: parsed } : {}
+      } catch {
+        return {}
+      }
+    }
+    const manifest = await json('package.json')
+    if ('unlisted' in manifest) return { dependenciesUnlisted: manifest.unlisted }
+    if (!needsPrepare(manifest.value)) return {}
+    const lock = await json('package-lock.json')
+    if ('unlisted' in lock) return { dependenciesUnlisted: lock.unlisted }
+    const packages = lock.value && dependenciesOf(lockedOf(lock.value))
+    return packages?.packages.length ? { dependencies: packages } : {}
+  }
+
   return {
     reduce: { [SEEN]: counted(NO_SEEN, step), [REVIEWS]: counted(NO_REVIEWS, stepReviews), [INSTALLS]: counted(NO_INSTALLS, stepInstalls) },
     folds: {
-      board: (board: Board, { own }: FoldCtx) => {
+      board: (board: Board, { own, now }: FoldCtx) => {
         const state = (own.streams[SEEN] as Counted<SeenState>).state
         const reviewsState = (own.streams[REVIEWS] as Counted<ReviewsState>).state
         const installsState = (own.streams[INSTALLS] as Counted<InstallsState>).state
@@ -801,6 +1011,7 @@ const start: Start = (ctx) => {
             invalid: invalidSources(),
             notices: noticesOf(state, sources(), installedOf(installsState, board)),
             reviewing: reviewingOf(reviewsState, cards),
+            stopped: stoppedOf(reviewsState, cards, now),
             installed,
             acts: actsOf(installsState),
           },
@@ -835,7 +1046,12 @@ const start: Start = (ctx) => {
         const job = a.state === 'preparing' && next.jobs.find((j) => j.id === a.job)
         return job && job.state !== 'running' ? [{ verb: `${ctx.provides}/prepared`, input: { job: job.id } }] : []
       })
-      return [...fetched, ...prepared]
+      const unchecked = (part?.sources ?? []).flatMap((s) => {
+        if (s.checkedAt !== undefined || s.fetching || checkedAtStart.has(s.key)) return []
+        checkedAtStart.add(s.key)
+        return [{ verb: `${ctx.provides}/check`, input: { url: s.url } }]
+      })
+      return [...fetched, ...prepared, ...unchecked]
     },
     slots: {
       tick: async (_slot, c) => {
@@ -857,7 +1073,7 @@ const start: Start = (ctx) => {
       check: async ({ url }: { url: string }, c: CallCtx) => {
         const reviewer = reviewerRefusal(c, 'check a source')
         if (reviewer) return reviewer
-        const source = sourceOf(url)
+        const source = await sourceOf(url, c)
         return isApiError(source) ? source : check(source, c.board().jobs)
       },
       fetched,
@@ -877,6 +1093,10 @@ const start: Start = (ctx) => {
     },
     reads: {
       'catalog/<key>': catalog,
+      'pictures/<id>': ({ params }) => ({ pictures: bundledPictures(params.id!) }),
+      'picture/<id>/<file>': picture,
+      'readme/<key>/<commit>': readme,
+      'readme-file/<key>/<commit>/<path...>': readmeFile,
       'summary/<review>/<part>': summary,
       'files/<review>': files,
       'file/<review>/<path...>': file,

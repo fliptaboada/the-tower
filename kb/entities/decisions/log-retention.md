@@ -6,7 +6,7 @@
   "in": "bridge",
   "status": "accepted",
   "date": "2026-10-08",
-  "reviewed": "2026-12-21",
+  "reviewed": "2026-12-25",
   "refs": [
     "hub/src/bridge/retention.ts#oldLogs",
     "hub/src/bridge/retention.ts#LogFile",
@@ -23,7 +23,7 @@
     "hub/src/tail.ts#readEvents",
     "hub/src/archive.ts#archiveLog",
     "hub/src/system.ts#watchSystem",
-    "hub/src/tower/dispatch.ts#tidyProject",
+    "hub/src/tower/tidy.ts#tidyProject",
     "hub/src/shared/tidy.ts#tidyRows",
     "hub/test/checkpoints.test.ts"
   ],

@@ -218,7 +218,7 @@ view `on: ["card"]` at `row` scale: what writes to the worker. With none offered
 keeps no room for it. Whether the worker takes a prompt is the card's `prompt` verb (`callOf(card, 'prompt')`), and the
 call is `submit/at-prompt`, which says why it refused ([The API](api.md#the-api)). A draft kept across reloads goes in
 `tower.store`, by card. The bundled [`chat`](../../extensions/chat/) is the one to read: a text box that sends with the
-keymap's `submit` chord and says each refusal under it, keeping the text.
+shared `tower-composer` shortcut and says each refusal under it, keeping the text.
 
 **The dialog region.** `board.dialog` holds one view on the board at `dialog` scale: a modal over the page, which goes
 on behind it. Declare `"scales": ["dialog", "pane"]`: a renderer that draws no dialog offers the view at `pane` in its
@@ -253,6 +253,16 @@ mounts), `tone: 'unseen'` drawn loud. A surface's `tab` must stay live while it 
 drawing but keep reading what the tally counts, since the rail shows the badge most while the surface is out of sight. A renderer is framed at
 `#r/<name>/<its hash>`; one served at `/r/<name>/` that loads `tower.js` gets its hash kept there. Any renderer draws the
 same rail with `<tower-rail>` (`/lib-ui/rail.js`).
+
+**Standing in for a core view.** `replaces` (since 2.144), a key of a view's own entry (`views.<name>.replaces`, beside
+`optsInto`) and of no other contribution, names a core view by id (`tower/extensions`) that it stands in for: where a
+renderer offers that view as a place to go (the tower page's Extensions entry in the sidebar's foot), it opens this one
+in its place with the same subject and args, so a row that opened the core view on extension `<id>` opens yours with
+`args: ["<id>"]`, while that extension is started. The core view stays reachable by its own id. A renderer of your own
+finds it with `replacingView(board.extensions, id)` of `/lib/layout.js`. Two extensions the tower accepted replacing
+one view are a `conflict` problem on each, and neither replaces it, whatever became of their start: the core view
+opens until all but one are turned off. Registries' Extensions view (`registries/home`) replaces `tower/extensions`
+this way while registries is on.
 
 **Leaving a region.** `optsOut` (since 2.84) on a view or a command names the regions it is not offered in though they
 would draw it, where its extension already has a way in: the policies view is on a floor, which its tray opens, so it
@@ -321,9 +331,25 @@ The viewer subjects, each made by its function in `/lib/board.js`:
   read a pick's lines is theirs, not part of the API. `tower/document`, `tower/shelf`, `tower/text` and `tower/html` ask
   the kit for `passage.acts` and draw it in a `<tower-popover>` at the passage; a renderer that declares it `one` gets
   its view drawn at once there. A view in it that dispatches a bubbling `done` lets the pick go, as do Escape and a
-  click outside. The bundled `quote` extension's `composer` asks the worker about the passage.
+  click outside. The bundled `quote` extension's `composer` notes the passage, and its `notes` view in `document.foot` marks it.
 
-**Documents.** `tower/document` draws each section in a frame where nothing runs, with a ⋯ per section that opens its
+**Documents.** Since 2.162 the page offers `document.head` before Copy in the Markdown toolbar. Row views on the
+viewer subject `document` receive `{ of, source }` in its value. `of` is the parent subject. `source` is the absolute
+path of a shown or shelf file, or the document tab's `doc:` home. The key is `document:<source>`. Messages uses this
+region to open the discussion without navigating away.
+
+Since 2.180 `document.foot` holds one row view on the same subject under the document's frame, in `tower/document`,
+`tower/shelf`, `tower/text` and `tower/html`: a place for what gathers about a document while it is read. Such a view
+can mark passages in the document: publish each `passage` on `kit.bus` under the subject drawn (the `document`'s
+`of.key`) and put a mark on it (`bus.mark(key, cap, { label, hot })`). The view drawing the document lights the
+marked passages' words (a second highlight beside the pick's, stronger while `hot`), writes each label in the margin by
+its first line, labels on one line joined (`1–3`), and says where it found each on the `document` subject's value:
+`found`, by the passage's key, a `Found` (`/lib/view.js`) of `{ times, lines? }`, `times` 0 once its words are gone,
+`lines` the first line of each where the view reads lines. While the file can't be read (deleted or moved), the view
+says so and still draws `document.foot`, its subject's value `gone: true`. Lift the mark (`bus.mark(key, cap, undefined)`) to unlight it.
+`display(passage)` scrolls a marked passage into sight.
+
+`tower/document` draws each section in a frame where nothing runs, with a ⋯ per section that opens its
 `section.acts` (and per sub-section, `subsection.acts`): a command `on: ["section"]` is under every section's ⋯, a view
 on it opens in the menu, and `show(section)` scrolls to it; a command offered on both lists both kinds. A section
 offered nothing has no ⋯. `tower/shelf` draws an `md` entry's file the same way. The viewer's choices are in
@@ -365,6 +391,12 @@ places its tabs:
   "card.panes": { "order": ["tower/terminal", "tower/brief", "tower/changes", "reviews/thread", "mydocs/markdown"] }
 } } }
 ```
+
+A document across checkouts is a viewer subject, `doc:<floor>/<repo>/<path>` (`documentSubject` in
+`/lib/board.js`, since 2.161). Its parent is the floor. Its value carries `project`, `repo`, `path`, media `type`
+and the read `text`. The key is also its discussion home, even after the last copy is gone.
+Since 2.164, `subjectAt` also accepts `doc-copy:<checkout>/<floor>/<repo>/<path>` to open a specific draft
+when the main checkout has no copy. Its discussion still belongs to the shared `doc:` home.
 
 A file in a worker's checkout is a viewer subject, `file:<card>/<repo>/<path>`, made by `fileSubject` in
 `/lib/board.js`, a child of its card (`repo` as `repoName` names it, `text` the read path its content is served at). A

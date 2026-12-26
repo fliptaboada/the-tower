@@ -15,6 +15,7 @@ import { FACT_KINDS } from './rate-limits.ts'
 import { chordProblem } from './keymap.ts'
 import { HOLDS, KIT_MEMBERS, REGION_ID, SCALES, type ExtensionLayoutEntry, type Region } from './regions.ts'
 import { ICON, SVG_PATH } from './icons.ts'
+import { readStamps } from './versions.ts'
 
 export type { StreamFact }
 
@@ -71,7 +72,7 @@ export const RESERVED = [
  * policy that tidies, a fold that kills), arrives at an API major. A view that draws, and sends only on the user's
  * press, doesn't act: it arrives at a minor.
  */
-export const BUNDLED = ['reviews', 'policies', 'quota', 'drafts', 'autotidy', 'floors', 'guides', 'pins', 'themes', 'chat', 'inbox', 'phone', 'tower3d', 'exports', 'comms', 'registries'] as const
+export const BUNDLED = ['reviews', 'policies', 'quota', 'drafts', 'autotidy', 'floors', 'guides', 'pins', 'themes', 'chat', 'inbox', 'phone', 'tower3d', 'exports', 'comms', 'registries', 'perf'] as const
 
 /**
  * The bundled extensions that ship off: each stays off until the config's `extensions.<id>.off` is `false`. One that
@@ -207,6 +208,20 @@ export type ExtensionView = {
    * (`tower extensions restart <id>`) reads the folder as it is now. Information, not a problem. @since 2.138
    */
   changedOnDisk?: true
+  /** Themes by renderer and name. @since 2.156 */
+  themes?: Record<string, Record<string, { title: string; file: string }>>
+  /** Names of the skills found in its skills directory. @since 2.156 */
+  skills?: string[]
+  /** Additions by subject, including projected contributions. @since 2.156 */
+  adds?: Record<string, Add[]>
+  /** The events it listens for. @since 2.156 */
+  triggers?: string[]
+  /** Collections it keeps. @since 2.156 */
+  collections?: string[]
+  /** Renderer names listed by the manifest. @since 2.156 */
+  renderers?: string[]
+  /** Top-level keys in its settings schema. @since 2.156 */
+  settingKeys?: string[]
 }
 
 /**
@@ -220,7 +235,7 @@ export type PreviewOutcome = { id: string; state: 'accepted' | 'refused' | 'skip
  * `GET /extensions/preview`: a candidate extension resolved with the config as it is now, nothing started: its own
  * outcome, and each other extension whose outcome it would change, with the state it is in without it (`was`). @since 2.137
  */
-export type ExtensionPreview = PreviewOutcome & { affected: (PreviewOutcome & { was: PreviewOutcome['state'] })[] }
+export type ExtensionPreview = PreviewOutcome & { contributions?: Omit<ExtensionView, 'state' | 'problems' | 'bundled'>; affected: (PreviewOutcome & { was: PreviewOutcome['state'] })[] }
 
 /** The entry holding the settings of `cap`: a provider turned off and replaced by another holds none, whatever its place on the board. */
 const settingsHolder = (board: { extensions: readonly ExtensionView[] }, cap: string) => board.extensions.find((e) => e.provides === cap && e.settings !== undefined)
@@ -275,6 +290,8 @@ export type ExtensionViewEntry = {
   optsInto?: string[]
   /** The regions it asks to be left out of, hidden there under every layout (`declaredLayout`): `floor.section`. @since 2.84 */
   optsOut?: string[]
+  /** The core view it stands in for: a renderer offering that view as a place to go opens this one in its place (`replacingView`). @since 2.144 */
+  replaces?: string
 }
 
 /** What a fold may contribute beside its own part: the `adds` a manifest's fold declares. */
@@ -575,7 +592,7 @@ export type StartCtx = {
   every(ms: number, fn: () => void | Promise<void>): void
   /** A line in the tower's log, tagged with the id. @since 1.81 */
   log(message: string): void
-  /** Aborted at halt. @since 1.81 */
+  /** Aborted as its halt begins, before the calls under way are let end. @since 1.81 */
   signal: AbortSignal
   /**
    * The board as it is now: the last one built while nothing moved since, frozen, as every caller shares it. @since 1.81
@@ -811,7 +828,7 @@ export const STARTED_KEYS = ['halt', 'verbs', 'reads', 'parse', 'reduce', 'folds
 const sinceAt =
   (version: string) =>
   <T extends z.ZodType>(schema: T) =>
-    schema.meta({ 'x-since': version })
+    schema.meta({ 'x-since': readStamps(version) })
 const since = sinceAt(SINCE)
 const since213 = sinceAt('2.13')
 const since230 = sinceAt('2.30')
@@ -872,7 +889,7 @@ const MediaTypes = z.array(z.string().regex(/^[a-z]+\/([a-z0-9][a-z0-9.+-]*|\*)$
  * or one command's limits, which the board carries with no place for a fold's part: views, commands and regions are on
  * one, and no fold is.
  */
-const ViewerKind = z.union([since(z.literal('file')), since(z.literal('lines')), since(z.enum(['said', 'section'])), since(z.literal('passage')), sinceAt('2.47')(z.literal('settings')), sinceAt('2.73')(z.literal('subsection')), sinceAt('2.84')(z.literal('limits')), sinceAt('2.114')(z.literal('renderer'))])
+const ViewerKind = z.union([since(z.literal('file')), since(z.literal('lines')), since(z.enum(['said', 'section'])), since(z.literal('passage')), sinceAt('2.47')(z.literal('settings')), sinceAt('2.73')(z.literal('subsection')), sinceAt('2.84')(z.literal('limits')), sinceAt('2.114')(z.literal('renderer')), sinceAt('2.161')(z.literal('doc')), sinceAt('2.162')(z.literal('document')), sinceAt('2.175')(z.enum(['thread', 'direct']))])
 /** A kind a view or a command is on: a board subject's or a viewer subject's. */
 const OnKind = z.union([SubjectKind, z.literal('item.*'), ViewerKind])
 const Kinds = z.array(OnKind).min(1)
@@ -1115,6 +1132,13 @@ const View = z.strictObject({
       .describe("The opt-in regions it asks to be offered in, by id: a region a renderer declares opt-in offers only the views that name it here, as the tower page's board.nav, the sidebar's entries, does."),
   ),
   optsOut: OptsOut,
+  replaces: sinceAt('2.144')(
+    z
+      .string()
+      .regex(/^tower\/[a-z][a-z0-9-]*$/)
+      .optional()
+      .describe("A core view this view stands in for, by id (`tower/extensions`), on a view's entry alone: where a renderer offers that view as a place to go, it opens this one in its place, handed the same subject and args, and the core view stays reachable by its own id. Two started extensions replacing one view are both a problem on the board, and neither replaces it."),
+  ),
 })
 const RegionDecl = z.strictObject({
   subject: since(z.union([SubjectKind, ViewerKind])),

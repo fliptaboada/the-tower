@@ -4,10 +4,12 @@
 { "keywords": ["chat", "message", "prompt", "type", "brief", "send", "attach", "image", "phone"], "category": "Working with workers", "order": 23 }
 ```
 
-At the foot of a worker's **Brief** is a plain text box. Type your prompt there and press **⌘↵** or **Send**. **Enter** makes a new line. **Attach** adds images or files at the caret: an image reaches the worker attached to the prompt, where you put it, and any other file as its path, which the worker reads. If the worker's harness doesn't take an image within 15 seconds, nothing is sent, and the line under the box says so.
+At the foot of a worker's **Brief** is a plain text box. Type your prompt there and press **⌘↵** or **Send**. Press the shortcut to change both this box and Messages to **Enter** to send. **Shift+Enter** always makes a new line. **Attach** adds images or files at the caret: an image reaches the worker attached to the prompt, where you put it, and any other file as its path, which the worker reads. Remove a file with its button or delete its numbered marker. If the worker's harness doesn't take an image within 15 seconds, nothing is sent, and the line under the box says so.
 
 The box sends only while the worker waits at its prompt. At other times you can still type, and the line under the box says why it can't send yet: the worker is busy, it asks you something, or one of its harness's screens holds it (in Claude Code, a menu or a dialog).
 
+If someone left text unsent in the worker's terminal, Send won't add to it: the line under the box quotes that text and offers **Clear it and send**, which clears it and sends yours.
+
 For a slash command (`/…`) or a shell command (`!…`), and for answering the harness's own screens, use the terminal.
 
-The same box is on the phone, under each worker's Brief.
+The same box is on the phone, under each worker's Brief. On touch screens, Return always adds a new line. Tap **Send** to send.

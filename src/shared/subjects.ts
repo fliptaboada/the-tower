@@ -1,4 +1,5 @@
 import type { Board, Card, CardConversation, CardShown, CommandLimits, Floor, FloorCollection, FloorItem } from '../bridge/board.ts'
+import { documentReference } from './document-key.ts'
 import type { ExtensionSubject } from './extensions.ts'
 import { mediaTypeOf } from './media.ts'
 import type { Renderer, ShelfEntry } from './model.ts'
@@ -15,6 +16,12 @@ export type Subject = { kind: string; key: string; project?: string; value: unkn
 
 /** Where a subject's content is and what it is: a read path, or the text itself; its media type. */
 export type Text = { text?: string; body?: string; type?: string }
+
+/** A messaging thread by its root message number. @since 2.175 */
+export const threadSubject = (root: number) => ({ kind: 'thread' as const, key: `thread:${root}`, value: { root } })
+
+/** The user's direct conversation with a worker by its stable key. @since 2.175 */
+export const directSubject = (worker: string) => ({ kind: 'direct' as const, key: `direct:${worker}`, value: { worker } })
 
 /** A worker's card. */
 export const cardSubject = (c: Card): Subject => ({ kind: 'card', key: `card:${c.id}`, project: c.project, value: c })
@@ -91,6 +98,15 @@ export const linesAt = (key: string): Pick<Lines, 'card' | 'repo' | 'path' | 'fr
  * @since 1.117; `fragment` @since 1.120
  */
 export type CheckoutFile = { card: string; project: string; repo: string; path: string; file?: string; text: string; type: string; fragment?: string }
+
+/** A document across checkouts, by its discussion home. Its read follows the current copy. @since 2.161 */
+export const documentSubject = (home: string): Subject | undefined => {
+  const [project, repo, ...parts] = home.slice(4).split('/')
+  if (!home.startsWith('doc:') || !project || !repo || !parts.length || parts.some((p) => !p || p === '.' || p === '..')) return undefined
+  const path = parts.join('/')
+  const text = `document/${[project, repo, ...parts].map(encodeURIComponent).join('/')}`
+  return { kind: 'doc', key: home, project, value: { project, repo, path, text, type: mediaTypeOf(path) } }
+}
 
 /** A file of a worker's checkout, handed with its card and floor: a viewer subject, never on the board. @since 1.114 */
 export const fileSubject = (file: CheckoutFile): Subject => ({
@@ -255,8 +271,8 @@ export const parentOf = (subject: Subject): string | undefined => {
   const { kind, key, project } = subject
   const value = subject.value as { card?: string; collection?: string; conversation?: string; of?: string }
   if (kind === 'board') return undefined
-  if (kind === 'floor' || kind === 'settings' || kind === 'limits' || kind === 'renderer') return 'board'
-  if (kind === 'card' || kind === 'collection' || kind === 'shelf') return `floor:${project}`
+  if (kind === 'floor' || kind === 'settings' || kind === 'limits' || kind === 'renderer' || kind === 'thread' || kind === 'direct') return 'board'
+  if (kind === 'card' || kind === 'collection' || kind === 'shelf' || kind === 'doc') return `floor:${project}`
   if (kind === 'conversation' || kind === 'shown' || kind === 'lines' || kind === 'file' || kind === 'web') return `card:${value.card}`
   if (kind === 'said') return `conversation:${value.conversation}`
   if (kind === 'section' || kind === 'subsection' || kind === 'passage') return value.of
@@ -274,12 +290,16 @@ export const SUBJECT_KEY = /^(board|(card|conversation|shown|floor|collection|sh
 export const projectOfKey = (board: Board, key: string): string | undefined => {
   const { kind, rest } = split(key)
   if (kind === 'floor') return rest
+  if (kind === 'doc-copy') {
+    const ref = documentReference(key)
+    return ref && projectOfKey(board, ref.home)
+  }
   if (kind === 'card' || kind === 'shown') {
     const id = kind === 'card' ? rest : rest.slice(0, rest.indexOf('/'))
     return board.floors.find((f) => f.cards.some((c) => c.id === id))?.id
   }
   if (kind === 'conversation') return board.floors.find((f) => f.cards.some((c) => c.conversations.some((v) => v.id === rest)))?.id
-  if (kind === 'collection' || kind === 'shelf' || kind.startsWith('item.')) return rest.slice(0, rest.indexOf('/'))
+  if (kind === 'collection' || kind === 'shelf' || kind === 'doc' || kind.startsWith('item.')) return rest.slice(0, rest.indexOf('/'))
   if (isOwnKind(kind)) return projectOfKey(board, ownParts(rest).instance)
   return undefined
 }
@@ -299,11 +319,20 @@ const ownAt = (board: Board, kind: string, rest: string): Subject | undefined =>
 
 /**
  * The subject `key` names on the board now, as its constructor names it: a card, a conversation, a showing, an item, a
- * collection, a shelf entry, a floor, a command's limits (@since 2.84), the board, or an entry of a running extension's own kind.
+ * collection, a shelf entry, a document by home (@since 2.161) or checkout-qualified key (@since 2.164), a floor, a command's limits (@since 2.84), the board, or an entry of a running extension's own kind.
  */
 export const subjectAt = (board: Board, key: string): Subject | undefined => {
   if (key === 'board') return boardSubject(board)
+  const ref = documentReference(key)
+  if (ref) {
+    const subject = documentSubject(ref.home)
+    if (!subject || !ref.checkout) return subject
+    const value = subject.value as { text: string }
+    return { ...subject, key, value: { ...value, text: `${value.text}?checkout=${encodeURIComponent(ref.checkout)}` } }
+  }
   const { kind, rest } = split(key)
+  if (kind === 'thread' && /^[1-9]\d*$/.test(rest)) return threadSubject(Number(rest))
+  if (kind === 'direct' && rest) return directSubject(rest)
   const cards = board.floors.flatMap((f) => f.cards)
   if (kind === 'card') {
     const c = cards.find((c) => c.id === rest)

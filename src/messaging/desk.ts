@@ -1,3 +1,4 @@
+import { pathsIn } from '../shared/document-paths.ts'
 /**
  * Messaging as the tower serves it: the one writer, opened once the tower holds its port, and the verbs and reads over
  * it, each caller resolved to the worker it is when it acts (decision `messaging-log`).
@@ -8,6 +9,7 @@ import { chainsOf, continuations } from '../bridge/chains.ts'
 import type { Card } from '../bridge/board.ts'
 import type { Session } from '../bridge/facts.ts'
 import { apiError, type ApiError, type RouteInput } from '../shared/api.ts'
+import { nearest } from '../shared/cli-words.ts'
 import { holdersOf, workerKeyOf } from '../shared/crews.ts'
 import type { Caller } from '../shared/extensions.ts'
 import { launchOf } from '../shared/launch.ts'
@@ -15,15 +17,16 @@ import { mentionsIn } from '../shared/mentions.ts'
 import { userName, type Config, type SystemPaths } from '../shared/model.ts'
 import { realPath } from '../shared/real-path.ts'
 import { projectDirs, repoName } from '../shared/repos.ts'
-import type { World } from './check.ts'
+import { check, notWorker, type World } from './check.ts'
 import type { Draft, Fact, FollowFact, Message, PostFact, UnfollowFact } from './facts.ts'
-import { channelNamed, channelsOf, enriched, atHome, followers, followsOf, history, isWorkerInbox, pairOf, peersOf, placeIn, pending, reach, sent, thread, type Page, type State } from './fold.ts'
-import { absolutePath, documentHome, type Checkout } from './documents.ts'
+import { channelNamed, channelsOf, clearedAt, enriched, atHome, followers, followsOf, history, isWorkerInbox, paged, pairOf, peersOf, placeIn, pending, reach, reachOf as recipientsOf, recentThreads, sent, thread, type Page, type State } from './fold.ts'
+import { documentCopy, documentParticipants, documentReader, documentHolders, homeOfFile, pathInMessage, worktreeOnly } from './document-reads.ts'
+import { absolutePath, type Checkout } from './documents.ts'
 import { channelHome, extensionActor, inboxHome, messageLabel, messageNumber, placeOf, threadKey, USER } from './keys.ts'
-import { factsAfter, lineAt, LogBroken } from './log.ts'
+import { factsAfter, LogBroken, messageReader } from './log.ts'
 import type { MessageView, MessagingMsg, Names, Party } from './reads.ts'
 import { endingsOf, endsDue, retireOf } from './retire.ts'
-import { heldOf, lastPending, noticeOf, wakeableOf } from './wakes.ts'
+import { cooldownOf, heldOf, lastPending, noticeOf, wakeableOf } from './wakes.ts'
 import { openWriter, type Writer } from './writer.ts'
 
 /** How long a worker's call waits for its session to settle before it is refused as `unsettled`. */
@@ -104,6 +107,33 @@ const userDirect = (post: Draft<PostFact>): Draft<PostFact> => {
   return { ...post, home: inboxHome(USER), to: [...new Set([...(post.to ?? []), owner])] }
 }
 
+const holderOf = (holders: Card[]) => {
+  const onDuty = holders.filter((c) => c.onDuty)
+  if (onDuty.length === 1) return onDuty[0]
+  if (!onDuty.length && new Set(holders.map(workerKeyOf)).size === 1) return holders[0]
+}
+
+export const suggestionNames = (cards: Card[]) => {
+  const groups = Map.groupBy(cards.filter((c) => !c.continuedBy), (c) => c.callsign)
+  const active: string[] = []
+  const archived: string[] = []
+  for (const [name, holders] of groups) {
+    const holder = holderOf(holders)
+    if (holder) (holder.onDuty ? active : archived).push(name)
+  }
+  return [...active, ...archived]
+}
+
+/** The archive holds authors too. Keep the first uncontinued card in session order for each worker. */
+const directoryOf = (cards: Card[]) => {
+  const byWorker = new Map<string, Card>()
+  for (const card of cards) {
+    const key = workerKeyOf(card)
+    if (!card.continuedBy && !byWorker.has(key)) byWorker.set(key, card)
+  }
+  return { cards, byWorker }
+}
+
 export const messagingDesk = (deps: DeskDeps) => {
   let opened: Opened = { t: 'closed' }
   const dir = deps.paths.messaging
@@ -138,6 +168,9 @@ export const messagingDesk = (deps: DeskDeps) => {
     if (due.length) w.reconcile(endingsOf(due, continuations(sessions, chainsOf(sessions))), world)
   }
 
+  let directory: ReturnType<typeof directoryOf> | undefined
+  const workers = () => directory ??= directoryOf(deps.cards())
+
   let unsubscribe = () => {}
   let retireTimer: NodeJS.Timeout | undefined
 
@@ -152,6 +185,7 @@ export const messagingDesk = (deps: DeskDeps) => {
       retireEnded(w)
       opened = { t: 'open', writer: w }
       unsubscribe = deps.onChange(() => {
+        directory = undefined
         retireTimer ??= setTimeout(() => {
           retireTimer = undefined
           retireEnded(w)
@@ -168,6 +202,7 @@ export const messagingDesk = (deps: DeskDeps) => {
 
   const close = () => {
     unsubscribe()
+    directory = undefined
     clearTimeout(retireTimer)
     retireTimer = undefined
     if (opened.t === 'open') opened.writer.close()
@@ -193,42 +228,38 @@ export const messagingDesk = (deps: DeskDeps) => {
     return { by: id, w }
   }
 
-  const cards = () => deps.cards()
-
   /** A worker key, `user` or `x:<cap>` as a reader names it now; never stored. */
-  const partyOf = (w: string, all = cards()): Party => {
+  const partyOf = (w: string): Party => {
     if (w === USER) return { w, name: userName(deps.readConfig()), onDuty: true, live: true }
     if (w.startsWith('x:')) return { w, name: w, onDuty: true, live: true }
-    const card = all.find((c) => workerKeyOf(c) === w && !c.continuedBy)
+    const card = workers().byWorker.get(w)
     return { w, name: card?.callsign ?? w, onDuty: card?.onDuty ?? false, live: card?.live ?? false }
   }
 
   /**
    * `@CALLSIGN`, `@user` or a worker key as the worker it names. A callsign names its one holder on duty, else the one
-   * worker that ever held it, on duty or not; several holders and none on duty is the only ambiguity.
+   * worker that ever held it, on duty or not.
    */
   const workerNamed = (word: string): Answer<string> => {
     const name = word.replace(/^@/, '')
     if (name === USER) return USER
     if (SESSION_ID.test(name)) return name
-    const holders = holdersOf(cards(), name)
-    const onDuty = holders.filter((c) => c.onDuty)
-    if (onDuty.length === 1) return workerKeyOf(onDuty[0])
-    const keys = [...new Set(holders.map(workerKeyOf))]
-    if (keys.length === 1 && !onDuty.length) return keys[0]
+    const holders = holdersOf(workers().cards, name)
+    const holder = holderOf(holders)
+    if (holder) return workerKeyOf(holder)
     if (!holders.length) return apiError('not_found', `No worker has held ${name.toUpperCase()}: \`tower agents --all\` lists the workers on duty`)
     const listed = holders.map((c) => `@${workerKeyOf(c)} (${c.onDuty ? 'on duty' : 'off duty'}, ${c.status})`).join(', ')
-    return apiError('refused', `${name.toUpperCase()} names several workers${onDuty.length ? ' on duty' : ''}: ${listed}. Name the one you mean by its worker key, as listed, in place of the callsign`)
+    return apiError('refused', `${name.toUpperCase()} names several workers${holders.some((c) => c.onDuty) ? ' on duty' : ''}: ${listed}. Name the one you mean by its worker key, as listed, in place of the callsign`)
   }
 
   /** A home or follow target as a person names it (`Names`), read now. */
-  const nameOf = (state: State, key: string, all: Card[]): string => {
+  const nameOf = (state: State, key: string): string => {
     const place = placeOf(key)
     switch (place.t) {
       case 'channel':
         return `#${channelsOf(state).find((c) => c.n === place.channel)!.name}`
       case 'inbox':
-        return `@${partyOf(place.owner, all).name}`
+        return `@${partyOf(place.owner).name}`
       case 'thread':
         return `thread ${messageLabel(place.root)}`
       case 'doc':
@@ -241,8 +272,7 @@ export const messagingDesk = (deps: DeskDeps) => {
   }
 
   const namesOf = (state: State, keys: string[]): Names => {
-    const all = cards()
-    return Object.fromEntries([...new Set(keys)].map((key) => [key, nameOf(state, key, all)]))
+    return Object.fromEntries([...new Set(keys)].map((key) => [key, nameOf(state, key)]))
   }
 
   /** The follow targets among a message's reasons for reaching someone: `follow <key>`. */
@@ -275,8 +305,7 @@ export const messagingDesk = (deps: DeskDeps) => {
     }
     if (word.startsWith('/') || word.startsWith('~')) {
       const file = absolutePath(word, os.homedir())
-      const inDir = path.join(realPath(path.dirname(file)), path.basename(file))
-      return documentHome(file, inDir, realPath(file), checkouts())
+      return homeOfFile(file, checkouts())
     }
     return word
   }
@@ -317,36 +346,65 @@ export const messagingDesk = (deps: DeskDeps) => {
       : apiError(why.code, `@${word} is a mention, and ${why.message}, ${asText}`)
   }
 
-  /**
-   * The workers a message by `author` addresses (`addresseesOf`): those `to` names and those its text mentions
-   * (`mentionsIn`). A mention resolves as `to` does; one that names no worker, or several, refuses the send.
-   */
-  const addressed = (author: string, to: string[] | undefined, text: string): Answer<string[] | undefined> => {
+  const mentionNamed = (word: string) => {
+    if (SESSION_ID.test(word)) {
+      const refusal = notWorker(world, word)
+      if (refusal) return refusalOf(refusal)
+    }
+    return workerNamed(word)
+  }
+
+  const resolveAddresses = (author: string, to: string[] | undefined, words: string[]) => {
     const ws: string[] = []
     for (const word of to ?? []) {
       const w = workerNamed(word)
       if (isError(w)) return w
       ws.push(w)
     }
-    for (const word of mentionsIn(text)) {
-      const w = workerNamed(word)
-      if (isError(w)) return mentionRefused(word, w)
-      ws.push(w)
+    const mentions: { word: string; w: string }[] = []
+    const unknown: { word: string; error: ApiError }[] = []
+    for (const word of words) {
+      const w = mentionNamed(word)
+      if (isError(w)) unknown.push({ word, error: mentionRefused(word, w) })
+      else {
+        mentions.push({ word, w })
+        ws.push(w)
+      }
     }
-    return addresseesOf(author, ws)
+    return { to: addresseesOf(author, ws), mentions, unknown }
+  }
+
+  const sendAddresses = (author: string, to: string[] | undefined, text: string): Answer<string[] | undefined> => {
+    const result = resolveAddresses(author, to, mentionsIn(text))
+    return isError(result) ? result : result.unknown[0]?.error ?? result.to
+  }
+
+  const postAt = (home: string, at: string, draft: Omit<Draft<PostFact>, 'home' | 't'>): Draft<PostFact> => {
+    const file = at.startsWith('doc:') && (home.startsWith('/') || home.startsWith('~')) ? home : undefined
+    const post: Draft<PostFact> = { t: 'post', ...draft, home: at, ...(file && { file }) }
+    return draft.w === USER && isWorkerInbox(at) && !home.startsWith('inbox:') ? userDirect(post) : post
+  }
+
+  const temporaryFiles = (fact: Fact) => {
+    if (fact.t !== 'post' && fact.t !== 'reply') return []
+    const words = new Set(pathsIn(fact.text))
+    if (fact.t === 'post' && fact.file) words.add(fact.file)
+    if (!words.size) return []
+    const author = workers().byWorker.get(fact.w)
+    return author?.worktree ? worktreeOnly(words, author, checkouts()) : []
   }
 
   const messageAnswer = (got: Answer<{ fact: Fact; state: State; then?: Fact }>) => {
     if (isError(got)) return got
-    const all = cards()
+    const files = temporaryFiles(got.fact)
     const followed = got.then?.t === 'follow' ? { followed: got.then.on } : {}
-    return { t: 'written' as const, n: got.fact.n, reached: got.state.msgs.get(got.fact.n)!.reached.map((w) => partyOf(w, all)), ...followed }
+    return { t: 'written' as const, n: got.fact.n, reached: [...got.state.msgs.get(got.fact.n)!.reach.keys()].map(partyOf), ...followed, ...(files.length && { worktreeOnly: files }) }
   }
   const factAnswer = (got: Answer<{ fact: Fact; state: State }>) => (isError(got) ? got : { t: 'written' as const, n: got.fact.n })
   const followAnswer = (got: Answer<{ fact: Fact; state: State }>) => {
     if (isError(got)) return got
     const { n, on } = got.fact as FollowFact | UnfollowFact
-    return { t: 'written' as const, n, on, name: nameOf(got.state, on, cards()) }
+    return { t: 'written' as const, n, on, name: nameOf(got.state, on) }
   }
 
   const verbs = {
@@ -361,11 +419,9 @@ export const messagingDesk = (deps: DeskDeps) => {
           (state, a) => {
             const at = homeNamed(state, home)
             if (isError(at)) return at
-            const ws = addressed(a.w, to, carried.text)
+            const ws = sendAddresses(a.w, to, carried.text)
             if (isError(ws)) return ws
-            const file = at.startsWith('doc:') && (home.startsWith('/') || home.startsWith('~')) ? home : undefined
-            const post: Draft<PostFact> = { t: 'post', ...a, home: at, ...carried, ...(ws && { to: ws }), ...(file && { file }), ...viaOf(caller) }
-            return a.w === USER && isWorkerInbox(at) && !home.startsWith('inbox:') ? userDirect(post) : post
+            return postAt(home, at, { ...a, ...carried, ...(ws && { to: ws }), ...viaOf(caller) })
           },
           (fact, state) => (fact.t === 'post' ? authorFollow(state, fact) : undefined),
         ),
@@ -375,7 +431,7 @@ export const messagingDesk = (deps: DeskDeps) => {
         await written(
           caller,
           (_, a) => {
-            const ws = addressed(a.w, to, carried.text)
+            const ws = sendAddresses(a.w, to, carried.text)
             return isError(ws) ? ws : { t: 'reply', ...a, re, ...carried, ...(ws && { to: ws }), ...viaOf(caller) }
           },
           (fact, state) => (fact.t === 'reply' ? authorFollow(state, fact) : undefined),
@@ -387,6 +443,10 @@ export const messagingDesk = (deps: DeskDeps) => {
     'messaging/label': async ({ m, word, ref }: RouteInput['messaging/label'], caller: Caller) =>
       factAnswer(await written(caller, (_, a) => ({ t: 'label', ...a, m, word, ...(ref && { ref }) }))),
     'messaging/unlabel': async ({ m, word }: RouteInput['messaging/unlabel'], caller: Caller) => factAnswer(await written(caller, (_, a) => ({ t: 'unlabel', ...a, m, word }))),
+    'messaging/set-cooldown': async ({ seconds }: RouteInput['messaging/set-cooldown'], caller: Caller) => {
+      if (caller.t !== 'worker') return apiError('refused', 'Only a worker can set its own mail cooldown')
+      return factAnswer(await written(caller, (_, a) => ({ t: 'cooldown', ...a, seconds })))
+    },
     'messaging/follow': async ({ on }: RouteInput['messaging/follow'], caller: Caller) =>
       followAnswer(
         await written(caller, (state, a) => {
@@ -408,9 +468,9 @@ export const messagingDesk = (deps: DeskDeps) => {
       if (isError(open)) return open
       const w = workerNamed(worker)
       if (isError(w)) return w
-      const all = cards()
-      const head = all.find((c) => c.lineage.some((s) => s.id === w))
-      const card = head && all.find((c) => workerKeyOf(c) === workerKeyOf(head) && !c.continuedBy)
+      const { cards, byWorker } = workers()
+      const head = cards.find((c) => c.lineage.some((s) => s.id === w))
+      const card = head && byWorker.get(workerKeyOf(head))
       if (!card) return apiError('not_found', `${worker} names no session the tower holds: \`tower agents --all\` lists the workers`)
       if (card.live)
         return apiError(
@@ -432,27 +492,71 @@ export const messagingDesk = (deps: DeskDeps) => {
   }
 
   const viewsOf = (state: State, ns: number[]): MessageView[] => {
-    const all = cards()
+    const read = messageReader(dir, state)
     return ns.map((n) => {
-      const { root, home, w, month, offset } = state.msgs.get(n)!
-      const fact = lineAt(dir, month, offset) as Message
-      const reactions = [...(state.reactions.get(n) ?? [])].filter(([, ws]) => ws.size).map(([emoji, ws]) => ({ emoji, by: [...ws].map((x) => partyOf(x, all)) }))
-      const labels = [...(state.labels.get(n) ?? [])].map(([word, l]) => ({ word, ...(l.ref && { ref: l.ref }), by: partyOf(l.w, all), at: l.at }))
-      return { ...fact, root, home, author: partyOf(w, all), ...(fact.to && { addressed: fact.to.map((x) => partyOf(x, all)) }), ...(reactions.length && { reactions }), ...(labels.length && { labels }) }
+      const { root, home, w } = state.msgs.get(n)!
+      const fact = read(n)
+      const reactions = [...(state.reactions.get(n) ?? [])].filter(([, ws]) => ws.size).map(([emoji, ws]) => ({ emoji, by: [...ws].map(partyOf) }))
+      const labels = [...(state.labels.get(n) ?? [])].map(([word, l]) => ({ word, ...(l.ref && { ref: l.ref }), by: partyOf(l.w), at: l.at }))
+      return { ...fact, root, home, author: partyOf(w), ...(fact.to && { addressed: fact.to.map(partyOf) }), ...(reactions.length && { reactions }), ...(labels.length && { labels }) }
     })
   }
 
+  const documents = (state: State) => documentReader(state, checkouts, () => workers().cards)
+
+  const pageViews = (state: State, ns: number[]) => {
+    const read = documents(state)
+    const views = viewsOf(state, ns)
+    for (const view of views) {
+      for (const word of new Set(pathsIn(view.text))) {
+        const cwd = word.startsWith('.') ? deps.session(view.by)?.header.cwd : undefined
+        const info = read(pathInMessage(word, cwd))
+        if (!info) continue
+        // An implicit hidden folder can also be prose such as .js/.ts.
+        if (/^\.[\w-]/.test(word) && info.location.t === 'gone' && !info.count) continue
+        ;(view.documents ??= []).push({ word, ...info })
+      }
+    }
+    return views
+  }
+
   const reachOf = (state: State, m: number) => {
-    const all = cards()
     const { reached, pending: still } = reach(state, m)
     const pendingOf = (w: string) => {
-      const held = heldOf(m, all.find((c) => workerKeyOf(c) === w && !c.continuedBy), deps.session)
-      return { ...partyOf(w, all), ...(held && { held }) }
+      const held = heldOf(m, workers().byWorker.get(w), deps.session)
+      return { ...partyOf(w), ...(held && { held }) }
     }
-    return { reached: reached.map((w) => partyOf(w, all)), pending: still.map(pendingOf) }
+    return { reached: reached.map(partyOf), pending: still.map(pendingOf) }
   }
 
   const reads = {
+    'messaging/reach': async ({ home, to, mentions: words }: { home: string; to?: string; mentions?: string }, caller: Caller) => {
+      const actor = await actorOf(caller)
+      if (isError(actor)) return actor
+      const open = writer()
+      if (isError(open)) return open
+      const state = open.state()
+      const at = targetNamed(state, home)
+      if (isError(at)) return at
+      const resolved = resolveAddresses(actor.w, to?.split(','), [...new Set(words?.split(','))])
+      if (isError(resolved)) return resolved
+      const draft = { ...actor, text: '', ...(resolved.to && { to: resolved.to }) }
+      const place = placeOf(at)
+      const message: Message = {
+        ...(place.t === 'thread' ? { t: 'reply' as const, re: place.root, ...draft } : postAt(home, at, draft)),
+        n: state.last + 1, at: new Date().toISOString(),
+      }
+      const refusal = check(state, message, world)
+      if (refusal) return refusalOf(refusal)
+      const reached = [...recipientsOf(state, message)].map(([w, reasons]) => ({ ...partyOf(w), reasons }))
+      const mentions = resolved.mentions.map(({ word, w }) => ({ word, worker: partyOf(w) }))
+      const suggestions = resolved.unknown.length ? suggestionNames(workers().cards) : []
+      const unknown = resolved.unknown.map(({ word, error }) => {
+        const closest = error.code === 'not_found' ? nearest(word, suggestions) : undefined
+        return { word, message: error.message, ...(closest && { closest }) }
+      })
+      return { reached, mentions, unknown, names: namesOf(state, reached.flatMap((p) => followedIn(p.reasons))) }
+    },
     'messaging/pending': async ({ worker }: { worker?: string }, caller: Caller) => {
       const r = await readingFor(caller, worker)
       if (isError(r)) return r
@@ -460,11 +564,111 @@ export const messagingDesk = (deps: DeskDeps) => {
       const views = viewsOf(r.state, items.map((i) => i.m))
       return { worker: partyOf(r.w), messages: views.map((v, i) => ({ ...v, reasons: items[i].reasons })), names: namesOf(r.state, [...views.map((v) => v.home), ...items.flatMap((i) => followedIn(i.reasons))]) }
     },
+    'messaging/activity': async (q: { worker?: string; with?: string; thread?: string; since?: number; until?: number; before?: number; after?: number; limit: number }, caller: Caller) => {
+      const writerNow = writer()
+      if (isError(writerNow)) return writerNow
+      const state = writerNow.state()
+      let ids: number[]
+      if (q.thread !== undefined) {
+        if (q.worker || q.with) return apiError('invalid', 'Choose a thread alone or a worker.')
+        const msg = state.msgs.get(Number(q.thread.replace(/^m/, '')))
+        if (!msg) return apiError('not_found', 'Choose an existing message number.')
+        ids = state.threads.get(msg.root)!
+      } else {
+        const r = await readingFor(caller, q.worker)
+        if (isError(r)) return r
+        if (q.with) {
+          const peer = workerNamed(q.with)
+          if (isError(peer)) return peer
+          if (peer === r.w) return apiError('invalid', 'Choose two different participants.')
+          ids = pairOf(state, r.w, peer, { after: 0, limit: Infinity })
+        } else {
+          ids = state.involved.get(r.w) ?? []
+        }
+      }
+      const within = ids.filter((n) => {
+        const { at } = state.msgs.get(n)!
+        return (q.since === undefined || at >= q.since) && (q.until === undefined || at < q.until)
+      })
+      const messages = pageViews(state, paged(within, pageOf(q))).map((m) => ({
+        ...m, reached: [...state.msgs.get(m.n)!.reach.keys()].map((w) => {
+          const at = clearedAt(state, m.n, w)
+          return { ...partyOf(w), ...(at !== undefined && { clearedAt: at }) }
+        }), threadSize: state.threads.get(m.root)!.length,
+      }))
+      return { messages, names: namesOf(state, messages.map((m) => m.home)) }
+    },
     'messaging/sent': async ({ worker, ...page }: { worker?: string; before?: number; after?: number; limit: number }, caller: Caller) => {
       const r = await readingFor(caller, worker)
       if (isError(r)) return r
       const views = viewsOf(r.state, sent(r.state, r.w, pageOf(page)))
       return { worker: partyOf(r.w), messages: views.map((v) => ({ ...v, reach: reachOf(r.state, v.n) })), names: namesOf(r.state, views.map((v) => v.home)) }
+    },
+    'messaging/participants': ({ name }: { name: string }) => {
+      const w = writer()
+      if (isError(w)) return w
+      return documentParticipants(name, w.state(), checkouts(), workers().byWorker, deps.session, partyOf)
+        ?? apiError('invalid', 'Name a document by absolute path, doc: or path: home, or doc-copy: key.')
+    },
+    'messaging/documents': ({ names }: { names: string }) => {
+      const w = writer()
+      if (isError(w)) return w
+      const read = documents(w.state())
+      return { documents: Object.fromEntries([...new Set(names.split('\n'))].flatMap((name) => {
+        const info = read(name)
+        return info ? [[name, info]] : []
+      })) }
+    },
+    'messaging/locations': ({ ids }: { ids: string }) => {
+      const w = writer()
+      if (isError(w)) return w
+      const { msgs } = w.state()
+      const locations = ids.split(',').map(Number).flatMap((n) => {
+        const msg = msgs.get(n)
+        if (!msg) return []
+        const root = msgs.get(msg.root)!
+        const place = placeOf(root.home)
+        const peers = place.t === 'inbox' ? peersOf(root, place.owner) : []
+        return [{ n, root: msg.root, home: root.home, author: root.w, peers }]
+      })
+      return { locations }
+    },
+    'messaging/threads': (query: { q?: string; with?: string; home?: string; limit: number }) => {
+      const w = writer()
+      if (isError(w)) return w
+      const state = w.state()
+      const home = query.home && homeNamed(state, query.home)
+      if (isError(home)) return home
+      const participant = query.with && workerNamed(query.with)
+      if (isError(participant)) return participant
+      const q = query.q?.trim().toLowerCase() ?? ''
+      const candidates = recentThreads(state, home, q)
+      const read = messageReader(dir, state)
+      const threads = []
+      let total = 0
+      for (const candidate of candidates) {
+        const { root, home, ns, at } = candidate
+        const messages = ns.map(read)
+        if (q && !candidate.numbered && !messages.some((m) => m.text.toLowerCase().includes(q))) continue
+        const participants = new Set<string>()
+        for (const m of messages) {
+          participants.add(m.w)
+          for (const to of m.to ?? []) participants.add(to)
+        }
+        const place = placeOf(home)
+        if (place.t === 'inbox') participants.add(place.owner)
+        if (participant && !participants.has(participant)) continue
+        total++
+        if (threads.length < query.limit) {
+          const firstLine = messages[0].text.split(/\r?\n/, 1)[0]
+          threads.push({ root, home, firstLine, participants: [...participants].map(partyOf), size: ns.length, lastAt: new Date(at).toISOString() })
+        }
+        if (!q && !participant && threads.length === query.limit) {
+          total = candidates.length
+          break
+        }
+      }
+      return { threads, total, names: namesOf(state, threads.map((t) => t.home)) }
     },
     'messaging/thread/<m>': async (m: string, page: { before?: number; after?: number; limit: number }, caller: Caller) => {
       const w = writer()
@@ -481,7 +685,7 @@ export const messagingDesk = (deps: DeskDeps) => {
         ? [partyOf(place.owner), partyOf(peers[0]!)].sort((a, b) => rank(a.w) - rank(b.w) || a.name.localeCompare(b.name))
           .map(({ w, name }) => w === reader ? 'you' : name).join(' and ')
         : undefined
-      return { direct, m: n, root: msg.root, home: msg.home, reach: reachOf(state, n), messages: viewsOf(state, thread(state, msg.root, pageOf(page))), names: namesOf(state, [msg.home]) }
+      return { direct, m: n, root: msg.root, home: msg.home, reach: reachOf(state, n), messages: pageViews(state, thread(state, msg.root, pageOf(page))), names: namesOf(state, [msg.home]) }
     },
     'messaging/history': async ({ home, ...page }: { home: string; before?: number; after?: number; limit: number }, caller: Caller) => {
       if (home.startsWith('@')) {
@@ -490,18 +694,18 @@ export const messagingDesk = (deps: DeskDeps) => {
         const other = workerNamed(home)
         if (isError(other)) return other
         if (other !== r.w) {
-          const views = viewsOf(r.state, pairOf(r.state, r.w, other, pageOf(page)))
+          const views = pageViews(r.state, pairOf(r.state, r.w, other, pageOf(page)))
           return { home, with: partyOf(other), messages: views, names: namesOf(r.state, views.map((v) => v.home)) }
         }
         const own = inboxHome(r.w)
-        return { home: own, messages: viewsOf(r.state, history(r.state, own, pageOf(page))), names: namesOf(r.state, [own]) }
+        return { home: own, messages: pageViews(r.state, history(r.state, own, pageOf(page))), names: namesOf(r.state, [own]) }
       }
       const w = writer()
       if (isError(w)) return w
       const state = w.state()
       const at = homeNamed(state, home)
       if (isError(at)) return at
-      return { home: at, messages: viewsOf(state, history(state, at, pageOf(page))), names: namesOf(state, [at]) }
+      return { home: at, messages: pageViews(state, history(state, at, pageOf(page))), names: namesOf(state, [at]) }
     },
     'messaging/facts': ({ after, limit, home }: { after: number; limit: number; home?: string }) => {
       const w = writer()
@@ -511,6 +715,11 @@ export const messagingDesk = (deps: DeskDeps) => {
       const through = facts.at(-1)?.n ?? after
       const lines = facts.map((f) => enriched(state, f))
       return { facts: home === undefined ? lines : lines.filter((f) => atHome(f, home)), through, last: state.last }
+    },
+    'messaging/cooldown': async (caller: Caller) => {
+      if (caller.t !== 'worker') return apiError('refused', 'Call as a worker to read its mail cooldown')
+      const r = await readingFor(caller, undefined)
+      return isError(r) ? r : cooldownOf(r.state, r.w, deps.readConfig().messaging)
     },
     'messaging/follows': async ({ worker }: { worker?: string }, caller: Caller) => {
       const r = await readingFor(caller, worker)
@@ -524,8 +733,7 @@ export const messagingDesk = (deps: DeskDeps) => {
       const state = w.state()
       const at = targetNamed(state, on)
       if (isError(at)) return at
-      const all = cards()
-      return { on: at, followers: followers(state, at).map((x) => partyOf(x, all)), names: namesOf(state, [at]) }
+      return { on: at, followers: followers(state, at).map(partyOf), names: namesOf(state, [at]) }
     },
     'messaging/channels': () => {
       const w = writer()
@@ -535,10 +743,11 @@ export const messagingDesk = (deps: DeskDeps) => {
       if (caller.t !== 'worker' || !caller.id) return apiError('refused', 'A notice is for a worker\'s session: call as one, with its `tower-session` header')
       const s = deps.session(caller.id)
       if (!s) return apiError('not_found', `No session "${caller.id}"`)
-      const card = cards().find((c) => c.id === caller.id)
-      const x = card && wakeableOf(card, deps.session)
       const held = state()
-      const notice = x && held && noticeOf(x, s.facts.outstanding, lastPending(held, x.w))
+      if (!held) return {}
+      const card = workers().cards.find((c) => c.id === caller.id)
+      const x = card && wakeableOf(card, deps.session)
+      const notice = x && noticeOf(x, s.facts.outstanding, lastPending(held, x.w))
       return notice ? { notice } : {}
     },
   }
@@ -563,7 +772,8 @@ export const messagingDesk = (deps: DeskDeps) => {
     return () => void listeners.delete(listener)
   }
 
-  return { open, close, verbs, reads, live, state, onChange }
+  const documentFile = (home: string, checkout: string | undefined) => documentCopy({ home, checkout }, checkouts(), documentHolders(workers().cards))?.file
+  return { open, close, verbs, reads, live, state, onChange, documentFile }
 }
 
 export type MessagingDesk = ReturnType<typeof messagingDesk>

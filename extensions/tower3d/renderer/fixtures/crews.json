@@ -27,6 +27,9 @@
           "palette": [
             "Meta+K"
           ],
+          "note-passage": [
+            "Alt+Meta+M"
+          ],
           "scheme": [],
           "settings": [],
           "theme": [],
@@ -575,6 +578,15 @@
                     ]
                   },
                   {
+                    "verb": "clear-and-prompt",
+                    "call": [
+                      "submit/after-clear",
+                      {
+                        "id": "20261004-090035-crew"
+                      }
+                    ]
+                  },
+                  {
                     "verb": "brief"
                   },
                   {
@@ -998,6 +1010,15 @@
                     ]
                   },
                   {
+                    "verb": "clear-and-prompt",
+                    "call": [
+                      "submit/after-clear",
+                      {
+                        "id": "20261004-090070-crew"
+                      }
+                    ]
+                  },
+                  {
                     "verb": "brief"
                   },
                   {
@@ -1314,6 +1335,15 @@
                     "verb": "prompt",
                     "call": [
                       "submit/at-prompt",
+                      {
+                        "id": "20261004-090098-crew"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "clear-and-prompt",
+                    "call": [
+                      "submit/after-clear",
                       {
                         "id": "20261004-090098-crew"
                       }
@@ -1766,6 +1796,15 @@
                     ]
                   },
                   {
+                    "verb": "clear-and-prompt",
+                    "call": [
+                      "submit/after-clear",
+                      {
+                        "id": "20261004-090014-pair"
+                      }
+                    ]
+                  },
+                  {
                     "verb": "brief"
                   },
                   {
@@ -2076,6 +2115,15 @@
                     "verb": "prompt",
                     "call": [
                       "submit/at-prompt",
+                      {
+                        "id": "20261004-090042-pair"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "clear-and-prompt",
+                    "call": [
+                      "submit/after-clear",
                       {
                         "id": "20261004-090042-pair"
                       }

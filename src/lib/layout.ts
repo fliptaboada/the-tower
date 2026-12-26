@@ -38,6 +38,7 @@ export {
   shownTabHref,
 } from '../shared/shown-tab.ts'
 export {
+  /** @provisional */ placements,
   /** @provisional */ overflowOf,
   /** @provisional */ isOnScreen,
   /** @provisional */ drawnEntry,
@@ -45,6 +46,7 @@ export {
 export {
   /** @provisional */ NO_KIT,
   runActionOn,
+  runAdded,
   /** @provisional */ runCommandWith,
 } from '../shared/run-command.ts'
 export {
@@ -64,6 +66,7 @@ export {
   /** @provisional */ placedEntries,
   /** @provisional */ RENDERER_VIEW,
   /** @provisional */ rendererLocation,
+  replacingView,
   /** @provisional */ sectionViews,
   /** @provisional */ shownOf,
   usableConfigLayout,

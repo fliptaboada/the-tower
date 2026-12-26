@@ -6,7 +6,7 @@
  */
 
 @layer tower.design {
-  :where(tower-menu, tower-menu-button, tower-combobox, tower-dialog, tower-drawer, tower-popover, tower-choice, tower-tabs, tower-listbox, tower-trigger-menu, tower-worker-card) {
+  :where(tower-menu, tower-menu-button, tower-combobox, tower-picker, tower-dialog, tower-drawer, tower-popover, tower-choice, tower-tabs, tower-listbox, tower-trigger-menu, tower-worker-card) {
     --ui-background: var(--panel);
     --ui-foreground: var(--ink);
     --ui-muted: var(--panel-2);
@@ -29,7 +29,7 @@
 }
 
 @layer tower.elements {
-  :where(tower-combobox, tower-trigger-menu) {
+  :where(tower-combobox, tower-picker, tower-trigger-menu) {
     display: block;
   }
 
@@ -42,11 +42,11 @@
     -webkit-touch-callout: none;
   }
 
-  :is(tower-menu, tower-menu-button, tower-combobox, tower-dialog, tower-drawer, tower-popover, tower-collapsible, tower-tabs, tower-trigger-menu, tower-worker-card) [data-slot][hidden]:not([hidden="until-found"]) {
+  :is(tower-menu, tower-menu-button, tower-combobox, tower-picker, tower-dialog, tower-drawer, tower-popover, tower-collapsible, tower-tabs, tower-trigger-menu, tower-worker-card) [data-slot][hidden]:not([hidden="until-found"]) {
     display: none;
   }
 
-  :is(tower-menu, tower-combobox, tower-trigger-menu) :is([data-slot="menu-content"], [data-slot="combobox-content"], [data-slot="trigger-menu-content"]) {
+  :is(tower-menu, tower-combobox, tower-picker, tower-trigger-menu) :is([data-slot="menu-content"], [data-slot="combobox-content"], [data-slot="trigger-menu-content"]) {
     box-sizing: border-box;
     min-width: 12rem;
     max-width: min(26rem, calc(100vw - 16px));
@@ -72,7 +72,7 @@
     min-width: var(--anchor-width);
   }
 
-  :is(tower-menu, tower-combobox, tower-trigger-menu) :is([data-slot="menu-item"], [data-slot="menu-checkbox-item"], [data-slot="menu-radio-item"], [data-slot="menu-content"] [data-slot="menu-trigger"], [data-slot="combobox-item"], [data-slot="trigger-menu-item"]) {
+  :is(tower-menu, tower-combobox, tower-picker, tower-trigger-menu) :is([data-slot="menu-item"], [data-slot="menu-checkbox-item"], [data-slot="menu-radio-item"], [data-slot="menu-content"] [data-slot="menu-trigger"], [data-slot="combobox-item"], [data-slot="trigger-menu-item"]) {
     display: flex;
     align-items: center;
     gap: calc(var(--ui-spacing) * 2);
@@ -95,7 +95,7 @@
       color: var(--ui-destructive);
     }
 
-    &:has(> small) {
+    &[data-slot^="menu-"]:has(> small) {
       flex-wrap: wrap;
       row-gap: 0;
     }
@@ -132,7 +132,7 @@
     display: flex;
   }
 
-  :is(tower-menu, tower-combobox) :is([data-slot="menu-item-indicator"], [data-slot="combobox-item-indicator"]) {
+  :is(tower-menu, tower-combobox, tower-picker) :is([data-slot="menu-item-indicator"], [data-slot="combobox-item-indicator"]) {
     &:not(:has(svg))::before {
       width: 1em;
       height: 1em;
@@ -146,7 +146,7 @@
     }
   }
 
-  tower-combobox [data-slot="combobox-item-indicator"] {
+  :is(tower-combobox, tower-picker) [data-slot="combobox-item-indicator"] {
     display: flex;
     margin-inline-start: auto;
   }
@@ -174,7 +174,7 @@
     color: var(--ui-muted-foreground);
   }
 
-  :where(tower-menu, tower-combobox) :is([data-slot="menu-group-label"], [data-slot="combobox-group-label"]) {
+  :where(tower-menu, tower-combobox, tower-picker) :is([data-slot="menu-group-label"], [data-slot="combobox-group-label"]) {
     padding: var(--ui-spacing) calc(var(--ui-spacing) * 1.5) calc(var(--ui-spacing) / 2);
     color: var(--ui-muted-foreground);
     font: var(--label-weight) 0.85em / 1.4 var(--display);
@@ -186,6 +186,47 @@
     height: 1px;
     margin: var(--ui-spacing) calc(-1 * var(--ui-spacing));
     background: var(--ui-border);
+  }
+
+  tower-picker {
+    min-width: 0;
+    & input {
+      box-sizing: border-box;
+      width: 100%;
+      background: transparent;
+      color: var(--ink);
+      font: inherit;
+      border: 0;
+      padding: var(--sp-xs);
+      border-radius: var(--radius-control);
+    }
+    & input:focus-visible { outline: 2px solid var(--accent); }
+    & input::placeholder { color: var(--muted); }
+    & [data-slot="combobox-content"] {
+      width: max(var(--anchor-width), 25rem);
+      max-height: min(var(--available-height), 32rem);
+      border: 0;
+      font-variant-numeric: tabular-nums;
+    }
+    & ui-combobox-item > span {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      font-weight: var(--label-weight);
+    }
+    & small { color: var(--muted); font: 400 var(--fs-xs) / 1.4 var(--ui); }
+    & span > small { display: block; overflow: hidden; text-overflow: ellipsis; }
+    & ui-combobox-item > small { display: flex; align-items: center; gap: var(--sp-xs); max-width: 45%; }
+    & ui-combobox-item > small > span:last-child { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    & code { font: 400 var(--fs-xs) var(--mono); color: var(--muted); }
+    & ui-combobox-item-indicator { color: var(--ink); }
+    & ui-combobox-item[data-selected] { background: var(--selected-fill); }
+    & ui-combobox-item[data-highlighted] small { color: var(--ink); }
+    & ui-combobox-item[value^="more:"] { color: var(--accent); }
+    & .picker-notice:not(:empty) { padding: var(--sp-s); overflow-wrap: anywhere; }
+    & > [role=status] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   }
 
   tower-combobox [data-slot="combobox-label"] {
@@ -778,20 +819,66 @@
 
   tower-worker-card .wc-runtime {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     gap: var(--sp-s);
     color: var(--muted);
     font-size: var(--fs-s);
+  }
+
+  tower-worker-card .wc-runtime > span {
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
 
   tower-worker-card .wc-runtime .icon {
     flex: none;
     width: 12px;
     height: 12px;
+    margin-top: 2px;
   }
 
   tower-worker-card .wc-ended {
     font-variant-numeric: tabular-nums;
+  }
+
+  .worker-face {
+    display: grid;
+    place-items: center;
+    position: relative;
+    box-sizing: border-box;
+    width: 36px;
+    height: 36px;
+    padding: 4px;
+    border: 0;
+    border-radius: 50%;
+    background: var(--panel-2) content-box;
+    color: var(--muted);
+  }
+
+  .worker-face .icon { width: 16px; height: 16px; }
+
+  .worker-face .lamp {
+    position: absolute;
+    right: -2px;
+    bottom: -2px;
+    width: 10px;
+    height: 10px;
+    box-shadow: 0 0 0 2px var(--panel);
+  }
+
+  .worker-face.ring::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    padding: 2px;
+    border-radius: inherit;
+    --end: calc(clamp(0, var(--ctx), 100) * 3.3deg);
+    background: conic-gradient(from 150deg, var(--ink) 0 var(--end), var(--line) 0 330deg, transparent 0);
+    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  }
+
+  .worker-face.ring.over::before {
+    background: conic-gradient(from 150deg, var(--ink) 0 calc(var(--budget) * 3.3deg), var(--broken-text) 0 var(--end), var(--line) 0 330deg, transparent 0);
   }
 
   tower-worker-card .wc-ctx {
@@ -804,6 +891,7 @@
   }
 
   tower-worker-card .wc-meter {
+    flex: none;
     width: 48px;
     height: 4px;
     border-radius: 2px;
@@ -814,7 +902,7 @@
   tower-worker-card .wc-meter i {
     display: block;
     height: 100%;
-    background: var(--muted);
+    background: linear-gradient(to right, var(--muted) var(--limit, 100%), var(--broken-text) 0);
   }
 
   tower-worker-card :is(.wc-note, .wc-none) {
@@ -1259,4 +1347,63 @@
   /* The tally's ring is the rail's ground, or the wall under a rail that has none (a transparent sidebar's). */
   tower-rail .rail-tally { position: absolute; top: -5px; right: -7px; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; border-radius: var(--radius-pill); background: var(--panel-2); color: var(--ink); box-shadow: 0 0 0 2px var(--rail-surface), 0 0 0 2px var(--wall); font: 700 var(--fs-xs)/16px var(--ui); text-align: center; font-variant-numeric: tabular-nums; }
   tower-rail .rail-tally.loud { background: var(--needs); color: var(--on-needs); }
+}
+
+@layer tower.elements {
+  tower-dialog.image-preview {
+    & [data-slot="dialog-content"] { width: calc(100vw - 2 * var(--gutter)); height: calc(100dvh - 2 * var(--gutter)); }
+    & [data-slot="dialog-title"] { text-transform: none; letter-spacing: normal; }
+    & [data-tower-dialog="body"] { padding: 0; overflow: hidden; }
+    & tower-zoom { flex: 1; min-height: 0; --zoom-padding: var(--sp-l); }
+    & tower-zoom img { display: block; max-width: none; }
+  }
+
+  tower-composer [data-preview-src] {
+    display: flex; align-items: center; align-self: stretch; gap: inherit; min-width: 0;
+    background: none; padding: 0; border: none; color: inherit; font: inherit; text-align: start; cursor: zoom-in;
+  }
+  tower-composer [data-preview-src]:hover { background: var(--hover); }
+  tower-composer [data-preview-src]:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+  tower-composer {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--sp-xs);
+    padding: var(--sp-m);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-card);
+    color: var(--muted);
+    font: var(--fs-s)/1.4 var(--ui);
+  }
+  tower-composer:focus-within { border-color: var(--accent); }
+  tower-composer.dropping { border-color: var(--accent); border-style: dashed; }
+  tower-composer > [slot="head"] { overflow-wrap: anywhere; }
+  tower-composer > [slot="items"] { display: flex; flex-wrap: wrap; gap: var(--sp-s); max-height: 25vh; overflow: auto; }
+  tower-composer > [slot]:empty, tower-composer > .composer-foot > [slot="hint"]:empty { display: none; }
+  tower-composer .composer-text {
+    display: block;
+    width: 100%;
+    min-height: 3lh;
+    max-height: 40vh;
+    resize: none;
+    padding: 0;
+    border: 0;
+    outline: none;
+    background: none;
+    color: var(--ink);
+    font: var(--fs-l)/1.5 var(--ui);
+    field-sizing: content;
+  }
+  tower-composer .composer-text::placeholder { color: var(--faint); }
+  tower-composer .composer-foot { display: flex; align-items: center; gap: var(--sp-m); }
+  tower-composer .composer-foot > button { flex: none; min-height: 28px; }
+  tower-composer .composer-foot > [slot="hint"] { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  tower-composer .composer-foot > .composer-key { font: inherit; color: inherit; padding: 0; border: 0; background: none; cursor: pointer; }
+  tower-composer .composer-foot > .composer-key:hover { color: var(--ink); text-decoration: underline; }
+  tower-composer .composer-foot > .primary { margin-left: auto; padding: 0 var(--sp-l); font: 700 var(--fs-m)/1 var(--ui); cursor: pointer; }
+  tower-composer .composer-foot > .primary:disabled, tower-composer .composer-foot > .primary[aria-disabled='true'] { opacity: .5; cursor: default; }
+  tower-composer .composer-foot > .composer-held { flex: 0 1 auto; min-width: 0; max-width: 40%; color: var(--broken-text); overflow-wrap: break-word; }
+  @media (pointer: coarse), (max-width: 600px) {
+    tower-composer .composer-foot > button, tower-composer > [slot="items"] button { min-height: 44px; min-width: 44px; }
+  }
 }

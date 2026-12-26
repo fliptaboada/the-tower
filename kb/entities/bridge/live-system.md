@@ -4,8 +4,8 @@
   "name": "Live system",
   "summary": "watchSystem: every session log folded and tailed, every stream an extension folds kept current, every collection's items and review threads (the policies extension's runs and approvals among the streams), the host's live set, the terms daemon's shells, the jobs log and the jobs daemon's jobs, leftover processes, the peer names of running Claudes and every project dir's git, read as it changes, with an onChange for renderers.",
   "in": "bridge",
-  "reviewed": "2026-12-21",
-  "refs": ["hub/src/system.ts#watchSystem", "hub/src/collections.ts#scanCollections", "hub/src/tail.ts#tailLog", "hub/src/tail.ts#factEvents", "hub/src/bridge/facts.ts#stepAfter", "hub/src/checkpoints.ts#foldLog", "hub/src/machine.ts#hostLive", "hub/src/machine.ts#scanProcesses", "hub/src/machine.ts#resourcesIn", "hub/src/machine.ts#peersIn", "hub/src/logged.ts#serially", "hub/src/tower/stores.ts#storesOf", "hub/src/system.ts#foldOn", "hub/src/bridge/streams.ts#streamFacts", "hub/src/worktrees.ts#readRepo", "hub/src/logged.ts", "hub/src/repo-reader.ts", "hub/src/repo-watch.ts#watchRepos", "hub/src/subscribe.ts#subscribe", "hub/src/logged.ts#exitUnwatched", "hub/src/bridge/repo-changes.ts#staleOf", "hub/src/bridge/repo-changes.ts#settleHandlers", "hub/src/worktrees.ts#rereadRepo", "hub/src/bridge/worktrees.ts#readsSince", "hub/src/worktrees.ts#rereadRefs", "hub/src/worktrees.ts#rereadCheckouts", "hub/src/git.ts#ahead", "hub/src/bridge/worktrees.ts#projectRefs", "hub/src/bridge/worktrees.ts#projectReading", "hub/src/private-index.ts#privateIndex", "hub/src/private-index.ts#copyIndex", "hub/src/private-index.ts#sweepIndexes"],
+  "reviewed": "2026-12-25",
+  "refs": ["hub/src/system.ts#watchSystem", "hub/src/replay.ts#replayArchives", "hub/src/replay-worker.ts", "hub/src/collections.ts#scanCollections", "hub/src/tail.ts#tailLog", "hub/src/tail.ts#factEvents", "hub/src/bridge/facts.ts#stepAfter", "hub/src/checkpoints.ts#foldLog", "hub/src/machine.ts#hostLive", "hub/src/machine.ts#scanProcesses", "hub/src/machine.ts#resourcesIn", "hub/src/machine.ts#peersIn", "hub/src/logged.ts#serially", "hub/src/tower/stores.ts#storesOf", "hub/src/system.ts#foldOn", "hub/src/bridge/streams.ts#streamFacts", "hub/src/worktrees.ts#readRepo", "hub/src/logged.ts", "hub/src/repo-reader.ts", "hub/src/repo-watch.ts#watchRepos", "hub/src/subscribe.ts#subscribe", "hub/src/logged.ts#exitUnwatched", "hub/src/bridge/repo-changes.ts#staleOf", "hub/src/bridge/repo-changes.ts#settleHandlers", "hub/src/worktrees.ts#rereadRepo", "hub/src/bridge/worktrees.ts#readsSince", "hub/src/worktrees.ts#rereadRefs", "hub/src/worktrees.ts#rereadCheckouts", "hub/src/git.ts#ahead", "hub/src/bridge/worktrees.ts#projectRefs", "hub/src/bridge/worktrees.ts#projectReading", "hub/src/private-index.ts#privateIndex", "hub/src/private-index.ts#copyIndex", "hub/src/private-index.ts#sweepIndexes"],
   "links": [
     { "to": "system-root", "verb": "reads", "carries": "every sessions/*.jsonl, folded from its checkpoint, then tailed while the session runs; collections/ rescanned on any change" },
     { "to": "system-root", "verb": "reads", "carries": "streams/*/<folder>/YYYY-MM.jsonl, each stream an extension folds stepped on once a write settles" },
@@ -25,15 +25,25 @@
 ---
 `src/system.ts`, with its machine edges in `src/machine.ts`.
 
+**Startup.** Only gzip archives are immutable, so [`replayArchives`](ref:hub/src/replay.ts#replayArchives) can read
+them before subscribing. It takes the facts of complete [[fold-checkpoints]] directly. When cold archives of at
+most 64 MiB each total at least 128 MiB expanded, up to three [threads](ref:hub/src/replay-worker.ts) fold them
+through the same reader, write their checkpoints and send their sessions back. The thresholds amortize thread
+startup and keep the biggest whole-file inflates from overlapping. Threads share no queue and exit at the end
+of their batches. The system waits for every exit, then subscribes and scans again, in directory order. That
+scan picks up every plain log, newly arrived file and archive a failed thread left unfinished. Its temporary
+map of sessions by archive path is then cleared. A damaged archive that cannot be read leaves its own session
+broken from the start ([[broken-logs]]).
+
 **Logs.** Each log is folded from its checkpoint ([`foldLog`](ref:hub/src/checkpoints.ts#foldLog),
 [[fold-checkpoints]]) and a running session's tail goes on from where the fold stopped; a session that exited, was let
 go ([[let-go]]) or broke ([[broken-logs]]) is not tailed. A watch of the sessions directory
-([`subscribe`](ref:hub/src/subscribe.ts#subscribe)), started before the first scan for logs, picks up a new log, an
+([`subscribe`](ref:hub/src/subscribe.ts#subscribe)), started before tracking logs, picks up a new log, an
 archived one, and an exited one that grew (a `tower.letGo`, folded again): each log among a batch's changed files is
 refolded if its size moved, and every log when FSEvents can't say what changed. Logs are read through
 [`factEvents`](ref:hub/src/tail.ts#factEvents), a filter that tells from a line's bytes what the fold ignores: output
 once the session has started (output holds a fact only while it is `booting` or `blocked`, but for the escapes Codex
-writes as its state changes, which say a turn failed or a dialog opened or closed, [[codex]]) and a `PostToolUse` past its name. It folds the session's state over what it keeps, seeded with the state the read starts at, so a fold
+writes as its state changes, which say a turn failed or a dialog opened or closed, [[codex]]) and a `PostToolUse` past its name. It folds the session's state over what it keeps, seeded with the session state and any partial Codex state escape at the read offset, so a fold
 resumed from a checkpoint skips exactly what one from the start skips; an event it can't follow, or a line that isn't
 JSON, is kept for the fold to break on.
 
@@ -73,8 +83,8 @@ the fold can't read keeps the last read, and the tower's log says why ([[jobs]])
 `running()` (leftover processes) and `peers()` (the peer names of sessions' Claudes, [[agent-directory]]), both from one
 `ps` scan, are read every 5 s, and `repos()` as git changes, only while someone [`observe`s](ref:hub/src/system.ts#watchSystem);
 the first observer after none waits for a fresh read. A board client of the tower observes while it holds the board, a
-reap or a Tidy for its request ([`openBoardStream`](ref:hub/src/tower/publisher.ts#openBoardStream)); with no renderer open, the
-tower runs no `ps`, `lsof` or git, and watches no repo.
+worker directory read, reap or Tidy for its request ([`openBoardStream`](ref:hub/src/tower/publisher.ts#openBoardStream),
+[`observedBoard`](ref:hub/src/tower/publisher.ts#observedBoard)). With no observer the tower runs no `ps`, `lsof` or git, and watches no repo.
 
 `repos()` is every project dir's git ([`watchRepos`](ref:hub/src/repo-watch.ts#watchRepos)), read on a worker thread
 ([`repo-reader.ts`](ref:hub/src/repo-reader.ts)) so its spawns never hold the tower's event loop: worktrees, kept

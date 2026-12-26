@@ -3,6 +3,43 @@
 Everything a renderer can do is an HTTP route on `http://127.0.0.1:<port>`. `tower api` lists every verb, read and
 stream, one line each, `tower api <name>` prints one's schema, and `GET /schema` serves them all.
 
+Since 2.161, `messaging/history` and `messaging/thread/<m>` give each message with repo paths in its text a
+`documents` list. Each entry names the original `word`, its `home`, the `count` of posts and replies at that home
+and `location` tagged by `t` as `hub`, `worktree` (with its owner's callsign in `owner`) or `gone`.
+`tower m send` and `reply` accept `--ref ./plan.md`, appending the absolute path in backticks to the message.
+For a worker, post and reply can return `worktreeOnly`, the absolute paths that need landing or copying to
+the hub's notes before the worktree goes away. The CLI prints a warning for each after confirming the send.
+Use `GET /messaging/documents?names=…` for other views. Pass absolute paths or `doc:` keys separated by newlines
+and URL-encoded together. The answer's `documents` maps each repo name requested to the same fields except `word`.
+`GET /document/<project>/<repo>/<path>` serves the main copy first, then a worktree copy, oldest current session first.
+Since 2.164, a worktree location includes its `checkout`. Pass `?checkout=<name>` to restrict the search after
+a main checkout miss to that checkout. The batch read accepts `doc-copy:<checkout>/<project>/<repo>/<path>`.
+A bare `doc:` key uses that same search. A path in a message or batch checks only the main checkout and the
+worktree named by that path. Two paths can therefore share a count while reporting different locations.
+A configured main checkout is readable even when no worker has used it. A worktree needs a current holder.
+As with `GET /files/raw/<project>/<id>/<repo>/<file...>`, a copy must be a regular file of at most 50 MiB
+inside that checkout after resolving links, excluding Git metadata. A hub link cannot reach into a worktree.
+`gone` means the lookup found no readable copy.
+A line and column suffix or heading fragment in prose stays in the word but is omitted from the discussion key.
+Like the checkout browser, this read trusts local callers with repo files, including hidden and untracked files,
+so workers can share drafts and ignored notes before committing them. A message is not required to read a file.
+Since 2.171 the batch accepts explicit `path:` homes. Raw paths outside configured repos remain omitted
+so callers can discover repo links in prose. An explicit `path:` home has a discussion
+and count but no copy served by `/document`, so their location is `gone`.
+
+`GET /messaging/participants?name=…` (2.171) accepts an absolute path (including outside repos),
+a `doc:` or `path:` home, or a `doc-copy:` key, URL-encoded. It answers
+`{ home, participants }`. Each participant has the usual `w`, `name`, `onDuty` and `live`, plus all applicable
+`reasons` in priority order. The first applicable reason orders the participants.
+
+- `holder` identifies the worker holding the named worktree, even when the hub has a copy. A bare home
+  uses the checkout of the current readable copy.
+- `first` identifies the first worker to show the file. Every worker who showed it also has `showed`.
+- `wrote` includes authors of posts and replies in the shared discussion.
+
+Off-duty workers include `goneAt` in epoch milliseconds. Use the worker key for identity across resumes and
+callsign reuse. Reasons are evidence of participation and do not establish authorship.
+
 - **Verbs**: `POST /<verb>` with a JSON body: `spawn`, `resume`, `submit`, `keys`, `kill`, `collection/create`,
   `tidy`, the config verbs (`config/add`, `config/append`, `config/set`, `config/remove`, with `GET /config`: one
   checked edit each, `docs/config.md`) and the rest, and the extensions' verbs by their names (`reviews/append`).
@@ -29,10 +66,37 @@ stream, one line each, `tower api <name>` prints one's schema, and `GET /schema`
   nothing is selected, when no tower page is open, and while none has been acted on since the tower started (`last`
   comes from `viewer/active` alone). A consumer that wants an answer then can take the one entry of
   `viewers.selected` when it holds exactly one.
+- **Worker directory** (since 2.183). `GET /board/workers` reads the current published board once as
+  JSON. It includes `runtimes` and each floor's `id`, `name`, session ids (`sessions`), `onDuty` count and crew
+  `rows` in reporting order. Each row has a `depth`, an `away` flag for a hire on another floor and a compact
+  `card` with contact details and the same raw `status` as the board. Its `conversations` contains at most the
+  latest prompt and answer. Use `statusName(card)` and `gistLine(card)` from `/lib/cards.js` for display.
+  A session can belong to the floor even when it has no row.
+- **Worker context** (since 2.183). `GET /board/workers/<id>` includes the
+  worker's identity, runtime, floor, checkout paths, shelf, collection descriptions, config path and extension
+  lines and guidance. A session absent from the board answers `not_found`.
+- **A worker's timeline** (since 2.185). `GET /timeline/<id>` reads each session the worker ran as up to
+  `<id>` from the logs, oldest first (`SessionTimeline` in `/lib/board.js`): its `id`, `startedAt`, each `status` it
+  entered (`{at, status, blocked?}`, as the card's `status` and `enteredAt` read then, and a blocked worker's change
+  of screen at the time it showed) and each change of its
+  `context` use (`{at, percent}`), times in epoch ms. It replays what the board shows only as it stands now. `lost` is
+  the tower's reading of liveness, not a fact of the log, so it never appears.
+- **Server timings** (since 2.183). Read `GET /perf` before a workload and again within a minute.
+  Each read extends observation for one minute. After that the monitor stops and the samples disappear.
+  The reply (`ServerTimings` in `/lib/extension.js`) gives `since`, `until` and four independent rings, oldest
+  first, with completion times `at` in epoch ms and durations in ms. Nothing is saved to disk.
+  - `boards` keeps 128 successful builds including serialization when performed, with card count and UTF-8 message
+    bytes before compression. The cause is the first trigger in a debounce window (`change`, `clock` or `client`),
+    a new `listener`, or a `direct` build without serialization (`bytes: null`).
+  - `folds` keeps 512 extension totals by id and source (live board or archive), included in build or archive time.
+  - `requests` keeps 256 matched HTTP handler times by method and route template, grouping assets by directory.
+    This measures stream setup for SSE (including the initial machine scan wait on `/board`) and excludes time waiting before the handler starts and network delivery.
+  - `lag` keeps 60 one-second intervals of event-loop delay above the 10 ms sampling period (count, mean and peak).
+  The bundled `perf` extension summarizes these samples with `tower x perf timings`.
 - **Reads**: `GET /board` (SSE: `{v, board}`, again on every change), `GET /board/changes` (the board as changes, which
   `tower.js` folds), `/board/summary` (the board once, as JSON cut down to how it stands: the health, each floor's
   counts and compact cards, every string a worker writes clipped; `?project=<id>` for one floor), `/renderers`,
-  `/stats` (`Stats` in `/lib/stats.js`), `/changes/<id>`, `/conversations/<id>`,
+  `/stats` (`Stats` in `/lib/stats.js`), `/changes/<id>`, `/conversations/<id>`, `/timeline/<id>`,
   `/archive/<project>` (the floor's cards the board leaves out, the board's `Card` shape), `/collection/…`,
   `/titles/…`, `/thumbnail/<id>/<path>`, `/landing`, `/origins`, `/patterns`, `/extensions`, and the extensions' reads
   (`/reviews/history/<project>`, `/policies/runs/<project>`). `/thumbnail` draws only on macOS and answers
@@ -40,7 +104,9 @@ stream, one line each, `tower api <name>` prints one's schema, and `GET /schema`
   `refused`, saying why, for a file the tower won't serve though a showing names it: no regular file (a FIFO, a
   device, a folder), a shown file whose path now leads elsewhere through a link, or an image a markdown report pulls in whose links lead out
   of the report's real folder or into something hidden there. What a shown html page pulls in is read with its links
-  followed. A file gone is `not_found`.
+  followed. A file gone is `not_found`. Every read and every file the tower serves (a renderer's, `/lib/`,
+  `/design.css`) answers `HEAD` as it answers `GET`, without the body, since 2.186; a stream refuses it as
+  `invalid`, since a reply to `HEAD` ends at its headers.
 - **Streams**: a session's screen, an interactive terminal, a shell (`screen/<id>`, `terminal/<id>`, `shell/<id>`),
   and the version of a file a read serves (`version/<read>`, such as `version/shown/<id>/<path>`), multiplexed on one
   connection, `GET /mux`. `tower.versions(read, fn)` hands `fn` `{t: 'version', modifiedAt}` as the watch begins and
@@ -49,7 +115,9 @@ stream, one line each, `tower api <name>` prints one's schema, and `GET /schema`
   file's folder only while someone listens. Messaging as it is written (`messaging/live`, `MessagingMsg`) gives the
   log's last `n` as the watch begins, then each fact as it is written; `tower.messaging(after, fn)` hands `fn` every
   fact past your cursor `after`, in order and once each, reading `/messaging/facts` up to that `n` first and again after
-  a reconnect. Keep the last `n` you handled as your cursor. Neither opens the board, so a page reading messages is no
+  a reconnect. A post or reply fact carries `reach` (since 2.185): each worker it reached, by worker key, with
+  why (`to`, `reply`, `inbox`, `direct`, `follow <home or thread>`), as the tower resolved it when it was written, so
+  a reader need not fold the log from the start to know an audience. Keep the last `n` you handled as your cursor. Neither opens the board, so a page reading messages is no
   board viewer.
 - **Errors** are data: `{t: 'error', code, message}`. Branch on `code` (`invalid`, `not_found`, `refused`,
   `unavailable`, `not_at_prompt`…, all of them in `/schema`'s `error`), never on `message`.

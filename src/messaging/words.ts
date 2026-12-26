@@ -2,7 +2,11 @@
  * `tower m`: messaging's words as data, parsed by the CLI's word machinery (`parseWord`), each turned into one call of
  * the API and its reply into lines. Pure: the CLI does the calling.
  */
+import os from 'node:os'
+import path from 'node:path'
+import { absolutePath } from './documents.ts'
 import type { Word, WordField } from '../shared/cli-words.ts'
+import { mentionsIn } from '../shared/mentions.ts'
 import { ago, when } from '../shared/format.ts'
 import type { Ref } from './facts.ts'
 import type { Held, MessagingReads, MessageView, Names, Party, Reach } from './reads.ts'
@@ -21,7 +25,7 @@ const TEXT = field('text', 'string', 'The words. Quote them, or give them on std
 const CARRIED = [
   TEXT,
   field('to', 'string', 'Address a worker, so it lands in their pending: `@CALLSIGN`, `@user`, or a worker key (`@<key>`). Off duty is fine: it waits in their pending.', { many: true }),
-  field('ref', 'string', 'Point at a message (`m398`) without adding its author to the audience.', { many: true }),
+  field('ref', 'string', 'Point at a message (`m398`) or append a document path (`./plan.md`) to the text.', { many: true }),
   field('quote', 'string', 'Quote a message: `398:the words quoted`. Nobody is added to the audience.', { many: true }),
   field('ack', 'string', 'Clear one of your own pending messages with this one, published together or not at all. One already cleared is fine.', { many: true }),
 ]
@@ -43,15 +47,22 @@ const word = ({ description, ...w }: Omit<Word, 'scope' | 'positional'> & { posi
 /** Every word of `tower m`, in the order `tower m` lists them. `name` is the verb or read it calls. */
 export const MESSAGING_WORDS: Word[] = [
   word({ kind: 'read', name: 'pending', word: 'pending', fields: [field('worker', 'string', "Whose: `@CALLSIGN`, `@user` or a worker key. Yours when left out.")], description: 'What still waits for you, oldest first, each with why it reached you. Clear what you have dealt with, or every later look lists it again: reply to one that asks something of you, `tower m ack` or react to one that asks nothing.' }),
-  word({ kind: 'verb', name: 'post', word: 'send', positional: ['home', 'text'], stdin: 'text', fields: [field('home', 'string', 'Where the thread opens: `#channel`, `@CALLSIGN` or `@user` (their inbox; the user writing to `@CALLSIGN` writes from their own inbox to that worker), `./path` or an absolute path (that document), or a home key.', { required: true }), ...CARRIED], description: `Open a thread. It reaches the home's followers, an inbox's owner and each --to, never you; the answer names who it reached and whether each is off duty or not running. Opening one at a channel or a document follows its thread, so every answer in it reaches you. ${RECOVER_SEND}` }),
+  word({ kind: 'verb', name: 'post', word: 'send', positional: ['home', 'text'], stdin: 'text', fields: [field('home', 'string', 'Where the thread opens: `#channel`, `@CALLSIGN` or `@user` (their inbox; the user writing to `@CALLSIGN` writes from their own inbox to that worker), `./path` or an absolute path (that document), or a home key.', { required: true }), ...CARRIED, field('dry-run', 'boolean', 'Preview recipients and mentions without sending. Use a message number as the home to preview a reply.')], description: `Open a thread. It reaches the home's followers, an inbox's owner and each --to, never you; the answer names who it reached and whether each is off duty or not running. Opening one at a channel or a document follows its thread, so every answer in it reaches you. ${RECOVER_SEND}` }),
   word({ kind: 'verb', name: 'reply', word: 'reply', positional: ['m', 'text'], stdin: 'text', fields: [MESSAGE, ...CARRIED, field('keep', 'boolean', 'Leave the message you answer in your pending; by default the reply clears it when it is there.')], description: `Answer a message in its thread; its author gets it. ${RECOVER_SEND}` }),
   word({ kind: 'read', name: 'read', word: 'read', positional: ['what'], fields: [field('what', 'string', '`m412` (its thread, who it reached and who hasn\'t cleared it, and why), `#channel`, `@CALLSIGN` or `@user` (your direct messages with them; the user naming themself reads their inbox), a path, or a home key.', { required: true }), ...PAGE], description: 'Read a thread, a home or a conversation, in order, times in this machine\'s time with how long ago.' }),
+  word({ kind: 'read', name: 'threads', word: 'threads', positional: ['q'], fields: [
+    field('q', 'string', 'Text anywhere in a thread, ignoring case. Digits also find a post or reply by number first. Prefix with m for just that thread.'),
+    field('with', 'string', 'An author, explicit addressee or inbox owner: `@CALLSIGN`, `@user` or a worker key.'),
+    field('home', 'string', 'Only at this home: `#channel`, `@CALLSIGN` or `@user` (their inbox), a document path or a home key.'),
+    field('limit', 'integer', 'At most this many; 50 when left out.'),
+  ], description: 'Find threads matching all filters, latest activity first. Open one with `tower m read`.' }),
   word({ kind: 'read', name: 'sent', word: 'sent', fields: [field('worker', 'string', 'Whose: `@CALLSIGN`, `@user` or a worker key. Yours when left out.'), ...PAGE], description: 'Your own messages, latest page first, each with who it reached and who hasn\'t cleared it, and why. After "Send unconfirmed", look here before sending again.' }),
   word({ kind: 'verb', name: 'ack', word: 'ack', positional: ['ids'], fields: [field('ids', 'string', 'Messages to clear from your pending: `m412 m415`.', { many: true, required: true })], description: 'Clear messages from your pending without replying: a status note or one that asks nothing of you. One already cleared is fine; one that never reached you is refused.' }),
   word({ kind: 'verb', name: 'react', word: 'react', positional: ['m', 'emoji'], fields: [MESSAGE, field('emoji', 'string', 'The symbol.', { required: true })], description: 'React to a message: everyone sees it, and it clears the message from your pending, as `tower m ack` does, and from no one else\'s.' }),
   word({ kind: 'verb', name: 'unreact', word: 'unreact', positional: ['m', 'emoji'], fields: [MESSAGE, field('emoji', 'string', 'The symbol you gave.', { required: true })], description: 'Take your reaction back. A message your reaction cleared stays cleared.' }),
   word({ kind: 'verb', name: 'label', word: 'label', positional: ['m', 'word'], fields: [MESSAGE, field('word', 'string', 'The label: a word or a short expression, up to 32 characters on one line.', { required: true }), field('link', 'string', 'A URL the label opens.'), field('ref', 'string', 'A message the label opens: `m412`.'), field('subject', 'string', 'A subject the label opens, by its key: `card:<session>`, a kept item\'s key.')], description: 'Put a label on a message, drawn beside its author: "Landed" on a pull request\'s announcement, linking the merge commit. Everyone sees it and it reaches nobody. A word already on the message is replaced, its link with it. It clears the message from your pending, as `tower m ack` does. At most one of --link, --ref, --subject.' }),
   word({ kind: 'verb', name: 'unlabel', word: 'unlabel', positional: ['m', 'word'], fields: [MESSAGE, field('word', 'string', 'The label, as it is written on the message.', { required: true })], description: 'Take a label off a message, whoever set it.' }),
+  word({ kind: 'verb', name: 'set-cooldown', word: 'cooldown', positional: ['duration'], fields: [field('duration', 'string', 'Whole seconds (30s), minutes (10m), or default to reset.')], description: 'Show your mail notice interval and source, or set it until your assignment ends. User mail bypasses the interval.' }),
   word({ kind: 'verb', name: 'follow', word: 'follow', positional: ['on'], fields: [ON], description: 'Follow a channel, a document or a thread: what is posted there reaches you until you unfollow it or your assignment ends. Your assignment ends when your session ends by the tower\'s hand or its own (you go home, are let go or killed, or exit): a resume after that follows nothing, so follow again what you still need. A host stop ends nothing: a resume after it keeps every follow.' }),
   word({ kind: 'verb', name: 'unfollow', word: 'unfollow', positional: ['on'], fields: [ON], description: 'Stop following a channel, a document or a thread.' }),
   word({ kind: 'read', name: 'follows', word: 'follows', positional: ['worker'], fields: [field('worker', 'string', 'Whose: `@CALLSIGN`, `@user` or a worker key. Yours when left out.')], description: 'What a worker follows, each with the session that followed it.' }),
@@ -111,12 +122,20 @@ const labelRefOf = (input: Record<string, unknown>): Ref | undefined | Bad => {
 }
 
 /** A message's carried fields as the API takes them, from a word's input. */
-const carriedOf = (input: Record<string, unknown>): Record<string, unknown> | Bad => {
-  const refs = refsOf(input.ref as string[] | undefined, input.quote as string[] | undefined)
+const carriedOf = (input: Record<string, unknown>, cwd: string): Record<string, unknown> | Bad => {
+  const words = (input.ref as string[] | undefined) ?? []
+  const paths: string[] = []
+  const messages: string[] = []
+  for (const word of words) {
+    if (/^(?:~|\.\.?)?\//.test(word)) paths.push(word.startsWith('~/') ? absolutePath(word, os.homedir()) : path.resolve(cwd, word))
+    else messages.push(word)
+  }
+  const refs = refsOf(messages, input.quote as string[] | undefined)
   if (isBad(refs)) return refs
   const ack = numbersOf((input.ack as string[] | undefined) ?? [])
   if (isBad(ack)) return ack
-  return { text: input.text, ...(input.to ? { to: input.to } : {}), ...(refs.length ? { refs } : {}), ...(ack.length ? { ack } : {}) }
+  const text = [...(input.text ? [input.text] : []), ...paths.map((file) => "`" + file + "`")].join('\n')
+  return { text, ...(input.to ? { to: input.to } : {}), ...(refs.length ? { refs } : {}), ...(ack.length ? { ack } : {}) }
 }
 
 const query = (input: Record<string, unknown>, names: string[]) => {
@@ -134,13 +153,24 @@ const absolute = (home: string, cwd: string) => (home.startsWith('./') || home.s
 export const requestOf = (w: Word, input: Record<string, unknown>, cwd: string): Request | Bad => {
   switch (w.name) {
     case 'post': {
-      const carried = carriedOf(input)
-      return isBad(carried) ? carried : { t: 'verb', verb: 'messaging/post', body: { home: absolute(input.home as string, cwd), ...carried } }
+      const carried = carriedOf(input, cwd)
+      if (isBad(carried)) return carried
+      const home = absolute(input.home as string, cwd)
+      if (input['dry-run']) {
+        const to = carried.to as string[] | undefined
+        if (to?.some((name) => !name || /[,\s]/.test(name)))
+          return { t: 'bad', message: 'Each --to takes one address', fix: 'repeat --to for each worker' }
+        const mentions = mentionsIn(carried.text as string).join(',') || undefined
+        const path = '/messaging/reach' + query({ home, mentions, to }, ['home', 'mentions', 'to'])
+        if (path.length > 12000) return { t: 'bad', message: 'Too many addresses to preview', fix: 'split the message or put example mentions in backticks' }
+        return { t: 'read', path }
+      }
+      return { t: 'verb', verb: 'messaging/post', body: { home, ...carried } }
     }
     case 'reply': {
       const re = numberOf(input.m as string)
       if (isBad(re)) return re
-      const carried = carriedOf(input)
+      const carried = carriedOf(input, cwd)
       return isBad(carried) ? carried : { t: 'verb', verb: 'messaging/reply', body: { re, ...carried } }
     }
     case 'ack': {
@@ -161,6 +191,15 @@ export const requestOf = (w: Word, input: Record<string, unknown>, cwd: string):
     case 'unlabel': {
       const m = numberOf(input.m as string)
       return isBad(m) ? m : { t: 'verb', verb: 'messaging/unlabel', body: { m, word: input.word } }
+    }
+    case 'set-cooldown': {
+      const duration = input.duration
+      if (duration === undefined) return { t: 'read', path: '/messaging/cooldown' }
+      if (duration === 'default') return { t: 'verb', verb: 'messaging/set-cooldown', body: { seconds: null } }
+      const match = /^(\d+)(s|m)$/.exec(String(duration))
+      const seconds = match ? Number(match[1]) * (match[2] === 'm' ? 60 : 1) : NaN
+      if (!Number.isSafeInteger(seconds)) return { t: 'bad', message: 'Invalid cooldown', fix: 'use whole seconds (30s), minutes (10m), or default' }
+      return { t: 'verb', verb: 'messaging/set-cooldown', body: { seconds } }
     }
     case 'follow':
     case 'unfollow':
@@ -184,6 +223,10 @@ export const requestOf = (w: Word, input: Record<string, unknown>, cwd: string):
     }
     case 'pending':
       return { t: 'read', path: `/messaging/pending${query(input, ['worker'])}` }
+    case 'threads': {
+      const home = input.home === undefined ? undefined : absolute(input.home as string, cwd)
+      return { t: 'read', path: `/messaging/threads${query({ ...input, home }, ['q', 'with', 'home', 'limit'])}` }
+    }
     case 'sent':
       return { t: 'read', path: `/messaging/sent${query(input, ['worker', 'before', 'after', 'limit'])}` }
     case 'channels':
@@ -261,15 +304,33 @@ const labelOf = (typed: string) => messageLabel(messageNumber(typed)!)
 
 /** What a word's reply prints, `input` what the word was given, `now` the moment it is read. */
 export const printed = (w: Word, reply: unknown, now: number, input: Record<string, unknown>): string => {
+  if (w.name === 'post' && input['dry-run']) {
+    const r = reply as MessagingReads['messaging/reach']
+    return [
+      r.unknown.length ? 'Send blocked. Fix these mentions or put them in backticks.' : 'Dry run. Nothing sent.',
+      ...r.unknown.map(({ message, closest }) => closest ? `${message}. Did you mean @${closest}?` : message),
+      r.reached.length ? 'Would reach' : 'Would reach nobody.',
+      ...r.reached.map((p) => {
+        const words = r.mentions.filter((m) => m.worker.w === p.w).map((m) => '@' + m.word)
+        return `  ${named(p)} · ${whyLine(p.reasons, r.names)}${words.length ? ' · mentioned as ' + words.join(', ') : ''}`
+      }),
+    ].join('\n')
+  }
   switch (w.name) {
     case 'post':
     case 'reply': {
-      const r = reply as { n: number; reached: Party[]; followed?: string }
+      const r = reply as { n: number; reached: Party[]; followed?: string; worktreeOnly?: string[] }
       return [
         `Sent ${messageLabel(r.n)}: ${r.reached.length ? `reached ${r.reached.map(named).join(', ')}` : 'reached nobody yet (no follower, no addressee)'}.`,
         ...waitingLines(r.reached),
+        ...(r.worktreeOnly ?? []).map((file) => `Warning: ${file} lives only in your worktree. Land it or put it in the hub's notes before going home.`),
         ...(r.followed ? [`You follow its thread: every answer in it reaches you (\`tower m unfollow m${r.followed.replace('thread:', '')}\` to stop).`] : []),
       ].join('\n')
+    }
+    case 'set-cooldown': {
+      if (input.duration !== undefined) return input.duration === 'default' ? 'Mail cooldown reset to the tower default.' : `Mail cooldown set to ${input.duration} for this assignment.`
+      const r = reply as MessagingReads['messaging/cooldown']
+      return `Mail cooldown: ${r.seconds}s (${r.source}).`
     }
     case 'retire': {
       const r = reply as { n: number; ends: string[] }
@@ -309,6 +370,20 @@ export const printed = (w: Word, reply: unknown, now: number, input: Record<stri
       const r = reply as MessagingReads['messaging/pending']
       if (!r.messages.length) return `Nothing pending for ${r.worker.name}.`
       return [`${r.messages.length} pending for ${r.worker.name}:`, ...r.messages.flatMap((m) => messageLines(m, `at ${r.names[m.home]}`, now, [whyLine(m.reasons, r.names)]))].join('\n')
+    }
+    case 'threads': {
+      const { threads, total, names } = reply as MessagingReads['messaging/threads']
+      if (!total) {
+        const q = (input.q as string | undefined)?.trim().toLowerCase()
+        if (q && messageNumber(q) !== undefined) {
+          return q.startsWith('m') ? `No thread matches message ${q} with these filters.` : `No thread matches ${q} as a message number or text with these filters.`
+        }
+        return 'No matching threads. Try `tower m threads` without filters.'
+      }
+      return [
+        ...threads.map((t) => `${messageLabel(t.root)} · ${withKey(names, t.home)} · ${at(t.lastAt, now)} · ${t.size} ${t.size === 1 ? 'message' : 'messages'} · ${t.participants.map(named).join(', ')}\n  ${t.firstLine}`),
+        ...(total > threads.length ? [`Showing ${threads.length} of ${total} threads. Narrow the search or raise --limit.`] : []),
+      ].join('\n')
     }
     case 'sent': {
       const r = reply as MessagingReads['messaging/sent']

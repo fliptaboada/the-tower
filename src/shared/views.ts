@@ -1,12 +1,12 @@
 import type { Board, Card } from '../bridge/board.ts'
-import type { ExtensionViewEntry, Words } from './extensions.ts'
+import type { ExtensionView, ExtensionViewEntry, Words } from './extensions.ts'
 import type { Renderer } from './model.ts'
 import type { Tower } from './shelf-page.ts'
 import type { TermViewHandle } from './term-view.ts'
 import type { Notice } from './toasts.ts'
 import { PANES } from './keymap.ts'
 import { accepted } from './media.ts'
-import { overflowOf, type KitMember, type Layout, type LayoutEntry, type Overflow, type Region, type Scale } from './regions.ts'
+import { fitsRegion, overflowOf, type KitMember, type Layout, type LayoutEntry, type Overflow, type Region, type Scale } from './regions.ts'
 import { ADDRESS_TYPE, SETTINGS_TABS, onKind, parentOf, shownSubject, subjectAt, type SettingsTab, type Subject, type Text } from './subjects.ts'
 
 export * from './fill.ts'
@@ -115,8 +115,11 @@ export type Bus = {
   onMark(kind: string, fn: (key: string) => void): () => void
 }
 
-/** What a capability says is happening to a viewer subject now, drawn by the view that draws it: "Listening". @since 1.128 */
-export type Mark = { label: string }
+/**
+ * What a capability says is happening to a viewer subject now, drawn by the view that draws it: "Listening". `hot`, the
+ * user points at it now, drawn stronger where the view draws a mark on its words (a passage's, @since 2.180). @since 1.128
+ */
+export type Mark = { label: string; hot?: boolean }
 
 /**
  * A renderer page's one bus: a map of keys to subjects, and listeners. Each `publish` is cleared once: a subject two
@@ -241,8 +244,8 @@ export const rendererLocation = (name: string, hash = ''): Location => ({ view: 
 /** A core view whose module the tower serves at `/x/tower/<name>.js`, its export `mount`, lent the kit members it `needs`. */
 const served = (view: View, needs: KitMember[]): View => ({ ...view, module: `${view.id.slice('tower/'.length)}.js`, export: 'mount', needs })
 
-/** The kinds the core's views by type draw: what a worker showed, a file of its checkout and every collection's item. */
-const BY_TYPE_ON = ['shown', 'file', 'item.*']
+/** The kinds the core's views by type draw: what a worker showed, a document by home, a file of its checkout and every collection's item. */
+const BY_TYPE_ON = ['shown', 'file', 'doc', 'item.*']
 
 /** A core view on what a worker showed and every collection's item that draws the media types it `accepts`. */
 const byType = (name: string, accepts: string[], words: Words): View => served({ ...core(`tower/${name}`, BY_TYPE_ON, ['pane'], words), accepts }, ['region', 'display', 'toast', 'confirm'])
@@ -275,6 +278,10 @@ const SETTINGS_SECTIONS: View[] = [
     optsInto: ['settings.appearance'],
   },
   setting('access', 'access', { label: 'Motion, contrast and waits', hint: "over this computer's settings" }),
+  {
+    ...setting('context', 'alerts', { label: 'Context budget', hint: 'the share of its context window a worker is meant to use' }),
+    needs: ['toast'],
+  },
   setting('notifications', 'alerts', { label: 'Notifications', hint: 'what this browser shows while the tower is out of sight' }),
   setting('sound', 'alerts', { label: 'Sound', hint: 'when a worker waits on you, or a policy offers a slot' }),
   setting('tips', 'alerts', { label: 'Tips', hint: 'what the tower can do, one at a time' }),
@@ -313,17 +320,30 @@ export const CORE_VIEWS: readonly View[] = [
   { ...served(core('tower/stats', ['board', 'floor'], ['pane'], { label: 'Stats', hint: 'spend, work and waits, from the logs' }), ['display', 'toast']), optsInto: ['board.nav'] },
   served(core('tower/collection', ['collection'], ['pane'], { label: 'Collection', hint: "a collection's items" }), ['display']),
   served(core('tower/tray', ['collection'], ['row'], { label: 'Tray', hint: "open to see the latest items in this collection" }), ['display']),
-  { ...served(core('tower/shelf', ['shelf'], ['pane'], { label: 'Shelf', hint: 'a shelf entry' }), ['region', 'bus', 'display', 'go', 'toast']), shows: ['section', 'subsection'], regions: ['section.acts', 'subsection.acts', 'passage.acts'] },
-  { ...byType('document', ['text/markdown'], { label: 'Document', hint: 'the markdown drawn as a document' }), shows: ['section', 'subsection'], regions: ['section.acts', 'subsection.acts', 'passage.acts'], needs: ['region', 'bus', 'display', 'toast', 'confirm'] },
-  { ...byType('html', ['text/html'], { label: 'Page', hint: 'the page, running framed at an origin of its own' }), regions: ['passage.acts'] },
+  { ...served(core('tower/shelf', ['shelf'], ['pane'], { label: 'Shelf', hint: 'a shelf entry' }), ['region', 'bus', 'display', 'go', 'toast']), shows: ['section', 'subsection', 'passage'], regions: ['document.head', 'document.foot', 'section.acts', 'subsection.acts', 'passage.acts'] },
+  { ...byType('document', ['text/markdown'], { label: 'Document', hint: 'the markdown drawn as a document' }), shows: ['section', 'subsection', 'passage'], regions: ['document.head', 'document.foot', 'section.acts', 'subsection.acts', 'passage.acts'], needs: ['region', 'bus', 'display', 'toast', 'confirm'] },
+  { ...byType('html', ['text/html'], { label: 'Page', hint: 'the page, running framed at an origin of its own' }), shows: ['passage'], regions: ['document.foot', 'passage.acts'], needs: ['region', 'bus', 'display', 'toast', 'confirm'] },
   byType('image', ['image/*'], { label: 'Image', hint: 'the image' }),
   byType('video', ['video/*'], { label: 'Video', hint: 'the video, playing' }),
   byType('pdf', ['application/pdf'], { label: 'PDF', hint: "the document in the browser's viewer" }),
-  { ...byType('text', ['text/*', 'application/json', 'application/x-ndjson'], { label: 'Text', hint: 'its text as written' }), regions: ['passage.acts'] },
+  { ...byType('text', ['text/*', 'application/json', 'application/x-ndjson'], { label: 'Text', hint: 'its text as written' }), shows: ['passage'], regions: ['document.foot', 'passage.acts'], needs: ['region', 'bus', 'display', 'toast', 'confirm'] },
   byType('file', [], { label: 'File', hint: 'the file, left to Finder and the editor' }),
   served({ ...core('tower/link', ['shown', 'web'], ['pane'], { label: 'Link', hint: 'the address the worker showed, framed, or a page to open it from' }), accepts: [ADDRESS_TYPE] }, []),
   served(core(RENDERER_VIEW, ['renderer'], ['pane'], { label: 'Renderer', hint: 'another renderer of the tower, framed where the page shows it' }), ['display', 'go', 'showing']),
 ]
+
+/**
+ * The view a renderer opens where it offers core view `id` as a place to go: the one view of a started extension that
+ * replaces it (`replaces`), else `id` itself. When the tower found claimants in conflict, each carries a `conflict`
+ * problem at that view's `replaces`, and `id` opens whatever state each claimant is in now, so the page never opens
+ * what the board says nothing opens. @since 2.144
+ */
+export const replacingView = (extensions: readonly Pick<ExtensionView, 'state' | 'views' | 'problems'>[], id: string): string => {
+  const claims = extensions.flatMap((e) => e.views.filter((v) => v.replaces === id).map((v) => ({ e, v })))
+  const conflict = claims.some(({ e, v }) => e.problems.some((p) => p.code === 'conflict' && p.path === `views.${v.id.slice(v.id.indexOf('/') + 1)}.replaces`))
+  const started = claims.filter(({ e }) => e.state === 'started')
+  return !conflict && started.length === 1 ? started[0]!.v.id : id
+}
 
 /** The core's view by type for a subject of `kind` of type `type`: the most specific `accepts`, else the fallback. */
 const coreViewOn = (kind: string, type: string): View => {
@@ -458,11 +478,8 @@ export const offeredIn = (views: View[], region: Region, layout: Layout, kit: re
   views.filter(
     (v) =>
       viewOn(v.on, subject) &&
-      (!region.scale || v.scales.includes(region.scale)) &&
-      (v.needs ?? []).every((m) => (kit as readonly string[]).includes(m)) &&
-      (!region.optIn || !!v.optsInto?.includes(region.id)) &&
+      fitsRegion(v, region, kit) &&
       !layout[region.id]?.hidden?.includes(v.id) &&
-      !v.regions?.includes(region.id) &&
       !(subject.project !== undefined && v.off?.includes(subject.project)),
   )
 

@@ -8,6 +8,7 @@ import { claudeAsks } from './claude-asks.ts'
 import { readClaudeComposer } from './claude-composer.ts'
 import { towerFactOf, type AskKind, type Happening, type Normalizer, type RuntimeReader, type ToolFormat } from '../events.ts'
 import type { RateLimit, Tokens } from '../facts.ts'
+import { sliceWhole } from '../../shared/format.ts'
 
 type Hook = ClaudeHookInput | ModEvent
 
@@ -29,6 +30,9 @@ const LINE_FIELDS: Record<string, string[]> = {
   SendMessage: ['summary', 'to'],
 }
 
+/** The fields that say a described call's own argument, beside the description its line gives. */
+const ARG_FIELDS: Record<string, string[]> = { Bash: ['command'], Agent: ['subagent_type'], Task: ['subagent_type'] }
+
 /** What a `tool.call` carries besides the tool's input. */
 const CALL_FIELDS = new Set(['tool', 'tool_use_id', 'hook_event_name', 'agentId'])
 
@@ -37,7 +41,7 @@ const inputOf = (call: Hook): Record<string, unknown> => Object.fromEntries(Obje
 
 const LINE_CHARS = 160
 
-const clipped = (line: string) => (line.length > LINE_CHARS ? `${line.slice(0, LINE_CHARS - 1)}…` : line)
+const clipped = (line: string) => (line.length > LINE_CHARS ? `${sliceWhole(line, LINE_CHARS - 1)}…` : line)
 
 /** One question of a worker's `AskUserQuestion`, as Claude logs it. */
 type DialogQuestion = { question: string; header?: string }
@@ -61,10 +65,14 @@ const dialogLine = (input: Record<string, unknown>): string => {
     .join(' · ')
 }
 
+/** A tool's telling field: its tool's line field, else its first string. */
+const tellingOf = (tool: string, input: Record<string, unknown>) =>
+  (LINE_FIELDS[tool] ?? []).find((f) => typeof input[f] === 'string' && input[f]) ?? Object.keys(input).find((f) => typeof input[f] === 'string' && input[f])
+
 /** A tool's input in one line: its telling field's first line, a path under the session's folder relative to it. */
 const lineOf = (tool: string, input: Record<string, unknown>, cwd: string): string => {
   if (tool === 'AskUserQuestion' && Array.isArray(input.questions)) return dialogLine(input)
-  const field = (LINE_FIELDS[tool] ?? []).find((f) => typeof input[f] === 'string' && input[f]) ?? Object.keys(input).find((f) => typeof input[f] === 'string' && input[f])
+  const field = tellingOf(tool, input)
   const value = field ? String(input[field]).split('\n')[0] : ''
   const line = value.startsWith(`${cwd}/`) ? value.slice(cwd.length + 1) : value
   return clipped(line)
@@ -80,7 +88,7 @@ const labelOf = (tool: string, input: Record<string, unknown>): string => {
   const arg = TOOL_ARG_KEYS.map((key) => input[key]).find((value) => typeof value === 'string') as string | undefined
   if (!arg) return tool
   const label = `${tool} ${arg}`
-  return label.length > LABEL_CHARS ? `${label.slice(0, LABEL_CHARS - 1)}…` : label
+  return label.length > LABEL_CHARS ? `${sliceWhole(label, LABEL_CHARS - 1)}…` : label
 }
 
 type Usage = { input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number }
@@ -131,7 +139,7 @@ const happeningOf = (hook: Hook): Happening => {
     case 'session.compact':
       return { t: 'compaction.started', ...agent, trigger: hook.trigger === 'manual' ? 'manual' : 'auto' }
     case 'UserPromptSubmit':
-      return { t: 'prompt.accepted', ...agent }
+      return { t: 'prompt.accepted', ...agent, ...(typeof hook.prompt === 'string' && { text: hook.prompt }) }
     case 'prompt.submit':
       return { t: 'prompt', origin: (hook.origin as { kind: string }).kind, text: String(hook.text) }
     case 'command.run': {
@@ -205,11 +213,28 @@ const happeningOf = (hook: Hook): Happening => {
 const happeningsOf = (hook: Hook): Happening[] =>
   hook.hook_event_name === 'SessionStart' && hook.source !== 'compact' ? [{ t: 'ready', ...withAgent(hook) }, happeningOf(hook)] : [happeningOf(hook)]
 
-export const normalizeClaude = (_header: SessionHeader): Normalizer => (event: LogEvent) =>
+const normalizeClaude = (_header: SessionHeader): Normalizer => (event: LogEvent) =>
   event[1] === 'h' ? happeningsOf(event[2]).map((happening) => [event[0], 'e', happening]) : [event]
 
 /** Claude's tool calls in words: a path in a line relative to the session's folder. */
-export const claudeTools = ({ cwd }: SessionHeader): ToolFormat => ({ line: (tool, input) => lineOf(tool, input, cwd), label: labelOf })
+/** A described call's own argument in one line (`ToolFormat.arg`). */
+const argFieldOf = (tool: string, input: Record<string, unknown>) =>
+  typeof input.description !== 'string' || !input.description || !ARG_FIELDS[tool] ? undefined : ARG_FIELDS[tool].find((f) => typeof input[f] === 'string' && input[f])
+
+const argOf = (tool: string, input: Record<string, unknown>, cwd: string): string | undefined => {
+  const field = argFieldOf(tool, input)
+  return field === undefined ? undefined : lineOf(tool, { [field]: input[field] }, cwd)
+}
+
+/** Whether the field a call's command is worded from (`ToolFormat.clipped`) runs past its first line or the line's length. */
+const clippedOf = (tool: string, input: Record<string, unknown>) => {
+  if (tool === 'AskUserQuestion' && Array.isArray(input.questions)) return false
+  const field = argFieldOf(tool, input) ?? tellingOf(tool, input)
+  const value = field ? String(input[field]) : ''
+  return value.includes('\n') || value.length > LINE_CHARS
+}
+
+export const claudeTools = ({ cwd }: SessionHeader): ToolFormat => ({ line: (tool, input) => lineOf(tool, input, cwd), label: labelOf, arg: (tool, input) => argOf(tool, input, cwd), clipped: clippedOf })
 
 /** A question of `AskUserQuestion`'s input. */
 type ClaudeQuestion = { question: string; header?: string; multiSelect?: boolean; options: { label: string; description?: string }[] }

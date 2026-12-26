@@ -25,7 +25,7 @@ import type { Archive } from './archive.ts'
 import type { Titles } from './titles.ts'
 
 /** What the navigation resource is started with. */
-export type NavigationDeps = { walker: WalkerCell; clock: Clock; sim: Sim; assets: Assets; tower: Tower; clients: Clients; titles: Titles; archive: Archive; stage: Stage; port: Port; toasts: Toasts; world: World; hud: Hud }
+type NavigationDeps = { walker: WalkerCell; clock: Clock; sim: Sim; assets: Assets; tower: Tower; clients: Clients; titles: Titles; archive: Archive; stage: Stage; port: Port; toasts: Toasts; world: World; hud: Hud }
 
 export type Navigation = ReturnType<typeof startNavigation>
 
@@ -135,7 +135,7 @@ export function startNavigation(started: NavigationDeps) {
   const goLevel = (index: number) => arriveAt(index, { type: 'arrived', at: { kind: 'level' } })
 
   /**
-   * To the desk a move key names, in the order every renderer moves in (src/shared/cards.ts): N goes round the waits and
+   * To the desk a move key names, in the order every renderer moves in (src/shared/waits.ts): N goes round the waits and
    * the asks you haven't dismissed (`attentionOrder`), each once a round.
    */
   function goMove(m: Move) {
