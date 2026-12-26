@@ -268,7 +268,7 @@ export function tabRegions(deps: TabRegionsDeps) {
       view === pickView(board(), offered.filter((v) => v.cap === 'tower'), undefined, shown)?.id ? undefined : offered.find((v) => v.id === view && pickView(board(), [v], undefined, shown) === v)
 
     /** The tab a pane names among `all`: a showing's or a given one by its subject alone, whatever view the pane names. */
-    const named = (all: TabOf[], pane: Pane | undefined) => pane && all.find((t) => (ofSubject(t) ?t.subject.key === pane.subject : t.view.id === pane.view && (pane.subject === undefined || t.subject.key === pane.subject)))
+    const named = (all: TabOf[], pane: Pane | undefined) => pane && all.find((t) => (ofSubject(t) ? t.subject.key === pane.subject : t.view.id === pane.view && (pane.subject === undefined || t.subject.key === pane.subject)))
 
     /** The terminal while the worker drives (or has no brief), else its brief. */
     const byDefault = (all: TabOf[]) => all.find((t) => t.view.id === (can(card, 'drive') || !can(card, 'brief') ? 'tower/terminal' : 'tower/brief')) ?? all[0]
@@ -283,13 +283,13 @@ export function tabRegions(deps: TabRegionsDeps) {
     const panelId = (t: TabOf) => domId(`${mountScope}/panel`, t.key)
 
     /** The id of a tab's `role=tab` button: a showing's names its subject, as the area around it does, and so does a given one's. */
-    const tabId = (t: TabOf) => (ofSubject(t) ?domId(`${mountScope}/tab/pick`, t.subject.key) : domId(`${mountScope}/tab`, t.key))
+    const tabId = (t: TabOf) => (ofSubject(t) ? domId(`${mountScope}/tab/pick`, t.subject.key) : domId(`${mountScope}/tab`, t.key))
 
     const tabHtml = (t: TabOf, on: boolean) =>
       t.showing ? shownTabHtml(t.showing, on, t.key, tabId(t), panelId(t)) : t.given ? givenTabHtml(t.given, on, t.key, tabId(t), panelId(t)) : viewTabHtml(t, on, hintOf(t))
 
     /** A tab whose label may be cut short: its tip says its name first. */
-    const namedTabHtml = (t: TabOf, on: boolean) => (ofSubject(t) ?tabHtml(t, on) : viewTabHtml(t, on, `${t.view.words.label} · ${hintOf(t)}`))
+    const namedTabHtml = (t: TabOf, on: boolean) => (ofSubject(t) ? tabHtml(t, on) : viewTabHtml(t, on, `${t.view.words.label} · ${hintOf(t)}`))
 
     /** A view's tab, `hint` its tip. */
     function viewTabHtml(t: TabOf, on: boolean, hint: string) {
@@ -565,7 +565,7 @@ export function tabRegions(deps: TabRegionsDeps) {
         const added = addsAt.firstElementChild ? addsAt.firstElementChild.getBoundingClientRect().width + gapOf(strip) : 0
         const free = strip.clientWidth - added
         if (widthOf(all) <= free) return { drawn: all, tucked: [], tight: false }
-        const kept = all.filter((t) => (!ofSubject(t) &&paneCommand(t.view.id)) || t.key === open)
+        const kept = all.filter((t) => (!ofSubject(t) && paneCommand(t.view.id)) || t.key === open)
         let left = free - moreWidth - widthOf(kept)
         const filled = new Set(kept)
         const picked = all.find((t) => t.key === swapped && !filled.has(t))
