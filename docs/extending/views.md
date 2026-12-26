@@ -182,8 +182,10 @@ host when that changes. `show(subject)` reaches a tab through the card: `display
 lines (`linesSubject`) Changes at them, of a showing its tab. In Tower.app, a web link clicked in a worker's terminal
 is a `web` page (`webSubject`, a viewer subject: the card and the address), held as Tower.app's tab claimed by its key
 (`claimTab` in `/lib/browser-tab.js`). Each is a tab of its own after the worker's showings, drawn by `tower/link`, while
-the app holds it: the tower page lists the app's tabs claimed `web:<card>/` (`browserTabs`), and a tab's close closes
-the app's (spike). The core's `tower/shown`, a list of what the
+the app holds it: the tower page gives its tab row the app's tabs claimed `web:<card>/` (`browserTabs`), and a tab's
+close closes the app's (spike). A renderer gives `tabRegions` tabs of its own the same way (since 2.%NEXT:tower%):
+`given(card)` answers them, each a `GivenTab` (its subject, name, tip, whether it is loading, and its `close`), drawn
+after the showings by the view its subject's type picks; call `arrived()` when they change. The core's `tower/shown`, a list of what the
 worker showed, is offered in `card.panes` on every worker, one that showed nothing included. The page's own layout hides
 it, since each showing has its tab, and so does Atrium's, where the Brief says what was shown; naming it in
 `card.panes`' `order` shows it again.

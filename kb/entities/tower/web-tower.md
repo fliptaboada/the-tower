@@ -4,7 +4,7 @@
   "name": "Tower page",
   "summary": "The tower page, the renderer / opens by default: projects as floors, sessions as terminals, shells docked as tabs, and each project's shelf.",
   "in": "tower-core",
-  "reviewed": "2026-12-24",
+  "reviewed": "2026-12-26",
   "refs": ["hub/renderers/page/index.html", "hub/renderers/page/page.js", "hub/renderers/page/page.js#pageHandlers", "hub/renderers/page/kit.js", "hub/renderers/page/board.js#boardKit", "hub/renderers/page/sidebar.js#sidebar", "hub/src/lib-ui/split.ts#elements", "hub/src/shared/contribution-regions.ts#drawCount", "hub/renderers/page/regions.js#regions", "hub/renderers/page/extensions-entry.js#extensionsEntry", "hub/renderers/page/view.js#hashOf", "hub/renderers/page/view.js#viewOf", "hub/renderers/page/page.js#go", "hub/tsconfig.page.json", "hub/scripts/page-boot.ts", "hub/src/shared/items.ts#collectionTrayHtml", "hub/src/shared/panel-kit.ts#keepingFocus", "hub/src/shared/waits.ts#waitsBeganLine", "hub/src/shared/press.ts#pressing", "hub/src/shared/toasts.ts#toaster", "hub/src/views/card.ts#mount", "hub/src/shared/contribution-regions.ts#contributionRegions", "hub/src/shared/contribution-regions.ts#regionActionHtml", "hub/src/shared/panel-kit.ts#morphPanel", "hub/renderers/page/page.js#markSeen", "hub/src/shared/fit.ts#lineWidth", "hub/renderers/page/page.js#pinIn", "hub/renderers/page/page.js#pinChecks", "hub/renderers/page/page.js#screenIn", "hub/src/shared/settings.ts#screenSection", "hub/src/shared/subject-menus.ts#placedKey", "hub/src/shared/adds.ts#rankedActions", "hub/src/shared/viewer.ts#seenOf", "hub/renderers/page/page.js#subjectLeft", "hub/src/shared/subject-menus.ts#subjectMenus", "hub/src/shared/subject-menus.ts#menuPicks", "hub/src/shared/subject-menu.ts#subjectMenu", "hub/src/shared/spawn-form.ts#spawnFormHtml", "hub/src/shared/action-region.ts#addedButtonHtml"]
 }
 ---
@@ -119,6 +119,10 @@ main pane at once. The head button and the page’s Send home command use the sh
 head sits one tab row, the shared panels then the worker's showings ([[agent-show]]), drawn by the shared tabs fill in the form the layout
 picks among `card.panes`' (`scroll`, `wrap`, `menu`: [`tabsScroll`](ref:hub/src/shared/tab-regions.ts#tabsScroll),
 [`tabsWrap`](ref:hub/src/shared/tab-regions.ts#tabsWrap), [`tabsMenu`](ref:hub/src/shared/tab-regions.ts#tabsMenu)).
+In Tower.app the worker's web pages follow the showings, one tab each: a web link clicked in its terminal opens in a tab
+the app holds for the worker ([`openWeb`](ref:hub/renderers/page/regions.js#openWeb)), or with ⌘ held in the default
+browser, and the page gives the row those the app lists ([`pagesOf`](ref:hub/renderers/page/regions.js#pagesOf)), again on
+each `tower-browser` event. Closing one closes the app's tab. Anywhere else the link opens a browser tab and the row has none.
 The row is morphed on each board ([`morphPanel`](ref:hub/src/shared/panel-kit.ts#morphPanel)), the menu form's into
 the tabs' row and the adds it makes once, so where the scroll form's strip is scrolled, focus on a tab or on the open
 tab's ⋯, and "+n ▾"'s menu open (a `<tower-menu>` opened from that button, [[tower-elements]]) hold through boards. Its ids carry the mount's scope, as the head's do: a tab `<scope>/tab:<view>|<subject>`, a shown tab's area

@@ -319,6 +319,7 @@ sentence of its JSDoc, which `tower types` writes into the declarations whole.
 | `gistLine` | `/lib/cards.js` | The gist as plain text. |
 | `gistLineHtml` | `/lib/cards.js` | The escaped gist as HTML, with a muted prefix on a prompt shown outside a working turn. |
 | `gistOf` | `/lib/cards.js` | A worker in one line, what matters most of it now (`Gist`); none while there is nothing to say. |
+| `GivenTab` | `/lib/view.js` | A tab a renderer gives a worker's row beyond its views and showings, drawn after them by the view its subject's type picks: its name, marked while `loading`, its tip, and what its close does. |
 | `Glyph` | `/lib/layout.js` | A command's glyph: one of the core's icons by name (`ICON` of `/lib/view.js`), or an SVG its extension serves at `href`. |
 | `glyphHtml` | `/lib/layout.js` | A glyph as html: a core icon inline, an extension's SVG as a mask in the ink around it (`.glyph` of `/design.css`). |
 | `glyphOf` | `/lib/layout.js` | The glyph an action's words name: a command's, while its extension runs; none for a verb, or a command that names none. |

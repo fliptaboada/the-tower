@@ -1,4 +1,5 @@
-import { findCard } from '/lib/board.js'
+import { findCard, webAt, webSubject } from '/lib/board.js'
+import { browserBridge, browserTabs, claimTab, tabName } from '/lib/browser-tab.js'
 import { offeredIn, overflowOf, pickView, placedEntries, sectionViews } from '/lib/layout.js'
 import { domId } from '/lib/morph.js'
 import { mountTermView, sessionIo, SHELL_SCROLLBACK, shellIo } from '/lib/terminal.js'
@@ -6,11 +7,11 @@ import { ICON, tabRegions, viewDialog, viewHost } from '/lib/view.js'
 import { esc } from '/lib/words.js'
 
 /**
- * @import { Board, Subject } from '/lib/board.js'
+ * @import { Board, Card, Subject } from '/lib/board.js'
  * @import { Tower } from '/lib/client.js'
  * @import { KitMember, Layout, Overflow, Region } from '/lib/layout.js'
  * @import { JobStream, TermFont, TermViewHandle } from '/lib/terminal.js'
- * @import { Bus, CommandKit, Hosted, Location, Pane, PaneScope, RegionHandle, TabWords, View } from '/lib/view.js'
+ * @import { Bus, CommandKit, GivenTab, Hosted, Location, Pane, PaneScope, RegionHandle, TabWords, View } from '/lib/view.js'
  * @import { MenuItem } from './kit.js'
  */
 
@@ -92,6 +93,43 @@ export function regions(deps) {
     return { ...handle, close: () => (terminals.delete(handle), handle.close()) }
   }
 
+  /** Tower.app's browser, when the page runs in it. */
+  const native = browserBridge()
+
+  /**
+   * A web link clicked in worker `id`'s terminal, in Tower.app: the app's tab held for the page, then the page shown
+   * on a tab of its own in the worker's row (`pagesOf`), which lists it once the app holds it.
+   * @param {string} id @param {string} url
+   */
+  const openWeb = async (id, url) => {
+    const card = findCard(board(), id)
+    if (!card || !native) return
+    const subject = webSubject({ card: id, project: card.project, url })
+    await claimTab(native, subject.key, url)
+    commandKit.display(subject)
+  }
+
+  /** A web link ⌘-clicked in a worker's terminal, in Tower.app: the default browser, outside the app. @param {string} url */
+  const openOutside = async (url) => void (await native?.postMessage({ t: 'outside', url }))
+
+  /**
+   * A worker's web pages, the tabs the page gives its row: Tower.app's tabs held for it, in the app's order. None
+   * outside Tower.app.
+   * @param {Card} card @returns {GivenTab[]}
+   */
+  const pagesOf = (card) =>
+    browserTabs().flatMap((tab) => {
+      const at = tab.claim ? webAt(tab.claim) : undefined
+      if (at?.card !== card.id) return []
+      return [{
+        subject: webSubject({ card: card.id, project: card.project, url: at.url }),
+        name: tabName(tab),
+        tip: tab.url || 'no page yet',
+        loading: tab.loading,
+        close: () => void native?.postMessage({ t: 'close', id: tab.id }),
+      }]
+    })
+
   /** @param {HTMLElement} host @param {`terminal/${string}` | `shell/${string}` | `job/${string}`} path @returns {TermViewHandle} */
   const terminal = (host, path) => {
     if (path.startsWith('job/')) return jobTerminal(host, path.slice('job/'.length))
@@ -106,6 +144,7 @@ export function regions(deps) {
       mode: () => {},
       end: () => {},
       error: (err) => commandKit.toast(err.message),
+      ...(!shell && native && { link: (/** @type {string} */ url, /** @type {MouseEvent} */ click) => void (click.metaKey ? openOutside(url) : openWeb(id, url)).catch((err) => commandKit.toast(err.message)) }),
     })
     terminals.add(handle)
     return { ...handle, close: () => (terminals.delete(handle), host.classList.remove('claude-term'), handle.close()) }
@@ -113,8 +152,9 @@ export function regions(deps) {
 
   const rowsOfTabs = tabRegions({
     board, views, layout, declared, kit: deps.kit, unshown, runLine: deps.runLine,
-    hosting: () => hosting, onPrefs: (remeasure) => tower.prefs.on(remeasure),
+    hosting: () => hosting, onPrefs: (remeasure) => tower.prefs.on(remeasure), given: pagesOf,
   })
+  addEventListener('tower-browser', rowsOfTabs.arrived)
   const hosting = viewHost({
     tower,
     board,
