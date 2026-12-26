@@ -56,7 +56,8 @@ publish, within the debounce, so clients that connect together share one build
 the board goes stale until a client asks; a machine read that finds something moved reports a change, so a first
 client after none still sees what runs. A board costs tens of milliseconds of the tower's thread, and every `tower`
 command opens `/board`, so a build per client made each command a build and, when anything had moved, a broadcast to
-every page outside the debounce. A client sees a board up to the debounce old, and up to the clock for what the tower
+every page outside the debounce. An extension's `ctx.board()` builds one only when something moved since the last
+build or that one is older than the clock ([`boardNow`](ref:hub/src/tower/publisher.ts#boardNow)). A client sees a board up to the debounce old, and up to the clock for what the tower
 doesn't report as a change; one that acts and then reads (`tower hire`) waits on the stream for the board that shows
 what it did.
 

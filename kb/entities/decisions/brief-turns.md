@@ -314,5 +314,7 @@ renderer can draw the brief alike, inline.
   ended say what a call did, and nobody asked for more.
 
 **Consequences.** Opening a brief reads one log per session in the worker's lineage and in each conversation's chain,
-as `/screen` does. `prompt` and `answer` stay the latest of the whole conversation, which the board and cards use. A
+as `/screen` does. The tower keeps what it parsed of the last logs read this way
+([`keptReads`](ref:hub/src/tail.ts#keptReads)), so a brief open on a working worker, read again on each of its events,
+reads on only what its logs gained. `prompt` and `answer` stay the latest of the whole conversation, which the board and cards use. A
 renderer that draws `markdownHtml` or the Reviews panel adds `markdownCss` and wires `data-copy-code`.
