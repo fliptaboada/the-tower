@@ -220,6 +220,121 @@ export const resolvedIn = (thread: ReviewThread): Map<number, number> => {
   return resolved
 }
 
+/**
+ * A verdict as a landing reads one: an unanchored note whose first line is the verdict alone, naming the commit its
+ * reviewer read (`**ship** <sha>`, `**fix first** <sha>`, `**rethink** <sha>`, each SHA in full). A ship always names
+ * one; a negative verdict without a head holds every head of its checkout. @since 2.4
+ */
+export type Ruling = { verdict: Verdict; head?: string }
+
+export const rulingOf = (m: Pick<Message, 'anchors' | 'body'>): Ruling | undefined => {
+  const [, verdict, head] = /^\*\*(ship|fix first|rethink)\*\*(?: ([a-f0-9]{40}))?$/.exec(m.body.split('\n', 1)[0]) ?? []
+  if (m.anchors.length || !verdict || (verdict === 'ship' && !head)) return undefined
+  return { verdict: verdict as Verdict, head }
+}
+
+/**
+ * Whether a commit a verdict names carries the same change as the head being landed, as the caller's git says: `same`
+ * when both hold the same ordered patches since their merge-base with the branch they land on, `missing` when the
+ * repository holds no such commit. @since 2.4
+ */
+export type Carries = (sha: string) => 'same' | 'changed' | 'missing'
+
+/** Why a head doesn't land yet, each naming what is missing and who can act. @since 2.4 */
+export type LandingProblem =
+  | { t: 'no-ship'; head: string; by: string; last?: { n: number; author: string; head: string }; missing: { n: number; head: string }[] }
+  | { t: 'held'; n: number; author: string; verdict: Exclude<Verdict, 'ship'> }
+  | { t: 'unanswered'; n: number; author: string; severity: 'bug' | 'risk'; by: string }
+  | { t: 'open'; n: number; author: string; line: string }
+
+const CALLSIGN = /^[A-Z][A-Z0-9]*-\d+$/
+const FINDING = /^\*\*(bug|risk)\b/i
+const firstLine = (m: Message) => m.body.split('\n', 1)[0]
+
+/** A thread numbered one by one, each answer and resolution naming a note before it: anything else is refused. */
+const checkSequence = (thread: ReviewThread) => {
+  thread.messages.forEach((m, i) => {
+    const earlier = (k: number) => k >= 1 && k < m.n
+    if (m.n !== i + 1 || (m.re !== undefined && !earlier(m.re)) || !resolvesOf(m).every(earlier))
+      throw new Error(`Invalid review sequence at n${m.n} on ${thread.checkout}`)
+  })
+}
+
+/** The notes left open once every resolution is read: a reply to a resolved note counts as settled if it came before the resolution. */
+const unsettled = (thread: ReviewThread): LandingProblem[] => {
+  const resolved = resolvedIn(thread)
+  const open = thread.messages.filter((m) => {
+    if (resolved.has(m.n) || resolvesOf(m).length) return false
+    if (verdictOf(m)) return true
+    for (let parent = m; parent.re !== undefined; ) {
+      parent = thread.messages[parent.re - 1]
+      const resolution = resolved.get(parent.n)
+      if (resolution !== undefined) return m.n > resolution
+    }
+    return true
+  })
+  return open.map((m) => ({ t: 'open', n: m.n, author: m.author, line: firstLine(m) }))
+}
+
+/**
+ * The verdict rule for a checkout named after its author's callsign. The latest verdict by another worker on a head
+ * that carries the same change is a ship, and every `**bug**` or `**risk**` someone else wrote has the author's direct
+ * reply (before or after the ship) or anyone's resolution. A verdict stops counting once someone other than the author
+ * resolves it. Nits, remarks and the author's own notes never hold a landing.
+ */
+const verdictProblems = (thread: ReviewThread, author: string, head: string, carries: Carries): LandingProblem[] => {
+  const resolved = resolvedIn(thread)
+  const known = new Map<string, ReturnType<Carries>>([[head, 'same']])
+  const carried = (sha: string) => known.get(sha) ?? known.set(sha, carries(sha)).get(sha)!
+  const verdicts = thread.messages.flatMap((m) => {
+    const withdrawn = thread.messages.some((r) => r.author !== author && resolvesOf(r).includes(m.n))
+    const ruling = m.author !== author && CALLSIGN.test(m.author) && !withdrawn ? rulingOf(m) : undefined
+    return ruling ? [{ ...ruling, n: m.n, author: m.author }] : []
+  })
+  const latest = verdicts.findLast((v) => v.head === undefined || carried(v.head) === 'same')
+  const answered = new Set(thread.messages.filter((m) => m.author === author && m.re !== undefined && m.body && !resolvesOf(m).length).map((m) => m.re))
+  const findings: LandingProblem[] = thread.messages.flatMap((m) => {
+    const severity = FINDING.exec(firstLine(m))?.[1].toLowerCase() as 'bug' | 'risk' | undefined
+    return severity && m.author !== author && !resolved.has(m.n) && !answered.has(m.n) ? [{ t: 'unanswered', n: m.n, author: m.author, severity, by: author }] : []
+  })
+  if (latest?.verdict === 'ship') return findings
+  if (latest) return [{ t: 'held', n: latest.n, author: latest.author, verdict: latest.verdict as Exclude<Verdict, 'ship'> }, ...findings]
+  const ships = verdicts.filter((v) => v.verdict === 'ship')
+  const last = ships.at(-1)
+  const missing = ships.filter((v) => carried(v.head!) === 'missing').map((v) => ({ n: v.n, head: v.head! }))
+  return [{ t: 'no-ship', head, by: author, last: last && { n: last.n, author: last.author, head: last.head! }, missing }, ...findings]
+}
+
+/**
+ * Why `head` doesn't land on `thread`'s word, if it doesn't: the reviews extension's landing rule, which blocks nothing
+ * by itself and is a project's to adopt. On a checkout named after its author's callsign where anyone else has written,
+ * the verdict rule, and no resolution stands in for a ship. Elsewhere, on a thread only its author wrote or on a
+ * checkout whose author the thread can't name, every note must be resolved. `carries` says which commits the verdicts
+ * name hold the same change. Refuses a thread whose numbering or references are broken. @since 2.4
+ */
+export const landingProblems = (thread: ReviewThread, head: string, carries: Carries): LandingProblem[] => {
+  checkSequence(thread)
+  const author = thread.checkout.toUpperCase()
+  return CALLSIGN.test(author) && thread.messages.some((m) => m.author !== author) ? verdictProblems(thread, author, head, carries) : unsettled(thread)
+}
+
+/** What a refusal says of one problem: what is missing, and who can act. @since 2.4 */
+export const landingProblemText = (p: LandingProblem, checkout: string): string => {
+  switch (p.t) {
+    case 'no-ship':
+      return [
+        `No **ship** on ${p.head} or on a head with the same patches${p.last ? ` (the last, n${p.last.n} by ${p.last.author}, is on ${p.last.head})` : ''}: it needs one by someone other than ${p.by}, who checks that commit and posts \`**ship** ${p.head}\` alone on the first line.`,
+        ...p.missing.map((m) => `n${m.n} names ${m.head}, which this repository does not hold: fetch it, or ask for a ship of ${p.head}.`),
+      ].join('\n')
+    case 'held':
+      return `Held by **${p.verdict}** n${p.n} (${p.author}) on this change: a later **ship** on it, or its resolution by someone other than the author, clears it.`
+    case 'unanswered':
+      return `n${p.n} **${p.severity}** by ${p.author} has no answer from ${p.by}: \`tower x reviews note --on ${checkout} --re ${p.n}\`, or resolve it.`
+    case 'open':
+      return `n${p.n} ${p.author} is unresolved: ${p.line}`
+  }
+}
+
 /** Why `notes` can't be resolved on `thread`, if they can't: each must be a note of it, unresolved and no resolution. */
 export const resolveProblem = (thread: ReviewThread, notes: number[]): string | undefined => {
   const resolved = resolvedIn(thread)

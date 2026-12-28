@@ -20,7 +20,7 @@ import { writeTypes } from './types.ts'
 import { update } from './update.ts'
 import { foldLog } from './checkpoints.ts'
 import { notHere, notHereLine } from './checkouts.ts'
-import { bringAllDown, bringAllUp, checkoutHere, daemons, daemonsNamed, isNoHost, liveIds, hostRequest, reap, resourcesOf, runningCheckouts } from './machine.ts'
+import { bringAllDown, bringAllUp, checkoutHere, daemons, daemonsNamed, isNoHost, liveIds, hostRequest, reap, resourcesOf, runningCheckouts, RESTART_ENDS, staleCode, staleWords } from './machine.ts'
 import { runningNamed } from './bridge/chains.ts'
 import { conversationsOf, latestSaved } from './bridge/conversation.ts'
 import { KILLED_BY, type Session } from './bridge/facts.ts'
@@ -158,10 +158,19 @@ const USER_RUNS: Record<VerbOf<'user'>, Run> = {
   },
   up: async (args) => {
     const port = towerPort(readConfig(paths.config))
-    for (const [daemon, answer] of await bringAllUp(daemonsNamed(paths, port, args))) console.log(`${daemon.name}: ${answer} · ${daemon.where} · log ${daemon.log}`)
+    const brought = await bringAllUp(daemonsNamed(paths, port, args))
+    for (const [daemon, answer] of brought) console.log(`${daemon.name}: ${answer} · ${daemon.where} · log ${daemon.log}`)
+    const all = daemons(paths, port)
+    const running = await runningCheckouts(all)
     const here = checkoutHere()
-    const elsewhere = notHere(await runningCheckouts(daemons(paths, port)), here)
+    const elsewhere = notHere(running, here)
     if (elsewhere.length) console.error(`tower: ${notHereLine(elsewhere, here)}`)
+    const startedHere = new Set(brought.flatMap(([daemon, answer]) => (answer === 'started' ? [daemon.name] : [])))
+    for (const r of running) {
+      if (r.t !== 'read' || startedHere.has(r.name)) continue
+      const stale = await staleCode(all.find((d) => d.name === r.name)!, r.checkout)
+      if (stale) console.error(`${r.name}: runs other code than ${r.checkout} holds now (${staleWords(stale)}): \`tower down ${r.name} && tower up ${r.name}\` restarts it, which ends ${RESTART_ENDS[r.name]}`)
+    }
   },
   down: async (args) => {
     const forced = args.length === 1 && args[0] === FORCE

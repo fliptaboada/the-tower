@@ -1,13 +1,32 @@
 ---
 {
+  "reviewed": "2026-12-28",
   "type": "decision",
   "name": "Releases, their notes, and tower update",
   "summary": "A release is an annotated tag vX.Y.Z cut by hand, its message holding the notes that flag what it asks of the user (host restart, API major, config), with a CI check on the tag; CHANGELOG.md is frozen history; tower update moves a checkout to the newest release, restarts the tower and never the host, says when the running host is older than the checkout, and refuses while the tower or the jobs daemon runs from another checkout.",
   "in": "tower",
   "status": "accepted",
   "date": "2026-10-08",
-  "reviewed": "2026-12-26",
-  "refs": ["hub/src/update.ts#update", "hub/src/update.ts#moveTo", "hub/src/update.ts#leftBehindNote", "hub/src/update.ts#releasesBetween", "hub/src/update.ts#releasesOf", "hub/src/update.ts#notesFor", "hub/src/update.ts#sourcesOf", "hub/src/update.ts#changedSince", "hub/src/update.ts#updateJobs", "hub/src/cli.ts", "hub/CHANGELOG.md#L3-L15", "hub/.github/workflows/release.yml", "hub/.github/workflows/ci.yml", "hub/scripts/stamps.ts", "hub/scripts/land.ts", "hub/src/machine.ts#REPO", "hub/src/checkouts.ts#updateRefusal", "hub/src/machine.ts#runningCheckouts"]
+  "refs": [
+    "hub/src/update.ts#update",
+    "hub/src/update.ts#moveTo",
+    "hub/src/update.ts#leftBehindNote",
+    "hub/src/update.ts#releasesBetween",
+    "hub/src/update.ts#releasesOf",
+    "hub/src/update.ts#notesFor",
+    "hub/src/machine.ts#sourcesOf",
+    "hub/src/machine.ts#changedSince",
+    "hub/src/update.ts#updateJobs",
+    "hub/src/cli.ts",
+    "hub/CHANGELOG.md#L3-L15",
+    "hub/.github/workflows/release.yml",
+    "hub/.github/workflows/ci.yml",
+    "hub/scripts/stamps.ts",
+    "hub/scripts/land.ts",
+    "hub/src/machine.ts#REPO",
+    "hub/src/checkouts.ts#updateRefusal",
+    "hub/src/machine.ts#runningCheckouts"
+  ]
 }
 ---
 **Problem.** A `git pull` says nothing about whether it changed the host, whose restart ends every session, and gives
@@ -23,21 +42,16 @@ their sessions; an update has to tell them what it asks of them, and never end t
   all on its one thread). It places the branch by the threads that have notes: its whole name first, else the one
   checkout name it extends; it refuses a branch two threads could claim, or a thread-less one shaped
   `<callsign>-<topic>`, so a misplaced branch never lands unreviewed. It then rebases a detached copy onto origin/main, converts old stamps, regenerates served files, board
-  schema and Tower 3D fixtures, then renders the kb after committing changes. Regeneration keeps main's historical served versions when the lists conflict.
+  schema and Tower 3D fixtures, lays out the kb's front matter (`kb.mjs format`), then renders the kb after committing changes. Regeneration keeps main's historical served versions when the lists conflict.
   A source conflict stays in the lander's checkout for judgment. After local checks, an explicit lease protects
   author pushes and the rebase merge names the commit that passed CI.
-  On a callsign checkout, a PR needs an unanchored reviewer verdict starting with a line of exactly
-  `**ship** <full PR head SHA>`. The checkout's PRs share one thread and a note names no PR, so the thread's last
-  ship, on any head, clears earlier author notes and findings with direct author replies before it, for landing only.
-  A `**fix first**` or `**rethink**` before it clears only when this PR's ship or a later ship by the same reviewer
-  follows it. A ship on another PR can thus clear an answered finding on this one, as a later round's ship does
-  within one PR. Another worker's reply cannot answer for the author. A note after the last ship stays open until
-  resolved or covered by a new review. The lander checks the leased input immediately before pushing.
-  Only a conflict-free rebase in that run with no generated changes and identical ordered commit patch IDs
-  (`git patch-id --verbatim`, preserving whitespace) carries approval through CI. It rereads the thread immediately
-  before merging. A changed thread must clear the pushed commit. A manual conflict resolution or another push
-  starts a new run against the new head. Custom checkout names
-  require explicit resolutions because the thread alone cannot identify their author. Deployment and tagging are separate decisions.
+  Whether the review lets a head land is the reviews extension's landing rule ([[landing-rule]]), which this project
+  adopts as its policy: tool:land asks it on the leased input once fetched and again just before pushing, and on the
+  pushed head just before merging, rereading the thread each time. It supplies the rule's carry
+  ([`carriesTo`](ref:hub/scripts/land.ts#carriesTo)): a verdict counts for any head with the same ordered commit patch
+  IDs (`git patch-id --verbatim`, preserving whitespace) since its merge-base with main, so a clean rebase keeps its
+  approval whoever ran it, while a resolved conflict or a regeneration commit needs a fresh verdict on the pushed head.
+  CI runs on every landing, and a refusal names what is missing and who can act. Deployment and tagging are separate decisions.
 - **Releases are tags.** `vX.Y.Z`, annotated, cut by hand. The tag's message is the release's notes: the version on
   the first line, a blank line, then the notes, which flag what the release asks: **host restart**, **API major** (what
   broke, and what to use instead), **config** (a new or changed key). Commit messages hold the detail. Whoever releases
@@ -104,8 +118,8 @@ their sessions; an update has to tell them what it asks of them, and never end t
      every running job; otherwise it names the files and says to restart it once they end
      ([`updateJobs`](ref:hub/src/update.ts#updateJobs), [[jobs-own-daemon]]);
   6. never touches the host. When the host runs and a file its code is built from
-     ([`sourcesOf`](ref:hub/src/update.ts#sourcesOf): the imports of `src/host/main.ts`, read by esbuild) was
-     written after the host started (its control socket's birth time, [`changedSince`](ref:hub/src/update.ts#changedSince)),
+     ([`sourcesOf`](ref:hub/src/machine.ts#sourcesOf): the imports of `src/host/main.ts`, read by esbuild) was
+     written after the host started (its control socket's modification time, set when it was made, [`changedSince`](ref:hub/src/machine.ts#changedSince)),
      it names the files and says to restart the host when no session is mid-turn.
 
 **Alternatives considered.**

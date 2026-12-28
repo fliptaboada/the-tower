@@ -1,13 +1,23 @@
 ---
 {
+  "reviewed": "2026-12-28",
   "type": "decision",
   "name": "Jobs run in a daemon of their own, which writes their facts",
   "summary": "A long-lived command (a clone, an install, a build) runs as a job in the jobs daemon, not as the tower's child: the daemon is the one writer of the jobs log, which keeps each job's start, cancel and end, its argv but never its env or output; running, ended, cancelled and lost are derived from the log and the daemon's list.",
   "in": "tower",
   "status": "accepted",
   "date": "2026-11-04",
-  "reviewed": "2026-12-26",
-  "refs": ["hub/src/jobs/main.ts", "hub/src/shared/jobs.ts#JobStart", "hub/src/shared/jobs.ts#JobFact", "hub/src/bridge/jobs.ts#jobState", "hub/src/machine.ts#daemons", "hub/src/update.ts#updateJobs", "hub/src/tower/dispatch.ts#jobs", "hub/src/tower/dispatch.ts#ownerOf"]
+  "refs": [
+    "hub/src/jobs/main.ts",
+    "hub/src/shared/jobs.ts#JobStart",
+    "hub/src/shared/jobs.ts#JobFact",
+    "hub/src/bridge/jobs.ts#jobState",
+    "hub/src/machine.ts#daemons",
+    "hub/src/update.ts#updateJobs",
+    "hub/src/tower/dispatch.ts#jobs",
+    "hub/src/tower/dispatch.ts#ownerOf",
+    "hub/src/shared/crews.ts#jobsLeftBy"
+  ]
 }
 ---
 **Problem.** Some work outlives a request: a `git clone`, a dependency install for a new floor, a build. Run as a
@@ -40,6 +50,9 @@ and read back like every other fact ([[logs-are-facts]]).
 - **The tower's verbs.** `job/start` and `job/cancel` act for their caller, who owns the job. They do no more than
   `spawn` can, so the same-user trust and the Origin rules cover them ([[agents-have-every-capability]]). Extensions
   start jobs through `ctx.jobs`, owned by their capability; `ctx.run` stays for short commands.
+- **A job outlives its owner going home.** It may still serve another worker or the user, so going home cancels
+  nothing: `tower home` names each job the workers it sends leave running, with its command, folder, age and
+  `tower job cancel <id>` ([[leave]]). Only a cancel or the daemon's restart ends it.
 
 **Alternatives considered.**
 

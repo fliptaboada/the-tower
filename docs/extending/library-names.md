@@ -386,6 +386,7 @@ sentence of its JSDoc, which `tower types` writes into the declarations whole.
 | `itemTextHtml` | `/lib/view.js` | The item's text as html safe in any element: markdown through `markdownHtml`, anything else as written. |
 | `itemTitles` | `/lib/words.js` | Each of a collection's items' titles as of its `modifiedAt`, its text read again when that changes: the board carries no content. |
 | `Job` | `/lib/board.js` | A job as renderers and extensions read it: its facts and its state, its end flattened. |
+| `jobsLeftBy` | `/lib/board.js` | The jobs `leavers` started that still run, from any session of their lineage: a job outlives its owner going home, so whoever sends it home is told what goes on. |
 | `JobStream` | `/lib/terminal.js` | A snapshot of the job's screen, then its output, resizes and end as they happen; a job already ended sends its end right after the snapshot. |
 | `joinable` | `/lib/spawn.js` | The worktrees a worker can join: every one whose folders are still there. |
 | `keeping` | `/lib/history.js` | `entry` with `kept`, what its screen's parts keep of themselves, over what they kept before. |

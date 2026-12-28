@@ -1,12 +1,12 @@
 ---
 {
+  "reviewed": "2026-12-28",
   "type": "decision",
   "name": "A reviewer is a worker hired in a fork of the author's checkout",
   "summary": "Any worker's card offers Review, the reviews extension's `reviews/hire`: a spawn in a new worktree forked from a snapshot of the author's checkout (uncommitted work included), started on the extension's `reviews:review` skill; the reviewer reads the author's goal and diff, runs checks in its own copy, leaves one note per finding on the author's thread, and stops after one round. The pair is logged at its spawn: its `of` field, and the crew edge and hiring exemption reviews' launch contributor gives; a worker that logged none of them is no reviewer, whatever its prompt.",
   "in": "tower",
   "status": "accepted",
   "date": "2026-10-06",
-  "reviewed": "2026-12-26",
   "refs": [
     "hub/src/worktrees.ts#fork",
     "hub/src/worktrees.ts#snapshot",
@@ -23,7 +23,8 @@
     "hub/extensions/reviews/skills/review/SKILL.md",
     "hub/extensions/reviews/skills/threads/SKILL.md",
     "hub/src/directory.ts",
-    "hub/renderers/page/index.html", "hub/renderers/page/page.js",
+    "hub/renderers/page/index.html",
+    "hub/renderers/page/page.js",
     "hub/extensions/tower3d/renderer/src/acts.ts#KEY",
     "hub/extensions/tower3d/renderer/src/seating.ts#seatsOf",
     "hub/extensions/tower3d/renderer/src/desk.ts#makeVisitor",
@@ -77,7 +78,7 @@ and how its findings reach the author.
   author's checkout, never pushes, and uses its own sandbox root and port for anything shared.
 - *Findings are notes.* One `tower x reviews note --on <author's checkout> --at repo:path:lines` per finding, its body led by a
   severity (**bug**, **risk**, **nit**) and a category, with a concrete failure scenario; then a closing note with the
-  verdict (**ship**, **fix first**, **rethink**), what was run, and the snapshot reviewed. Anchors on a checkout your
+  verdict (**ship**, **fix first**, **rethink**) naming the commit reviewed, what was run, and the snapshot reviewed. Anchors on a checkout your
   own worktree forked are quoted from your fork, the version read, so the Reviews tab marks them "changed since" once
   the author moves on.
 - *Delivery.* By default the notes wait on the thread for the user, who reads them in the Reviews tab and sends them on.
@@ -101,8 +102,8 @@ and how its findings reach the author.
 - *A review outlives its author.* The launch contributor gives the reviewer's crew edge `stays` ([[crews]]), so when its
   author is sent home, by the user, by its hirer or by itself, before the verdict, `send-home` moves the reviewer up to
   the author's own lead instead of ending it, and its notes still land on the author's thread. Authors hand off mid-review, and
-  a reviewer ended with its author was rehired from scratch. Its verdict line (`**ship** <sha>`, `**fix first**`,
-  `**rethink**`, alone on the first line, as the land gate reads one) on its author's thread makes `reviews/note`
+  a reviewer ended with its author was rehired from scratch. Its verdict line (`**ship** <sha>`, `**fix first** <sha>`,
+  `**rethink** <sha>`, alone on the first line, as [`rulingOf`](ref:hub/extensions/reviews/client/reviews.ts#rulingOf) and the landing rule read one, [[landing-rule]]) on its author's thread makes `reviews/note`
   call `crew/move` to its current lead without `stays` ([`closesReview`](ref:hub/extensions/reviews/server.ts#closesReview)), so a reviewer done with its review goes home
   with whoever it reports to. A move up a crew is seen by the extension's board trigger
   ([`movedReviewers`](ref:hub/extensions/reviews/server.ts#movedReviewers)), which mails the new lead, copying the

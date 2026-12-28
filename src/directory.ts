@@ -48,6 +48,7 @@ import { isMidTurn } from './bridge/status.ts'
 import { CliError } from './cli-error.ts'
 import { checkFolder, freezeFolder } from './extension-check.ts'
 import { plural, when, ago, sizeOf, base, modelName, sliceWhole } from './shared/format.ts'
+import { jobsLeftWords } from './shared/duty.ts'
 import { workerKeyOf, exemptionWords, findCard, hiresOf, sentHome, holdersOf, workerAt } from './shared/crews.ts'
 import type { MessagingReads } from './messaging/reads.ts'
 import { usageLine, type Run, type VerbOf, type WordOwner } from './cli-verbs.ts'
@@ -489,11 +490,11 @@ const ask = async <T>(verb: string, body: unknown): Promise<T | Failure> => {
   return (await res.json()) as T | Failure
 }
 
-/** Stdin as a word's `cli.stdin` field, verbatim, refusing when both an argument and stdin carry text. */
+/** Stdin as a word's `cli.stdin` field, verbatim, refusing when both an argument and stdin carry text. Blank stdin gives none. */
 const withStdin = async (at: string, word: Word, input: Record<string, unknown>): Promise<Record<string, unknown>> => {
   if (!word.stdin || !textOnStdin()) return input
   const text = await readStdin()
-  if (!text) return input
+  if (!text.trim()) return input
   if (input[word.stdin] !== undefined) {
     const { message, fix } = stdinConflict(at, word, input)
     throw new CliError(message, fix)
@@ -752,6 +753,7 @@ const keepContent = async (file: string | undefined): Promise<{ ext: string; hel
   }
   if (!textOnStdin()) throw new CliError(KEEP_USAGE)
   const content = await readStdin()
+  if (!content.trim()) throw new CliError('Stdin was blank: there is nothing to keep', "give the markdown on stdin: tower keep <collection> <<'EOF' … EOF")
   return { ext: 'md', held: { content }, text: content, name: titleIn('stdin.md', content) }
 }
 
@@ -1237,6 +1239,8 @@ export const WORKER_RUNS: Record<VerbOf<'worker'>, Run> = {
       console.log(`You go home when this turn ends${crew.length ? `, with ${crew.map((c) => c.callsign).join(', ')} under you` : ''}${staying.length ? `; ${staying.map((c) => c.callsign).join(', ')} stay on duty, moving up a crew` : ''}; your last answer is kept, and you can be resumed. The user typing to you before then keeps you on duty.`)
       const line = myPendingLine(await pendingCount(card))
       if (line) console.log(line)
+      const left = jobsLeftWords(board.jobs, [card, ...crew], now)
+      if (left) console.log(left)
       return
     }
     const calls = callOf(card, 'send-home')
@@ -1251,6 +1255,8 @@ export const WORKER_RUNS: Record<VerbOf<'worker'>, Run> = {
       const line = workerPendingLine(c, await pendingCount(c))
       if (line) console.log(line)
     }
+    const left = jobsLeftWords(board.jobs, sent, now)
+    if (left) console.log(left)
   },
   crew: async ([sub, callsign, leadCallsign, ...flags]) => {
     const stays = flags.includes('--stays')

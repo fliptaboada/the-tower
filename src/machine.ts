@@ -1,19 +1,21 @@
 /** The machine outside the logs: the host's live sessions, the terms daemon's shells, the jobs daemon's jobs, processes, git remotes, and the editor. */
 import { execFile, execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, type Stats, writeFileSync } from 'node:fs'
+import { closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, statSync, type Stats, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
 import { CliError } from './cli-error.ts'
 import type { DaemonCheckout } from './checkouts.ts'
+import { servedCode } from './served-code.ts'
 import { run as runGit } from './git.ts'
 import { parseListening, parseProcesses, registrationFile, resources, sessionClaudes, type Peer, type Process, type Resource } from './bridge/resources.ts'
 import { connectHost, connectJobs, connectTerms } from './shared/client.ts'
 import { withoutParentSession } from './shared/env.ts'
 import { platform } from './platform.ts'
 import type { SystemPaths } from './shared/model.ts'
+import type { BoardMsg } from './shared/shelf-page.ts'
 import { answers } from './shared/socket.ts'
 import { promptPastes, SUBMIT_KEY, type FromHost, type HostLive, type ToHost } from './shared/protocol.ts'
 import type { FromJobs, HeldJob, ToJobs } from './shared/jobs.ts'
@@ -422,6 +424,77 @@ const checkoutOf = async (daemon: Daemon): Promise<DaemonCheckout[]> => {
 
 /** The checkout of each of `picked` that runs. */
 export const runningCheckouts = async (picked: Daemon[]): Promise<DaemonCheckout[]> => (await Promise.all(picked.map(checkoutOf))).flat()
+
+/** The code id the running tower serves, from the first `/board` message, which carries it beside a board and an error alike. */
+const servedBy = async (tower: Daemon): Promise<string> => {
+  const res = await fetch(`${tower.where}/board`)
+  const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader()
+  let text = ''
+  while (!text.includes('\n\n')) {
+    const { value, done } = await reader.read()
+    if (done) throw new CliError(`the tower at ${tower.where} closed /board before its first message: see ${tower.log}`)
+    text += value
+  }
+  await reader.cancel()
+  const msg: Pick<BoardMsg, 'served'> = JSON.parse(text.split('\n').find((line) => line.startsWith('data:'))!.slice('data:'.length))
+  return msg.served.id
+}
+
+/** Every file a daemon's code is built from, relative to `checkout`, read from the imports of its `script`. */
+const sourcesOf = async (script: string, checkout: string): Promise<string[]> => {
+  const { build } = await import('esbuild')
+  const { metafile } = await build({
+    entryPoints: [script],
+    absWorkingDir: checkout,
+    bundle: true,
+    platform: 'node',
+    format: 'esm',
+    packages: 'external',
+    write: false,
+    metafile: true,
+    logLevel: 'silent',
+  })
+  return Object.keys(metafile.inputs)
+}
+
+/**
+ * The files a socket daemon's code is built from in `checkout` that changed after it started, when it made its socket.
+ * The socket's modification time dates that: bind sets it and traffic on the socket never moves it, on every platform,
+ * where a birth time reads as 0 on filesystems that keep none.
+ */
+export const changedSince = async ({ script, where }: Daemon, checkout: string): Promise<string[]> => {
+  const started = statSync(where).mtimeMs
+  return (await sourcesOf(script, checkout)).filter((file) => statSync(path.join(checkout, file)).mtimeMs > started)
+}
+
+/**
+ * How a running daemon's code differs from the code `checkout` holds now: a daemon reads its code once, as it starts,
+ * so a commit, a rebase, an update or an edit after that leaves it running the code before. The tower is compared by
+ * the id of the code it serves (`served.id`); the host, terms and jobs, which have none, by the files their code is
+ * built from that changed after they started.
+ */
+export type Stale = { t: 'served'; served: string; checkout: string } | { t: 'changed'; files: string[] }
+
+/** How `daemon`, running, differs from the code `checkout` holds now; undefined while it runs that code. */
+export const staleCode = async (daemon: Daemon, checkout: string): Promise<Stale | undefined> => {
+  if (daemon.name === 'tower') {
+    const served = await servedBy(daemon)
+    const now = servedCode(checkout)
+    return served === now ? undefined : { t: 'served', served, checkout: now }
+  }
+  const files = await changedSince(daemon, checkout)
+  return files.length ? { t: 'changed', files } : undefined
+}
+
+/** What restarting a daemon ends. */
+export const RESTART_ENDS: Record<string, string> = { host: 'every session', terms: 'every shell', jobs: 'every running job', tower: 'no session' }
+
+/** A stale daemon's difference, in words: the two ids, or the first few changed files. */
+export const staleWords = (stale: Stale): string => {
+  if (stale.t === 'served') return `served ${stale.served}, checkout ${stale.checkout}`
+  const shown = stale.files.slice(0, 3).join(', ')
+  return stale.files.length > 3 ? `${shown} and ${stale.files.length - 3} more changed since it started` : `${shown} changed since it started`
+}
 
 /** Stops the daemon `tower up` started, found by the pid it wrote (`startedPid`). */
 export const bringDown = async (daemon: Daemon): Promise<'stopped' | 'not running'> => {
