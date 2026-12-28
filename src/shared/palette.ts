@@ -6,15 +6,17 @@
 import type { Board, Card, Floor, FloorItem } from '../bridge/board.ts'
 import type { CardVerb, ConversationVerb, FloorVerb, ResourceVerb } from '../bridge/verbs.ts'
 import type { Capability } from './capabilities.ts'
+import { findCard } from './crews.ts'
 import { actionWords, addedActions, unboundCommands } from './adds.ts'
 import { gistLine } from './status-words.ts'
-import { offersReap, reapLine } from './tidy.ts'
+import { listedCardActions, reapLine } from './tidy.ts'
 import { heededWaits, type Heed } from './waits.ts'
 import type { Action, Added, Words } from './extensions.ts'
-import { type Subject, boardSubject, cardSubject, floorSubject, itemKey, itemSubject } from './subjects.ts'
+import { type Subject, boardSubject, cardSubject, floorSubject, itemKey, itemSubject, shownSubject } from './subjects.ts'
+import { shownTitle } from './worker-details.ts'
 import { offDutyVerb } from './duty.ts'
 import { chordsOf, COMMANDS, panesOf } from './keymap.ts'
-import { earlierLabel, VERB_WORDS, verbHint, verbId, type VerbId } from './verb-words.ts'
+import { earlierLabel, UNLISTED_VERBS, VERB_WORDS, verbHint, verbId } from './verb-words.ts'
 
 /**
  * Where going takes the viewer: a worker, a floor, a shelf entry, or a kept item by its subject's key (@since 2.85).
@@ -26,6 +28,8 @@ export type GoTarget =
   | { t: 'shelf'; project: string; n: number }
   | { t: 'draft'; project: string; id: string }
   | { t: 'item'; subject: string }
+  /** A showing of a worker's, by its subject's key (`shown:<card>/<at>`). @since 2.188 */
+  | { t: 'shown'; subject: string }
 
 export type ActionPick =
   | { t: 'action'; subject: 'card'; verb: CardVerb; id: string }
@@ -133,12 +137,6 @@ export const RELOAD_ENTRY: Entry = {
 }
 
 /**
- * Verbs the palette leaves out: a prompt is typed in the worker's terminal, a worker is ended by sending it home, a
- * worktree is chosen in the new-worker form.
- */
-const UNLISTED: ReadonlySet<VerbId> = new Set(['card/submit', 'card/prompt', 'card/clear-and-prompt', 'card/kill', 'floor/cut'])
-
-/**
  * Commands reached elsewhere: the palette's own, `spawn` by each
  * floor's entry, `send-home` by the selected worker's own Send home or Let go while it offers one.
  * Only the passage toolbar and its frame can act on a pick. Opening the palette takes focus away from both.
@@ -156,15 +154,15 @@ const capitalized = (text: string) => text.replace(/^./, (c) => c.toUpperCase())
 const commandHint = (capabilities: readonly Capability[], id: string, otherwise: string) =>
   capabilities.filter((c) => c.command === id).map((c) => c.text).join(' ') || otherwise
 
-const cardOf = (board: Board, id: string | undefined): Card | undefined => (id === undefined ? undefined : board.floors.flatMap((f) => f.cards).find((c) => c.id === id))
+const cardOf = (board: Board, id: string | undefined): Card | undefined => (id === undefined ? undefined : findCard(board, id))
 
 /**
  * The selected worker's verbs: those a keymap command does run as that command, with its chords; of Send home and Let go,
  * the one `send-home` does now (`offDutyVerb`), the other as itself. Its processes are one
- * entry, `End 3 processes…`, found by their pids and ports too; none while it works (`offersReap`).
+ * entry, `End 3 processes…`, found by their pids and ports too; none while it works (`listedCardActions`).
  */
 const cardEntries = (board: Board, capabilities: readonly Capability[], c: Card): Entry[] => {
-  const verbs = c.actions.filter((a) => !UNLISTED.has(verbId('card', a.verb)) && (a.verb !== 'reap' || offersReap(c))).map((a): Entry => {
+  const verbs = listedCardActions(c).map((a): Entry => {
     const words = VERB_WORDS[verbId('card', a.verb)]
     const command = words.command === 'send-home' && offDutyVerb(c) !== a.verb ? undefined : words.command
     return {
@@ -194,6 +192,22 @@ const cardEntries = (board: Board, capabilities: readonly Capability[], c: Card)
   return [...verbs, ...earlier]
 }
 
+/** What the selected worker showed, the latest first, each an entry that opens it as its tab does. */
+const shownEntries = (c: Card): Entry[] =>
+  [...c.shown].reverse().map((s) => {
+    const subject = shownSubject(c, s)
+    return {
+      id: subject.key,
+      group: c.callsign,
+      label: shownTitle(s),
+      hint: s.target,
+      keywords: [c.callsign, s.target, 'shown'],
+      card: c.id,
+      project: c.project,
+      does: { t: 'go', target: { t: 'shown', subject: subject.key } },
+    }
+  })
+
 /** What extensions offer on `subject`, each an entry in `group`, about the worker `card` and the floor `project` when it has them. */
 const addedEntries = (board: Board, subject: Subject, actions: Added<Action>[], group: string, about: { card?: string; project?: string }): Entry[] =>
   actions.map((action, n) => {
@@ -217,7 +231,7 @@ const openEntries = (board: Board, opens: readonly Openable[]): Entry[] =>
   }))
 
 const floorEntries = (f: Floor): Entry[] =>
-  f.actions.filter((a) => !UNLISTED.has(verbId('floor', a.verb))).map((a) => {
+  f.actions.filter((a) => !UNLISTED_VERBS.has(verbId('floor', a.verb))).map((a) => {
     const words = VERB_WORDS[verbId('floor', a.verb)]
     return { id: `${verbId('floor', a.verb)}@${f.id}`, group: f.name, label: words.label, hint: words.hint, keywords: [f.name, a.verb, ...(words.keywords ?? [])], destructive: words.destructive, project: f.id, does: { t: 'action', subject: 'floor', verb: a.verb, project: f.id } }
   })
@@ -307,6 +321,7 @@ export const paletteEntries = (ctx: PaletteContext): Entry[] => {
   return [
     ...(ctx.stale ? [RELOAD_ENTRY] : []),
     ...actions,
+    ...(c ? shownEntries(c) : []),
     ...board.floors.flatMap(floorEntries),
     ...extensions,
     ...openEntries(board, ctx.opens ?? []),
@@ -382,7 +397,7 @@ export type PaletteGroup = { group: string; entries: Entry[] }
  * extensions offer, then the places (floors, shelf entries, kept items), and Learn last. Going to a worker is what the palette is opened for most;
  * commands are the same on every floor; places come after what can be done.
  */
-const SECTIONS = ['reload', 'go:worker', 'command', 'action', 'added', 'open', 'go:floor', 'go:shelf', 'go:item', 'go:draft', 'learn']
+const SECTIONS = ['reload', 'go:worker', 'go:shown', 'command', 'action', 'added', 'open', 'go:floor', 'go:shelf', 'go:item', 'go:draft', 'learn']
 
 const sectionOf = (e: Entry) => SECTIONS.indexOf(e.learn ? 'learn' : e.does.t === 'go' ? `go:${e.does.target.t}` : e.does.t)
 
@@ -410,13 +425,19 @@ const catalog = (entries: Entry[], shown: ReadonlySet<string>, r: Ranking): Pale
   return [...groups.values()].map((g) => ({ ...g, entries: g.entries.sort(byFloorThenBoost) }))
 }
 
+/** One of the selected worker's showings, which the opening lists after its verbs. */
+const isShown = (e: Entry) => e.does.t === 'go' && e.does.target.t === 'shown'
+
 /**
- * The palette before anything is typed: the selected worker's own verbs, primary first, who waits on the viewer and their
- * picks lately (Learn's left out), the last two short; then the catalog, every other entry once, Learn last.
+ * The palette before anything is typed: the selected worker's own verbs, primary first, then what it showed lately, who
+ * waits on the viewer and their picks lately (Learn's left out), the last three short; then the catalog, every other
+ * entry once, Learn last.
  */
 const opening = (entries: Entry[], r: Ranking): PaletteGroup[] => {
   const byId = new Map(entries.map((e) => [e.id, e]))
-  const own = entries.filter((e) => r.selected !== undefined && e.card === r.selected && e.does.t !== 'go' && !isEarlier(e))
+  const mine = (e: Entry) => r.selected !== undefined && e.card === r.selected
+  const verbs = entries.filter((e) => mine(e) && e.does.t !== 'go' && !isEarlier(e))
+  const own = [...verbs, ...entries.filter((e) => mine(e) && isShown(e)).slice(0, WEIGHTS.groupCap)]
   const waiting = r.waiting.flatMap((id) => byId.get(`worker:${id}`) ?? []).slice(0, WEIGHTS.groupCap)
   const ownOrWaiting = new Set([...own, ...waiting].map((e) => e.id))
   const recent = r.recent.flatMap((id) => (ownOrWaiting.has(id) ? [] : byId.get(id) ?? [])).filter((e) => !e.learn).slice(0, WEIGHTS.groupCap)

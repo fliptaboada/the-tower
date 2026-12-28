@@ -92,23 +92,13 @@
  * of a command or a read, answers `{t: 'error', code, message}` with the code's status (`ERROR_STATUS`).
  */
 import { defineResource, type StartedResource } from 'braided'
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { readFileSync, statSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import http from 'node:http'
 import path from 'node:path'
 import { z } from 'zod'
 import { workerContext, workerDirectory } from '../bridge/workers.ts'
-import { boardSummary } from '../bridge/summary.ts'
-import { accountsOf } from '../bridge/rate-limits.ts'
-import { bucketStart, outsideIn, stats, weeklyBudget, weeklyRead, type Stats, type WeeklyBudget } from '../bridge/stats.ts'
-import { pace } from '../shared/limits.ts'
-import { briefOf, toolCallOf, wholeConversation } from '../bridge/turns.ts'
-import { timelineOf } from '../bridge/timeline.ts'
-import { BOOTING } from '../bridge/status.ts'
-import type { Session } from '../bridge/facts.ts'
-import { changesIn, goneChangesIn } from '../changes.ts'
-import { readLanded } from '../landed.ts'
-import { originUrl, uploadedFile } from '../machine.ts'
+import { uploadedFile } from '../machine.ts'
 import { packageDir } from '../packages.ts'
 import { readPatterns } from '../patterns.ts'
 import { CLI_REGIONS } from '../shared/regions.ts'
@@ -122,13 +112,10 @@ import { esc } from '../shared/format.ts'
 import { jobsNow } from '../bridge/jobs.ts'
 import { BUNDLED, MANIFEST_SCHEMA, qualifiedOf, tooDeep, type Caller, type Deprecated, type ReadBytes, READ_BYTES_LIMIT } from '../shared/extensions.ts'
 import { previewIn } from '../extensions.ts'
-import { placedOn } from '../bridge/board.ts'
-import { briefConfig, callsignsOf, ConfigError, outsideProject, projectDirs, sessionDirs, towerHosts, worktreeName, type Config, type LogEvent, type SessionLog } from '../shared/model.ts'
+import { ConfigError, towerHosts, type Config } from '../shared/model.ts'
 import type { Reads } from '../shared/shelf-page.ts'
 import { mediaTypeOf } from '../shared/media.ts'
 import { readConfig as readConfigFile } from '../system.ts'
-import { factEvents, keptReads, logFileOf, readLog, turnEvents } from '../tail.ts'
-import { landingOf, WorktreeError } from '../worktrees.ts'
 import { errorOf, type Answer } from './answers.ts'
 import type { DispatchResource } from './dispatch.ts'
 import type { ExtensionsResource } from './extensions.ts'
@@ -137,12 +124,13 @@ import type { PublisherResource } from './publisher.ts'
 import type { ScreensResource } from './screens.ts'
 import { FRAME_KEYS, FRAME_PICKS, towerClient } from './served.ts'
 import type { ConfigResource, MessagingResource, SystemResource } from './spine.ts'
-import { problemPage, revalidated, htmlPage, serveSandboxed, serveMade, send, fail, type ReadReply, json, failed } from './http-replies.ts'
+import { problemPage, revalidated, htmlPage, serveSandboxed, serveRead, serveMade, send, fail, type ReadReply, json, failed } from './http-replies.ts'
 import { shownFiles } from './http-shown.ts'
 import { httpStreams } from './http-streams.ts'
 import { httpThemes } from './http-themes.ts'
 import { clientFiles } from './http-clients.ts'
 import { shelfFilesOf } from './http-shelf.ts'
+import { sessionReads } from './http-reads.ts'
 
 type Deps = {
   'core:config': ConfigResource
@@ -154,6 +142,10 @@ type Deps = {
   'core:screens': ScreensResource
   'core:messaging': MessagingResource
 }
+
+/** A route's named groups, each decoded from the path it matched. */
+const paramsOf = (match: RegExpExecArray) =>
+  Object.fromEntries(Object.entries(match.groups ?? {}).map(([name, value]) => [name, value === undefined ? undefined : decodeURIComponent(value)]))
 
 /** The server on the config's port as it is at start: it serves there until it is halted. */
 export const httpServer = defineResource({
@@ -172,129 +164,7 @@ export const httpServer = defineResource({
       '/frame-picks.js': [FRAME_PICKS, 'text/javascript'],
     }
 
-    function archive(project: string): ReadReply {
-      if (!Object.hasOwn(readConfig().projects, project)) return failed('not_found', `No project "${project}" in the config`)
-      return json(archivedCards(project, Date.now()))
-    }
-
-    /** How many sessions' logs the brief's reads keep read (`turnLogs`): a worker's lineage, and a few more open beside it. */
-    const KEPT_LOGS = 24
-
-    /**
-     * The events a brief or a tool call reads of the last `KEPT_LOGS` sessions' logs read: a brief open on a working
-     * worker is read again on each of its events, and reads only what its logs gained since.
-     */
-    const turnLogs = keptReads<LogEvent>(KEPT_LOGS)
-    /** A session's log as a brief or a tool call reads it: only its events they read. */
-    const logOf = (sessionId: string): SessionLog => turnLogs(logFileOf(paths, sessionId), turnEvents(system.session(sessionId)!.header))
-
-    function conversations(id: string): ReadReply {
-      const session = system.session(id)
-      if (!session) return failed('not_found', `No session "${id}"`)
-      const config = readConfig()
-      const { project } = placedOn(config)(session).header
-      if (!Object.hasOwn(config.projects, project)) return failed('not_found', `No project "${project}" in the config`)
-      const { pairs } = briefConfig(config, project)
-      return json(briefOf(session, system.sessions(), logOf, pairs, callsignsOf(config)))
-    }
-
-    function conversation(id: string, conversationId: string): ReadReply {
-      const session = system.session(id)
-      if (!session) return failed('not_found', `No session "${id}"`)
-      const whole = wholeConversation(session, system.sessions(), logOf, conversationId, callsignsOf(readConfig()))
-      if (!whole) return failed('not_found', `Session "${id}" saved no conversation "${conversationId}"`)
-      return json(whole satisfies Reads['conversations/<id>/<conversation>'])
-    }
-
-    function toolCall(id: string, call: string): ReadReply {
-      if (!system.session(id)) return failed('not_found', `No session "${id}"`)
-      const read = toolCallOf(logOf(id), call)
-      if (!read) return failed('not_found', `Session "${id}" logged no tool call "${call}"`)
-      return json(read satisfies Reads['conversations/<id>/tool/<call>'])
-    }
-
-    function timeline(id: string): ReadReply {
-      const session = system.session(id)
-      if (!session) return failed('not_found', `No session "${id}"`)
-      const eventsOf = ({ header }: Session) => readLog(logFileOf(paths, header.id), factEvents(header, BOOTING, { escape: '' })).log.events
-      return json(timelineOf(session, system.sessions(), eventsOf) satisfies Reads['timeline/<id>'])
-    }
-
-    async function changes(id: string, { scope }: z.output<(typeof QUERIES)['changes/<id>']>): Promise<ReadReply> {
-      const session = system.session(id)
-      if (!session) return failed('not_found', `No session "${id}"`)
-      const config = readConfig()
-      const { project, cwd } = placedOn(config)(session).header
-      if (!Object.hasOwn(config.projects, project)) return failed('not_found', `No project "${project}" in the config`)
-      const read = scope === 'all' || scope === 'uncommitted' ? scope : { commit: scope }
-      const outside = outsideProject(config.projects[project], cwd)
-      if (outside) return failed('not_found', outside)
-      if (existsSync(cwd)) return json(await changesIn(sessionDirs(config.projects[project], cwd), read))
-      const name = worktreeName(config.projects[project], cwd)
-      if (name === undefined) return failed('not_found', `${cwd} is gone, and it is no worktree whose branch could be read instead`)
-      return json(await goneChangesIn(projectDirs(config.projects[project]), name, read))
-    }
-
-    const DAY_MS = 86_400_000
-    const BUCKET_MS = { hour: 3_600_000, day: DAY_MS }
-    /** About three months of hours: a series longer than any chart draws. */
-    const MAX_BUCKETS = 2400
-
-    async function summaryRead({ project }: z.output<typeof QUERIES['board/summary']>): Promise<ReadReply> {
-      const board = await currentBoard()
-      if (project === undefined) return json(boardSummary(board, servedNow, board.floors) satisfies Reads['board/summary'])
-      const floor = board.floors.find((f) => f.id === project)
-      if (!floor) return failed('not_found', `No floor "${project}" on the board: GET /board/summary lists every floor`)
-      return json(boardSummary(board, servedNow, [floor]) satisfies Reads['board/summary'])
-    }
-
-    /** What landing changed on a branch of a project, read from git now. */
-    async function landingRead(query: z.output<typeof QUERIES.landing>): Promise<ReadReply> {
-      const project = readConfig().projects[query.project]
-      if (!project) return failed('not_found', `No project "${query.project}"`)
-      try {
-        return json(await landingOf(project, query.branch))
-      } catch (err) {
-        if (!(err instanceof WorktreeError)) throw err
-        return failed(err.code, err.message)
-      }
-    }
-
-    /** The weekly budget with its pace at `now`: a read is answered once, so it can carry what the board leaves to the renderer. */
-    const budgetAt = (budget: WeeklyBudget | undefined, now: number) => budget && { ...budget, pace: pace(budget, budget.day, now) }
-
-    /** By default, the day `to` falls in and the six whole local days before it. */
-    async function statsRead(query: z.output<typeof QUERIES.stats>): Promise<ReadReply> {
-      const now = Date.now()
-      const { to = now, bucket, project } = query
-      const from = query.from ?? bucketStart(bucketStart(to, 'day') - 6 * DAY_MS + DAY_MS / 2, 'day')
-      if (from >= to) return failed('invalid', '`from` must come before `to`')
-      if ((to - from) / BUCKET_MS[bucket] > MAX_BUCKETS) return failed('invalid', `At most ${MAX_BUCKETS} ${bucket}s: narrow the window or take days`)
-      const sessions = system.sessions().map(placedOn(readConfig()))
-      const scoped = sessions.filter((s) => project === undefined || s.header.project === project)
-      const projects = Object.entries(readConfig().projects).filter(([id]) => project === undefined || id === project)
-      const dirs = [...new Set(projects.flatMap(([, p]) => projectDirs(p)))]
-      const reads = await Promise.all(dirs.map((dir) => readLanded(dir, from, to)))
-      const read = new Map(dirs.map((dir, i) => [dir, reads[i]]))
-      const landed = Object.fromEntries(projects.map(([id, p]) => [id, projectDirs(p).map((dir) => read.get(dir)!)]))
-      const [account] = accountsOf(readConfig(), sessions, extensions.readings())
-      return json({ ...stats(scoped, landed, { from, to, bucket }), budget: budgetAt(weeklyBudget(account.sessions, account.streams, now), now), weekly: weeklyRead(account.sessions, account.streams, { from, to }), outside: outsideIn(account.sessions, account.streams, { from, to }) } satisfies Stats)
-    }
-
-    async function origins(): Promise<ReadReply> {
-      const dirs = Object.values(readConfig().projects).flatMap(projectDirs)
-      const urls = await Promise.all(
-        dirs.map(async (dir) => {
-          try {
-            return [dir, await originUrl(dir)]
-          } catch (err) {
-            console.error(`origin of ${dir}:`, (err as Error).message)
-            return [dir, undefined]
-          }
-        }),
-      )
-      return json(Object.fromEntries(urls.filter(([, url]) => url)))
-    }
+    const { archive, conversations, conversation, toolCall, timeline, changes, summaryRead, landingRead, statsRead, origins } = sessionReads({ paths, readConfig, servedNow, system, publisher: { currentBoard, archivedCards }, extensions })
 
     /** The ids the jobs daemon holds; `undefined` while it doesn't run. */
     const heldIds = () => {
@@ -509,7 +379,7 @@ export const httpServer = defineResource({
       for (const entry of READS) {
         const match = 'read' in entry && entry.path.exec(pathname)
         if (!match) continue
-        const params = Object.fromEntries(Object.entries(match.groups ?? {}).map(([name, value]) => [name, value === undefined ? undefined : decodeURIComponent(value)]))
+        const params = paramsOf(match)
         return answered(entry, params, {}, caller)
       }
     }
@@ -743,7 +613,7 @@ export const httpServer = defineResource({
         perf.active?.route(res, `${req.method} ${pathOf(entry.path)}`)
         /** A HEAD reply ends at its headers, so a client would send its next request on a connection the stream still holds. */
         if (req.method === 'HEAD' && 'kind' in entry && entry.kind === 'stream') return fail(res, 'invalid', `${pathOf(entry.path)} is a stream, which HEAD can't answer without opening it: GET it`)
-        const params = Object.fromEntries(Object.entries(match.groups ?? {}).map(([name, value]) => [name, value === undefined ? undefined : decodeURIComponent(value)]))
+        const params = paramsOf(match)
         if ('read' in entry) return write(req, res, await answered(entry, params, Object.fromEntries(new URLSearchParams(search)), callerOf(req)))
         return entry.serve({ req, res, params, search })
       }
@@ -754,7 +624,7 @@ export const httpServer = defineResource({
       perf.active?.route(res, `${req.method} /${cap}/${found.name}`)
       deprecate(res, dispatch.deprecationOf(cap, found.name))
       const answer = await dispatch.read(cap, found.name, found.params, Object.fromEntries(new URLSearchParams(search)), callerOf(req))
-      if (found.serves === 'file' && !isApiError(answer)) return serveSandboxed(req, res, (answer as { file: string }).file)
+      if (found.serves === 'file' && !isApiError(answer)) return serveRead(req, res, (answer as { file: string }).file)
       if (found.serves === 'bytes' && !isApiError(answer)) return serveMade(res, answer as ReadBytes)
       send(res, answer)
     }

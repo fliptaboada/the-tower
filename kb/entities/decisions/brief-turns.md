@@ -25,8 +25,8 @@
     "hub/src/shared/brief.ts#withWholesRead",
     "hub/src/shared/brief.ts#toolCallSettled",
     "hub/src/shared/brief.ts#saidWhat",
-    "hub/src/tower/http.ts#conversation",
-    "hub/src/tower/http.ts#toolCall",
+    "hub/src/tower/http-reads.ts#conversation",
+    "hub/src/tower/http-reads.ts#toolCall",
     "hub/src/tail.ts#turnEvents",
     "hub/src/bridge/turns.ts#briefOf",
     "hub/src/bridge/turns.ts#Turn",
@@ -54,10 +54,10 @@
     "hub/src/shared/highlight.ts#highlightCss",
     "hub/extensions/reviews/client/panel.ts#reviewsHtml",
     "hub/src/shared/model.ts#briefConfig",
-    "hub/src/tower/http.ts#conversations",
+    "hub/src/tower/http-reads.ts#conversations",
     "hub/src/directory.ts#threadLines",
     "hub/renderers/page/index.html", "hub/renderers/page/page.js",
-    "hub/extensions/tower3d/renderer/src/ui.ts#logbookHtml",
+    "hub/extensions/tower3d/renderer/src/ui.ts#logbookBriefHtml",
     "hub/extensions/tower3d/renderer/src/panels.ts#chooseBriefMarkdown",
     "hub/src/shared/brief-follow.ts#followHandlers",
     "hub/src/shared/brief-follow.ts#watchFollow",
@@ -94,7 +94,7 @@ reply: the last turns are the useful window. A worker is its lineage of sessions
 renderer can draw the brief alike, inline.
 
 **Decision.**
-- *Turns, from the logs.* `GET /conversations/<id>` ([`conversations`](ref:hub/src/tower/http.ts#conversations))
+- *Turns, from the logs.* `GET /conversations/<id>` ([`conversations`](ref:hub/src/tower/http-reads.ts#conversations))
   serves each conversation with every one of its turns, oldest first. `brief.pairs`
   ([`briefConfig`](ref:hub/src/shared/model.ts#briefConfig)), deprecated since 2.56 and gone at 3.0, cuts each to its
   last that many, with `earlier` when it holds turns before them. A whole conversation costs little: the fold reads
@@ -112,7 +112,7 @@ renderer can draw the brief alike, inline.
   parses only what they fold from ([`turnEvents`](ref:hub/src/tail.ts#turnEvents)), the log's hook lines and the output
   lines that carry Codex terminal states ([[codex]]): the rest of the output, most of a log's bytes, is skipped unparsed, so a read stays cheap on a long session.
   [`wholeConversation`](ref:hub/src/bridge/turns.ts#wholeConversation) gives every turn of one conversation, at
-  `GET /conversations/<id>/<conversation>` ([`conversation`](ref:hub/src/tower/http.ts#conversation)). `tower agent`
+  `GET /conversations/<id>/<conversation>` ([`conversation`](ref:hub/src/tower/http-reads.ts#conversation)). `tower agent`
   prints the brief, and where a conversation's `earlier` is set, the exact `tower agent <session> <conversation>` that
   prints every turn, oldest first (by session, which a later holder of the callsign never takes over): a reviewer takes a worker's goal from it, and the goal is often before the last
   turns. An earlier session's conversations each get that command, since it shows none of their turns. The prompt
@@ -129,14 +129,16 @@ renderer can draw the brief alike, inline.
   that ran `tower show`: Claude logs a message's words just after its calls and the showing comes while its call runs,
   so it goes after the calls logged so far, past the words when they came first (with calls in parallel, after the
   last of them, not the one that showed): a showing is part of the
-  conversation, read where it happened, and every showing is one, a target shown twice appearing twice. A step's calls
+  conversation, read where it happened, and every showing the worker made is one, a target shown twice appearing twice;
+  one another party placed beside it (`placedBy`, `tower show-beside`) is no step of its turns, since it is not the
+  worker's work ([`stepsOf`](ref:hub/src/bridge/turns.ts#stepsOf)). A step's calls
   are logged before its words, since they run while Claude streams: the fold puts the words first. A call that waits on
   another of its message to end is logged after its step, so it joins the next step's calls; but a step that stopped
   for anything but tool use (`turn.step`'s `stopReason`, the answer's step among them) asked for none, so what is still
   pending goes before its words. A `SendMessage` after a slow `Bash` in one message would otherwise put the message
   after the answer's words, which were then drawn as a step and again as the answer. The answer is not a step. A subagent's events stay out, its steps counted on the `Agent` call that started it (`agent.spawn`). A call
   reads in full on demand at `GET /conversations/<id>/tool/<call>` ([`toolCallOf`](ref:hub/src/bridge/turns.ts#toolCallOf),
-  [`toolCall`](ref:hub/src/tower/http.ts#toolCall)): its input as logged, its permission check, how it ended, its
+  [`toolCall`](ref:hub/src/tower/http-reads.ts#toolCall)): its input as logged, its permission check, how it ended, its
   error. The tool's output is not in the log (the host leaves it out), so it is not served. A question dialog
   (`AskUserQuestion`) is the exception that carries its answer in the input: Claude logs `answers` (question to label
   chosen) and `annotations` only in `PostToolUse`'s `tool_input`, so its line reads each question, led by its header, with the
@@ -244,7 +246,8 @@ renderer can draw the brief alike, inline.
   latest turn moving with each tool call and message, keeps it whole and what the viewer expanded in it open. A
   tool call opened while it runs is drawn as last read until it is read again. A
   brief shown is read again whenever its card's status, when its runtime was last heard from (`heardAt`: every tool call
-  starting or ending, every step and message is heard), its conversations or their additions move
+  starting or ending, every step and message is heard, shown to a 5 s grain that moves once more as its last grain
+  ends, [[renderer-api]]), its conversations or their additions move
   ([`briefKey`](ref:hub/src/shared/brief.ts#briefKey)), in the page's Brief and Tower 3D's logbook alike. A message to a subagent is its `SendMessage` call, its
   address no worker's. Copy takes
   the text as written, read from the reply the renderer holds ([`saidText`](ref:hub/src/shared/brief.ts#saidText),
@@ -287,13 +290,13 @@ renderer can draw the brief alike, inline.
   [`markdownCss`](ref:hub/src/shared/markdown.ts#markdownCss), [`highlightCss`](ref:hub/src/shared/highlight.ts#highlightCss));
   a review note's body is drawn the same way in the shared Reviews panel
   ([`reviewsHtml`](ref:hub/extensions/reviews/client/panel.ts#reviewsHtml)).
-- *Inline in every renderer.* The tower page draws it in its Brief pane, Tower 3D in its desk's
-  [Logbook](ref:hub/extensions/tower3d/renderer/src/ui.ts#logbookHtml) ([[logbook]]), and `tower agent` prints the current
+- *Inline in every renderer.* The tower page draws it in its Brief pane, Tower 3D at its desks with the same Brief and
+  in its reader's [Logbook](ref:hub/extensions/tower3d/renderer/src/ui.ts#logbookBriefHtml) ([[logbook]]), and `tower agent` prints the current
   session's conversations in full ([`threadLines`](ref:hub/src/directory.ts#threadLines)) and one line per earlier
   session. A redraw keeps what the viewer opened, read back from what it drew
   ([`openFolds`](ref:hub/src/shared/brief.ts#openFolds), [`expandedSaid`](ref:hub/src/shared/brief.ts#expandedSaid),
   [`openTools`](ref:hub/src/shared/brief.ts#openTools)), kept no longer than the open brief. The page's Brief reads
-  again as the worker calls each tool (`heardAt` moves), so steps arrive while it works.
+  again as the worker calls each tool (`heardAt` moves), so steps arrive while it works, within 5 s.
 
 **Alternatives considered.**
 - *Fold every turn into `Conversation`.* Full prompt text of every turn of every session would sit in memory and in

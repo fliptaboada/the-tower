@@ -148,8 +148,8 @@ export function frameSource(frame: HTMLIFrameElement, where: Where): PickSource 
  * only while the frame holds the focus, as a pick made by hand does, so a page's script can't open the box over
  * what the user is doing elsewhere; one heard without it lets go of what was heard, so a pick still settling
  * when the user clicks away doesn't open. The one held is followed as it moves or ends wherever the focus is. The words are the page's word: a
- * script in it could report others than those selected. The page's own selection shows the pick; letting it go sends
- * `unpick`.
+ * script in it could report others than those selected, or another heading for their `place`. The page's own selection
+ * shows the pick; letting it go sends `unpick`.
  */
 export function reportedSource(frame: HTMLIFrameElement): PickSource {
   const token = crypto.randomUUID()
@@ -174,7 +174,7 @@ export function reportedSource(frame: HTMLIFrameElement): PickSource {
     sig: () => report?.sig,
     take() {
       if (!report) return undefined
-      const { sig, quote } = report
+      const { sig, quote, place } = report
       /** Where the pick stands: as the page last said, while its selection is still the one taken. */
       let rect: Spot = report.rect!
       const now = () => {
@@ -182,7 +182,7 @@ export function reportedSource(frame: HTMLIFrameElement): PickSource {
         if (latest && latest.sig === sig) rect = latest.rect!
         return rect
       }
-      return { picked: { quote: quote! }, rect: now }
+      return { picked: { quote: quote!, ...(place && { place }) }, rect: now }
     },
     light() {},
     unlight() {},
@@ -269,10 +269,17 @@ export function pickPassages(frame: HTMLIFrameElement, host: HTMLElement, kit: K
 
   /** How tall the popover was when last seen open: its side is picked before it opens. */
   let tall = 40
-  /** Over the passage where the room above it inside the frame holds the popover, else under it; its buttons' tips stand on that side too, off the passage. */
+  /** Whether the page is pressed by touch alone. */
+  const touchOnly = matchMedia('(hover: none) and (pointer: coarse)')
+  /**
+   * Over the passage where the room above it holds the popover, else under it; its buttons' tips stand on that side
+   * too, off the passage. The room is inside the frame; for a toolbar on a touch screen, up to the viewport's top:
+   * iOS Safari opens its own menu under a selection, which would cover the toolbar there. A view opened from it stands
+   * in the frame's room, the menu gone with the press.
+   */
   const side = (at: DOMRect) => {
     if (pop.open) tall = pop.body.getBoundingClientRect().height + 2
-    const top = Math.max(...clips.map((el) => el.getBoundingClientRect().top))
+    const top = touchOnly.matches && !acts.querySelector('.view-root') ? 0 : Math.max(...clips.map((el) => el.getBoundingClientRect().top))
     const want = at.top - GAP_PX - tall >= top ? 'top' : 'bottom'
     if (pop.getAttribute('side') !== want) pop.setAttribute('side', want)
     if (pop.dataset.tipSide !== want) pop.dataset.tipSide = want
@@ -326,6 +333,33 @@ export function pickPassages(frame: HTMLIFrameElement, host: HTMLElement, kit: K
     },
   })
   pop.addEventListener('done', (e) => (e.stopPropagation(), picks.dispatch({ type: 'drop' })))
+  /**
+   * A tap on a toolbar's button presses it as the tap ends. iOS Safari ends a tap in the page while the frame holds its
+   * selection's handles by dismissing them: the page hears the touch start and the mouse's press and release, but no
+   * click. The button is pressed on that release, and the click iOS sends on it after, when it does, is swallowed.
+   */
+  let tapping: HTMLElement | undefined
+  let tapped: HTMLElement | undefined
+  pop.addEventListener('pointerdown', (e) => {
+    tapped = undefined
+    tapping = e.pointerType === 'touch' ? ((e.target as Element).closest<HTMLElement>('tower-toolbar button') ?? undefined) : undefined
+  })
+  pop.addEventListener('mouseup', (e) => {
+    const button = tapping
+    tapping = undefined
+    if (!button?.contains(e.target as Node)) return
+    tapped = button
+    button.click()
+  })
+  pop.addEventListener(
+    'click',
+    (e) => {
+      if (!e.isTrusted || !tapped?.contains(e.target as Node)) return
+      tapped = undefined
+      e.stopImmediatePropagation()
+    },
+    true,
+  )
   /**
    * Closed by the SDK: Escape and a press outside let the pick go. Any other close (the focus going into the frame, as
    * a press on its scrollbar takes it) leaves the pick held, and the next frame opens the popover again where the

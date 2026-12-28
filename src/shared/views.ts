@@ -1,4 +1,5 @@
 import type { Board, Card } from '../bridge/board.ts'
+import { findCard } from './crews.ts'
 import type { ExtensionView, ExtensionViewEntry, Words } from './extensions.ts'
 import type { Renderer } from './model.ts'
 import type { Tower } from './shelf-page.ts'
@@ -185,8 +186,10 @@ export const busOf = (): Bus => {
  * epoch, which a view stamps what it reads with, so a renderer whose clock is pinned (a fixture, a page opened at an
  * instant) shows how long ago it read the same on every load (@since 2.8); `displays`, whether `display` with the same
  * arguments would show the subject here, for a view that offers a way somewhere only where the renderer has it (a
- * worker's terminal: a phone has none) (@since 2.67). A renderer lends what its `renderer.json`
- * kit names; a view uses `href`, `showing`, `location`, `spawn`, `now` and `displays` when they are lent, so a renderer without
+ * worker's terminal: a phone has none) (@since 2.67); `menuArea`, a subject's markup made the place its menu opens (a
+ * right-click, the context-menu key on what is focused in it, a long press), `place` naming where it is drawn, lent by a
+ * renderer that draws subject menus (@since 2.188). A renderer lends what its `renderer.json`
+ * kit names; a view uses `href`, `showing`, `location`, `spawn`, `now`, `displays` and `menuArea` when they are lent, so a renderer without
  * them still hosts the views that do.
  */
 export type Kit = {
@@ -206,6 +209,7 @@ export type Kit = {
   location?(): Readonly<Location> | undefined
   spawn?(on: Subject): Promise<string | undefined>
   now?(): number
+  menuArea?(place: string, key: string, html: string): string
 }
 
 /**
@@ -688,7 +692,7 @@ const PANE_VIEWS: Record<string, string> = Object.fromEntries(PANES.map((p) => [
 
 /** The latest showing of `target` on the card `id`, as the board holds it. */
 const latestShown = (board: Board, id: string, target: string) => {
-  const card = board.floors.flatMap((f) => f.cards).find((c) => c.id === id)
+  const card = findCard(board, id)
   const shown = card?.shown.filter((s) => s.target === target).at(-1)
   return card && shown && shownSubject(card, shown)
 }

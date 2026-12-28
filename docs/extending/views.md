@@ -47,8 +47,10 @@ needs one keeps it in the script or command its settings name.
 (`update` on each board, `close`, and optionally `show`, `visible`, `tab`, `options`, `kept`). A view without `options`
 is mounted afresh when its options change. `ctx` is a `ViewCtx`, `kit` a `Kit`: their JSDoc says what each member is
 for, and [renderers.md](renderers.md#your-own-renderer) lists the kit members a renderer lends. A view uses the
-optional members (`href`, `showing`, `location`, `spawn`, `now`, `displays`) as `kit.x?.(…)`, so a renderer without
-them still hosts it. A view that can be
+optional members (`href`, `showing`, `location`, `spawn`, `now`, `displays`, `menuArea`) as `kit.x?.(…)`, so a
+renderer without them still hosts it. `menuArea(place, key, html)` makes a row's markup the place its subject's menu
+opens (a right-click, the context-menu key, a long press): the core's tray and collection views draw each kept item's
+row through it (since 2.188). A view that can be
 mounted twice at once (a worker in the main pane and in a grid cell) puts `ctx.scope` first in every id it spells,
 `domId(scope + '/row', key)`.
 
@@ -460,7 +462,12 @@ longer listed refuses the whole Tidy. A renderer offering Tidy all passes the en
 refusal's message is followed by whose gate it was: `the week is 95% spent (budget-gate's gate)`. A failed answer is
 never a refusal, and the worker starts. So does a link around `tower/spawn.gate` that refuses or fails, and then no
 answerer is asked: while an extension holding such a link is down, every spawn passes every extension's gate (the
-core's limits still hold). A gate that counts workers reads `ctx.cards()`:
+core's limits still hold). A gate that counts workers reads `ctx.cards()`, every card the system holds; one that
+needs a single worker, such as its caller's hirer, reads `ctx.card(session)` (since 2.188), which builds
+that card with only its crew's sessions, the indices over every session made once per board build or call. One that
+needs the workers gone home lately reads `ctx.cardsSince(at)` (since 2.188): the cards of the workers on duty
+or gone home at or after `at` (epoch ms), when the user let them go, else when they ended, built without every card. A
+fold's ctx has all three too:
 
 ```ts
 export default (ctx) => ({
@@ -546,5 +553,11 @@ the config's `argv` command passes, an env key the config's `env` sets, and a fl
 10 s, or returns what the runtime can't place refuses a spawn that carries its fields (an undeclared field or a value
 off its schema drops every part it gave), and otherwise is left out with a `launch` problem. `exempt` and `reportsTo`
 are logged as core facts (`tower.exempt`, `tower.reports-to`) before the worker starts, shown on its card and by `tower
-whoami`. `skills` gives every session on floors where it is on the extension's skills, whatever its runtime:
+whoami`. `restricts: true` (since 2.187) says what the contributor gave confines the session, such as a
+locked-down profile: it is logged as `tower.restricted`, and a later resume or fork of that lineage is refused, naming
+why and the fix, unless the same contributor runs on the floor and restricts that launch too. An extension that is off,
+not running or throwing can't then let a confined session go on under the user's own settings.
+`stays: true` beside `reportsTo` (since 2.187) keeps the worker when that lead is sent home: it moves up
+to the lead's own lead, if one runs, instead of going home with it. `crew/move` moves a worker into another crew later,
+with or without `stays`, and keeps the capability its edge named. `skills` gives every session on floors where it is on the extension's skills, whatever its runtime:
 [An extension's skills](extensions.md#an-extensions-skills).

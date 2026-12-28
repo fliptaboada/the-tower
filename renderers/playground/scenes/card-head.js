@@ -43,22 +43,26 @@ export const scene = {
     const tabs = (/** @type {string} */ id) => rows.at(root(id))
     const menu = subjectMenus(/** @type {HTMLElement & {items:unknown}} */ (root(SUBJECT_MENU)), {
       board: () => board, opened: () => cards.flatMap(({ id }) => tabs(id)?.tabs().at ?? []),
-      origins: () => ({}), beside: (_, place, menu) => place ? regions.beside(place, menu) : {}, display: noop, file: noop, dir: noop, pick: noop, pin: noop, screen: noop,
+      origins: () => ({}), beside: (_, place, menu) => place ? regions.beside(place, menu) : {}, display: noop, file: noop, dir: noop, unkeep: noop, pick: noop, pin: noop, screen: noop,
       pane: (id, view) => tabs(id)?.toPane(view),
     })
     const closed = new Set()
-    /** The scene draws the tab strip alone. Its panels have no body, terminal or live subscriptions. */
+    /**
+     * The scene draws the tab strip alone. Its panels have no body, terminal or live subscriptions.
+     * @type {import('/lib/view.js').TabRegionsDeps['hosting'] extends () => infer H ? H : never}
+     */
     const panels = {
       tabWords: () => ({}),
-      mountView: (/** @type {import('/lib/view.js').View} */ view) => ({
-        view, tab: noop, visible: noop, close: noop, update: noop, options: noop, terminal: noop, show: () => false,
+      mountView: (/** @type {import('/lib/view.js').View} */ view, /** @type {HTMLElement} */ el) => ({
+        view, el, tab: () => undefined, visible: noop, close: noop, update: noop, options: noop, terminal: () => undefined, show: () => false,
+        kept: () => undefined, tallies: () => false, stage: () => /** @type {const} */ ('mounted'), settled: () => Promise.resolve(),
       }),
     }
     /** @type {import('/lib/layout.js').KitMember[]} */
     const kit = ['region', 'display', 'run', 'toast', 'confirm', 'bus', 'terminal']
     const common = { board: () => board, views: () => viewsOf(board), layout: () => ({}), declared, kit }
     const rows = tabRegions({
-      ...common, hosting: () => /** @type {any} */ (panels), unshown: () => closed, onPrefs: () => noop, runLine: menu.runLine,
+      ...common, hosting: () => panels, unshown: () => closed, onPrefs: () => noop, runLine: menu.runLine,
     })
     const host = viewHost({
       ...common, tower: /** @type {any} */ ({}),

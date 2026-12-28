@@ -1,17 +1,16 @@
 import { documentCss, type FrameLook } from '/lib/design.js'
 import type { Draft } from '../../../drafts/client/drafts.ts'
-import { type TabWords, collectionTrayHtml, deleteAsk, itemFile, itemKind, itemPath, itemsCss, itemTextHtml, failedHtml, fileButtonsHtml, fileSpansHtml, ICON, SHELF_ICON, originIcon } from '/lib/view.js'
+import { collectionTrayHtml, deletable, deleteAsk, itemKind, itemPath, itemsCss, keptFile, itemTextHtml, failedHtml, fileButtonsHtml, ICON, SHELF_ICON, originIcon } from '/lib/view.js'
 import { type FloorCollection, type FloorItem, defaultLimits } from '/lib/board.js'
 import { usd } from '/lib/stats.js'
 import { documentHtml, markdownKept } from '/lib/markdown.js'
-import { boardFaces, foldedBriefHtml as lineageBriefHtml, RESUMED_IDLE, resumedIdle, sessionLabel, sessionWhen, shownFrom, type BriefView } from '/lib/brief.js'
+import { boardFaces, foldedBriefHtml as lineageBriefHtml, RESUMED_IDLE, resumedIdle, sessionLabel, sessionWhen, type BriefView } from '/lib/brief.js'
 import { drawerLabel, type Archive, type Drawer } from './archive.ts'
 import { CAT_CARDS, catName, HELD, KEY, type Act, type CatNames, type Offer } from './acts.ts'
 import type { Board, Brief, Card, Floor, GalleryShowing, KeptBy, SessionRef, Shell, Wait } from './api.ts'
-import { deskVerbs, type DeskRegion } from './desk-verbs.ts'
 import { verbLabel } from '/lib/cards.js'
-import { keysLabel, MOVE_COMMAND } from '/lib/keys.js'
-import { actionWords, asksYou, badgeHtml, badgesOf, rankedLines, type LayoutEntry, cardSubject, conversationSubject, type Subject, ATTENTION_MEANS, ATTENTION_NAME, HOST_ATTENTION, HOST_MEANS, HOST_NAME, ON_DUTY_MEANS, hostState, BLOCKED_TEXT, DISMISS_TITLE, heededWaits, type Heed, untestedFlagHtml, LIMITS_STALE_MS, extraUsageAmounts, extraUsageLine, limitsFromTitle, WORKTREE_STATE_NAME, WORKTREE_VERB_NAME, ago, when, sentHome, shownHref, shownTabHref, base, callOf, can, cardsOf, detailsOf, goneBases, pastCount, pastCrews, pastMatching, pastSize, type PastCrew, resumesRow, pictureOf, rendererUrl, risky, shelfKind, shelfPaths, shelfSource, onDisk, keptBranchHtml, landingButtonHtml, editedRowAction, heldButtonHtml, toolHtml, fillOf, mainUnreadHtml, commandName, esc, findCard, gistLine, gistLineHtml, gistOf, lampOf, leftoversOf, loudest, modelName, paceLine, plain, resetLine, resetWhen, shownTitle, span, statusName, statusTitle, addedTidyOf, tidyLine, tidyRows, tidyRowHtml, landedRow, KILL_COST, type DaemonVerb, weekElapsed, whereLineOf, worktreeBranch, worktreeRisk, UNRESUMABLE_NAME, UNRESUMABLE_TITLE, LET_GO_MEANS, letGoAsk, resumeAllAsk, strandedOf, reapAsk, killShellAsk, tidyRowAsk, tidyAllAsk, shellPlaces, type ShellPlace, WORKTREE_ASK, carriedLine, discardAsk, editedRows, type EditedRow, pairLineOf } from './cards.ts'
+import { chordLabel, keysLabel, MOVE_COMMAND } from '/lib/keys.js'
+import { badgeHtml, badgesOf, conversationSubject, type Subject, ATTENTION_MEANS, ATTENTION_NAME, HOST_ATTENTION, HOST_MEANS, HOST_NAME, ON_DUTY_MEANS, hostState, LIMITS_STALE_MS, extraUsageAmounts, extraUsageLine, limitsFromTitle, WORKTREE_STATE_NAME, WORKTREE_VERB_NAME, ago, when, shownHref, base, callOf, can, cardsOf, goneBases, pastCount, pastCrews, pastMatching, pastSize, type PastCrew, pictureOf, rendererUrl, risky, shelfKind, shelfPaths, shelfSource, onDisk, keptBranchHtml, landingButtonHtml, editedRowAction, heldButtonHtml, toolHtml, fillOf, mainUnreadHtml, commandName, esc, findCard, gistLine, gistLineHtml, gistOf, lampOf, leftoversOf, loudest, modelName, paceLine, plain, resetLine, resetWhen, shownTitle, span, statusName, statusTitle, addedTidyOf, tidyLine, tidyRows, tidyRowHtml, landedRow, KILL_COST, type DaemonVerb, weekElapsed, worktreeBranch, worktreeRisk, UNRESUMABLE_NAME, UNRESUMABLE_TITLE, resumeAllAsk, strandedOf, killShellAsk, tidyRowAsk, tidyAllAsk, shellPlaces, type ShellPlace, WORKTREE_ASK, carriedLine, discardAsk, editedRows, type EditedRow, pairLineOf } from './cards.ts'
 import { waitingAt, type Level, type Plan } from './layout.ts'
 import type { Titles } from './titles.ts'
 import type { Clients } from './clients.ts'
@@ -50,6 +49,12 @@ export const floorSignHtml = (p: Plan, project: string) => {
 /** A rate limit's window, short: `five_hour` reads 5h, `seven_day_opus` 7d opus. */
 const limitName = (kind: string) => kind.replace('five_hour', '5h').replace('seven_day', '7d').replaceAll('_', ' ')
 
+/** The chord a keycap names of a command's: the one with the fewest modifiers, none while the command is unbound. */
+const keycapOf = (chords: readonly string[]) => {
+  const quickest = chords.reduce<string | undefined>((best, c) => (best === undefined || c.split('+').length < best.split('+').length ? c : best), undefined)
+  return quickest && chordLabel(quickest)
+}
+
 /**
  * The strip at the bottom-left: where you are, who works and the rate limits, each piece only while it says something.
  * `foot`: where what extensions draw at the limits' end goes (`limits.foot`), empty when none offers a view there.
@@ -57,6 +62,7 @@ const limitName = (kind: string) => kind.replace('five_hour', '5h').replace('sev
  */
 export function hudHtml(board: Board, here: Level, { music, sharing, fresh, waits, asks, foot, now }: { music: boolean; sharing: boolean; fresh: number; waits: Wait[]; asks: number; foot: string; now: number }) {
   const waitingKeys = keysLabel(board.keys, MOVE_COMMAND.waiting)
+  const waitingCap = keycapOf(board.keys[MOVE_COMMAND.waiting] ?? [])
   const requestsTip = 'Requests to review. Visit workers waiting on you first, with questions at the front, then requests.'
   const duty = cardsOf(board).filter((c) => c.onDuty)
   const count = (a: Card['attention']) => duty.filter((c) => c.attention === a).length
@@ -85,7 +91,7 @@ export function hudHtml(board: Board, here: Level, { music, sharing, fresh, wait
   const e = account.extraUsage
   const extra = e?.enabled && (e.used > 0 || e.reached) ? [`<small data-tip="${esc(extraUsageLine(e))}">extra ${esc(extraUsageAmounts(e))}</small>`] : []
   return `<span class="chip hud-group">${host}${tune}${gear}</span>${sign(levelKey(here), here.name, tint(here))}
-    ${waits.length ? `<button class="chip waits ${loudest(waits.map((w) => findCard(board, w.id)!))} some" data-next data-tip="next waiting (N)"><span class="lamp"></span><b>${waits.length}</b> waiting <kbd>N</kbd></button>` : ''}
+    ${waits.length ? `<button class="chip waits ${loudest(waits.map((w) => findCard(board, w.id)!))} some" data-next data-tip="${esc(waitingKeys ? `next waiting (${waitingKeys})` : 'next waiting')}"><span class="lamp"></span><b>${waits.length}</b> waiting${waitingCap ? ` <kbd>${esc(waitingCap)}</kbd>` : ''}</button>` : ''}
     ${asks ? `<button class="chip offered some" data-next data-tip="${esc(waitingKeys ? `${requestsTip} (${waitingKeys})` : requestsTip)}"><span class="lamp"></span><b>${asks}</b> Requests</button>` : ''}
     ${crew.length ? `<span class="chip hud-group">${crew.join('')}</span>` : ''}
     ${limits.length || foot ? `<span class="chip hud-group hud-limits${stale ? ' stale' : ''}">${[...limits, ...asOf, ...extra, foot].join('')}</span>` : ''}
@@ -280,101 +286,14 @@ const closeButton = `<button class="icon-btn x" data-act="close" aria-label="clo
 
 const badgesHtml = (board: Board, subject: Subject) => badgesOf(board, subject).map(badgeHtml).join('')
 
-/** The badges extensions show beside a card. */
-const cardBadgesHtml = (board: Board, c: Card) => badgesHtml(board, cardSubject(c))
-
-/** The lines extensions add under a card, one under another, as its desk's layout `entry` ranks them. */
-const cardLinesHtml = (board: Board, c: Card, entry: LayoutEntry | undefined) =>
-  rankedLines(board, c.id, entry).map((l) => `<span class="adds-line" data-tip="${esc(l.text)}">${esc(l.text)}</span>`).join('')
-
-/** The dot on an action new to the viewer. */
-const FRESH_DOT = '<span class="fresh"></span>'
-
-/**
- * The actions extensions offer on a card, each a button, one whose words say it destroys asking first, one new to the
- * viewer (`fresh`) dotted.
- */
-const cardAddedHtml = (board: Board, c: Card, desk: DeskRegion, fresh: (id: string) => boolean) =>
-  deskVerbs(board, c, desk)
-    .map(({ action, id }) => {
-      const words = actionWords(board, action)
-      const dot = fresh(id)
-      const attrs = `data-act="added" data-of="${esc(c.id)}" data-added="${esc(JSON.stringify({ action }))}"${words.destructive ? ' class="danger"' : ''}${dot ? ' aria-description="new"' : ''}`
-      const label = `${dot ? FRESH_DOT : ''}${esc(words.label)}`
-      return `<button ${attrs}${words.hint ? ` data-tip="${esc(words.hint)}"` : ''}>${label}</button>`
-    })
-    .join('')
-
-/**
- * A worker's desk head: who and where, a glance at its context and cost, what extensions show of it as its region
- * `desk` holds and ranks it, and what can be done with it.
- */
-export function deskHeadHtml(board: Board, c: Card, cards: Card[], floor: Floor | undefined, desk: DeskRegion, fresh: (id: string) => boolean, held: HeldWhy, framed: boolean, now: number) {
-  const ctx = c.context
-  const stats = [
-    ctx !== undefined && `<span class="meter" data-tip="context window: ${ctx}% · ${esc(modelName(c.model))}" style="--fill:${fillOf(ctx, 80)}"><i style="width:${ctx}%"></i></span><b>${ctx}%</b>`,
-    c.costUsd != null && `<b>$${c.costUsd.toFixed(2)}</b>`,
-    untestedFlagHtml(c, board),
-  ].filter(Boolean).join('')
-  const acts = [
-    `<button class="icon-btn" popovertarget="desk-details" aria-label="details" data-tip="everything else about ${esc(c.callsign)}">${ICON.info}</button>`,
-    can(c, 'resume') && (held('resume') ? heldButtonHtml(held('resume')!, 'primary', 'Resume', `${ICON.resume} Resume`) : `<button class="primary" data-act="resume">${ICON.resume} Resume</button>`),
-    can(c, 'let-go') && (held('let-go') ? heldButtonHtml(held('let-go')!, '', 'Let go', 'Let go') : askingButton(`data-act="let-go" data-of="${esc(c.id)}"`, 'Let go', `let ${c.callsign} go: ${LET_GO_MEANS}`, letGoAsk(c), verbLabel('card', 'let-go'))),
-    can(c, 'reap') && askingButton(`data-act="reap" data-of="${esc(c.id)}"`, `reap ${c.resources.length}`, c.resources.map((r) => `${r.pid} ${r.command}`).join('\n'), reapAsk(c), 'End them'),
-    cardAddedHtml(board, c, desk, fresh),
-    framed && `<button data-act="tower" data-tip="open in the tower's own view">${ICON.remote} tower</button>`,
-    can(c, 'send-home') && `<button data-act="kill" data-of="${esc(c.id)}" class="danger" data-tip="ends ${esc(sentHome(cards, c).map((h) => h.callsign).join(', '))}">Send home</button>`,
-    `<button class="icon-btn" data-act="close" aria-label="back to walking" data-tip="back to walking (or click the world)">${ICON.close}</button>`,
-  ].filter(Boolean).join('')
-  return `<span class="call">${esc(c.callsign)}</span>${stateHtml(c, now)}${cardBadgesHtml(board, c)}${cardLinesHtml(board, c, desk.entry)}<span class="meta" data-tip="${esc(c.cwd)}">${esc(whereLineOf(c, floor, undefined))}</span>
-    <span class="stats">${stats}</span><span class="acts">${acts}</span>`
-}
-
-/** Whether the desk says what the worker waits on above its terminal (`askHtml`): it asks you something, or a screen holds it. */
-export const asking = (c: Card) => c.status === 'needs_input' || c.status === 'blocked'
-
-/** What a worker does now, on one line: a tool by its name in bold, other gists as text; nothing while it is `asking`, which the desk says above. */
+/** What a worker does now, on one line: a tool by its name in bold, other gists as text; nothing while it asks for you, which the worker's head says. */
 export function activityHtml(c: Card) {
-  if (asking(c)) return ''
+  if (c.status === 'needs_input' || c.status === 'blocked') return ''
   const gist = gistOf(c)
   if (!gist) return '<i>no prompt yet</i>'
   if (gist.kind === 'runs') return toolHtml(gist.text)
   return gistLineHtml(c)
 }
-
-/** The rest of what is known about a worker, opened from its desk head: what it does now in full, and every detail. */
-export function detailsHtml(board: Board, c: Card) {
-  const rows = [
-    ['now', gistLine(c)],
-    ...detailsOf(c, board.runtimes),
-    resumesRow(c, when),
-    ['started', when(c.startedAt)],
-  ].filter(([, value]) => value)
-  return `<h3>${esc(c.callsign)}</h3><dl>${rows.map(([label, value]) => `<dt>${label}</dt><dd>${esc(value)}</dd>`).join('')}</dl>`
-}
-
-/** The close for `c`'s own wait while you heed it, at the end of its desk's tab row. */
-export function deskDismissHtml(board: Board, c: Card, heed: Heed) {
-  const wait = heededWaits(board, heed).find((w) => w.id === c.id)
-  return wait ? `<button class="icon-btn dismiss" data-dismiss="${esc(wait.key)}" aria-label="${DISMISS_TITLE}" data-tip="${DISMISS_TITLE}">${ICON.close}</button>` : ''
-}
-
-/**
- * The desk panel's views of a worker: its terminal, its logbook (its sessions and their conversations), what changed in its repos,
- * its review thread on a floor keeping threads, and each thing it showed you.
- */
-export type DeskTab = 'screen' | 'brief' | 'changes' | 'reviews' | `shown:${string}`
-export const shownTab = (s: Pick<Shown, 'target'>): DeskTab => `shown:${s.target}`
-
-/** A showing's tab: a dot while you have yet to open it, an outward arrow on the open one to take it to a browser tab. */
-const shownTabHtml = (c: Card, s: Card['shown'][number], on: boolean, fresh: boolean, now: number) => {
-  const from = shownFrom(c.lineage, s)
-  return `<button class="shown-tab${on ? ' on' : ''}" data-tab="${esc(shownTab(s))}" data-tip="${esc(`${c.callsign} showed ${s.target} · ${ago(now - s.at)} ago${from ? ` · in ${from.label}` : ''}`)}">` +
-    `<span class="shown-name">${fresh ? '<span class="fresh"></span>' : ''}${s.kind === 'link' ? `${ICON.remote} ` : ''}${esc(shownTitle(s))}</span>${from ? `<small>${from.mark}</small>` : ''}` +
-    `${on && s.kind !== 'link' ? `<span class="icon-btn" data-out="${esc(shownTabHref(c, s))}" aria-hidden="true" data-tip="open in a browser tab">${ICON.remote}</span>` : ''}${on && s.kind === 'file' ? fileSpansHtml(s.target) : ''}</button>`
-}
-
-const TAB_NAME = { screen: 'Terminal', brief: 'Logbook', changes: 'Changes', reviews: 'Reviews' } as const
 
 /** The reader's views of a worker with no desk: a session's last screen, replayed, and its logbook. */
 export type LogbookTab = 'screen' | 'brief'
@@ -382,16 +301,6 @@ const LOGBOOK_TAB_NAME: Record<LogbookTab, string> = { screen: 'Screen', brief: 
 
 export const logbookTabsHtml = (tab: LogbookTab) =>
   (['screen', 'brief'] as const).map((t) => `<button data-tab="${t}"${t === tab ? ' class="on"' : ''}>${LOGBOOK_TAB_NAME[t]}</button>`).join('')
-
-/** A tab's tally, as its view's `tab` gives it. */
-const tallyHtml = (words: TabWords | undefined) => (words?.text ? ` <small${words.tone === 'unseen' ? ' class="unseen"' : ''}>${esc(words.text)}</small>` : '')
-
-/** The desk's tabs, each tallied by what its view says of it (`tallies`), then a tab for each thing the worker showed. */
-export function deskTabsHtml(c: Card, f: Floor, tab: DeskTab, fresh: (s: Shown) => boolean, tallies: Partial<Record<DeskTab, TabWords>>, reads: Pick<Clients, 'keepsThreads'>, now: number) {
-  const own = (['screen', 'brief', 'changes', ...(reads.keepsThreads(f) ? ['reviews'] as const : [])] as const)
-    .map((t) => `<button data-tab="${t}"${t === tab ? ' class="on"' : ''}>${TAB_NAME[t]}${tallyHtml(tallies[t])}</button>`).join('')
-  return own + (c.shown.length ? `<span class="shown-tabs">${c.shown.map((s) => shownTabHtml(c, s, shownTab(s) === tab, fresh(s), now)).join('')}</span>` : '')
-}
 
 /** A thread read away from any desk: nobody works in its checkout now. */
 export const statsHeadHtml = () =>
@@ -424,11 +333,6 @@ export function shownHtml(callsign: string, s: Shown, look: FrameLook, md?: stri
   if (isMarkdown(s)) return md === undefined ? '' : `<iframe class="doc-frame" sandbox="${MD_SANDBOX}" srcdoc="${esc(mdPage(md, shownHref(s), look))}"></iframe>`
   return `<iframe class="doc-frame" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" allow="clipboard-write" src="${esc(shownHref(s))}"></iframe>`
 }
-
-/** Above the terminal while the worker asks you something, or a screen holds it: who, and what it asks. */
-export const askHtml = (c: Card) =>
-  c.blocked ? `<span class="call">${esc(c.callsign)}</span> ${esc(BLOCKED_TEXT[c.blocked])}`
-    : c.status === 'needs_input' ? `<span class="call">${esc(c.callsign)}</span> ${asksYou(c) ?? (c.tool ? `asks to ${toolHtml(c.tool)}` : 'needs you')}` : ''
 
 export function shellHeadHtml(sh: Shell, floor: Floor | undefined) {
   return `${swatch(floor?.color ?? NO_BAND)}<span class="call">Shell</span>
@@ -478,10 +382,6 @@ export const sessionsHtml = (c: Card, on: string | undefined, threads: Brief[] |
 /** A worker's conversations by session, their ids under `scope`, the container they are drawn in; `threads` undefined while they are read. */
 export const logbookBriefHtml = (board: Board, c: Card, threads: Brief[] | undefined, look: BriefLook, scope: string) =>
   threads ? briefHtml(board, c, threads, look, scope) : '<p><i>reading the logbook…</i></p>'
-
-/** The logbook: the worker's sessions to replay, over its conversations by session, their ids under `scope`. */
-export const logbookHtml = (board: Board, c: Card, threads: Brief[] | undefined, look: BriefLook, on: string | undefined, scope: string) =>
-  sessionsHtml(c, on, threads) + logbookBriefHtml(board, c, threads, look, scope)
 
 /** "REPLAY · Oct 6, 21:40": a past session's screen, with the way back to the live one when there is one. */
 export const stampHtml = (startedAt: number, back: boolean) =>
@@ -655,7 +555,7 @@ export function floorHtml(board: Board, f: Floor, origins: Record<string, string
 export const archiveSideHtml = (f: Floor) =>
   `<div class="side-title" data-archive-of="${esc(f.id)}"><button class="icon-btn back" data-floor aria-label="back to the floor" data-tip="back to the floor">${ICON.back}</button><h2>Archive</h2>${closeButton}</div>
     <div class="meta">${esc(f.name)} · <span id="archive-count"></span></div>
-    <input id="archive-filter" type="search" placeholder="filter by callsign, prompt or answer" autocomplete="off">
+    <input id="archive-filter" type="search" placeholder="filter by callsign, prompt, answer or id" autocomplete="off">
     <div class="archive" id="archive-list"></div>`
 
 /** Past workers by crew (`pastCrews`), each worker with its crew under it. */
@@ -745,13 +645,14 @@ export function docHeadHtml(f: Floor, entry: ShelfEntry, framed: boolean) {
 
 /** A kept item's head in the reader: its collection, tag, floor, title, keeper and age; a new tab, Delete, close. */
 export function keptHeadHtml(f: Floor, c: FloorCollection, item: FloorItem, title: string, now: number) {
+  const file = keptFile(c, item)
   const acts = [
     `<button data-out="/${esc(itemPath(f.id, c.id, item.id))}" data-tip="open it on its own">${ICON.remote} new tab</button>`,
-    askingButton(`data-act="delete" data-of="${esc(item.id)}" class="danger"`, 'Delete', 'the file is deleted for good', deleteAsk(c, item, title), 'Delete'),
+    deletable(c, item) && askingButton(`data-act="delete" data-of="${esc(item.id)}" class="danger"`, 'Delete', 'the file is deleted for good', deleteAsk(c, item, title), 'Delete'),
     closeButton,
-  ].join('')
+  ].filter(Boolean).join('')
   return `${swatch(f.color ?? NO_BAND)}<span class="call">${esc(c.label)}</span>
-    <span class="meta" data-tip="${esc(itemFile(c, item.id))}">${esc(item.tag)} · ${esc(f.name)} · ${esc(title)}${esc(keptByText(item.keptBy))} · changed ${ago(now - item.modifiedAt)} ago</span><span class="acts">${acts}</span>`
+    <span class="meta"${file ? ` data-tip="${esc(file)}"` : ''}>${esc(item.tag)} · ${esc(f.name)} · ${esc(title)}${esc(keptByText(item.keptBy))} · changed ${ago(now - item.modifiedAt)} ago</span><span class="acts">${acts}</span>`
 }
 
 /**
@@ -762,7 +663,8 @@ export function keptFileHtml(c: FloorCollection, item: FloorItem, url: string) {
   const kind = itemKind(item.id)
   if (kind === 'html') return `<iframe class="doc-frame" title="${esc(item.tag)}" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox allow-pointer-lock" allow="clipboard-write" src="${esc(url)}?v=${item.modifiedAt}"></iframe>`
   if (kind === 'image') return `<div class="kept-image"><img src="${esc(url)}?v=${item.modifiedAt}" alt="${esc(item.tag)}"></div>`
-  return `<div class="kept-none">the tower shows no ${esc(item.id.split('.').pop()!)} file: reveal it in Finder or open it in your editor ${fileButtonsHtml(itemFile(c, item.id))}</div>`
+  const file = keptFile(c, item)
+  return `<div class="kept-none">the tower shows no ${esc(item.id.split('.').pop()!)} file${file ? `: reveal it in Finder or open it in your editor ${fileButtonsHtml(file)}` : ''}</div>`
 }
 
 /** A markdown or text item, in a frame where nothing runs, its root's attributes `root` (`tower.prefs.attributes`). */

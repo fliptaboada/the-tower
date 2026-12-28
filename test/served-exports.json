@@ -480,10 +480,14 @@
       "call.caller.t",
       "call.caller.via",
       "call.caller.within",
+      "call.card",
       "call.cards",
+      "call.cardsSince",
       "fold.board",
       "fold.callsignOf",
+      "fold.card",
       "fold.cards",
+      "fold.cardsSince",
       "fold.now",
       "fold.own.collections",
       "fold.own.facts",
@@ -551,6 +555,7 @@
       "bundled.pins",
       "bundled.policies",
       "bundled.quota",
+      "bundled.quote",
       "bundled.registries",
       "bundled.reviews",
       "bundled.themes",
@@ -597,6 +602,7 @@
       "reserved.conversation",
       "reserved.conversations",
       "reserved.core",
+      "reserved.crew",
       "reserved.edit",
       "reserved.extension",
       "reserved.extensions",
@@ -733,6 +739,9 @@
         "SETTINGS_TABS": {
           "since": "2.47",
           "stability": "provisional"
+        },
+        "TOWER_WIDE": {
+          "since": "2.188"
         },
         "boardSubject": {
           "since": "2.0",
@@ -2892,6 +2901,10 @@
           "since": "2.0",
           "stability": "provisional"
         },
+        "markdownBlocks": {
+          "since": "2.188",
+          "stability": "provisional"
+        },
         "markdownCss": {
           "since": "2.0"
         },
@@ -2935,6 +2948,9 @@
         }
       },
       "types": {
+        "MarkdownBlock": {
+          "since": "2.188"
+        },
         "ReadmeRefs": {
           "since": "2.148"
         }
@@ -3404,6 +3420,12 @@
         "WEEKLY": {
           "since": "2.0"
         },
+        "dayLabel": {
+          "since": "2.188"
+        },
+        "dayTitle": {
+          "since": "2.188"
+        },
         "duration": {
           "since": "2.0"
         },
@@ -3582,6 +3604,9 @@
           "since": "2.184",
           "stability": "provisional"
         },
+        "actsHtml": {
+          "since": "2.188"
+        },
         "allFloorsRow": {
           "since": "2.79"
         },
@@ -3637,6 +3662,9 @@
         },
         "dateInName": {
           "since": "2.71"
+        },
+        "deletable": {
+          "since": "2.188"
         },
         "deleteAsk": {
           "since": "2.0"
@@ -3723,6 +3751,12 @@
         },
         "keepingFocus": {
           "since": "2.0"
+        },
+        "keptFile": {
+          "since": "2.188"
+        },
+        "keptFolder": {
+          "since": "2.188"
         },
         "keptOf": {
           "since": "2.0"
@@ -3833,6 +3867,9 @@
         },
         "typeAtCaret": {
           "since": "2.79"
+        },
+        "uploadAll": {
+          "since": "2.188"
         },
         "uploadRefusal": {
           "since": "2.120"
@@ -3962,6 +3999,9 @@
         "View": {
           "since": "2.0"
         },
+        "ViewAct": {
+          "since": "2.188"
+        },
         "ViewCtx": {
           "since": "2.47",
           "stability": "provisional"
@@ -4050,6 +4090,12 @@
           "since": "2.0",
           "stability": "provisional"
         },
+        "dayHeading": {
+          "since": "2.188"
+        },
+        "dayKey": {
+          "since": "2.188"
+        },
         "esc": {
           "since": "2.0"
         },
@@ -4073,6 +4119,9 @@
         },
         "tagOf": {
           "since": "2.0"
+        },
+        "timeOfDay": {
+          "since": "2.188"
         },
         "titleIn": {
           "since": "2.0",

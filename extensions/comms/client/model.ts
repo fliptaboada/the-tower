@@ -1,5 +1,6 @@
 import { threadHome, type DocumentLink } from '/lib/view.js'
 import { type Board, type Card, workerKeyOf } from '/lib/board.js'
+import { dayKey, timeOfDay } from '/lib/words.js'
 
 /**
  * The pure part of Messages: what messaging's reads answer, as far as Messages reads them, where a location's args put
@@ -61,6 +62,17 @@ export const argsOf = ({ home, open, at }: Place): string[] =>
 /** Whether a home is the direct messages with a worker, named by its key. */
 export const isDirect = (home: string) => home.startsWith('@')
 
+/**
+ * A document's discussion as the tower names a document: by its file's name, and where it lives, its floor and its path
+ * in its repo for a `doc:<floor>/<repo>/<path>` home, its absolute path for a `path:` one. Undefined for any other home.
+ */
+export const documentWords = (home: string): { name: string; where: string } | undefined => {
+  if (home.startsWith('path:')) return { name: home.slice('path:'.length).split('/').at(-1)!, where: home.slice('path:'.length) }
+  if (!home.startsWith('doc:')) return undefined
+  const [floor, , ...path] = home.slice('doc:'.length).split('/')
+  return { name: path.at(-1)!, where: `${floor} · ${path.join('/')}` }
+}
+
 /** Whether the user can follow a home: a channel, a document or a path; never an inbox or the direct messages. */
 export const followable = (home: string) => /^(channel|doc|path):/.test(home)
 
@@ -92,9 +104,6 @@ export const repliersOf = (thread: Thread): Party[] => {
 /** How close two messages by one author must be for the later to read as more of the same. */
 const RUN_MS = 5 * 60 * 1000
 
-/** A local day's key, so the messages of one day share a heading. */
-export const dayKey = (at: number) => new Date(at).toDateString()
-
 /** A thread as a home's list draws it: the day it starts when that differs from the one before, and whether it continues the one before. */
 export type Row = Thread & { day?: string; cont: boolean }
 
@@ -111,15 +120,8 @@ export const rowsOf = (threads: readonly Thread[]): Row[] =>
     return { ...t, ...(day && { day }), cont }
   })
 
-/** A day's heading: Today, Yesterday, or its weekday and date. */
-export const dayLabel = (day: string, now: number) => {
-  if (day === dayKey(now)) return 'Today'
-  if (day === dayKey(now - 24 * 3600 * 1000)) return 'Yesterday'
-  return new Date(day).toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })
-}
-
-/** A message's time of day, `15:02`. */
-export const clockOf = (m: MessageView) => new Date(atOf(m)).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+/** A message's time of day, `3:02 PM`. */
+export const clockOf = (m: MessageView) => timeOfDay(atOf(m))
 
 /** A worker the composer offers to mention, as `<tower-trigger-menu>` lists it: its callsign, its floor, and off duty when it is. */
 export type Mentionable = { value: string; label: string; hint: string; queryOnly?: boolean }
@@ -245,8 +247,7 @@ export const unreadIn = (messages: readonly MessageView[], seen: Seen, home: str
  */
 export const ATTACHMENTS = 'comms.attachments'
 
-/** The project a tower-wide collection's items are named under by the verbs and reads (`TOWER_WIDE`). */
-export const TOWER_WIDE = '_tower'
+export { TOWER_WIDE } from '/lib/board.js'
 
 /** Where the attachments collection keeps its files, as the board has it. */
 export const attachmentsDir = (board: Board): string | undefined => board.collections.find((c) => c.id === ATTACHMENTS)?.dir

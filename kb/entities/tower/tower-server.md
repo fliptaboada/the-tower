@@ -4,7 +4,7 @@
   "name": "Tower server",
   "summary": "The HTTP server whose routes are the renderer API, and which serves the renderers at /r/<name>/: the board from the live system, commands relayed to the daemons, streams multiplexed per client.",
   "in": "tower-core",
-  "reviewed": "2026-12-25",
+  "reviewed": "2026-12-26",
   "refs": ["hub/src/tower/perf.ts#serverTimings", "hub/src/tower/spine.ts#tower", "hub/src/tower/http-replies.ts#sandboxed", "hub/src/tower/http-replies.ts#byteRange", "hub/src/tower/http.ts#handle", "hub/src/tower/http.ts#command", "hub/src/tower/http.ts#READS", "hub/src/tower/http.ts#describeReads", "hub/src/tower/http.ts#describeStreams", "hub/src/tower/http-streams.ts#versionStream", "hub/src/tower/http-streams.ts#shownPageVersions", "hub/src/page-versions.ts#followPage", "hub/src/file-versions.ts#fileVersions", "hub/src/tower/http.ts#route", "hub/src/tower/http.ts#readBody", "hub/src/tower/dispatch.ts#HANDLERS", "hub/src/tower/files.ts#inCollection", "hub/src/bridge/board.ts#board", "hub/src/tower/tower.js", "hub/src/tower/http-streams.ts#screenStream", "hub/src/tower/screens.ts#screenMirrors", "hub/src/tower/screens.ts#lastFrames", "hub/src/tower/http-streams.ts#openMux", "hub/src/tower/http-streams.ts#sse", "hub/src/tower/encoding.ts#eventStream", "hub/src/tower/encoding.ts#sendBody", "hub/src/tower/http-shelf.ts#run", "hub/src/tower/http-clients.ts#rendered", "hub/src/tower/http-replies.ts#keptFile", "hub/src/tower/http-clients.ts#clientFile", "hub/src/tower/http-clients.ts#served", "hub/src/tower/http-clients.ts#preloaded", "hub/src/tower/served.ts#clientModule", "hub/src/tower/served.ts#moduleGraph", "hub/src/tower/served.ts#staticImports", "hub/src/tower/served.ts#importMap", "hub/src/tower/served.ts#withModuleUrls", "hub/src/tower/publisher.ts#boardOf", "hub/src/tower/http-clients.ts#home", "hub/src/renderers.ts#renderersOf", "hub/renderers/page/index.html", "hub/renderers/page/page.js", "hub/test/server.test.ts", "hub/src/views/shelf.ts#showPage", "hub/src/views/html.ts#mount", "hub/extensions/tower3d/renderer/src/ui.ts#relayedFrameHtml", "hub/src/tower/publisher.ts#send", "hub/src/tower/publisher.ts#take", "hub/src/tower/publisher.ts#openBoardStream", "hub/src/tower/publisher.ts#currentBoard", "hub/src/tower/publisher.ts#latestBoard", "hub/src/tower/publisher.ts#subscribe", "hub/src/shared/board-patch.ts#boardChange"],
   "links": [
     { "to": "live-system", "verb": "uses", "carries": "watchSystem: sessions with facts, live set, shells, leftovers; onChange publishes the board" },
@@ -31,7 +31,7 @@ derived by [`board`](ref:hub/src/bridge/board.ts#board), with the running extens
 taken once per board for every such client ([`take`](ref:hub/src/tower/publisher.ts#take)), and whole again after a
 board the tower couldn't build ([[renderer-api]]). `GET /board/summary` answers the same board once as a small JSON
 cut of how it stands, `?project=` for one floor ([[board-summary]]). It carries the present, and
-every other card is read at [`/archive/<project>`](ref:hub/src/tower/http.ts#archive) ([[board-archive]]). The board's
+every other card is read at [`/archive/<project>`](ref:hub/src/tower/http-reads.ts#archive) ([[board-archive]]). The board's
 `jobs` holds the jobs running or over within the last day, `GET /jobs` every job the log holds, and a job's screen
 streams at `/job/<id>/screen` from the jobs daemon while it keeps it, as a shell's does from terms
 ([`streamPty`](ref:hub/src/tower/http-streams.ts#streamPty), [[jobs]]). A session screen is
@@ -57,7 +57,8 @@ the board goes stale until a client asks; a machine read that finds something mo
 client after none still sees what runs. A board costs tens of milliseconds of the tower's thread, and every `tower`
 command opens `/board`, so a build per client made each command a build and, when anything had moved, a broadcast to
 every page outside the debounce. An extension's `ctx.board()` builds one only when something moved since the last
-build or that one is older than the clock ([`boardNow`](ref:hub/src/tower/publisher.ts#boardNow)). A client sees a board up to the debounce old, and up to the clock for what the tower
+build or time alone has moved it since, by the clock or by a card's `heardAt`
+([`boardNow`](ref:hub/src/tower/publisher.ts#boardNow)). A client sees a board up to the debounce old, and up to the clock for what the tower
 doesn't report as a change; one that acts and then reads (`tower hire`) waits on the stream for the board that shows
 what it did.
 

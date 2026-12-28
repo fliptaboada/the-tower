@@ -48,7 +48,7 @@ import { isMidTurn } from './bridge/status.ts'
 import { CliError } from './cli-error.ts'
 import { checkFolder, freezeFolder } from './extension-check.ts'
 import { plural, when, ago, sizeOf, base, modelName, sliceWhole } from './shared/format.ts'
-import { workerKeyOf, exemptionWords, crewOf, hiresOf, holdersOf, workerAt } from './shared/crews.ts'
+import { workerKeyOf, exemptionWords, findCard, hiresOf, sentHome, holdersOf, workerAt } from './shared/crews.ts'
 import type { MessagingReads } from './messaging/reads.ts'
 import { usageLine, type Run, type VerbOf, type WordOwner } from './cli-verbs.ts'
 import { SHELF_KINDS } from './shelf.ts'
@@ -643,7 +643,7 @@ const itemLines = (collection: FloorCollection, item: FloorItem, title: string |
 ]
 
 /** A collection in a list of them: its id, label and what it is for. */
-export const collectionLine = (collection: CollectionInfo): string =>
+const collectionLine = (collection: CollectionInfo): string =>
   `  ${[collection.id, collection.label, collection.description ?? '(no description)'].join('  ·  ')}`
 
 const LATEST_KEPT = 5
@@ -793,7 +793,7 @@ const hireFloor = (board: Board, own: Floor, id: string | undefined): Floor => {
 
 /** `board`: read once the hire is counted, so it holds the hire's card and the callsign it runs under. */
 const hiredLines = (board: Board, floor: Floor, reply: Replies['spawn'], form: SpawnForm): string[] => {
-  const who = board.floors.flatMap((f) => f.cards).find((c) => c.id === reply.id)!.callsign
+  const who = findCard(board, reply.id)!.callsign
   const place = reply.cut
     ? `in worktree ${reply.cut.name}, on branch ${reply.cut.branch}, cut from ${[...new Set(reply.cut.bases.map((b) => b.base))].join(', ')}`
     : `in ${form.where === 'worktree' ? form.worktree : form.checkout}, beside whoever works there`
@@ -1091,6 +1091,13 @@ export const WORKER_RUNS: Record<VerbOf<'worker'>, Run> = {
     console.log(printed(word, await sent(request.verb, body), Date.now(), input))
   },
   show: showFact(shownOf, 'Shown to the user beside this session:'),
+  'show-beside': async ([key, target, ...title]) => {
+    if (!key || !target) throw new CliError(usageLine('show-beside'))
+    const card = await cardAt(await readBoard(), key)
+    const shown = shownOf(target, title.join(' ') || undefined)
+    await command('show', { id: card.id, kind: shown.kind as 'file' | 'url', target: shown.target, ...(shown.title && { title: shown.title }), ...(me && { by: me }) })
+    console.log(`Shown to the user beside ${card.callsign}: ${shown.target}`)
+  },
   open: showFact(linkOf, 'The user is asked to open'),
   reveal: async ([target]) => {
     if (!target) throw new CliError(usageLine('reveal'))
@@ -1207,7 +1214,7 @@ export const WORKER_RUNS: Record<VerbOf<'worker'>, Run> = {
     const reply = await ask<Replies['spawn']>(verbName, { ...body, ...given, ...(startedFrom && { startedFrom }), by: me, hire: true })
     if (isFailure(reply) && reply.code === 'limited') throw new CliError(`${reply.message}. Tell the user what you would hire and why. A review, \`tower x reviews review\`, is never limited.`)
     if (isFailure(reply)) throw new CliError(refusedLine(verbName, reply))
-    const cardIn = (board: Board) => board.floors.flatMap((f) => f.cards).find((c) => c.id === reply.id)
+    const cardIn = (board: Board) => findCard(board, reply.id)
     const hired = await boardWhere((b) => cardIn(b) !== undefined, AbortSignal.timeout(HIRED_CARD_WAIT_MS)).catch((err) => {
       if (err instanceof DOMException && err.name === 'TimeoutError') throw new CliError(`Hired session ${reply.id}, and the board has shown no card for it within ${HIRED_CARD_WAIT_MS / 1000} s`, '`tower agents` lists it once its log is read')
       throw err
@@ -1223,8 +1230,11 @@ export const WORKER_RUNS: Record<VerbOf<'worker'>, Run> = {
     const card = await cardAt(board, callsign)
     if (card.id === me) {
       await command('fact', { name: 'leave' })
-      const crew = crewOf(board.floors.flatMap((f) => f.cards), card).filter((c) => c.live)
-      console.log(`You go home when this turn ends${crew.length ? `, with ${crew.map((c) => c.callsign).join(', ')} under you` : ''}; your last answer is kept, and you can be resumed. The user typing to you before then keeps you on duty.`)
+      const cards = board.floors.flatMap((f) => f.cards)
+      const crew = sentHome(cards, card).filter((c) => c.id !== card.id)
+      const moved = new Set((callOf(card, 'send-home') ?? []).flatMap(([verb, { id }]) => (verb === 'crew/move' ? [id] : [])))
+      const staying = cards.filter((c) => moved.has(c.id))
+      console.log(`You go home when this turn ends${crew.length ? `, with ${crew.map((c) => c.callsign).join(', ')} under you` : ''}${staying.length ? `; ${staying.map((c) => c.callsign).join(', ')} stay on duty, moving up a crew` : ''}; your last answer is kept, and you can be resumed. The user typing to you before then keeps you on duty.`)
       const line = myPendingLine(await pendingCount(card))
       if (line) console.log(line)
       return
@@ -1232,12 +1242,24 @@ export const WORKER_RUNS: Record<VerbOf<'worker'>, Run> = {
     const calls = callOf(card, 'send-home')
     if (!calls) throw new CliError(`${card.callsign} is ${statusName(card)}: only a worker whose session runs can be sent home. \`tower agents --all\` shows who is on duty.`)
     for (const [verbName, body] of calls) await command(verbName, { ...body, by: me })
-    const sent = [card, ...crewOf(board.floors.flatMap((f) => f.cards), card)].filter((c) => calls.some(([, { id }]) => id === c.id))
+    const cards = board.floors.flatMap((f) => f.cards)
+    const sent = sentHome(cards, card)
     console.log(`Sent home ${sent.map((c) => c.callsign).join(', ')}: ${sent.length === 1 ? 'its session ended, and it can' : 'their sessions ended, and each can'} be resumed.`)
+    for (const [verbName, { id, to }] of calls as [string, { id: string; to?: string }][])
+      if (verbName === 'crew/move') console.log(`${cards.find((c) => c.id === id)?.callsign ?? id} stays on duty, now under ${cards.find((c) => c.id === to)?.callsign ?? to}.`)
     for (const c of sent) {
       const line = workerPendingLine(c, await pendingCount(c))
       if (line) console.log(line)
     }
+  },
+  crew: async ([sub, callsign, leadCallsign, ...flags]) => {
+    const stays = flags.includes('--stays')
+    if (sub !== 'move' || !callsign || !leadCallsign || flags.some((f) => f !== '--stays')) throw new CliError(usageLine('crew'))
+    const board = await readBoard()
+    const worker = await cardAt(board, callsign)
+    const lead = await cardAt(board, leadCallsign)
+    await command('crew/move', { id: worker.id, to: lead.id, ...(stays && { stays: true }), by: me })
+    console.log(`${worker.callsign} now reports to ${lead.callsign}${stays ? ", and moves up to its lead's lead if it is sent home" : ''}: \`tower agents --all\` shows the crew.`)
   },
   'let-go': async ([callsign]) => {
     if (!callsign) throw new CliError(usageLine('let-go'))

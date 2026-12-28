@@ -6,7 +6,7 @@
   "in": "tower",
   "status": "accepted",
   "date": "2026-10-08",
-  "reviewed": "2026-12-24",
+  "reviewed": "2026-12-26",
   "refs": ["hub/src/shared/items.ts#traysInOrder", "hub/src/shared/items.ts", "hub/src/shared/items.ts#collectionTrayHtml", "hub/src/shared/items.ts#collectionPeekHtml", "hub/src/shared/items.ts#itemKind", "hub/src/shared/items.ts#keptTitles", "hub/src/shared/items.ts#deleteAsk", "hub/extensions/reviews/client/reviews.ts#landedThreads", "hub/extensions/drafts/client/drafts.ts#keepUnsent", "hub/extensions/tower3d/renderer/src/kept.ts#keptText", "hub/extensions/tower3d/renderer/src/panels.ts#openKept", "hub/src/shared/spawn.ts#spawnHandlers", "hub/src/views/tray.ts#mount", "hub/src/shared/items.ts#mountKeptTray", "hub/src/shared/view-item.ts#typeView"]
 }
 ---
@@ -36,6 +36,8 @@ and reads items alike ([[renderer-is-disposable]]).
   board: a changed item is read again, a deleted one closes.
 - A sidebar tray is bounded ([`collectionPeekHtml`](ref:hub/src/shared/items.ts#collectionPeekHtml)) and lists the
   rest in the main pane, so a floor keeping many drafts doesn't push its workers out of sight.
+- Where the renderer lends `kit.menuArea` (the page does), each row is its item's menu area: a right-click, the
+  context-menu key or a long press opens the item's subject menu ([[web-tower]]); Tower 3D and the phone lend none.
 - A tray redraws through the morph (`morphPanel`), each item's row carrying the id `kept:<project>|<collection>|<id>`
   and each open thread's `thread:<key>`, so a row or a tray button holding the keyboard's focus keeps it while items
   arrive, leave or reorder.

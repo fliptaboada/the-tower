@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { factsOf, type Session } from '../src/bridge/facts.ts'
-import { coreFacts, forkFacts, mergeParts, placeable, takenEnv, takenFlags, type Merged } from '../src/bridge/launch.ts'
+import { coreFacts, forkFacts, mergeParts, placeable, restrictedFacts, takenEnv, takenFlags, unrestricted, type Merged } from '../src/bridge/launch.ts'
 import { EVERY_PART, EVERY_PLACE, hostSpawn, type HostStart } from '../src/shared/launch.ts'
 import { CORE_FLAGS, resumeRequest, skillLinks, skillPrompt, spawnRequest } from '../src/shared/launches.ts'
 import { sessionCommand, type Config, type LogEvent, type SessionHeader } from '../src/shared/model.ts'
@@ -35,9 +35,34 @@ test('parts merge in fold order: text concatenated, flags kept in order, env scr
   ])
 })
 
+test("each contributor's text reaches every runtime after a rule of its own, its own parts kept together", () => {
+  const m = merged(mergeParts('spawn', 'claude', [{ cap: 'roles', parts: { systemPrompt: ['# A role', '- a list'] } }, { cap: 'tabline', parts: { systemPrompt: ['- a tab line'] } }], TAKEN))
+  assert.deepEqual(m.contributed.systemPrompt, ['# A role\n\n- a list', '- a tab line'])
+  const part = { ...EVERY_PART, contributed: { ...m.contributed, prompt: [], env: {}, args: [] } }
+  const claude = spawnRequest({ ...part, runtime: 'claude', kind: 'spawn', launch: {} }, EVERY_PLACE).args
+  assert.ok(claude[claude.indexOf('--append-system-prompt') + 1].endsWith('\n\n---\n\n# A role\n\n- a list\n\n---\n\n- a tab line'))
+  const codex = spawnRequest({ ...part, runtime: 'codex', kind: 'spawn', launch: {} }, EVERY_PLACE).args.find((arg) => arg.startsWith('developer_instructions='))!
+  assert.ok(codex.includes('- a list\\n\\n---\\n\\n- a tab line\\n\\n---\\n\\n<skills_instructions>'), codex.slice(-300))
+  const opencode = JSON.parse(spawnRequest({ ...part, runtime: 'opencode', kind: 'spawn', launch: {} }, EVERY_PLACE).env.OPENCODE_CONFIG_CONTENT)
+  assert.ok(opencode.plugins[0].options.brief.endsWith('\n\n---\n\n# A role\n\n- a list\n\n---\n\n- a tab line'))
+})
+
 test("a resume or a fork takes no prompt, defaults, exemption, crew edge or fields: those are a spawn's", () => {
   const m = merged(mergeParts('fork', 'claude', [{ cap: 'roles', parts: { systemPrompt: ['a builder'], prompt: ['p'], defaults: { model: 'opus' }, exempt: ['hiring'], reportsTo: 'ODIN-07', fields: { role: 'worker' } } }], TAKEN))
-  assert.deepEqual(m, { t: 'merged', contributed: { systemPrompt: ['a builder'], prompt: [], env: {}, args: [] }, defaults: {}, exempt: [], fields: new Map() })
+  assert.deepEqual(m, { t: 'merged', contributed: { systemPrompt: ['a builder'], prompt: [], env: {}, args: [] }, defaults: {}, exempt: [], fields: new Map(), restricted: [] })
+})
+
+test('a restricted lineage resumes or forks only while each contributor that restricted it restricts the new launch too', () => {
+  const header: SessionHeader = { id: 'a', project: 'lab', cwd: '/lab', argv: ['claude'], startedAt: 1000, cols: 80, rows: 24 }
+  const facts = factsOf({ header, events: [[0, 'h', { hook_event_name: 'tower.restricted', by: 'registries' }], [1, 'h', { hook_event_name: 'tower.restricted', by: 'registries' }]] })
+  const lineage: Session[] = [{ header, facts }]
+  assert.deepEqual(facts.restricted, ['registries'])
+  const again = merged(mergeParts('resume', 'claude', [{ cap: 'registries', parts: { systemPrompt: ['review'], restricts: true } }], TAKEN))
+  assert.deepEqual(again.restricted, ['registries'])
+  assert.deepEqual(restrictedFacts(again), [{ hook_event_name: 'tower.restricted', by: 'registries' }])
+  assert.deepEqual(unrestricted(lineage, again), [])
+  assert.deepEqual(unrestricted(lineage, merged(mergeParts('fork', 'claude', [{ cap: 'registries', parts: { systemPrompt: ['review'] } }], TAKEN))), ['registries'])
+  assert.deepEqual(unrestricted(lineage, merged(mergeParts('resume', 'claude', [], TAKEN))), ['registries'])
 })
 
 test('a flag, env key, defaults member or crew edge given twice refuses, naming both; so does a flag the core or the config passes, and an env key the config sets', () => {

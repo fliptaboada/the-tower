@@ -1759,7 +1759,7 @@
           {
             "id": "reviews",
             "provides": "reviews",
-            "version": "2.2",
+            "version": "2.3",
             "title": "Review threads",
             "bundled": true,
             "state": "started",
@@ -1899,6 +1899,7 @@
         "viewers": {},
         "themes": {},
         "offeredThemes": {},
+        "renderersAt": "",
         "adds": {},
         "asks": [],
         "today": {
@@ -3805,7 +3806,7 @@
           {
             "id": "reviews",
             "provides": "reviews",
-            "version": "2.2",
+            "version": "2.3",
             "title": "Review threads",
             "bundled": true,
             "state": "started",
@@ -3945,6 +3946,7 @@
         "viewers": {},
         "themes": {},
         "offeredThemes": {},
+        "renderersAt": "",
         "adds": {},
         "asks": [],
         "today": {
@@ -5810,7 +5812,7 @@
           {
             "id": "reviews",
             "provides": "reviews",
-            "version": "2.2",
+            "version": "2.3",
             "title": "Review threads",
             "bundled": true,
             "state": "started",
@@ -5950,6 +5952,7 @@
         "viewers": {},
         "themes": {},
         "offeredThemes": {},
+        "renderersAt": "",
         "adds": {},
         "asks": [],
         "today": {

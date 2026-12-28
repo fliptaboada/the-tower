@@ -6,7 +6,7 @@
   "in": "tower",
   "status": "accepted",
   "date": "2026-12-20",
-  "reviewed": "2026-12-23",
+  "reviewed": "2026-12-26",
   "refs": [
     "hub/src/shared/references.ts#messageReferences",
     "hub/extensions/comms/extension.json"
@@ -45,7 +45,10 @@
   composer. An attached image uses the same dialog with its thread and replies directly to the attaching message.
 - Messages draws the head of the place being read (a channel, a document, the direct messages, Messages for you) as one
   row across the top, over the list and the open thread, so resizing the split between them never moves it; the
-  thread keeps its own small head in its pane. In each conversation list, the date sticks at the top of its day
+  thread keeps its own small head in its pane. A document's discussion is named as the tower names any document, by
+  its file's name with the `doc` icon, in the column's Documents list and in the head, which says its floor and path
+  in its repo under the name ("lab · notes/plan.md · discussion"); both tip where it lives
+  ([`documentWords`](ref:hub/extensions/comms/client/model.ts#documentWords)). In each conversation list, the date sticks at the top of its day
   group until the next group reaches it. The channel head's edit button opens a dialog prefilled with the
   current name and about. Saving calls `messaging/describe` with the channel number; a refusal stays in the dialog
   alongside the typed fields ([`mount`](ref:hub/extensions/comms/client/home.ts#mount)). Follow and Following say
@@ -63,6 +66,10 @@
   message. The echo
   is view state, never a fact: what the log holds is what any reader draws
   ([`mount`](ref:hub/extensions/comms/client/home.ts#mount)).
+- A read that fails (the network down, the tower not answering) is said in the view, and the view reads again, waiting
+  twice as long after each failure from 1 s up to 30 s, until one lands
+  ([`retryReads`](ref:hub/extensions/comms/client/retry.ts#retryReads)): the live stream can stay open through it and
+  bring no fact to read on. A channel that doesn't exist is said, not read again.
 
 See the [[messaging-desk|live API]], [[messaging-log|log]], [[messaging-documents|document homes]], [[messaging-reach|mentions]],
 [[comms-attachments|attachments]] and [[comms-reactions|reaction picker]].

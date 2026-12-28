@@ -10,7 +10,7 @@ import type { ScreenMsg, TerminalMsg, Tower } from './shelf-page.ts'
 import { fitSize, loadTerminalFont, reportWheel, type TermFont } from './terminal.ts'
 import { SHELL_SCROLLBACK, type ShellStream } from './terms.ts'
 import { terminalKeymap } from './termkeys.ts'
-import { base64Of, uploadRefusal } from './uploads.ts'
+import { uploadAll } from './uploads.ts'
 
 /**
  * A terminal a viewer has open on a PTY, every renderer's: `termHandlers` its steps, `mountTermView` the xterm.js view
@@ -330,7 +330,7 @@ const themeAt = (el: HTMLElement) =>
 
 /**
  * Opens a view of a PTY's stream in `host`, which it fits and watches for resizes, until `close`. The terminal takes
- * focus as each snapshot opens it, a live PTY's: the view is where the viewer types.
+ * focus as the first snapshot opens a live PTY's: the view is where the viewer types.
  */
 export const mountTermView = (host: HTMLElement, xterm: Xterm, io: TermViewIo): TermViewHandle => mountTerm(host, xterm, io, (term) => term.focus())
 
@@ -342,9 +342,13 @@ export const mountTermView = (host: HTMLElement, xterm: Xterm, io: TermViewIo): 
  */
 export const mountTermViewUnfocused = (host: HTMLElement, xterm: Xterm, io: TermViewIo): TermViewHandle => mountTerm(host, xterm, io, () => {})
 
-/** The view both mounts run, `opened` given each live PTY's terminal as a snapshot opens it, unless the viewer had focused the one it replaces. */
+/**
+ * The view both mounts run, `opened` given the first live PTY's terminal a snapshot opens. A later snapshot (the stream
+ * reconnecting) leaves focus where the viewer has it, in the terminal or elsewhere on the page.
+ */
 function mountTerm(host: HTMLElement, xterm: Xterm, io: TermViewIo, opened: (term: Terminal) => void): TermViewHandle {
   let term: Terminal | undefined
+  let liveBefore = false
   let fit: FitAddon | undefined
   let fontShown = io.font()
   const openLink = linkOpener(io)
@@ -387,7 +391,8 @@ function mountTerm(host: HTMLElement, xterm: Xterm, io: TermViewIo, opened: (ter
         term.onData(typed)
         if (io.wheelReports) reportWheel(term, (data) => machine.dispatch({ type: 'wheeled', data }))
         if (held) term.focus()
-        else opened(term)
+        else if (!liveBefore) opened(term)
+        liveBefore = true
       },
       fit: ({ then }, dispatch) => {
         if (!hasBox()) return dispatch({ type: 'unfitted', then })
@@ -422,10 +427,7 @@ function mountTerm(host: HTMLElement, xterm: Xterm, io: TermViewIo, opened: (ter
    * Claude takes a pasted image's path as the image. A past session's terminal takes none.
    */
   async function pasteFiles(upload: NonNullable<TermViewIo['upload']>, files: File[]) {
-    const refusal = files.map((file) => uploadRefusal(file.name, file.size)).find(Boolean)
-    if (refusal) throw new Error(refusal)
-    const paths = []
-    for (const file of files) paths.push(await upload(file.name, await base64Of(file)))
+    const paths = await uploadAll(files, upload)
     if (!term || machine.state().t === 'exited') return
     term.focus()
     paths.forEach((path, i) => (i && term!.paste(' '), term!.paste(path)))

@@ -95,6 +95,11 @@ export const CLI_VERBS = {
     help: "every extension the tower found, bundled first: its state, the floors it is off on, its slots and each problem at its path; `restart` reads an extension's folder again and restarts it, with what depends on it; `check` reads a folder as the tower would, resolves it against the running tower and starts it in a throwaway process; `freeze` writes its contract.json",
   },
   show: { of: 'worker', usage: 'show <file|url> [title]', help: 'put a file this session wrote, or a web page, in front of the user beside this session' },
+  'show-beside': {
+    of: 'worker',
+    usage: 'show-beside <CALLSIGN|session> <file|url> [title]',
+    help: "put a file or a web page in front of the user beside another running worker, as its own `show` does: a hired worker's brief beside its tab, where the user follows it. The worker's tab says who placed it",
+  },
   open: { of: 'worker', usage: 'open <url> [title]', help: "ask the user to open a page in a browser tab (one that can't be shown in place)" },
   reveal: { of: 'worker', usage: 'reveal <path>', help: 'show a file or folder to the user selected in a Finder window' },
   edit: { of: 'worker', usage: 'edit <path> [line]', help: "open a file or folder in the user's editor, a file at `line` if given" },
@@ -127,12 +132,17 @@ export const CLI_VERBS = {
   hire: {
     of: 'worker',
     usage: 'hire [<tag|id>] [floor <id>] [cwd <dir>] [runtime <id>] [model <m>] [effort <e>] [callsign <C>] [name <n>] [base origin/<b>] [x.<cap>.<field> <value>...]',
-    help: "start a worker on this floor, or the floor named, on a prompt: the text of an item of this floor's collections, or stdin. A draft is deleted once a worker takes it as its prompt, so to hire several on one draft, read it first (`tower read`) and give each its text on stdin. Refused past the hiring floor's `hiring` limits. `runtime` the runtime it starts on (Claude's unless named: `board.runtimes` lists those the config runs), `model` any id, said when it isn't in the runtime's list, `callsign` names the worker, `name` its new worktree, `cwd` an existing project directory or worktree (not with name/base), `x.<cap>.<field>` an extension's spawn field, its value a string parsed by the field's schema as a spawn form's is",
+    help: "start a worker on this floor, or the floor named, on a prompt: the text of an item of this floor's collections, or stdin. A draft is deleted once a worker takes it as its prompt, so to hire several on one draft, read it first (`tower read`) and give each its text on stdin. Refused past the hiring floor's `hiring` limits. `runtime` the runtime it starts on (Claude's unless named: `board.runtimes` lists those the config runs, and marks `unconfigured` one the config dropped that a worker still shows), `model` any id, said when it isn't in the runtime's list, `callsign` names the worker, `name` its new worktree, `cwd` an existing project directory or worktree (not with name/base), `x.<cap>.<field>` an extension's spawn field, its value a string parsed by the field's schema as a spawn form's is",
   },
   home: {
     of: 'worker',
     usage: 'home <CALLSIGN>',
-    help: "send a worker home with everyone under it: each that runs is killed, the deepest first (its card's `send-home`); naming this session's own callsign, it goes home once its turn ends (`tower.leave`)",
+    help: "send a worker home with everyone under it: each that runs is killed, the deepest first, except a worker whose crew edge stays, which moves up to the worker's own lead (its card's `send-home`); naming this session's own callsign, it goes home once its turn ends (`tower.leave`)",
+  },
+  crew: {
+    of: 'worker',
+    usage: 'crew move <CALLSIGN> <LEAD-CALLSIGN> [--stays]',
+    help: "move a running worker into another worker's crew (`crew/move`, named as your act in its log): it reports to that lead from then on, and its lead's send-home takes it. --stays: when that lead is sent home, it moves up to the lead's own lead instead of going home with it. A lead in the worker's own crew is refused",
   },
   'let-go': {
     of: 'worker',

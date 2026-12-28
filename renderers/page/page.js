@@ -19,11 +19,11 @@ import '/lib-ui/collapsible.js'
 import '/lib-ui/choice.js'
 import '/lib-ui/rail.js'
 import { loadTerminalFont } from '/lib/terminal.js'
-import { sendHome as sendWorkerHome, contributionRegions, contributionsCss, tabRegionsCss, pinsForLines, FIT_MARGIN, gapBeside, isDrawn, lineWidth, ICON, passageKey, pressOf, componentsLayer, rendererLayer, copyTelling, fileButtonsHtml, fileCall, itemPath, itemsCss, keptTitles, morphPanel, panelsCss, pressing, pressingAs, traysInOrder, writeSince } from '/lib/view.js'
+import { sendHome as sendWorkerHome, contributionRegions, contributionsCss, tabRegionsCss, pinsForLines, FIT_MARGIN, gapBeside, isDrawn, lineWidth, ICON, passageKey, pressOf, componentsLayer, rendererLayer, copyTelling, deleteAsk, fileButtonsHtml, fileCall, itemPath, itemsCss, keptTitles, morphPanel, panelsCss, pressing, pressingAs, traysInOrder, writeSince } from '/lib/view.js'
 import { readViewer, seenMarker, seenOf, VIEWER_KEYS } from '/lib/viewer.js'
 import { esc, plural } from '/lib/words.js'
 import { domId } from '/lib/morph.js'
-import { SUBJECT_MENU, subjectMenuHtml } from '/lib/elements.js'
+import { SUBJECT_MENU, subjectAreaHtml, subjectMenuHtml } from '/lib/elements.js'
 import { subjectMenus, menuPins } from '/lib/palette.js'
 import { HOME, SKYLINE, cardIdOf, floorOfView, hashOf, isHome, located, mainClass, mainViewOf, sameRoom, viewOf } from './view.js'
 import { regions } from './regions.js'
@@ -274,6 +274,17 @@ const pageHandlers = {
   'looked-up': (s, { id, found }) => lookedUp(s, id, found),
 }
 
+/**
+ * Who waits on the next board the page takes. A worker found in no archive may be one another client just started:
+ * the reply to its spawn comes before the board that carries it, so the page looks once more on that board before it
+ * says the worker is gone. A quiet tower may send no board for minutes, so the wait ends after `NEW_WORKER_WAIT_MS`.
+ * @type {(() => void)[]}
+ */
+const boardWaits = []
+const NEW_WORKER_WAIT_MS = 2000
+/** @returns {Promise<void>} */
+const nextBoard = () => new Promise((resolve) => (boardWaits.push(resolve), setTimeout(resolve, NEW_WORKER_WAIT_MS)))
+
 /** @type {Loop<PageState, PageEvent>} */
 const page = loop({
   state: { board: undefined, error: undefined, lostAt: undefined, viewer: await readViewer(tower.store.get), layout: undefined, view: HOME, attending: attending({ focused: document.hasFocus(), visible: document.visibilityState === 'visible' }), visited: new Set(), started: new Set(), looking: undefined },
@@ -304,9 +315,24 @@ const page = loop({
     hash: ({ hash }) => location.hash !== hash && history.replaceState(null, '', hash || location.pathname),
     select: ({ id }) => tower.select(id),
     draw: () => render(),
-    'look-up': ({ id }) => void lookUp(id).then((c) => page.dispatch({ type: 'looked-up', id, found: c !== undefined })),
+    'look-up': ({ id }) => void lookUp(id).then((c) => c ?? nextBoard().then(() => findCard(id))).then((c) => page.dispatch({ type: 'looked-up', id, found: c !== undefined })),
   },
 })
+/**
+ * The notice that says which worker the page is looking up, standing while `looking` names one the view isn't on: a
+ * fresh load of a past worker's link reads every floor's archive first, which takes a while on a slow link. A worker
+ * the viewer watches that leaves the board is looked up too, the view staying on it, and needs no notice.
+ * @type {{ id: string, shown: import('/lib/chrome.js').Notice } | undefined}
+ */
+let lookingNotice
+page.subscribe(() => {
+  const { looking, view } = page.state()
+  const id = looking && cardIdOf(view) !== looking.id ? looking.id : undefined
+  if (lookingNotice?.id === id) return
+  lookingNotice?.shown.close()
+  lookingNotice = id === undefined ? undefined : { id, shown: notice(`Looking up worker ${id}…`) }
+})
+
 /** The main pane goes to `view`: the view open is left, unless `view` is the same place, and `view` entered. @param {MainView} view */
 const go = (view) => page.dispatch({ type: 'go', view })
 /** The main pane opens `view` afresh, even where it already is. @param {MainView} view */
@@ -409,7 +435,7 @@ const floorInView = () => floorOfView(view(), (id) => findCard(id)?.project) ?? 
 
 const { showMode, termFont, applyTermFont, leaveTerminal } = screen({ board, refont: () => (mainRegion.refont(), refontShell()) })
 
-const { shellFloor, renderDock, refontShell, reschemeShell, toggleShell, spawnShell, spawnShellAt, focusShell, focusedShell, openShellId, closeShell } = shells({ board, floorInView, paint, floorOf, termFont, run, showMode, unstage: () => { unstage(); closeWeb() } })
+const { shellFloor, renderDock, refontShell, reschemeShell, toggleShell, spawnShell, spawnShellAt, focusShell, focusedShell, openShellId, closeShell } = shells({ board, floorInView, selectedCard: () => findCard(selected()), paint, floorOf, termFont, run, showMode, unstage: () => { unstage(); closeWeb() } })
 const { closeWeb } = browser({ closeShell })
 const { paintTip } = tipStrip({ viewer, keys: () => board().keys, now: pageNow })
 
@@ -477,7 +503,7 @@ function doPick(does, press) {
       const entry = /** @type {Floor} */ (floorOf(to.project)).shelf?.[to.n]
       return entry && 'link' in entry ? void window.open(entry.link, '_blank', 'noreferrer') : openShelf(to.project, to.n)
     }
-    return to.t === 'item' ? display(to.subject) : undefined
+    return to.t === 'item' || to.t === 'shown' ? display(to.subject) : undefined
   }
   if (does.subject === 'floor') {
     const f = /** @type {Floor} */ (floorOf(does.project))
@@ -573,6 +599,15 @@ const subjectMenu = subjectMenus(/** @type {HTMLElement & { items: unknown }} */
   board, opened: openedViews, origins, display, pick: doPick, beside: menuBeside, pin: pinIn, screen: screenIn,
   pane: (id, view) => goTo({ view: WORKER, subject: `card:${id}`, pane: { view } }),
   file: (does) => void told(tower.run([does.verb, { path: does.path }])),
+  unkeep: async (does, press) => {
+    const c = floorOf(does.project)?.collections.find((d) => d.id === does.collection)
+    const item = c?.items.find((i) => i.id === does.id)
+    if (!c || !item) return toast('That item is no longer kept')
+    const titles = await told(tower.get(/** @type {'titles/collection/<project>/<collection>'} */ (`titles/collection/${does.project}/${c.id}`)))
+    if (!titles) return
+    const title = titles.find((t) => t.id === item.id)?.title ?? item.tag
+    if (await ask(deleteAsk(c, item, title), 'Delete')) told(pressingAs(press, () => tower.call('collection/delete', { project: does.project, collection: c.id, id: item.id })))
+  },
   dir: (does, press) => {
     const f = /** @type {Floor} */ (floorOf(does.project))
     return does.verb === 'shell' ? void spawnShellAt(f.id, does.dir) : void openInEditor(press, f, does.dir)
@@ -599,26 +634,43 @@ const RENDERER = /^\/r\/([^/]+)\//.exec(location.pathname)?.[1] ?? renderers.def
 const declared = /** @type {import('/lib/board.js').Renderer} */ (renderers.renderers.find((r) => r.name === RENDERER))
 /** Where `tower.store` keeps the viewer's own layout of this renderer's regions. */
 const LAYOUT_KEY = layoutKey(RENDERER)
+/**
+ * This renderer as `GET /renderers` last served it, for what the config says of it: read again when the board's
+ * `renderersAt` moves, so an edit of its layout in the config is drawn without a reload.
+ */
+let listed = declared
+/** The board's `renderersAt` as `listed` was last read for, none before the first board. @type {string | undefined} */
+let listedAt
+/** Reads this renderer from `GET /renderers` again for the board's `renderersAt`, then draws by it, unless a later stamp came meanwhile. @param {string} at */
+const relist = async (at) => {
+  listedAt = at
+  const read = /** @type {import('/lib/board.js').Renderer | undefined} */ ((await tower.get('renderers')).renderers.find((r) => r.name === RENDERER))
+  if (listedAt !== at || !read) return
+  listed = read
+  render()
+}
 /** What is wrong with the config's layout for this renderer, against the regions it and the extensions that would start declare. */
-const LAYOUT_PROBLEMS = declared.layoutProblems ?? []
+const layoutProblems = () => listed.layoutProblems ?? []
 /** The config's layout for this renderer, less the regions whose layout fails its check. */
-const CONFIG_LAYOUT = usableConfigLayout(declared)
+const configLayout = () => usableConfigLayout(listed)
 /** The regions whose layout in the config fails its check: each is drawn by its default, as the check says. */
-const LAYOUT_FAILED = Object.keys(declared.configLayout).filter((id) => !(id in CONFIG_LAYOUT))
+const layoutFailed = () => Object.keys(listed.configLayout).filter((id) => !(id in configLayout()))
 /**
  * The config's layout problems for this renderer, on the board: the regions drawn by their default when any fails, else
  * how many warnings, each problem in the tip as `tower config check` lists it.
  */
 const layoutNoteHtml = () => {
-  if (!LAYOUT_PROBLEMS.length) return ''
-  const line = LAYOUT_FAILED.length
-    ? `${LAYOUT_FAILED.join(', ')} drawn by default: the config's layout of ${LAYOUT_FAILED.length === 1 ? 'it' : 'them'} fails its check`
-    : `the config's layout for ${RENDERER}: ${plural(LAYOUT_PROBLEMS.length, 'warning')}`
-  const tip = [...LAYOUT_PROBLEMS.map((p) => `${p.level} · ${p.key}: ${p.problem}`), 'tower config check lists the same'].join('\n')
+  const problems = layoutProblems()
+  if (!problems.length) return ''
+  const failed = layoutFailed()
+  const line = failed.length
+    ? `${failed.join(', ')} drawn by default: the config's layout of ${failed.length === 1 ? 'it' : 'them'} fails its check`
+    : `the config's layout for ${RENDERER}: ${plural(problems.length, 'warning')}`
+  const tip = [...problems.map((p) => `${p.level} · ${p.key}: ${p.problem}`), 'tower config check lists the same'].join('\n')
   return `<span class="layout-problems" tabindex="0" data-tip="${esc(tip)}">${esc(line)}</span>`
 }
 /** The layout the page draws by: the renderer's own, under the config's, under the viewer's (`layoutOf`). */
-const layout = () => layoutOf(declaredLayout(board(), declared.layout ?? {}), CONFIG_LAYOUT, page.state().layout)
+const layout = () => layoutOf(declaredLayout(board(), declared.layout ?? {}), configLayout(), page.state().layout)
 const KIT = /** @type {readonly KitMember[]} */ (declared.kit ?? [])
 const MAIN = /** @type {Region} */ ((declared.regions ?? []).find((r) => r.id === 'board.main'))
 const DIALOG = /** @type {Region} */ ((declared.regions ?? []).find((r) => r.id === 'board.dialog'))
@@ -825,7 +877,7 @@ const markSeen = seenMarker(tower.store.get, () => offeredIds(board()), (seen) =
 let pinWrites = Promise.resolve()
 
 /** What the layers under the viewer's pin in region `id`: the renderer's own and the config's. @param {string} id */
-const pinsBelow = (id) => layoutOf(declaredLayout(board(), declared.layout ?? {}), CONFIG_LAYOUT, undefined)[id]?.pinned ?? []
+const pinsBelow = (id) => layoutOf(declaredLayout(board(), declared.layout ?? {}), configLayout(), undefined)[id]?.pinned ?? []
 
 /**
  * Pins `pin` (an action's or a line's id) in region `id` for the viewer, or unpins it: their layer of the layout
@@ -858,7 +910,7 @@ const pinChecks = (id, items) => {
   const pins = layout()[id]?.pinned ?? []
   const theirs = page.state().layout?.[id]?.pinned ?? []
   const below = pinsBelow(id)
-  const config = CONFIG_LAYOUT[id]?.pinned ?? []
+  const config = configLayout()[id]?.pinned ?? []
   return items.map(({ pin, label }) => {
     const checked = pins.includes(pin)
     if (theirs.includes(pin) || !below.includes(pin)) return { pin, label, checked }
@@ -880,7 +932,7 @@ function screenIn(id, on) {
 }
 
 /** What the layers under the viewer's lay out in region `id`: the renderer's own and the config's. @param {string} id */
-const laidBelow = (id) => layoutOf(declaredLayout(board(), declared.layout ?? {}), CONFIG_LAYOUT, undefined)[id]
+const laidBelow = (id) => layoutOf(declaredLayout(board(), declared.layout ?? {}), configLayout(), undefined)[id]
 
 /**
  * Folds the section of view `view` in region `id` to its heading for the viewer, or opens it (`LayoutEntry.folded`):
@@ -922,7 +974,7 @@ const mainRegion = regions({
   kit: KIT,
   termFont,
   run,
-  commandKit: { ...commandKit, displays, go: (location) => void goTo(location), href: (to) => ('view' in to ? hashOf({ t: 'view', location: to }, board()) || '#' : linkHash(to)), location: () => viewing('view')?.location, spawn: (on, open) => spawnFor(on, open) },
+  commandKit: { ...commandKit, displays, go: (location) => void goTo(location), href: (to) => ('view' in to ? hashOf({ t: 'view', location: to }, board()) || '#' : linkHash(to)), location: () => viewing('view')?.location, spawn: (on, open) => spawnFor(on, open), menuArea: subjectAreaHtml },
   tower: viewTower,
   contributions: fills.contributions,
   subjectOf,
@@ -1717,8 +1769,11 @@ tower.onStale((served) => {
 
 tower.subscribe(async (next) => {
   await rereadViewer()
+  if (listedAt === undefined) listedAt = next.renderersAt
+  else if (next.renderersAt !== listedAt) void relist(next.renderersAt)
   const first = !opened()
   page.dispatch({ type: 'board', board: next })
+  for (const resolve of boardWaits.splice(0)) resolve()
   if (first && viewer().seen === null) keepViewer('seen', seenOf(null, offeredIds(board())))
   showBoardError()
   noticeShown(cards())

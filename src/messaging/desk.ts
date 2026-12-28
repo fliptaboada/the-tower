@@ -6,7 +6,7 @@ import { pathsIn } from '../shared/document-paths.ts'
 import os from 'node:os'
 import path from 'node:path'
 import { chainsOf, continuations } from '../bridge/chains.ts'
-import type { Card } from '../bridge/board.ts'
+import { carriedOn, type Card } from '../bridge/board.ts'
 import type { Session } from '../bridge/facts.ts'
 import { apiError, type ApiError, type RouteInput } from '../shared/api.ts'
 import { nearest } from '../shared/cli-words.ts'
@@ -14,7 +14,7 @@ import { holdersOf, workerKeyOf } from '../shared/crews.ts'
 import type { Caller } from '../shared/extensions.ts'
 import { launchOf } from '../shared/launch.ts'
 import { mentionsIn } from '../shared/mentions.ts'
-import { userName, type Config, type SystemPaths } from '../shared/model.ts'
+import { configuredUser, userName, type Config, type SystemPaths } from '../shared/model.ts'
 import { realPath } from '../shared/real-path.ts'
 import { projectDirs, repoName } from '../shared/repos.ts'
 import { check, notWorker, type World } from './check.ts'
@@ -38,13 +38,17 @@ const RETIRE_GATHER_MS = 150
 /** A session id, which is also a worker key when it is its lineage's first. */
 const SESSION_ID = /^\d{8}-\d{6}-[0-9a-f]{4}$/
 
-export type DeskDeps = {
+type DeskDeps = {
   paths: SystemPaths
   readConfig: () => Config
   sessions: () => Session[]
   session: (id: string) => Session | undefined
   until: (holds: () => boolean, ms: number) => Promise<void>
   cards: () => Card[]
+  /** The cards of the sessions live now, built without every card. */
+  liveCards: () => Card[]
+  /** Reads of single sessions' cards now, sharing what they build. */
+  cardReads: () => { card: (session: string) => Card | undefined }
   now: () => Date
   /** Calls `listener` after anything the system holds changes, until the returned function is called. */
   onChange: (listener: () => void) => () => void
@@ -168,8 +172,23 @@ export const messagingDesk = (deps: DeskDeps) => {
     if (due.length) w.reconcile(endingsOf(due, continuations(sessions, chainsOf(sessions))), world)
   }
 
+  /** What the system holds read as cards, each kept until the system changes: every card, the live ones, and single ones. */
   let directory: ReturnType<typeof directoryOf> | undefined
+  let liveHeld: Card[] | undefined
+  let lookups: ReturnType<DeskDeps['cardReads']> | undefined
   const workers = () => directory ??= directoryOf(deps.cards())
+  const liveCards = () => liveHeld ??= deps.liveCards()
+  const cardOf = (session: string) => (lookups ??= deps.cardReads()).card(session)
+  /** The worker keyed `w` as it runs now, its latest card; none for a key no worker has. */
+  const workerCard = (w: string) => {
+    const first = cardOf(w)
+    return first && workerKeyOf(first) === w ? carriedOn({ get: cardOf }, w) : undefined
+  }
+  const forget = () => {
+    directory = undefined
+    liveHeld = undefined
+    lookups = undefined
+  }
 
   let unsubscribe = () => {}
   let retireTimer: NodeJS.Timeout | undefined
@@ -185,7 +204,7 @@ export const messagingDesk = (deps: DeskDeps) => {
       retireEnded(w)
       opened = { t: 'open', writer: w }
       unsubscribe = deps.onChange(() => {
-        directory = undefined
+        forget()
         retireTimer ??= setTimeout(() => {
           retireTimer = undefined
           retireEnded(w)
@@ -202,7 +221,7 @@ export const messagingDesk = (deps: DeskDeps) => {
 
   const close = () => {
     unsubscribe()
-    directory = undefined
+    forget()
     clearTimeout(retireTimer)
     retireTimer = undefined
     if (opened.t === 'open') opened.writer.close()
@@ -247,6 +266,8 @@ export const messagingDesk = (deps: DeskDeps) => {
     const holders = holdersOf(workers().cards, name)
     const holder = holderOf(holders)
     if (holder) return workerKeyOf(holder)
+    const user = configuredUser(deps.readConfig())
+    if (!holders.length && name.toLowerCase() === user?.toLowerCase()) return apiError('invalid', `${user} is the user: address them as @user`)
     if (!holders.length) return apiError('not_found', `No worker has held ${name.toUpperCase()}: \`tower agents --all\` lists the workers on duty`)
     const listed = holders.map((c) => `@${workerKeyOf(c)} (${c.onDuty ? 'on duty' : 'off duty'}, ${c.status})`).join(', ')
     return apiError('refused', `${name.toUpperCase()} names several workers${holders.some((c) => c.onDuty) ? ' on duty' : ''}: ${listed}. Name the one you mean by its worker key, as listed, in place of the callsign`)
@@ -390,7 +411,7 @@ export const messagingDesk = (deps: DeskDeps) => {
     const words = new Set(pathsIn(fact.text))
     if (fact.t === 'post' && fact.file) words.add(fact.file)
     if (!words.size) return []
-    const author = workers().byWorker.get(fact.w)
+    const author = workerCard(fact.w)
     return author?.worktree ? worktreeOnly(words, author, checkouts()) : []
   }
 
@@ -468,9 +489,7 @@ export const messagingDesk = (deps: DeskDeps) => {
       if (isError(open)) return open
       const w = workerNamed(worker)
       if (isError(w)) return w
-      const { cards, byWorker } = workers()
-      const head = cards.find((c) => c.lineage.some((s) => s.id === w))
-      const card = head && byWorker.get(workerKeyOf(head))
+      const card = carriedOn({ get: cardOf }, w)
       if (!card) return apiError('not_found', `${worker} names no session the tower holds: \`tower agents --all\` lists the workers`)
       if (card.live)
         return apiError(
@@ -745,7 +764,7 @@ export const messagingDesk = (deps: DeskDeps) => {
       if (!s) return apiError('not_found', `No session "${caller.id}"`)
       const held = state()
       if (!held) return {}
-      const card = workers().cards.find((c) => c.id === caller.id)
+      const card = liveCards().find((c) => c.id === caller.id)
       const x = card && wakeableOf(card, deps.session)
       const notice = x && noticeOf(x, s.facts.outstanding, lastPending(held, x.w))
       return notice ? { notice } : {}
@@ -775,5 +794,3 @@ export const messagingDesk = (deps: DeskDeps) => {
   const documentFile = (home: string, checkout: string | undefined) => documentCopy({ home, checkout }, checkouts(), documentHolders(workers().cards))?.file
   return { open, close, verbs, reads, live, state, onChange, documentFile }
 }
-
-export type MessagingDesk = ReturnType<typeof messagingDesk>

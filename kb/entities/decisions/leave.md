@@ -35,7 +35,7 @@ answer, and a next run reading its predecessors would find no handoff note.
   in the session's own log, as `tower show` does ([[agent-show]]): no host change. A bare `tower home` stays a usage error, so ending oneself
   takes reading one's callsign (`tower whoami`). Naming anyone else is that worker's `send-home`, unchanged ([[crews]]).
 - *Folded, not stored.* The fold sets `facts.leaveAt`; a later `prompt.submit` from a user
-  origin clears it ([`USER_ORIGINS`](ref:hub/src/bridge/conversation.ts#USER_ORIGINS), a worker's `tower x reviews send` excepted),
+  origin clears it ([`USER_ORIGINS`](ref:hub/src/bridge/conversation.ts#USER_ORIGINS), a worker's `tower x reviews send` excepted, which older logs hold from before review notes were mail),
   so someone typing to the worker keeps it on duty. Any other prompt, a peer's message, a task notification or a
   cross-session notice, leaves it set: such a prompt is often delivered as the turn ends, and a leave it cleared was
   never armed again. The worker answers it and goes when that turn ends, or, arriving before the sweep sees its turn
@@ -46,7 +46,8 @@ answer, and a next run reading its predecessors would find no handoff note.
   main-loop turn runs (`turnStartedAt` cleared by `turn.complete`, after the answer is folded). On every change of the
   live system the tower server ([`sendLeaversHome`](ref:hub/src/tower/dispatch.ts#sendLeaversHome)) takes each leaving
   card that `leavesNow` (computing the cards only when a live session does, or a departure is in flight) and runs its `send-home` through the public `kill` handler, each body parsed by the verb's schema as
-  a `POST` would be: everyone under it that runs, deepest first, then itself.
+  a `POST` would be: a move up a crew for each worker under it whose edge stays ([[crews]]), then everyone else under
+  it that runs, deepest first, then itself.
   Each kill is `by` the leaving worker ([[worker-prompts]]). A worker is sent once while it is leaving; a host that goes away ends the card's leaving until it is back, which sends the worker again, and a config the tower can't take holds the leave until it is fixed. The leave lives in
   the log, so a turn that completed while the tower was down is acted on when it starts.
 - *Drawn as a word.* `statusName` adds `going home` (`working, going home`), which every renderer and `tower agents`

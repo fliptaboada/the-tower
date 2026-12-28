@@ -40,7 +40,9 @@ key; `tower doctor` checks that and everything else the tower needs. Every key i
 > "Make a chart of the test timings and show it to me."
 
 The worker runs `tower show <file|url>`, and the file or page opens in a tab beside its terminal. Showing it again
-after a change brings it back up. In Tower 3D, `V` looks at the newest thing a worker showed you. A shown page runs
+after a change brings it back up. A worker can put a file or page beside another running worker too, `tower
+show-beside <CALLSIGN> <file|url>` (since 2.188): a coordinator places a hire's brief beside its tab, where you follow
+it, and the tab's tip says who placed it. In Tower 3D, `V` looks at the newest thing a worker showed you. A shown page runs
 sandboxed and reads nothing of the tower; its own module scripts and what they import beside it are bundled into it
 as it is served, so a page built from modules runs as it does from disk. A module it can't load there is named on a
 bar at its top.
@@ -545,6 +547,21 @@ runtime, since every tower has it.
 The guides are the tower-wide `guides` collection: the bundled `guides` extension ships its own, any extension adds
 its own, and `tower keep guides` keeps yours. Each is a markdown file with a `# Title` line, a json header with its
 keywords, category and order, then the body (`extensions/guides/README.md`).
+
+## Opening the tower from another machine
+
+The tower answers on `127.0.0.1` only. To open its page from another machine, put a TLS front that speaks HTTP/2 in
+front of it, such as `tailscale serve` (`tailscale serve --bg <port>`, the config's `port`), add the name it serves at to
+the config's `hosts` (`["<machine>.<tailnet>.ts.net"]`), and open the page at `https://<that name>/`. The tower has no
+accounts: whoever reaches that name can do anything you can, from starting workers to typing into their terminals and
+editing the config. Keep the front private to your own devices (`tailscale serve`, never `tailscale funnel` or a public
+reverse proxy).
+
+Prefer that to a plain-http tunnel to `http://127.0.0.1:<port>` (an SSH `-L` forward). The page's HTML lists every
+module it loads as `modulepreload`, about 190 of them. HTTP/2 fetches them all at once over one connection, while
+HTTP/1.1 fetches six at a time. Measured on a sandbox in a fresh browser at 40 ms of latency, a cold load to
+DOMContentLoaded took about 1.56 s through a tunnel and about 0.56 s over HTTP/2; at 100 ms, 3.6 s against 1.1 s.
+Repeat visits are fast either way, since the modules' URLs carry their content's hash and stay cached.
 
 ## Your own renderer
 

@@ -1,5 +1,6 @@
 import { attachedHtml, attachmentCss, sizeImagePairs, sizeLoadedPair } from './posted.ts'
 import { watchNotes } from './notes.ts'
+import { retryReads } from './retry.ts'
 import '/lib-ui/dialog.js'
 import { zoomImage } from '/lib-ui/zoom.js'
 import '/lib-ui/popover.js'
@@ -21,7 +22,7 @@ import '/lib-ui/worker-card.js'
 import { morph } from '/lib/morph.js'
 import { type Mount, type ViewCtx, ICON, badgeCss, componentsLayer, copyWithStatus, runtimeIcon, viewLayer } from '/lib/view.js'
 import type { WorkerActDetail } from '/lib-ui/worker-card.js'
-import { esc } from '/lib/words.js'
+import { dayHeading, dayKey, esc } from '/lib/words.js'
 import {
   type Label,
   type MessageView,
@@ -34,8 +35,6 @@ import {
   argsOf,
   atOf,
   clockOf,
-  dayKey,
-  dayLabel,
   followable,
   mentionedIn,
   mentionablesOf,
@@ -49,6 +48,7 @@ import {
   replyOf,
   rowsOf,
   threadsOf,
+  documentWords,
   type Seen,
   withAttachments,
 } from './model.ts'
@@ -116,6 +116,7 @@ tower-dialog.image-preview {
     border-bottom: 1px solid var(--line); flex: none; }
   & .head:empty { display: none; }
   & .head h2 { margin: 0; font: var(--display-weight) var(--fs-xl)/1.2 var(--display); white-space: nowrap; display: flex; align-items: center; gap: var(--sp-s); }
+  & .head h2 > .icon { flex: none; width: var(--icon-m); height: var(--icon-m); color: var(--muted); }
   & .head .about { flex: 1; min-width: 0; color: var(--faint); font-size: var(--fs-m); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   & .channel-editor [data-slot="dialog-content"] { width: min(26rem, calc(100vw - 2 * var(--gutter))); height: fit-content; max-height: calc(100dvh - 2 * var(--gutter)); }
   & .channel-editor :is(form, label) { display: grid; gap: var(--sp-xs); }
@@ -286,7 +287,8 @@ type Channel = { home: string; name: string; about: string }
 /** The picker's `<tower-popover>` (`/lib-ui/popover.js`). */
 type TowerPopover = HTMLElementTagNameMap['tower-popover']
 
-type Shown = { t: 'reading' } | { t: 'read'; read: Read } | { t: 'failed'; message: string }
+/** `failed` with `again` is a read that threw, read again until one lands; without it, nothing to read (no such channel). */
+type Shown = { t: 'reading' } | { t: 'read'; read: Read } | { t: 'failed'; message: string; again?: true }
 
 
 /**
@@ -511,7 +513,9 @@ const homeHeadHtml = (board: Board, place: Place, read: Read) => {
   const lamp = card ? `<span class="lamp ${lampOf(card)}"></span>` : ''
   const about = card ? `${esc(statusWord(card))} · <button class="act" data-worker="${esc(card ? workerKeyOf(card) : '')}">Open worker</button>` : esc(read.about ?? '')
   const edit = read.channel === undefined ? '' : `<button type="button" class="icon-btn" data-edit-channel aria-label="Edit channel" data-tip="Edit channel" aria-haspopup="dialog">${ICON.draft}</button>`
-  return `<h2>${lamp}${esc(read.title)}</h2><span class="about">${about}</span>${edit}${directCommands(board, read)}${muteHtml(board, place.home)}${followable(place.home) ? followHtml(board, place.home, read.follows.has(place.home)) : ''}`
+  const doc = documentWords(place.home)
+  const face = doc ? ICON.doc : lamp
+  return `<h2${doc ? ` title="${esc(doc.where)}"` : ''}>${face}${esc(read.title)}</h2><span class="about">${about}</span>${edit}${directCommands(board, read)}${muteHtml(board, place.home)}${followable(place.home) ? followHtml(board, place.home, read.follows.has(place.home)) : ''}`
 }
 
 /** Keeps each separator inside the messages it labels, so the next group scrolls it away. */
@@ -520,7 +524,7 @@ const datedHtml = (rows: readonly { day?: string; html: string }[], now: number)
   for (const { day, html } of rows) {
     if (day) {
       if (parts.length) parts.push('</div>')
-      parts.push(`<div class="day-group"><div class="day"><span>${esc(dayLabel(day, now))}</span></div>`)
+      parts.push(`<div class="day-group"><div class="day"><span>${esc(dayHeading(new Date(day).getTime(), now))}</span></div>`)
     }
     parts.push(html)
   }
@@ -741,9 +745,11 @@ const readPlace = async (tower: Tower, place: Place, preview: Preview | undefine
     const latest = latestOf(history.messages)
     if (isDirect(place.home)) return { t: 'read', read: { ...base, mentions, title: history.with?.name ?? place.home.slice(1), with: history.with, rows, latest, waiting: [] } }
     const channel = isChannel(place.home) ? directory.channels.find((c) => c.home === place.home) : undefined
-    return { t: 'read', read: { ...base, mentions, title: channel ? `#${channel.name}` : named(history.names, place.home), channel: channel && Number(channel.home.slice('channel:'.length)), about: channel?.about ?? '', rows, latest, waiting: [] } }
+    const doc = documentWords(place.home)
+    const title = channel ? `#${channel.name}` : doc ? doc.name : named(history.names, place.home)
+    return { t: 'read', read: { ...base, mentions, title, channel: channel && Number(channel.home.slice('channel:'.length)), about: channel?.about ?? (doc ? `${doc.where} · discussion` : ''), rows, latest, waiting: [] } }
   } catch (err) {
-    return { t: 'failed', message: `Messages couldn't be read: ${(err as Error).message}` }
+    return { t: 'failed', message: `Messages couldn't be read: ${(err as Error).message}`, again: true }
   }
 }
 
@@ -1093,6 +1099,8 @@ const messages = async (host: HTMLElement, ctx: ViewCtx, inside: Inside | undefi
         reading = undefined
         if (closed || !host.isConnected) return
         shown = next
+        if (shown.t === 'failed' && shown.again) retry.failed()
+        else retry.landed()
         draw()
         if (shown.t === 'read') void placeMessages(shown.read)
         const focusedMenu = host.querySelector<HTMLElementTagNameMap['tower-trigger-menu']>('tower-trigger-menu:focus-within')
@@ -1102,6 +1110,7 @@ const messages = async (host: HTMLElement, ctx: ViewCtx, inside: Inside | undefi
       })
     return reading
   }
+  const retry = retryReads(() => void reread())
   let settle: ReturnType<typeof setTimeout> | undefined
   const soon = () => {
     clearTimeout(settle)
@@ -1491,6 +1500,7 @@ const messages = async (host: HTMLElement, ctx: ViewCtx, inside: Inside | undefi
       composerListeners.abort()
       document.removeEventListener('visibilitychange', markSeen)
       clearTimeout(settle)
+      retry.stop()
       unwatch?.()
     },
   }

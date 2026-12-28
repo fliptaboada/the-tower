@@ -121,7 +121,7 @@
           "items": {
             "$ref": "#/definitions/Wait"
           },
-          "description": "Who waits on you, in the order to go to them."
+          "description": "Who waits on you, in the order to go to them: workers of the floors the board has, a floor taken out of the config taking its workers with it."
         },
         "archiveAt": {
           "type": "number",
@@ -164,6 +164,10 @@
             }
           },
           "description": "The themes the accepted extensions offer each renderer, by name: `id` (`<provides>/<name>`) is what the config's `renderers.<name>.theme` takes, `title` what a picker calls it, `extension` the id of the extension offering it, `picked` set on the one the config names, none when it names none: the tower's theme."
+        },
+        "renderersAt": {
+          "type": "string",
+          "description": "A stamp of what `GET /renderers` answers from: the config's `renderer` and `renderers` (each one's `layout` included) and what the accepted extensions contribute. It moves when any of them changes, so a page that read `/renderers` reads it again then: the config's layout for it and that layout's problems reach it live."
         },
         "adds": {
           "type": "object",
@@ -278,6 +282,7 @@
         "viewers",
         "themes",
         "offeredThemes",
+        "renderersAt",
         "adds",
         "asks",
         "today",
@@ -765,7 +770,7 @@
         },
         "heardAt": {
           "type": "number",
-          "description": "Epoch ms Claude last raised a hook or a mod event."
+          "description": "Epoch ms Claude last raised a hook or a mod event, to `HEARD_GRAIN_MS`: the start of the grain it was heard in, then its end once that grain is over (`heardGrain`)."
         },
         "stuck": {
           "type": "boolean",
@@ -996,6 +1001,13 @@
         },
         "by": {
           "type": "string"
+        },
+        "stays": {
+          "type": "boolean",
+          "const": true
+        },
+        "movedBy": {
+          "type": "string"
         }
       },
       "required": [
@@ -1004,7 +1016,7 @@
         "by"
       ],
       "additionalProperties": false,
-      "description": "A crew edge a launch contributor gave a spawn: the worker's callsign and session then, and `by`, its capability."
+      "description": "A crew edge: the lead's callsign and session then, and `by`, the capability whose edge it is (`tower` for one the core gave a worker no contributor placed). A launch contributor gives it at a spawn; `crew/move` logs it again later, naming the worker that moved it as `movedBy`. `stays`: when its lead is sent home, the worker moves up to the lead's own lead instead of going home with it (since 2.187)."
     },
     "Exemption": {
       "type": "object",
@@ -1327,6 +1339,15 @@
         },
         "title": {
           "type": "string"
+        },
+        "placedBy": {
+          "type": "object",
+          "properties": {
+            "session": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
         }
       },
       "required": [
@@ -1737,19 +1758,38 @@
             "call": {
               "type": "array",
               "items": {
-                "type": "array",
-                "minItems": 2,
-                "items": [
+                "anyOf": [
                   {
-                    "type": "string",
-                    "const": "kill"
+                    "type": "array",
+                    "minItems": 2,
+                    "items": [
+                      {
+                        "type": "string",
+                        "const": "crew/move"
+                      },
+                      {
+                        "type": "object",
+                        "description": "The verb's input, the fields the board knows: `tower api <verb>` describes it."
+                      }
+                    ],
+                    "maxItems": 2
                   },
                   {
-                    "type": "object",
-                    "description": "The verb's input, the fields the board knows: `tower api <verb>` describes it."
+                    "type": "array",
+                    "minItems": 2,
+                    "items": [
+                      {
+                        "type": "string",
+                        "const": "kill"
+                      },
+                      {
+                        "type": "object",
+                        "description": "The verb's input, the fields the board knows: `tower api <verb>` describes it."
+                      }
+                    ],
+                    "maxItems": 2
                   }
-                ],
-                "maxItems": 2
+                ]
               }
             }
           },
@@ -4624,6 +4664,11 @@
             "$ref": "#/definitions/RuntimeFeature"
           },
           "description": "What the tower can't offer for its workers, so a renderer draws nothing rather than a blank."
+        },
+        "unconfigured": {
+          "type": "boolean",
+          "const": true,
+          "description": "The config no longer runs it, and it is listed for the cards that ran it: drawn for them, never offered to start a worker."
         }
       },
       "required": [

@@ -17,6 +17,7 @@ import { Marked, Renderer, type MarkedExtension, type Token, type Tokens, type T
 import { esc } from './format.ts'
 import { fenceLang, highlightCss, highlightLines } from './highlight.ts'
 import { mentionExtension, type MentionToken } from './mentions.ts'
+import { keepNewest } from './newest.ts'
 import { sourceMark, type SourceLines } from './source-lines.ts'
 
 /** Where a relative URL is resolved for checking: a path of the tower's, whatever origin the tower answers at. */
@@ -282,13 +283,57 @@ const markdowns = new Map<string, string>()
 
 /** A text as `markdownHtml` draws it, a pure function of the text, kept for the texts this page drew most lately. @since 2.22 */
 export function markdownKept(text: string) {
-  const kept = markdowns.get(text)
-  markdowns.delete(text)
-  const html = kept ?? markdownHtml(text)
-  markdowns.set(text, html)
-  if (markdowns.size > MARKDOWN_KEPT) markdowns.delete(markdowns.keys().next().value!)
-  return html
+  return keepNewest(markdowns, text, markdowns.get(text) ?? markdownHtml(text), MARKDOWN_KEPT)
 }
+
+/**
+ * A block of markdown as plain words, for a renderer that sets the text itself (on a canvas): a heading by its depth, a
+ * paragraph with the images it holds by `href` as written, a quote, a code block as written, a list's items, its `start`
+ * as the list says it. The words are the text a reader sees: emphasis and code marks and escapes dropped, a link by its
+ * words, a task's box as ☐ or ☑ before its words, images and raw HTML left out, entities as written. Blocks of other kinds (rules, tables, raw HTML) are left out.
+ */
+export type MarkdownBlock =
+  | { t: 'heading'; depth: number; text: string }
+  | { t: 'paragraph'; text: string; images: string[] }
+  | { t: 'quote'; text: string }
+  | { t: 'code'; text: string }
+  | { t: 'list'; ordered: boolean; start: number; items: string[] }
+
+const plainLexer = new Marked()
+
+/** Tokens whose children are blocks, a line apart; any other's children are inline, run together. */
+const BLOCKS_WITHIN = new Set(['blockquote', 'list_item'])
+
+/** A token's words as a reader sees them, from its tokens: a nested list's items included, images and raw HTML left out. */
+const plainOf = (t: Token): string => {
+  if (t.type === 'image' || t.type === 'html' || t.type === 'space' || t.type === 'def') return ''
+  if (t.type === 'br') return '\n'
+  if (t.type === 'checkbox') return (t as Tokens.Checkbox).checked ? '☑ ' : '☐ '
+  if (t.type === 'list') return (t as Tokens.List).items.map(plainOf).join('\n')
+  if ('tokens' in t && t.tokens) {
+    const tokens = t.tokens
+    const apart = BLOCKS_WITHIN.has(t.type) ? '\n' : ''
+    return tokens.map((c, i) => (i && tokens[i - 1].type !== 'checkbox' ? apart : '') + plainOf(c)).join('')
+  }
+  return 'text' in t ? String(t.text) : ''
+}
+
+/** `text`'s blocks in reading order, as `MarkdownBlock` says them. @since 2.188 */
+export const markdownBlocks = (text: string): MarkdownBlock[] =>
+  plainLexer.lexer(text).flatMap((t): MarkdownBlock[] => {
+    if (t.type === 'heading') return [{ t: 'heading', depth: (t as Tokens.Heading).depth, text: plainOf(t) }]
+    if (t.type === 'paragraph' || t.type === 'text') {
+      const images = ('tokens' in t ? (t.tokens ?? []) : []).flatMap((i) => (i.type === 'image' ? [(i as Tokens.Image).href] : []))
+      return [{ t: 'paragraph', text: plainOf(t), images }]
+    }
+    if (t.type === 'blockquote') return [{ t: 'quote', text: plainOf(t) }]
+    if (t.type === 'code') return [{ t: 'code', text: (t as Tokens.Code).text }]
+    if (t.type === 'list') {
+      const list = t as Tokens.List
+      return [{ t: 'list', ordered: list.ordered, start: list.start === '' ? 1 : Number(list.start), items: list.items.map(plainOf) }]
+    }
+    return []
+  })
 
 /** A markdown file served at `url` as html for a frame without scripts: raw HTML kept as written, markdown links `safeHref`, relative images read beside it. */
 export function documentHtml(text: string, url: string) {

@@ -44,7 +44,7 @@ Each piece, and the kb entity that holds the rest:
 - **renderers** (`renderers/`): the tower page, The Week and doc, disposable, served at `/r/<name>/`; the phone and
   Tower 3D come from bundled extensions. `renderers-in-config`, `web-tower`, `phone`, `tower3d`; writing one: `docs/extending.md`
 - **extensions** (`extensions/`, `examples/extensions/`): one capability each, a manifest and optional server code.
-  `extensions`
+  `extension-system` (how it is built), `extensions` (why)
 
 State lives in the system root, `~/.tower/` (`system-root`): `config.json` (every key: `docs/config.md`), the logs
 (`sessions/`, `streams/`), `collections/`, `installations/` (versions of extensions a registry put in place), and
@@ -132,6 +132,12 @@ CI (`.github/workflows/ci.yml`) runs these; run the same before pushing, and lea
   branch opened before pending stamps, rebased: `npm run tool:stamps -- unstamp`, then `served:update`.
 - One concern per commit. A UI change carries screenshots and says what was and wasn't run. A host change says it
   kills running sessions when the host restarts.
+- A pull request's screenshots go on `main` of `RegiByte/the-tower-assets` under `pr-<n>/`, never in this repository,
+  so a clone doesn't download them: `gh api -X PUT repos/RegiByte/the-tower-assets/contents/pr-<n>/<file>` with the
+  file in base64 as `content` and `branch` `main`; replacing one also passes its current `sha` (`gh api
+  repos/RegiByte/the-tower-assets/contents/pr-<n>/<file> --jq .sha`). The body links each by its raw URL,
+  `https://raw.githubusercontent.com/RegiByte/the-tower-assets/main/pr-<n>/<file>`. Look at every shot before it goes
+  up: a shell prompt or a sample command can show a real host, user or path.
 - On the coordinator's instruction, the lander runs `npm run tool:land <pr-number>` in a clean worktree for a trusted
   `tower/<checkout>` PR into main, or `tower/<checkout>-<topic>` for one of several PRs from a checkout, read on
   that checkout's review thread (a branch it can't place on one thread is refused). Resolve the checkout's notes first, or on a callsign checkout have the author

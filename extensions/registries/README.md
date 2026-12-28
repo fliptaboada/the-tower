@@ -32,7 +32,7 @@ $ tower x registries materialize --url https://github.com/acme/tower-extensions 
 | `readme-file <key> <commit> <path> [--dir <folder>]` | a file inside the entry its README names, as bytes, served as a shown file is: an image it draws, or a raster image or text it links to; never an SVG or html page it links to, which would run at the tower's address |
 | `catalog <key>` | each entry with its versions newest first, title, description, where its code runs, what its manifest adds (`contributes`), whether this tower meets its `requires.tower`, and what npm would install for its newest version (`dependencies`, from its lockfile, the aliases first; `dependenciesUnlisted` names its package.json or lockfile instead when it is past 8 MiB, which the review and the install still list) |
 | `materialize --url --dir --commit` | writes the entry's folder at that commit into a new, read-only review copy in the cache, checked against its content id |
-| `list` | the sources and the notices, as text |
+| `list` | the sources, the installed extensions (each with the content it runs and the folders earlier acts put in place, which `rollback --to` names) and the notices, as text |
 | `review --url --dir --commit [--base <content>] [--project]` | hires a reviewer on the entry, restricted on its runtime (below); `--base` reviews the update from a content id seen at the same folder |
 | `summary <review> <part>`, `files <review>`, `part <review> <part> <path>`, `diff <review> <part>`, `history <review> <part>` | what a reviewer reads, in parts small enough to be shown whole: the summary, the copy's files, a file, an update's diff, the verdicts given on its folder before with their reports |
 | `file <review> <path>` | one file whole, served for a page |
@@ -150,7 +150,10 @@ says each.
   open with; any whose header is ASCII (GIF, WebP, fonts, audio) is read as text, as SVG is.
 - **The reviewer's profile**, at its spawn and every resume or fork, lets it run its review's own commands and
   nothing else. **Claude is the default.** opencode and Codex are your opt-in, through the settings'
-  `reviewer.runtime`: your own rules on those runtimes can loosen what their profile restricts, as said below.
+  `reviewer.runtime`: your own rules on those runtimes can loosen what their profile restricts, as said below. The
+  profile is marked as restricting (`restricts`), so the tower refuses a resume or fork of a reviewer while registries
+  is off on its floor, isn't running, or doesn't give the profile again: such a session would run under your own
+  settings, on a conversation that already holds the text it reviewed.
   - On Claude: `--restricted` (no user, project or local settings, so none of their allow rules), `--strict-mcp-config`,
     `--tools=Bash`, `--permission-mode=dontAsk`, allow rules for those commands, and `--disallowedTools=Read(//**),Bash(git *)`,
     since `dontAsk` would still allow read-only commands (`cat`, `ls`, `git show`) inside the session's directories.

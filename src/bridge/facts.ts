@@ -15,8 +15,10 @@ export type RateLimit = { kind: string; percentUsed: number; resetsAt?: string }
 /**
  * Something a worker put in front of the user (`tower show`, `tower open`): a `file` it wrote (an absolute path)
  * or a `url` to show in place, or a `link` to open in a browser tab. `at`: seconds since the session's start.
+ * `placedBy`, on one another party put beside it (`tower show-beside`): the worker that did, by session id, or `{}` for
+ * the user; absent on what the worker showed itself.
  */
-export type Shown = { kind: 'file' | 'url' | 'link'; target: string; title?: string; at: number }
+export type Shown = { kind: 'file' | 'url' | 'link'; target: string; title?: string; at: number; placedBy?: { session?: string } }
 
 /**
  * An item the worker put in one of its floor's collections (`tower keep`), and the conversation it was in.
@@ -212,6 +214,8 @@ export type Facts = {
   extensionFacts: [at: number, cap: string, name: string, value: unknown][]
   /** What its spawn was exempted from, and by which capability's launch contributor (`tower.exempt`). */
   exempt: Exemption[]
+  /** The capabilities whose launch contributors restricted a launch of it (`tower.restricted`), each once. */
+  restricted: string[]
   /** The worker it reports to, as a launch contributor gave it at its spawn (`tower.reports-to`). */
   reportsTo?: CrewEdge
   /** What its first prompt came from (`tower.started-from`). */
@@ -234,7 +238,7 @@ export type Session = { header: SessionHeader; facts: Facts }
 export const initialFacts = (header: SessionHeader): Facts => ({
   state: BOOTING, turns: 0, typed: 0, says: [], conversations: [], shown: [], kept: [], hired: [],
   spend: [], tokens: [], turnSpans: [], waits: [], prompts: [], asks: [], failures: [], subagentRuns: [], limitReadings: {},
-  sent: [], received: [], extensionFacts: [], exempt: [],
+  sent: [], received: [], extensionFacts: [], exempt: [], restricted: [],
 })
 
 /** What an extension's session facts are named under: `tower.x.<cap>.<name>`, the capability never holding a dot. */
@@ -251,11 +255,22 @@ export const extensionFactOf = (event: string): { cap: string; name: string } | 
 /** An exemption a launch contributor gave a spawn: `from` the floor's hiring limits, `by` its capability. */
 export type Exemption = { from: 'hiring'; by: string }
 
-/** A crew edge a launch contributor gave a spawn: the worker's callsign and session then, and `by`, its capability. */
-export type CrewEdge = { callsign: string; session: string; by: string }
+/**
+ * A crew edge: the lead's callsign and session then, and `by`, the capability whose edge it is (`tower` for one the
+ * core gave a worker no contributor placed). A launch contributor gives it at a spawn; `crew/move` logs it again later,
+ * naming the worker that moved it as `movedBy`. `stays`: when its lead is sent home, the worker moves up to the lead's
+ * own lead instead of going home with it (since 2.187).
+ */
+export type CrewEdge = { callsign: string; session: string; by: string; stays?: true; movedBy?: string }
 
 /** The fact a spawn's exemption from the floor's hiring limits is logged as, before the worker starts. */
 export const EXEMPT = 'tower.exempt'
+
+/**
+ * The fact a launch a contributor restricted is logged as, before the session starts: `{by}`, its capability. A resume
+ * or fork of the lineage is refused unless that contributor restricts it again.
+ */
+export const RESTRICTED = 'tower.restricted'
 
 /** The fact a spawn's crew edge is logged as, before the worker starts. */
 export const REPORTS_TO = 'tower.reports-to'
@@ -479,9 +494,9 @@ const happeningFacts = (facts: Facts, t: number, { startedAt, label }: Reading, 
     case NAMED:
       return { ...facts, callsign: String(happening.callsign) }
     case 'tower.show': {
-      const { kind, target, title } = happening as unknown as Omit<Shown, 'at'>
+      const { kind, target, title, placedBy } = happening as unknown as Omit<Shown, 'at'>
       const firstAt = facts.shown.find((s) => s.target === target)?.firstAt ?? t
-      return { ...facts, shown: [...facts.shown.filter((s) => s.target !== target), { kind, target, title, at: t, firstAt }] }
+      return { ...facts, shown: [...facts.shown.filter((s) => s.target !== target), { kind, target, title, ...(placedBy && { placedBy }), at: t, firstAt }] }
     }
     case 'tower.keep': {
       const { project, collection, id } = happening as unknown as Omit<Kept, 'at' | 'conversation'>
@@ -503,10 +518,21 @@ const happeningFacts = (facts: Facts, t: number, { startedAt, label }: Reading, 
       return { ...facts, leaveAt: t }
     case EXEMPT:
       return { ...facts, exempt: [...facts.exempt, { from: happening.from as Exemption['from'], by: String(happening.by) }] }
+    case RESTRICTED:
+      return facts.restricted.includes(String(happening.by)) ? facts : { ...facts, restricted: [...facts.restricted, String(happening.by)] }
     case STARTED_FROM:
       return { ...facts, startedFrom: { subject: String(happening.subject), ...(happening.modifiedAt !== undefined && { modifiedAt: Number(happening.modifiedAt) }) } }
     case REPORTS_TO:
-      return { ...facts, reportsTo: { callsign: String(happening.callsign), session: String(happening.session), by: String(happening.by) } }
+      return {
+        ...facts,
+        reportsTo: {
+          callsign: String(happening.callsign),
+          session: String(happening.session),
+          by: String(happening.by),
+          ...(happening.stays === true && { stays: true as const }),
+          ...(happening.movedBy !== undefined && { movedBy: String(happening.movedBy) }),
+        },
+      }
     default: {
       const fact = extensionFactOf(happening.t)
       return fact ? { ...facts, extensionFacts: [...facts.extensionFacts, [at, fact.cap, fact.name, (happening as { value?: unknown }).value]] } : facts

@@ -1,6 +1,6 @@
 import type { Board, Card, CardShown } from '../bridge/board.ts'
-import { actionWords, addedActions, badgeHtml, badgesOf, glyphHtml, glyphOf, heldActions } from './adds.ts'
-import { addedButtonHtml, drawnActions, heldIn } from './action-region.ts'
+import { addedActions, badgesHtml, heldActions } from './adds.ts'
+import { actionsHtml, drawnActions, heldIn, iconActionsHtml } from './action-region.ts'
 import { shownFrom } from './brief.ts'
 import { domId } from './dom-id.ts'
 import { subjectAreaHtml, subjectButtonHtml } from './elements.ts'
@@ -94,46 +94,6 @@ tower-menu-button:has(button[hidden]) { display: none; }
 .pane-panel:not(.on) { visibility: hidden; }
 `
 
-/** A subject's badges: a link when one has `href`. @since 2.184 */
-export const badgesHtml = (board: Board, subject: Subject) => badgesOf(board, subject).map(badgeHtml).join('')
-/** One action as a button: what its press runs is on it, with the key of the subject it runs on. */
-const actionHtml = (board: Board, key: string, action: Added<Action>) => addedButtonHtml(board, key, action, '', '')
-
-/** Actions on a subject as buttons. @since 2.184 */
-export const actionsHtml = (board: Board, subject: Subject, actions: Added<Action>[]) => actions.map((a) => actionHtml(board, subject.key, a)).join('')
-
-/** An action drawn as its glyph alone: its attributes, its label as the tip with its hint, and what it shows. */
-const iconOf = (board: Board, subject: Subject, a: Added<Action>) => {
-  const words = actionWords(board, a)
-  const glyph = glyphOf(board, a)
-  return {
-    words,
-    attrs: `class="icon-btn added${words.destructive ? ' danger' : ''}" data-added="${esc(JSON.stringify({ subject: subject.key, action: a }))}" data-tip="${esc(words.hint ? `${words.label} · ${words.hint}` : words.label)}"`,
-    face: glyph ? glyphHtml(glyph) : `<small>${esc(words.label)}</small>`,
-  }
-}
-
-/**
- * Actions inside a control that is itself pressed (a tab): each its glyph alone, its label when it names none, its
- * words the tip; hidden from assistive tech as the control's own icons are, the palette running each by keyboard.
- */
-const iconActionsHtml = (board: Board, subject: Subject, actions: Added<Action>[]) =>
-  actions
-    .map((a) => {
-      const { attrs, face } = iconOf(board, subject, a)
-      return `<span ${attrs} aria-hidden="true">${face}</span>`
-    })
-    .join('')
-
-/** Actions as buttons showing their glyph alone, their label when they name none, labelled by it for assistive tech. @since 2.184 */
-export const iconButtonsHtml = (board: Board, subject: Subject, actions: Added<Action>[]) =>
-  actions
-    .map((a) => {
-      const { words, attrs, face } = iconOf(board, subject, a)
-      return `<button ${attrs} aria-label="${esc(words.label)}">${face}</button>`
-    })
-    .join('')
-
 /** How many tab rows have drawn their "+n ▾" menu on this page: each one's menu gets an id of its own. */
 let tabMenus = 0
 
@@ -164,7 +124,7 @@ export type GivenTab = { subject: Subject; name: string; tip: string; loading: b
  */
 export type TabRegionsDeps = Pick<HostDeps, 'board' | 'views' | 'layout' | 'declared' | 'kit'> & {
   given?: (card: Card) => GivenTab[]
-  hosting: () => ViewHost
+  hosting: () => Pick<ViewHost, 'tabWords' | 'mountView'>
   unshown: () => ReadonlySet<string>
   onPrefs: (remeasure: () => void) => () => void
   runLine: (subject: string, line: string) => void
@@ -300,6 +260,13 @@ export function tabRegions(deps: TabRegionsDeps) {
       return `<button class="pane-tab ${on ? 'on' : ''}" role="tab" aria-selected="${on}" tabindex="${on ? 0 : -1}" id="${esc(tabId(t))}" aria-controls="${esc(panelId(t))}" ${tip} data-tab="${esc(t.key)}"><span class="tab-word">${esc(t.view.words.label)}</span>${tally}</button>`
     }
 
+    /** Who put a showing beside the worker, as its tab's tip opens: the worker itself, the user, or the worker that placed it. */
+    function shownBy(s: CardShown) {
+      if (!s.placedBy) return `${card.callsign} showed ${s.target}`
+      const placer = s.placedBy.session && board().floors.flatMap((f) => f.cards).find((c) => c.id === s.placedBy!.session)
+      return `${s.placedBy.session ? (placer ? placer.callsign : 'another worker') : 'you'} put ${s.target} beside ${card.callsign}`
+    }
+
     /**
      * What a worker showed, as a tab: a link opens in a browser tab, anything else also opens out of the tower. The tab is
      * the `role=tab` button naming the showing, with its icons and close beside it in one `.shown-tab`; the open one also
@@ -308,7 +275,7 @@ export function tabRegions(deps: TabRegionsDeps) {
      */
     function shownTabHtml(s: CardShown, on: boolean, key: string, id: string, panel: string) {
       const from = shownFrom(card.lineage, s)
-      const what = `${card.callsign} showed ${s.target} · ${ago(Date.now() - s.at)} ago${from ? ` · in ${from.label}` : ''}`
+      const what = `${shownBy(s)} · ${ago(Date.now() - s.at)} ago${from ? ` · in ${from.label}` : ''}`
       const subject = shownSubject(card, s)
       return subjectAreaHtml(`${mountScope}/tab`, subject.key, `<span class="pane-tab shown-tab ${on ? 'on' : ''}" data-tab="${esc(key)}">` +
         `<button class="shown-pick" role="tab" aria-selected="${on}" tabindex="${on ? 0 : -1}" id="${esc(id)}" aria-controls="${esc(panel)}" data-tip="${esc(what)}" data-tab="${esc(key)}">` +

@@ -29,6 +29,7 @@ export {
   attachHtml,
   base64Of,
   typeAtCaret,
+  uploadAll,
   uploadRefusal,
   wireAttach,
 } from '../shared/uploads.ts'
@@ -56,6 +57,7 @@ export type {
 } from '../shared/item-list.ts'
 export {
   collectionTrayHtml,
+  deletable,
   deleteAsk,
   foldTrayHtml,
   itemFile,
@@ -63,6 +65,8 @@ export {
   itemPath,
   itemsCss,
   /** @provisional */ itemTextHtml,
+  keptFile,
+  keptFolder,
   keptOf,
   keptTitles,
   /** @provisional */ keptTrayTitles,
@@ -96,6 +100,7 @@ export type {
   Press,
 } from '../shared/press.ts'
 export {
+  actsHtml,
   closeHtml,
   componentsLayer,
   keyedTip,
@@ -105,6 +110,9 @@ export {
   viewCss,
   sayAnswering,
   viewLayer,
+} from '../shared/view-parts.ts'
+export type {
+  ViewAct,
 } from '../shared/view-parts.ts'
 export {
   passageKey,
@@ -164,8 +172,12 @@ export {
 } from '../shared/fit.ts'
 export {
   /** @provisional */ actionsHtml,
-  /** @provisional */ badgesHtml,
   /** @provisional */ iconButtonsHtml,
+} from '../shared/action-region.ts'
+export {
+  /** @provisional */ badgesHtml,
+} from '../shared/adds.ts'
+export {
   /** @provisional */ tabRegions,
   /** @provisional */ tabRegionsCss,
 } from '../shared/tab-regions.ts'

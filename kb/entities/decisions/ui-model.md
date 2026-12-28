@@ -101,7 +101,9 @@ and a framed document's section are the same thing.
   `display`, `displays` (whether `display` would show a subject here, so a view offers a way somewhere only where the
   renderer has it: chat's composer offers a worker's terminal only where it opens, never on the phone), `go`, `bus`, `toast`, `notice` (a toast standing until closed,
   [`noticer`](ref:hub/src/shared/toasts.ts#noticer)), `confirm`, `href`, `showing`, `location` (where the renderer is,
-  read-only, told again through `update` as it changes), `spawn` and `now` (the renderer's clock, which a view stamps
+  read-only, told again through `update` as it changes), `menuArea` (a row's markup made the place its subject's menu
+  opens, lent where the renderer draws subject menus: the page lends it, so a kept item's row in a tray or a collection
+  opens that item's menu on a right-click), `spawn` and `now` (the renderer's clock, which a view stamps
   what it reads with and ages what it draws by, so a renderer with a pinned clock, Tower 3D on a fixture or under `?at`,
   shows an age the same on every load: the Changes stamp their read with it, a collection's items and the Policies
   panel's slots are aged by it), named in its `renderer.json`; a view is offered
@@ -213,7 +215,7 @@ and a framed document's section are the same thing.
   file is on neither the board nor the bus.
 - *Values without code*: a value on a card needs no server and no renderer code: an extension declares a writable fact
   and projects it into the card's `lines` in its manifest ([[extensions]]), and the line lands in every region holding
-  `lines` on a card (the page's `card.row` and `card.head`, Tower 3D's `card.desk`, the CLI's `card.whoami`). The card
+  `lines` on a card (the page's `card.row` and `card.head`, Tower 3D's `card.head`, with `card.desk` its alias until 3.0, the CLI's `card.whoami`). The card
   line example ([`tabline`](ref:hub/examples/extensions/tabline/extension.json)) writes through the fact's door from a
   command on the card, and a worker writes its own with `tower x`.
 - *The layout* ([`layoutOf`](ref:hub/src/shared/views.ts#layoutOf)): three layers, the renderer's own, the config's
@@ -337,6 +339,11 @@ and a framed document's section are the same thing.
   region takes as its options ([`RegionOptions`](ref:hub/src/shared/views.ts#RegionOptions)). The card answers with a
   bubbling `act` or `pick` event on its host. So the host's controls are data the card draws, the grid's CSS never
   reaches into the card, and the grid's toggle hands each cell new options in place, keeping its tab and scroll.
+  `acts` reach a pane too (since 2.187), after the worker's verbs and before the close: a renderer
+  mounting the card as its worker pane adds its own controls the same way (Tower 3D's "tower" at a desk).
+  `tower/shelf` takes the same `acts` ([`ShelfOptions`](ref:hub/src/views/shelf.ts#ShelfOptions), since 2.188),
+  each a [`ViewAct`](ref:hub/src/shared/view-parts.ts#ViewAct) drawn by
+  [`actsHtml`](ref:hub/src/shared/view-parts.ts#actsHtml) before its close: Tower 3D's reader, framed, adds "tower".
 - *The files example* ([`examples/extensions/files`](ref:hub/examples/extensions/files/extension.json)) is the model's
   test from a real ask: a tab on every worker built on the extension contract alone. Its reads are confined to the
   worker's checkout by the extension ([[extensions]]); a file opened is a `file` subject handed to `file.open`, a region

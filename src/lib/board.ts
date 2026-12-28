@@ -137,6 +137,9 @@ export type {
   FloorWorktree,
   LandingRead,
 } from '../bridge/worktrees.ts'
+export {
+  TOWER_WIDE,
+} from '../shared/model.ts'
 export type {
   Renderer,
   ShelfEntry,

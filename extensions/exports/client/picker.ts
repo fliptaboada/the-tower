@@ -3,13 +3,13 @@ import '/lib-ui/combobox.js'
 import '/lib-ui/picker.js'
 import { markdownCss, markdownHtml } from '/lib/markdown.js'
 import '/lib-ui/menu.js'
-import type { Board, Subject, directSubject, threadSubject } from '/lib/board.js'
+import { findCard, TOWER_WIDE, type Board, type Subject, type directSubject, type threadSubject } from '/lib/board.js'
 import type { Tower } from '/lib/client.js'
 import { palettes, type } from '/lib/design.js'
 import { choiceHtml, comboboxHtml, pickable, type PickOption, type ComboboxOption } from '/lib/elements.js'
 import { loop, timers } from '/lib/machine.js'
 import { copyText, ICON, runtimeIcon, morphPanel, type CommandKit, type Mount } from '/lib/view.js'
-import { esc } from '/lib/words.js'
+import { esc, plural } from '/lib/words.js'
 import type { rowsOf } from '../history.ts'
 import { keptName, picker, runsOf, tally, PARTS, type Asset, type Assets, type Bundle, type Load, type Loads, type Online, type Left, type BundleRequest, type Format, type Look, type Part, type Picker, type PickerEvent, type PickerEffect, type Ledger, type Source } from './selection.ts'
 
@@ -222,7 +222,6 @@ const plainText = (markdown: string) =>
     .replace(/`([^`\n]+)`/g, '$1')
     .replace(/\s+/g, ' ')
     .trim()
-const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`
 
 const IMAGE = '<svg class="icon" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><circle cx="5.5" cy="6" r="1.3"/><path d="m2 12 4-4 3 3 2-2 3 3"/></svg>'
 const documentIcon = (d: Document) => (d.kind === 'html' ? ICON.page : d.kind === 'image' ? IMAGE : ICON.doc)
@@ -235,9 +234,6 @@ const turnsOf = (d: Document) => [...new Set(d.showings.map((s) => s.n))]
 const turnsWord = (ns: number[]) => `${ns.length === 1 ? 'turn' : 'turns'} ${ns.join(', ')}`
 /** Where a document was shown, or a kept item kept, said as the card says it. */
 const shownIn = (d: Document) => (d.kept ? `kept in ${d.kept.collection} as ${d.kept.tag}` : `shown ${d.showings.length}× · ${turnsWord(turnsOf(d))}`)
-
-/** The project the core's reads name a tower-wide collection by. */
-const TOWER_WIDE = '_tower'
 
 /** The floors whose kept items can be added, and the tower-wide collections when there are any, as the chooser offers them. */
 const floorsOf = (board: Board) => [
@@ -557,7 +553,7 @@ export const mount: Mount = async (host, { tower, board: first, subject, options
         const index = await readTurns(tower, r.session)
         const row = pending()
         if (!row) return
-        loaded = { ...loaded, key: 'worker:' + index.worker, label: index.callsign, runtime: r.runtime ?? board.floors.flatMap(f => f.cards).find(c => c.id === r.session)?.runtime, digest: index.digest, rows: index.rows, picked: selection(index.rows, row.initial), initial: undefined }
+        loaded = { ...loaded, key: 'worker:' + index.worker, label: index.callsign, runtime: r.runtime ?? findCard(board, r.session)?.runtime, digest: index.digest, rows: index.rows, picked: selection(index.rows, row.initial), initial: undefined }
       } else if (r.kind === 'thread') {
         const { messages, names, home } = await thread(r.session.slice(1))
         loaded = { ...loaded, label: messages[0].text.split(/\r?\n/)[0] || 'Thread ' + r.key, home: names[home] ?? home, letters: messages, picked: new Set(messages.map(m => m.n)) }

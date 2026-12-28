@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
 import { foldLog } from '../src/checkpoints.ts'
 import { factsOf } from '../src/bridge/facts.ts'
-import { board, placedOn, unresumableAt, type Card, type Floor } from '../src/bridge/board.ts'
+import { allCards, board, boardOf, cardReads, heardMovesAt, homeSince, onBoard, placedOn, presentCards, unresumableAt, type Card, type Floor } from '../src/bridge/board.ts'
+import { bucketStart } from '../src/bridge/stats.ts'
 import { heldBy, resumeName } from '../src/bridge/chains.ts'
 import { CALLSIGNS, callsigns } from '../src/shared/callsign.ts'
 import { gistLine, statusName, statusTitle } from '../src/shared/status-words.ts'
@@ -45,6 +46,32 @@ test("boardOf: commands and each floor's preferred one are absent in single-comm
   const multi = board(viewOf(multiConfig))
   assert.deepEqual(multi.runtimes.claude.commands, ['a', 'b'])
   assert.equal(multi.floors[0].runtimes.claude.command, 'b')
+})
+
+test("a card's heardAt shows the start of the 5 s grain it was heard in, then its end, then holds", () => {
+  const whole = fixture('tool-turn')
+  const log = { ...whole, events: whole.events.filter((e) => e[0] <= 15) }
+  const heard = log.header.startedAt + factsOf(log).heardAt! * 1000
+  const start = heard - (heard % 5000)
+  assert.notEqual(heard, start)
+  const at = (now: number) => {
+    const b = board(viewOf(CONFIG, { sessions: [{ header: log.header, facts: factsOf(log) }], host: hostWith(log.header.id), now }))
+    return { heardAt: b.floors[0].cards[0].heardAt, moves: heardMovesAt(b, now) }
+  }
+  assert.deepEqual(at(heard), { heardAt: start, moves: start + 5000 })
+  assert.deepEqual(at(start + 5000), { heardAt: start + 5000, moves: start + 10_000 })
+  assert.deepEqual(at(start + 10_000), { heardAt: start + 5000, moves: undefined })
+})
+
+test('a runtime the config no longer runs stays on the board for the cards that ran it, marked unconfigured', () => {
+  const log = fixture('codex-failed')
+  const ran = board(viewOf(CONFIG, { sessions: [{ header: { ...log.header, project: 'lab' }, facts: factsOf(log) }], host: hostWith() }))
+  assert.equal(ran.floors.flatMap((f) => f.cards)[0].runtime, 'codex')
+  assert.deepEqual(Object.keys(ran.runtimes), ['claude', 'codex'])
+  assert.equal(ran.runtimes.codex.unconfigured, true)
+  assert.equal(ran.runtimes.codex.label, 'Codex')
+  assert.equal(ran.runtimes.claude.unconfigured, undefined)
+  assert.deepEqual(Object.keys(board(viewOf(CONFIG)).runtimes), ['claude'], 'nobody ran it: not listed')
 })
 
 test('a session card carries its prompt, context and cost', () => {
@@ -591,7 +618,7 @@ test('a watching worker is quiet and waits on nobody; the turn that ends done wa
   assert.deepEqual(at(50).waiting.map((w) => w.reason), ['done'])
 })
 
-test('a hire’s answer to its hirer’s prompt waits on the hirer while it runs; else, and for a prompt of the user’s, on you', () => {
+test('a hire’s answer to its hirer’s prompt waits on the hirer while it runs, or on its lead once moved under another; else, and for a prompt of the user’s, on you', () => {
   const answered = until(fixture('resumed'), 20)
   const prompt = factsOf(answered).conversations.at(-1)!.prompt!
   const hire = { ...answered, header: { ...answered.header, argv: [...answered.header.argv, '--', prompt] } }
@@ -609,6 +636,14 @@ test('a hire’s answer to its hirer’s prompt waits on the hirer while it runs
   assert.deepEqual([hirerGone.card.waiting, hirerGone.card.waitsOn, hirerGone.waits], [true, undefined, [hire.header.id]])
   const usersPrompt = at([answered, { ...hirer, events: [...idle.events, [110, 'h', { hook_event_name: 'tower.hire', id: answered.header.id }]] } as SessionLog], both)
   assert.deepEqual([usersPrompt.card.waiting, usersPrompt.card.attention, usersPrompt.waits], [true, 'ready', [hire.header.id]])
+  const lead = { ...idle, header: { ...idle.header, id: `${idle.header.id}-lead` } } as SessionLog
+  const edge = (movedBy?: string) => ({ ...hire, events: [...hire.events, [20, 'h', { hook_event_name: 'tower.reports-to', callsign: callsign(lead.header.id), session: lead.header.id, by: 'tower', ...(movedBy && { movedBy }) }]] }) as SessionLog
+  const moved = at([edge(hirer.header.id), hirer, lead], [...both, lead.header.id])
+  assert.deepEqual([moved.card.waiting, moved.card.waitsOn, moved.card.reportsTo], [false, { id: lead.header.id, callsign: callsign(lead.header.id) }, lead.header.id])
+  const leadGone = at([edge(hirer.header.id), hirer, lead], both)
+  assert.deepEqual([leadGone.card.waiting, leadGone.card.waitsOn, leadGone.waits], [true, undefined, [hire.header.id]])
+  const placed = at([edge(), hirer, lead], [...both, lead.header.id])
+  assert.deepEqual([placed.card.waitsOn, placed.card.reportsTo], [{ id: hirer.header.id, callsign: callsign(hirer.header.id) }, lead.header.id])
 })
 
 test("a log that lost its header reads broken on the floor its directory is on, with a real time, offers nothing that needs its facts, and leaves other sessions alone", () => {
@@ -662,4 +697,74 @@ test("an event the fold can't follow breaks its session there: its facts stop, t
   const [letGo] = cardsOf([{ ...log, events: [...log.events, [20, 'h', { hook_event_name: 'tower.letGo' }]] }])
   assert.equal(letGo.onDuty, false)
   assert.equal(letGo.broken?.code, 'h')
+})
+
+test('presentCards and cardReads: the board cut from the cards that can be on it is the board cut from every card, a card built alone is its card among every card, and the cards since an instant are those of every card', () => {
+  const names = readdirSync(path.join(import.meta.dirname, 'fixtures')).filter((f) => f.endsWith('.jsonl')).map((f) => f.slice(0, -'.jsonl'.length))
+  const sessions = names.map(fixture).filter((log) => log.header.argv).map((log) => {
+    const project = log.header.project in CONFIG.projects ? log.header.project : 'tower'
+    const header = { ...log.header, project, cwd: CONFIG.projects[project].hub }
+    return { header, facts: factsOf({ ...log, header }) }
+  })
+  const done = sessions.filter((s) => s.facts.state.status === 'exited' && s.header.project === 'tower')
+  const running = sessions.filter((s) => s.facts.state.status !== 'exited')
+  const [upper, lower, gone] = done
+  const [lead, hire, orphan] = running
+  gone.facts = { ...gone.facts, hired: [orphan.header.id], letGoAt: gone.facts.state.since + 86_400 * 2 }
+  lead.facts = { ...lead.facts, hired: [upper.header.id] }
+  upper.facts = { ...upper.facts, hired: [lower.header.id] }
+  lower.facts = { ...lower.facts, hired: [hire.header.id] }
+  const crewLive = [lead.header.id, hire.header.id, orphan.header.id]
+  const tree = treeRead('/hub', 'w', { absorbed: true, against: 'origin/main' })
+  for (const held of [lead, upper]) held.header = { ...held.header, project: 'tower', cwd: tree.path }
+  const repos = reposOf(repoRead('/hub', { trees: [tree] }))
+  const starts = sessions.map((s) => s.header.startedAt).sort((a, b) => a - b)
+  const logFiles = new Map(sessions.map((s, i) => [s.header.id, { archived: i % 3 === 0, bytes: 1 }]))
+  for (const now of [starts[0], starts[starts.length >> 1], starts.at(-1)! + 86_400_000 * 9])
+    for (const host of [undefined, hostWith(...sessions.filter((_, i) => i % 2).map((s) => s.header.id)), hostWith(...crewLive)]) {
+      const view = viewOf({ ...CONFIG, retention: { days: 3 } }, { sessions, host, logFiles, repos, processes: [{ pid: 1, session: sessions[5].header.id, command: 'node', ports: [], orphan: true }], now })
+      assert.deepEqual(board(view), boardOf(view, allCards(view)))
+      const kept = onBoard(bucketStart(now, 'day'))
+      const present = new Map(presentCards(view).map((c) => [c.id, c]))
+      const every = allCards(view)
+      for (const c of every.filter(kept)) assert.deepEqual(present.get(c.id), c)
+      assert.deepEqual([...present.values()].filter((c) => c.live), every.filter((c) => c.live))
+      const reads = cardReads(view)
+      for (const c of every) assert.deepEqual(reads.card(c.id), c)
+      const letGo = gone.header.startedAt + (gone.facts.state.since + 86_400) * 1000
+      for (const at of [...starts.slice(0, 3), starts[starts.length >> 1], starts.at(-1)!, letGo, now - 86_400_000 * 3, now])
+        assert.deepEqual(cardReads(view).cardsSince(at), every.filter(homeSince(at)))
+    }
+})
+
+test('cardReads: an ended session sharing a worktree with an unrelated live worker gets the checkout state its card has among every card', () => {
+  const names = readdirSync(path.join(import.meta.dirname, 'fixtures')).filter((f) => f.endsWith('.jsonl')).map((f) => f.slice(0, -'.jsonl'.length))
+  const sessions = names.map(fixture).filter((log) => log.header.argv).map((log) => {
+    const header = { ...log.header, project: 'tower', cwd: CONFIG.projects.tower.hub }
+    return { header, facts: { ...factsOf({ ...log, header }), hired: [], reportsTo: undefined } }
+  })
+  const ended = sessions.find((s) => s.facts.state.status === 'exited')!
+  const live = sessions.find((s) => s.facts.state.status !== 'exited')!
+  const tree = treeRead('/hub', 'w', { absorbed: true, against: 'origin/main' })
+  for (const s of [ended, live]) s.header = { ...s.header, cwd: tree.path }
+  const view = viewOf(CONFIG, { sessions, host: hostWith(live.header.id), repos: reposOf(repoRead('/hub', { trees: [tree] })), now: live.header.startedAt })
+  const every = allCards(view).find((c) => c.id === ended.header.id)!
+  assert.deepEqual(cardReads(view).card(ended.header.id)?.checkoutState, every.checkoutState)
+})
+
+test("cardReads: an ended hirer the board's build holds only as a live hire's hirer gets the reportsTo its card has among every card", () => {
+  const names = readdirSync(path.join(import.meta.dirname, 'fixtures')).filter((f) => f.endsWith('.jsonl')).map((f) => f.slice(0, -'.jsonl'.length))
+  const sessions = names.map(fixture).filter((log) => log.header.argv).map((log) => {
+    const header = { ...log.header, project: 'tower', cwd: CONFIG.projects.tower.hub }
+    return { header, facts: { ...factsOf({ ...log, header }), hired: [] as string[], reportsTo: undefined } }
+  })
+  const [top, middle] = sessions.filter((s) => s.facts.state.status === 'exited')
+  const hire = sessions.find((s) => s.facts.state.status !== 'exited')!
+  top.facts = { ...top.facts, hired: [middle.header.id] }
+  middle.facts = { ...middle.facts, hired: [hire.header.id] }
+  const now = Math.max(top.header.startedAt, middle.header.startedAt, hire.header.startedAt) + 86_400_000 * 2
+  const view = viewOf(CONFIG, { sessions, host: hostWith(hire.header.id), now })
+  const every = allCards(view).find((c) => c.id === middle.header.id)!
+  assert.equal(every.reportsTo, top.header.id)
+  assert.equal(cardReads(view).card(middle.header.id)?.reportsTo, every.reportsTo)
 })

@@ -81,11 +81,12 @@ and how its findings reach the author.
   own worktree forked are quoted from your fork, the version read, so the Reviews tab marks them "changed since" once
   the author moves on.
 - *Delivery.* By default the notes wait on the thread for the user, who reads them in the Reviews tab and sends them on.
-  With `tell` after the callsign, the reviewer runs `tower x reviews send <CALLSIGN>`, which submits
-  [`sendText`](ref:hub/extensions/reviews/client/reviews.ts#sendText): a pointer naming the reviewer's callsign and the notes new to
-  the author, and, when the author was hired, its hirer to report to once they are answered. `submit` takes the reviewer as `by` and names it in the author's log first ([[worker-prompts]]). An author hiring its own reviewer
-  passes `tell`. When the author was hired, the reviewer also tells the author's hirer the verdict in one line
-  (`SendMessage`, or at the end of its last answer on a runtime where workers can't message each other), so the hirer knows the review is in even if the author stalls; the author, once it has answered
+  With `tell` after the callsign, the reviewer runs `tower x reviews send <CALLSIGN>`, which mails the author
+  [`sendText`](ref:hub/extensions/reviews/client/reviews.ts#sendText), signed by the reviewer: a pointer naming the reviewer's callsign and the notes new to
+  the author, and, when the author was hired, its hirer to report to once they are answered. An author hiring its own reviewer
+  passes `tell`. When the author was hired, the reviewer adds `--cc <HIRER>` to that send, the one carrying its
+  verdict, so the hirer gets one mail per review and knows it is in even if the author stalls; without `tell` it
+  mails the hirer the verdict line with `tower m send`. The author, once it has answered
   the notes, reports to its hirer what changed and whether the work is ready (the `reviews:threads` skill).
 - *A hire.* `tower x reviews review` calls `reviews/review`, which shares `reviews/hire`'s function, with the calling worker as `by`, a spawn with `hire` like `tower hire`, so the tower logs
   `tower.hire` in the hirer's log and the reviewer's card names who hired it; the floor's hiring limits never refuse a
@@ -97,6 +98,20 @@ and how its findings reach the author.
   including through resumes. A role alone identifies no author. If the author's card is missing on that floor,
   the worker must name the checkout explicitly.
 - *One round.* The reviewer stops after delivering. A re-review is a new request: a new fork from a new snapshot.
+- *A review outlives its author.* The launch contributor gives the reviewer's crew edge `stays` ([[crews]]), so when its
+  author is sent home, by the user, by its hirer or by itself, before the verdict, `send-home` moves the reviewer up to
+  the author's own lead instead of ending it, and its notes still land on the author's thread. Authors hand off mid-review, and
+  a reviewer ended with its author was rehired from scratch. Its verdict line (`**ship** <sha>`, `**fix first**`,
+  `**rethink**`, alone on the first line, as the land gate reads one) on its author's thread makes `reviews/note`
+  call `crew/move` to its current lead without `stays` ([`closesReview`](ref:hub/extensions/reviews/server.ts#closesReview)), so a reviewer done with its review goes home
+  with whoever it reports to. A move up a crew is seen by the extension's board trigger
+  ([`movedReviewers`](ref:hub/extensions/reviews/server.ts#movedReviewers)), which mails the new lead, copying the
+  reviewer, once per move, read from the edge (a new session where the old edge stayed, logged by `crew/move`) and never
+  from `reportsTo`, which a resumed lead also changes: whose work it reviews, whom it reports to now, and the `send … --cc <lead>` that delivers the verdict
+  to both. The author is read from the reviewer's `of` fact, never the moved edge
+  ([`ofCard`](ref:hub/extensions/reviews/server.ts#ofCard)), so its thread, badge and default checkout stay. An
+  author with no lead takes its reviewer home, as do a crash or a lost session, which have no send-home: the reviewer
+  then stays until its lead's own exit or `tower m retire`.
 - *The pair is logged.* The reviewer's `of` fact (`tower.x.reviews.of`) names its author at its spawn, and the crew edge
   by reviews names the same callsign (a fork carries the fact and no edge). That edge is the card's `x.reviews.of`
   ([`ofCard`](ref:hub/extensions/reviews/server.ts#ofCard),

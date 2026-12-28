@@ -115,7 +115,9 @@ a region that holds what extensions contribute takes:
 pins and an id both pinned and unpinned in one region; it warns about a budget a `wrap` or `scroll` region doesn't
 read, a pin of nothing an extension that would start offers, an unpin of what the renderer's own layout doesn't pin,
 and a region neither the renderer nor an extension that would start declares. A region with a failing key is drawn by
-its default, and `GET /renderers` serves the same problems as `layoutProblems`.
+its default, and `GET /renderers` serves the same problems as `layoutProblems`. An edit of a layout reaches open pages
+without a reload: the board's `renderersAt` moves with any change to what `GET /renderers` answers from (since
+2.188), and the tower page, doc and Tower 3D read it again then.
 
 The page draws a worker's tabs (`card.panes`) in `scroll` with the tabs a pane chord opens first (Terminal, Brief,
 Changes, Reviews), where they stay put, and every other tab after them in the strip that scrolls: its `order` arranges
@@ -168,7 +170,7 @@ says what keeps one from starting, and `GET /schema` serves the manifest's JSON 
 taken without a restart: an extension the edit leaves unchanged keeps running, and one whose entry changed reads its
 folder again and restarts with what depends on it. A code edit is not an edit here, whatever else the config changes:
 `tower extensions restart <id>` takes it, restarting the extension with what depends on it, and until then `tower
-extensions` and the Extensions panel note that its folder changed on disk; a page already open imports its client modules again once it restarts.
+extensions` and the Extensions panel note that its folder changed on disk, the panel with a Reload that does the same; a page already open imports its client modules again once it restarts.
 
 | Key | Takes | Unset |
 |---|---|---|

@@ -67,7 +67,7 @@ went wrong, and know which changes can break it.
 - **The version moves once per release.** Renderers see releases, so the minor moves once for all a release adds, and
   no pull request writes a number. One that adds sets [`API_STAMP`](ref:hub/src/shared/api.ts#API_STAMP) pending, the
   major then `.%NEXT:tower%`, and stamps what it adds the same way: a `@since`, a doc's "since", a manifest's
-  `requires.tower`, a served name's `since` (`served:update` stamps a new one with `API_STAMP`); an extension's own
+  `requires.tower`, a served name's `since` (`served:update` stamps one new since the branch left origin/main with `API_STAMP`, on every run); an extension's own
   version bump is the major then `.%NEXT:<id>%`, as is a `wants` of it. A breaking change writes the next major the
   same way. Every pull request writes the same text, so parallel ones merge with no conflict, and one that lands after
   a release still gets the next number. The tower reads a pending stamp as the number its release will give it, the

@@ -153,8 +153,9 @@ adding a source is the user's consent to look.
   stopped without a verdict is derived, never recorded
   ([`stoppedOf`](ref:hub/extensions/registries/reviews.ts#stoppedOf)): of each content and base, the newest review, once
   its hire was refused, its reviewer no longer runs or its hire went unanswered for `HIRE_ANSWER_MS` (the tower stopped,
-  or the record of the hire failed), and no verdict came after it, on `board.x.registries.stopped`. A review whose
-  hire is still under way has stopped nothing yet.
+  or the record of the hire failed), and no verdict came after it, on `board.x.registries.stopped`, each with `why`:
+  `refused` with the tower's message, `unanswered`, or `ended`. The Extensions view says which, a refusal as the user
+  would act on it, since in the first two no reviewer ran. A review whose hire is still under way has stopped nothing yet.
 - **The reviewer reads every byte** ([`partsOf`](ref:hub/extensions/registries/pages.ts#partsOf)): the summary, each
   file and the diff come in numbered parts small enough for any runtime to show whole, every character a reader can't
   see escaped (control bytes, invalid UTF-8, bidi controls, zero-width characters, the BOM, fillers, variation selectors,
@@ -177,7 +178,9 @@ adding a source is the user's consent to look.
   `ftyp`) can open a JavaScript file Node runs, so it is read as text, as SVG is.
 - **The reviewer's profile is the control that holds** ([`claudeArgs`](ref:hub/extensions/registries/profiles.ts#claudeArgs),
   [`opencodeConfig`](ref:hub/extensions/registries/profiles.ts#opencodeConfig)), given by the launch contributor at the
-  spawn and at every resume or fork, read from the session's `review` fact. On Claude, `--restricted` drops the user's,
+  spawn and at every resume or fork, read from the session's `review` fact, and marked `restricts` so the core refuses
+  a resume or fork the contributor doesn't restrict again ([[extensions]]: registries off on the floor, down, or
+  throwing). On Claude, `--restricted` drops the user's,
   project's and local settings and their allow rules, Bash is the only tool, `dontAsk` denies all but the review's
   own commands, which Claude matches after parsing, and `Read(//**)` and `Bash(git *)` are denied, since `dontAsk`
   still lets read-only commands read the session's directories. On opencode, the reviewer is an agent of its own and
@@ -192,8 +195,8 @@ adding a source is the user's consent to look.
   review's commands reach it only through the user's `~/.codex/rules`, and any broader allow there (`node`, `tower`)
   runs outside the sandbox too. Each `r` and `v` records the runtime, and `reports` and `list` show it.
 - **Who decides** ([`verdictRefusal`](ref:hub/extensions/registries/reviews.ts#verdictRefusal)): the user, or the
-  session the review hired; never another worker, a resume or fork of the reviewer (the core may start one without the
-  profile), an extension or the tower. A second review of one scope waits while one is starting, or while one is
+  session the review hired; never another worker, a resume or fork of the reviewer (the review hired one
+  session), an extension or the tower. A second review of one scope waits while one is starting, or while one is
   unanswered and the session it hired still runs ([`liveReview`](ref:hub/extensions/registries/reviews.ts#liveReview)):
   a reviewer that exits, goes home or is resumed as another session can't give the verdict, so its scope is free again
   with no timer. One that stops without a verdict and idles at its prompt still runs, and no fact says it won't

@@ -5,9 +5,11 @@
  * caller: the core's here, an extension's through `calls.ts`. A composite that does what another verb does calls it
  * through `call` too, with its own verb in the caller's `within`, so whatever guards a verb sees every act of it.
  */
+import { existsSync, realpathSync } from 'node:fs'
+import path from 'node:path'
 import { defineResource, type StartedResource } from 'braided'
 import { placedOn } from '../bridge/board.ts'
-import { KILLED_BY, leavesNow, LET_GO } from '../bridge/facts.ts'
+import { KILLED_BY, leavesNow, LET_GO, REPORTS_TO } from '../bridge/facts.ts'
 import { towerFact } from '../bridge/events.ts'
 import type { Resource } from '../bridge/resources.ts'
 import { editConfig, keyName, type ConfigEdit } from '../config-edit.ts'
@@ -15,6 +17,7 @@ import { logged } from '../logged.ts'
 import { hostRequest, jobsRequest, reap, termsRequest } from '../machine.ts'
 import { apiError, isApiError, refusal, ROUTES, VERBS, type ApiError, type Replies, type Route, type RouteInput } from '../shared/api.ts'
 import { callOf, can } from '../shared/offered.ts'
+import { crewOf } from '../shared/crews.ts'
 import { FACT_DOOR, nestedIn, qualifiedOf, tooDeep, type Caller } from '../shared/extensions.ts'
 import { worktreesConfig, type Config, type Project } from '../shared/model.ts'
 import { HOST_PROTOCOL, type FromHost, type ToHost } from '../shared/protocol.ts'
@@ -146,6 +149,21 @@ export const dispatch = defineResource({
       return hostRefused('log a fact') ?? host({ t: 'fact', id, fact: towerFact(`tower.${fact.name}`, 'value' in fact ? fact.value : {}) })
     }
 
+    /**
+     * A file or page put beside the running session `id` by another party, logged on it as its own `tower show` is, with
+     * `placedBy`: the worker `by`, or the user when left out. A worker placing on its own session shows it as its own.
+     */
+    const showBeside = ({ id, kind, target, title, by }: RouteInput['show']) =>
+      withSession(id, () =>
+        fromWorker(by, () => {
+          if (system.live()?.ids.has(id) === false) return apiError('refused', `${nameOf(id)} is not running: only a running session is shown beside`)
+          if (kind === 'file' && (!path.isAbsolute(target) || !existsSync(target))) return apiError('invalid', `No file at ${target}: give the absolute path of a file that is there`)
+          if (kind === 'url' && !/^https?:\/\//.test(target)) return apiError('invalid', `"${target}" is no http(s) URL`)
+          const placed = by === id ? {} : { placedBy: by ? { session: by } : {} }
+          return hostRefused('log a fact') ?? host({ t: 'fact', id, fact: towerFact('tower.show', { kind, target: kind === 'file' ? realpathSync(target) : target, ...(title && { title }), ...placed }) })
+        }),
+      )
+
     /** A worker's act on a session is named in the session's log before it lands: the user's acts are the rest. */
     const actedBy = (id: string, act: string, by: string) => host({ t: 'fact', id, fact: towerFact(act, { by }) })
 
@@ -175,6 +193,26 @@ export const dispatch = defineResource({
         }),
       )
 
+    /**
+     * A running worker moved into another's crew: a new crew edge in its log, keeping the capability its last one named
+     * (`tower` for a worker none placed), refused when the lead is the worker or anyone under it.
+     */
+    const moveToCrew = (id: string, to: string, stays: true | undefined, by: string | undefined) =>
+      withSession(id, () =>
+        fromWorker(by, () => {
+          const refused = hostRefused('move a worker to a crew')
+          if (refused) return refused
+          if (!system.live()?.ids.has(id)) return apiError('refused', `${nameOf(id)} isn't running: only a running worker moves to a crew`)
+          const cards = everyCard(Date.now())
+          const worker = cards.find((c) => c.id === id)
+          const lead = cards.find((c) => c.id === to)
+          if (!worker || !lead) return apiError('not_found', `No worker on the board has session "${worker ? to : id}"`)
+          if (lead.id === worker.id || crewOf(cards, worker).some((c) => c.id === lead.id)) return apiError('refused', `${lead.callsign} is ${worker.callsign} or under it: a crew is a tree, so move ${worker.callsign} under someone outside its own crew`)
+          const edge = { callsign: lead.callsign, session: lead.id, by: worker.crew?.by ?? 'tower', ...(stays && { stays }), ...(by !== undefined && { movedBy: by }) }
+          return host({ t: 'fact', id, fact: towerFact(REPORTS_TO, edge) })
+        }),
+      )
+
     /** The workers being sent home because they asked to, by session id: each is sent once while it is leaving. */
     const departing = new Set<string>()
 
@@ -197,7 +235,7 @@ export const dispatch = defineResource({
         void (async () => {
           for (const [verb, body] of calls) {
             const answer = await call(`tower/${verb}`, { ...body, by: c.id }, { t: 'worker', id: c.id, via: 'loop', within: [] })
-            if (answer.t === 'error') console.error(`${c.callsign} asked to go home, and killing ${body.id} failed: ${(answer as ApiError).message}`)
+            if (answer.t === 'error') console.error(`${c.callsign} asked to go home, and ${verb} of ${body.id} failed: ${(answer as ApiError).message}`)
           }
         })()
       }
@@ -290,10 +328,12 @@ export const dispatch = defineResource({
       'ask/trust': ({ id, by }) => trust(id, by),
       resize: ({ id, cols, rows }) => withSession(id, () => host({ t: 'resize', id, cols, rows })),
       kill: ({ id, by }) => kill(id, by),
+      'crew/move': ({ id, to, stays, by }) => moveToCrew(id, to, stays, by),
       'let-go': ({ id }) => letGo(id),
       'viewer/active': ({ viewer }) => viewerActive(viewer),
       'viewer/selected': ({ viewer, id }) => viewerSelected(viewer, id),
       fact: logFact,
+      show: showBeside,
       'extension/restart': async ({ id }) => {
         const view = await holder.restart(id)
         return view ? { t: 'restarted', state: view.state } : apiError('not_found', `No extension "${id}": \`tower extensions\` lists them`)

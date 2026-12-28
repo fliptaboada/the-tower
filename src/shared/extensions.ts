@@ -61,7 +61,7 @@ export const RESERVED = [
   ...['ask', 'asks', 'adds', 'subject', 'subjects', 'command', 'commands'],
   ...['runtime', 'runtimes', 'claude', 'codex', 'opencode'],
   ...['item', 'card', 'floor', 'conversation'],
-  ...['messaging'],
+  ...['messaging', 'crew'],
 ] as const
 
 /**
@@ -72,7 +72,7 @@ export const RESERVED = [
  * policy that tidies, a fold that kills), arrives at an API major. A view that draws, and sends only on the user's
  * press, doesn't act: it arrives at a minor.
  */
-export const BUNDLED = ['reviews', 'policies', 'quota', 'drafts', 'autotidy', 'floors', 'guides', 'pins', 'themes', 'chat', 'inbox', 'phone', 'tower3d', 'exports', 'comms', 'registries', 'perf'] as const
+export const BUNDLED = ['reviews', 'policies', 'quota', 'drafts', 'autotidy', 'floors', 'guides', 'pins', 'themes', 'chat', 'inbox', 'phone', 'tower3d', 'exports', 'comms', 'registries', 'perf', 'quote'] as const
 
 /**
  * The bundled extensions that ship off: each stays off until the config's `extensions.<id>.off` is `false`. One that
@@ -394,6 +394,16 @@ export type FoldCtx = {
    * extension's part, frozen. What a fold needs of a worker gone from the board, such as when it went home. @since 2.75
    */
   cards(): Card[]
+  /**
+   * The card of the session `session`, as `cards()` holds it, built alone; none for a session no log holds. A continued
+   * session's card names who carries it on (`continuedBy`). @since 2.188
+   */
+  card(session: string): Card | undefined
+  /**
+   * The cards `cards()` holds of the workers on duty or gone home at or after `at` (epoch ms): when the user let them go,
+   * else when they ended. What a fold needs of the workers gone home lately, built without every card. @since 2.188
+   */
+  cardsSince(at: number): Card[]
   own: { streams: Record<string, unknown>; collections: Record<string, ParsedItem[]>; facts?: SessionFact[] }
 }
 
@@ -449,13 +459,16 @@ export type LaunchRequest = {
 }
 
 /**
- * What a launch contributor adds, as intents the session's runtime places. `systemPrompt`: after the tower's brief.
+ * What a launch contributor adds, as intents the session's runtime places. `systemPrompt`: after the tower's brief, its
+ * parts together and set apart from the brief and from other contributors' by a rule.
  * `prompt`: after the first prompt. `env`: through the parent-session scrub. `defaults`: a model or effort, when the
  * spawn leaves it out. `args`: a runtime's own flags, each `--flag` or `--flag=value`, placed before the core's.
  * `exempt`: out of the floor's hiring limits, logged as `tower.exempt`. `reportsTo`: the callsign of the worker whose
- * crew it joins, logged as `tower.reports-to`. `fields`: values for the contributor's own spawn fields the spawn left
- * unset, each parsed by its field's schema and logged as the spawn's are (`tower.x.<cap>.<field>`). `prompt`,
- * `defaults`, `exempt`, `reportsTo` and `fields` are a spawn's only.
+ * crew it joins, logged as `tower.reports-to`. `stays`, with `reportsTo`: when that lead is sent home, the worker moves up to
+ * the lead's own lead instead of going home with it (`crew/move`). `fields`: values for the contributor's own spawn fields the spawn left
+ * unset, each parsed by its field's schema and logged as the spawn's are (`tower.x.<cap>.<field>`). `restricts`: the
+ * contributor restricted this launch, logged as `tower.restricted`. `prompt`, `defaults`, `exempt`, `reportsTo`, `stays` and
+ * `fields` are a spawn's only.
  */
 export type LaunchParts = {
   systemPrompt?: string[]
@@ -469,8 +482,16 @@ export type LaunchParts = {
   args?: Partial<Record<Runtime, string[]>>
   exempt?: 'hiring'[]
   reportsTo?: string
+  /** @since 2.187 */
+  stays?: true
   /** @since 1.167 */
   fields?: Record<string, unknown>
+  /**
+   * What it gave confines the session (a locked-down profile): a resume or fork of the lineage is refused, with the fix,
+   * unless this contributor runs on the floor and restricts that launch too, so an extension that is off, broken or
+   * throwing never lets the session go on under the user's own settings. @since 2.187
+   */
+  restricts?: true
 }
 
 /** What a launch contributor reads with: the floor's settings, the reads it may make, and its own collections. */
@@ -704,6 +725,10 @@ export type CallCtx = StartCtx & {
   caller: Caller
   /** Every card the system holds, the ones the board leaves out included, as the core builds them: no extension's part. @since 1.107 */
   cards(): Card[]
+  /** The card of the session `session`, as `cards()` holds it, built alone; none for a session no log holds. @since 2.188 */
+  card(session: string): Card | undefined
+  /** The cards `cards()` holds of the workers on duty or gone home at or after `at` (epoch ms), as `FoldCtx.cardsSince`. @since 2.188 */
+  cardsSince(at: number): Card[]
 }
 
 /** A verb's handler: its input parsed by the manifest's schema, its reply checked against it. */
@@ -785,7 +810,7 @@ type SinceOf<T> = {
 
 export const CTX_SINCE: {
   start: SinceOf<StartCtx>
-  call: SinceOf<Pick<CallCtx, 'caller' | 'cards'>>
+  call: SinceOf<Pick<CallCtx, 'caller' | 'cards' | 'card' | 'cardsSince'>>
   fold: SinceOf<Omit<FoldCtx, 'board'>> & { board: string }
   launch: SinceOf<LaunchCtx>
 } = {
@@ -817,8 +842,8 @@ export const CTX_SINCE: {
     runtime: SINCE,
     commands: SINCE,
   },
-  call: { caller: { t: SINCE, id: SINCE, of: '2.107', via: SINCE, within: SINCE }, cards: SINCE },
-  fold: { now: SINCE, settings: SINCE, board: SINCE, callsignOf: SINCE, cards: '2.75', own: { streams: SINCE, collections: SINCE, facts: SINCE } },
+  call: { caller: { t: SINCE, id: SINCE, of: '2.107', via: SINCE, within: SINCE }, cards: SINCE, card: '2.188', cardsSince: '2.188' },
+  fold: { now: SINCE, settings: SINCE, board: SINCE, callsignOf: SINCE, cards: '2.75', card: '2.188', cardsSince: '2.188', own: { streams: SINCE, collections: SINCE, facts: SINCE } },
   launch: { settings: SINCE, read: SINCE, collections: { list: SINCE, read: SINCE } },
 }
 

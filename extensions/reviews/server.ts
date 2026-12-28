@@ -10,12 +10,11 @@
  * puts it in its author's crew and out of the floor's hiring limits, as the core's facts `tower.reports-to` and
  * `tower.exempt`.
  */
-import { type Board, can, type Card, type CheckoutTip, type Floor, workerNamed } from '/lib/board.js'
-import { statusName } from '/lib/cards.js'
+import { type Board, type Card, type CheckoutTip, type Floor, workerKeyOf, workerNamed } from '/lib/board.js'
 import type { RepoChanges } from '/lib/changes.js'
-import { type ApiError, type CallCtx, type FoldCtx, type LaunchParts, type LaunchRequest, type Part, type Start, apiError, isApiError } from '/lib/extension.js'
+import { type ApiError, type CallCtx, type FoldCtx, type LaunchParts, type LaunchRequest, type Part, type Start, type TriggerCall, apiError, isApiError } from '/lib/extension.js'
 import { threadMarks } from './client/anchors.ts'
-import { anchorStates, appended, bodyProblem, landedThreadId, nextNumber, parseThread, resolutionBody, resolveProblem, REVIEWS, sendText, stamp, threadCheckoutOf, threadId, unseenBy, type Anchor, type AppendInput, type Appended, type ReviewThread } from './client/reviews.ts'
+import { anchorStates, appended, bodyProblem, landedThreadId, nextNumber, parseThread, resolutionBody, resolveProblem, REVIEWS, reviewerOf, sendText, THE_USER, stamp, threadCheckoutOf, threadId, unseenBy, type Anchor, type AppendInput, type Appended, type ReviewThread } from './client/reviews.ts'
 import { discardNote, tidyEntries } from './filing.ts'
 import { anchorLine, parseAnchor, quotedAnchor } from './quoting.ts'
 import { cardPart, floorThreads, reviewHistory, threadFileOf, type CardPart, type FloorPart, type ThreadFile } from './threads.ts'
@@ -26,16 +25,68 @@ type ResolveInput = { project: string; checkout?: string; on?: string; author?: 
 
 type NoteInput = { project: string; on?: string; re?: string; at?: string[]; body?: string }
 
-type SendInput = { to: string }
+type SendInput = { to: string; on?: string; cc?: string[] }
+
+/** Who a message reached, as `messaging/post` answers. */
+type Reached = { w: string; name: string; onDuty: boolean; live: boolean }
+
+type Posted = { t: 'written'; n: number; reached: Reached[] }
+
+/** How a send's mail reached each party, for its answer: those off duty or not running read it once they are back. */
+const reachedLine = (reached: Reached[]) => {
+  const waiting = reached.filter((r) => !r.onDuty || !r.live)
+  return waiting.length ? ` It waits for ${waiting.map((r) => `${r.name} (${r.onDuty ? 'not running' : 'off duty'})`).join(', ')}.` : ''
+}
 
 /** The capability, which names its spawn field's fact and the crew edges and exemptions it gives. */
 const CAP = 'reviews'
 
 /**
- * The callsign whose work a card's worker reviews: whom this extension's crew edge names. A fork carries the `of` fact
- * and no edge, and is a reviewer of nobody; the core gives a reviewer spawned before its fact was logged the same edge.
+ * The callsign whose work a card's worker reviews, while its crew edge is this extension's: its `of` fact when the fold
+ * has its facts, else the part a fold gave the card, else the callsign the edge named at its spawn. A fork carries the
+ * `of` fact and no edge, and is a reviewer of nobody; the core gives a reviewer spawned before its fact was logged the
+ * same edge. A reviewer moved up a crew (`crew/move`) keeps reviewing the worker its fact names.
  */
-const ofCard = (card: Card): string | undefined => (card.crew?.by === CAP ? card.crew.callsign : undefined)
+const ofCard = (card: Card, facts?: FoldCtx['own']['facts']): string | undefined => {
+  if (card.crew?.by !== CAP) return undefined
+  const fact = facts?.findLast((f) => f.name === 'of')?.value
+  return typeof fact === 'string' ? fact : (reviewerOf(card) ?? card.crew.callsign)
+}
+
+/** A note that closes a review: its first line a verdict alone, as the land gate reads one. */
+const closesReview = (body: string) => /^(\*\*fix first\*\*|\*\*rethink\*\*|\*\*ship\*\* [a-f0-9]{40})$/.test(body.trim().split('\n', 1)[0])
+
+/**
+ * A reviewer moved before its verdict between two boards: a new crew edge, logged by `crew/move`, naming another worker
+ * where it had one that stays. Read from the edge, never from `reportsTo`, which also changes when the lead is resumed;
+ * a verdict that settles the edge on its resumed author names the same worker in a new session.
+ */
+const movedReviewers = (prev: Board, next: Board) => {
+  const before = new Map(prev.floors.flatMap((f) => f.cards).map((c) => [c.id, c]))
+  const cards = next.floors.flatMap((f) => f.cards)
+  return cards.flatMap((c) => {
+    if (!c.live || c.crew?.by !== CAP || c.crew.movedBy === undefined) return []
+    const was = before.get(c.id)?.crew
+    const of = reviewerOf(c)
+    if (!of || !was?.stays || was.session === c.crew.session || was.callsign === c.crew.callsign) return []
+    const lead = cards.find((l) => l.id === c.reportsTo)
+    return lead ? [{ reviewer: c, of, lead }] : []
+  })
+}
+
+/** The mail a reviewer moved up a crew gets, with its new lead: who left, whom it reports to now, and where the notes are. */
+const movedMail = ({ reviewer, of, lead }: { reviewer: Card; of: string; lead: Card }) => {
+  const thread = threadCheckoutOf(reviewer)
+  return {
+    verb: 'messaging/post',
+    input: {
+      home: workerKeyOf(lead),
+      to: [workerKeyOf(reviewer)],
+      text: `${reviewer.callsign} moved to ${lead.callsign}'s crew before its verdict on ${of}'s work in checkout ${thread} (its author went home, or someone moved it), so ${reviewer.callsign} now reports to ${lead.callsign}. ${reviewer.callsign}: finish the review, then send it with \`tower x reviews send ${of} --cc ${lead.callsign}\`. The notes are on its thread: \`tower x reviews thread ${thread}\`.`,
+      x: { [CAP]: { moved: reviewer.id, of, thread } },
+    },
+  }
+}
 
 const missingAuthor = (of: string) => `No checkout for ${of} on this floor. Name it with thread <checkout> or --on <checkout> for note and resolve.`
 
@@ -63,9 +114,12 @@ const unreviewable = (card: Card, floor: Floor, of: string | undefined): string 
 /** Where a landed worker's commits are to be read, for a refused review to say. */
 const landedFix = ({ checkoutState: s }: Card): string => (s.is === 'landed' && !s.empty && s.on ? `. Its commits are on ${s.on}: \`git log ${s.on}\` in the floor's main checkout` : '')
 
-/** A reviewer's launch: in the crew of the worker it reviews, out of the hiring limits. A resume or a fork is neither. */
+/**
+ * A reviewer's launch: in the crew of the worker it reviews, out of the hiring limits, and staying when that worker is
+ * sent home before the verdict, so its review moves up to the author's lead. A resume or a fork is none of these.
+ */
 const launch = ({ kind, fields }: LaunchRequest): LaunchParts =>
-  kind === 'spawn' && typeof fields?.of === 'string' ? { reportsTo: fields.of, exempt: ['hiring'] } : {}
+  kind === 'spawn' && typeof fields?.of === 'string' ? { reportsTo: fields.of, stays: true, exempt: ['hiring'] } : {}
 
 /**
  * What a reviewer's spawn takes as given, named and validated as `tower/spawn` names and validates a hire's: the
@@ -213,12 +267,12 @@ const start: Start = (ctx) => {
     parse: { [REVIEWS]: (text: string): ReviewThread => parseThread(text) },
     folds: {
       card: (card: Card, { board, own, cards }: FoldCtx): Part => {
-        const of = ofCard(card)
+        const of = ofCard(card, own.facts)
         const floor = floorOf(board, card.project)!
         const files = filesOf(own.collections[REVIEWS] ?? [])
         let review
         if (of) {
-          const thread = card.worktree?.from ?? cards().find((c) => c.id === card.reportsTo && c.project === card.project)?.checkout
+          const thread = card.worktree?.from ?? workerNamed(cards().filter((c) => c.project === card.project && !c.continuedBy), of)?.checkout
           if (thread === undefined) return { lines: [missingAuthor(of)] }
           review = { of, thread }
         }
@@ -237,6 +291,7 @@ const start: Start = (ctx) => {
       },
     },
     launch,
+    board: (prev: Board, next: Board): TriggerCall[] => movedReviewers(prev, next).map(movedMail),
     verbs: {
       hire: async ({ project, of, by, tell, cwd, cut, prompt, ...launch }: Hire, { call, cards }: CallCtx) => {
         const refused = pinnedRefusal({ cwd, cut, prompt, x: launch.x })
@@ -251,7 +306,7 @@ const start: Start = (ctx) => {
         if (isApiError(hired)) return hired
         const { reply, author } = hired
         const reviewer = cards().find((c) => c.id === reply.id)!
-        return { ...reply, said: `${reviewer.callsign} reviews ${author.callsign}'s work in worktree ${reply.cut.name}, a fork of checkout ${author.checkout}. ${tell ? `It sends its notes to ${author.callsign} when done.` : 'Its notes wait on the thread for the user.'}` }
+        return { ...reply, said: `${reviewer.callsign} reviews ${author.callsign}'s work in worktree ${reply.cut.name}, a fork of checkout ${author.checkout}. ${tell ? `It mails its notes to ${author.callsign} when done.` : 'Its notes wait on the thread for the user.'}` }
       },
       append: (input: AppendInput) => {
         const appending = queue.then(() => append(input))
@@ -276,26 +331,38 @@ const start: Start = (ctx) => {
         }
         const noted = (await call('reviews/append', { project, checkout, author: card.callsign, re, anchors, body })) as Appended | ApiError
         if (isApiError(noted)) return noted
+        if (card.crew?.stays && ofCard(card) && checkout === defaultThread(card) && closesReview(body) && card.reportsTo) {
+          const settled = await call('tower/crew/move', { id: card.id, to: card.reportsTo, by: card.id })
+          if (isApiError(settled)) return { ...settled, message: `Noted as n${noted.n}, but your verdict didn't settle your crew edge: ${settled.message}` }
+        }
         return { ...noted, said: `Noted as n${noted.n} on the thread of checkout ${checkout}${re ? `, answering n${re}` : ''}: ${fileLine(project, noted.id)}` }
       },
-      send: async ({ to }: SendInput, { call, caller, cards }: CallCtx) => {
+      send: async ({ to, on, cc = [] }: SendInput, { call, caller, cards }: CallCtx) => {
         const sender = callerCard(caller)
-        if (!sender) return apiError('refused', 'A send names the worker that sends it: this call comes from no worker')
-        const target = workerOf(sender.project, to, cards())
+        if (!sender && caller.t !== 'user') return apiError('refused', 'A send is signed by the worker or the user that sends it: this call comes from neither')
+        const target = workerOf(sender?.project, to, cards())
         if (!target) return apiError('not_found', `No worker is called ${to.toUpperCase()}: \`tower agents --all\` lists who is on duty`)
         const floor = floorOf(ctx.board(), target.project)
         if (!floor?.x?.[CAP]) return apiError('refused', `reviews is off on ${target.project}`)
-        if (!can(target, 'submit')) return apiError('refused', `${target.callsign} isn't at its composer (${statusName(target)}): send once it is`)
         // Cross-floor lookup can return a core card without its folded review thread.
         const recipient = floor.cards.find((c) => c.id === target.id)
-        if (!recipient) return apiError('not_found', `${target.callsign} is off the board: resume it before sending notes`)
-        const checkout = defaultThread(recipient)
+        const checkout = on ?? (recipient ? defaultThread(recipient) : apiError('not_found', `${target.callsign} is off the board: name the thread with --on <checkout>`))
         if (isApiError(checkout)) return checkout
-        const { text, unseen, send } = await said(target.project, { checkout, reader: target.callsign, sender: sender.callsign, hirer: target.hiredBy?.callsign })
+        const { text, unseen, send } = await said(target.project, { checkout, reader: target.callsign, sender: sender?.callsign ?? THE_USER, hirer: target.hiredBy?.callsign })
         if (text === undefined) return apiError('not_found', `Checkout ${checkout} has no notes to send`)
-        const submitted = await call('tower/submit', { id: target.id, text: send!, by: sender.id })
-        if (isApiError(submitted)) return submitted
-        return { said: `Sent ${target.callsign} a pointer to ${unseen.length ? unseen.map((n) => `n${n}`).join(', ') : 'the thread'} on checkout ${checkout}.` }
+        const posted = (await call('messaging/post', {
+          home: workerKeyOf(target),
+          text: send!,
+          ...(cc.length && { to: cc.map((c) => `@${c}`) }),
+          x: { [CAP]: { checkout, notes: unseen } },
+        })) as Posted | ApiError
+        if (isApiError(posted)) return posted
+        const copied = posted.reached.filter((r) => r.w !== workerKeyOf(target)).map((r) => r.name)
+        return {
+          n: posted.n,
+          reached: posted.reached,
+          said: `Mailed ${target.callsign}${copied.length ? `, copying ${copied.join(', ')},` : ''} m${posted.n}, pointing to ${unseen.length ? unseen.map((n) => `n${n}`).join(', ') : 'the thread'} on checkout ${checkout}.${reachedLine(posted.reached)}`,
+        }
       },
       resolve: async ({ project, checkout: named, on, author: signed, notes: given, resolves, body }: ResolveInput, { call, caller }: CallCtx) => {
         const notes = given ?? resolves?.map(noteNumber)
