@@ -1,6 +1,6 @@
 ---
 {
-  "reviewed": "2026-12-26",
+  "reviewed": "2026-12-28",
   "type": "decision",
   "name": "Messages conversations and discussions",
   "summary": "The Messages client keeps navigation, drafts and pending echoes local while drawing conversations from the shared log.",
@@ -18,7 +18,9 @@
   `context.budget` turns red. The lamp update in [`mount`](ref:hub/extensions/comms/client/home.ts#mount) changes
   the ring's style in place so context readings leave the message list and its controls alone.
 - Messages suggests channels when the composer sees `#` at the start of a word. It orders channels by recent
-  message time and reads their latest messages when the channel picker opens after activity changes. A channel
+  message time and reads their latest messages when the channel picker opens after activity changes. The workers
+  after `@` and the channels after `#` come from the library's `offerMentions`, which every composer takes, the Brief's
+  and Quote's included ([[tower-elements]]). A channel
   mention in rendered prose links to the existing channel. Code and existing links keep their text, and channel
   mentions add nobody to the message's audience.
 - A message id in rendered prose (`m412`, [`messageReferences`](ref:hub/src/shared/references.ts#messageReferences))
@@ -26,23 +28,50 @@
   tinted. Messages batches unseen ids through `messaging/locations` (API 2.158), which reads thread roots and inbox
   peers from the index without opening each thread or building worker cards. The view ignores results after navigation.
   An id that is no message stays text, as do ids in code and existing links. The target is the place's third argument (`<home>/m<root>/m<n>`), so a link, a reload and Back keep it.
-- The Messages row in `document.head` reads the path or home of the displayed Markdown document when mounted
-  and counts threads at that home on mount and on new posts. Its button opens the discussion and shows
-  unsent notes beside the thread count, from Quote’s per-home counts in the viewer’s store. Messages lists those documents
+- The Messages row in `document.head` reads the path or home of the displayed Markdown document or html page when
+  mounted and counts the messages at that home, as the dialog's toggle does
+  ([`watchMessageCount`](ref:hub/extensions/comms/client/home.ts#watchMessageCount)), so the number is the same
+  wherever the document is open: it follows the log before its first read, and the button is drawn once that read
+  answers. Its button opens the discussion and shows unsent notes beside the count, from Quote’s
+  per-home counts in the viewer’s store; the dialog's toggle shows the same cue. Messages lists those documents
   and the ones the user wrote in, even without a follow or pending mail. Authorship comes from the user’s
   sent messages and live posts and replies. Every listed document contributes to unread counts in the
   column and on the rail, subject to the same mute and pending rules as other homes.
 - In Messages a passage in a details block with a plain summary and a single quote or code block starts
   folded. References in the summary stay plain. The comment stays outside the fold. Examples written
   in inline code remain literal and other raw HTML remains escaped.
+- Where Messages is narrower than 640px (its own width, a container query, so the phone and a narrow window alike) an
+  open thread takes the whole width: the place's head and list hide, and the thread's head leads with a back link
+  named after the place it returns to (the channel, Messages for you, the discussion), in place of its ✕ and of the
+  home link when that is the same place. Two columns of about 190px each could not be read on a phone. Keyed on
+  width, not on touch or on a region the renderer declares, so one render path serves every host. A read that
+  failed keeps the list, where its error is drawn. The discussion dialog's thread always takes its pane's whole width,
+  so it draws the same head at every width.
 - A document path in a history or thread opens a [discussion](ref:hub/extensions/comms/client/home.ts#discussion)
   over the current place. The path in a document thread's header opens the document with its top-level
   discussion. Switching threads within it keeps the document mounted, including an HTML page's sandboxed
   frame. The same Messages mount draws its home or thread, with its own cursor and composer.
+  The discussion starts hidden: a toggle at the end of the dialog's top bar shows and hides it, saying how many
+  messages it holds (every thread at a document's home, an attached image's one thread), and the viewer's last choice is
+  kept in `tower.store` beside the width. The document's own Discuss button, and Discuss in a section's menu, open it
+  shown without changing that choice: the document is already on screen where they are pressed, so the dialog
+  showing it again with its discussion hidden would ask a second press for what the first one asked. Inside the
+  dialog the document's own Discuss button draws nothing: the toggle is the same control. Where the dialog is narrower
+  than 640px (the phone) the discussion opens as a sheet over the document instead of beside it, the whole width where
+  less than a usable strip of the document would show beside it. There the dialog is the screen, with no margin around
+  it, and Open in the main pane is not drawn: the dialog already shows the document as large as it can be.
+  The top bar names where the document lives (its folder and copy, the full path as its tip): the dialog's title is
+  its name, and the document view's own name is not drawn inside the dialog, so the name shows once. Open in the main
+  pane closes the dialog and displays the document there; the ⋯ beside it is the document's subject menu (a browser
+  tab, its file in Finder and the editor, extensions' actions), drawn through the kit's `menuButton`.
   The dialog sizes the discussion with a split. Documents and attached images share its saved width in
   `tower.store`, separate from the message list width. Double-clicking the grip restores the default.
-  A nested link replaces the dialog contents, keeping the original opener. A heading puts its title into the home
-  composer. An attached image uses the same dialog with its thread and replies directly to the attaching message.
+  A nested link replaces the dialog contents, keeping the original opener. The document beside the discussion is
+  drawn by the view the renderer picks for its type, asked for as its `board.main` region, so it has what a worker's
+  tab has: contents, layout controls, section menus and passages. Discuss in a section's menu (the
+  [`discussSection`](ref:hub/extensions/comms/client/home.ts#discussSection) command on `section` and `subsection`)
+  puts the heading into the home composer of the dialog drawing that document, else opens the discussion from the
+  document's Discuss button; that button, drawn inside the dialog, goes on in it. An attached image uses the same dialog with its thread and replies directly to the attaching message.
 - Messages draws the head of the place being read (a channel, a document, the direct messages, Messages for you) as one
   row across the top, over the list and the open thread, so resizing the split between them never moves it; the
   thread keeps its own small head in its pane. A document's discussion is named as the tower names any document, by
@@ -56,6 +85,31 @@
   the Inbox keeps marks, and a document stays among Documents while followed. After each worker's name and time come
   the badges extensions give it, drawn as the page draws them, less those marked `usual` (the default role), so a
   coordinator or a reviewer stands out among plain workers without opening a card, whose hover card says them all.
+- Clear in the head of a channel, a document's discussion, a direct conversation or an open thread, drawn while
+  more than one message there waits on the user (one has its own Clear), acknowledges them all (`messaging/ack`) and then marks the place seen, so its
+  count leaves the column. A place's waiting messages are the user's pending ones placed there as the column places
+  them (`placesOf`); a thread's are those `replyOf` clears.
+- Each message drawn is a viewer subject, `message:<n>`, published on the page's bus while it is drawn and cleared
+  once it is not, and its hover actions end with the ⋯ of its subject menu where the renderer lends one
+  (`kit.menuButton`): Copy as Markdown first, the message as written, then what extensions offer on `message`
+  (narrate's Listen).
+- On touch (`hover: none`) a message's hover actions are never drawn: each message has one ⋯ of its own at its top
+  right, opening a `<tower-menu>` (a sheet on a small screen) with the toolbar's buttons, pressed for it, its id to
+  copy, then the lines of its subject menu (`subjectMenu` on `message:<n>`: Copy as Markdown, extensions' actions),
+  run by Messages itself, so a renderer that lends no subject menu (the phone) offers them too. Its reaction picker
+  opens at the ⋯. A toolbar that waits for a hover made iOS spend the first tap on a link in the row showing it. A
+  thread opened on touch leaves its box unfocused, so the keyboard doesn't rise over the thread being read.
+- Each message in an open thread has Reply among its hover actions, where a channel's messages have it, so the two
+  read alike. It starts the thread's box with "About m<n>" on a line of its own (in place of one an earlier Reply put
+  there) and focuses it at its end, so which message a reply is about is said in its words, the shape a note on a
+  passage of a message starts with. The reply sent with that line answers m<n> as its `re`
+  ([`aboutIn`](ref:hub/extensions/comms/client/model.ts#aboutIn)), so the message's author hears back whether or not
+  they follow the thread; the line removed, or naming the user's own message, it answers what any reply in the thread does. A note on a passage answers
+  the message quoted the same way. Messaging gains nothing.
+- Words picked inside one message, in a list or a thread, are a passage of its `message:<n>` subject, with the same
+  `passage.acts` toolbar as a document's ([[passage-picks]]); a pick across two messages opens none. Quote's Note on
+  one replies in the message's thread, quoting the passage, so what can be done on a document's words can be done on
+  a message's.
 - Pressing a message id in Messages copies the bare id (such as `m789`) for use with `tower m read`
   and briefly shows the result beside it. The worker card’s callsign button uses the same
   [`copyWithStatus`](ref:hub/src/shared/clipboard.ts#copyWithStatus) helper.

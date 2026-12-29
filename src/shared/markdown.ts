@@ -53,11 +53,12 @@ const imageHtml = ({ href, title, text }: Tokens.Image) => `<img src="${esc(href
 const fenceHtml = ({ text, lang }: Tokens.Code) =>
   `<figure class="code"><button type="button" data-copy-code aria-label="copy the code">copy</button><pre><code>${highlightLines(text.split('\n'), fenceLang(lang)).join('\n')}</code></pre></figure>\n`
 
-const tables = new Renderer()
+/** Marked's own drawing, for what a renderer here wraps. */
+const plainly = new Renderer()
 
 /** A table in a box of its own that scrolls sideways when the table is wider than the text, the table itself left a table. */
 function tableHtml(this: Renderer, token: Tokens.Table) {
-  return `<div class="table-scroll">${tables.table.call(this, token)}</div>\n`
+  return `<div class="table-scroll">${plainly.table.call(this, token)}</div>\n`
 }
 
 const wordsOptions: MarkedExtension = {
@@ -65,6 +66,10 @@ const wordsOptions: MarkedExtension = {
   renderer: {
     table: tableHtml,
     html: ({ text, block }) => (block ? `<p>${esc(text.trim())}</p>\n` : esc(text)),
+    // After a raw `<code>`, `<kbd>`, `<pre>` or `<script>`, marked calls every text that follows escaped and would write it as it is.
+    text(token) {
+      return plainly.text.call(this, 'escaped' in token ? { ...token, escaped: false } : token)
+    },
     code: fenceHtml,
     link(token) {
       return linkHtml(token, this.parser.parseInline(token.tokens), AWAY)
@@ -269,13 +274,22 @@ export function readmeRefs(text: string): { images: string[]; links: string[] } 
  * code and links and naming a callsign, `user` or a worker key, which messaging reads as an address. `mention` gets the word named
  * (`HERMES-43` for `@HERMES-43`) and the mention as written (`raw`), and the html it returns is put in as it is. @since 2.117
  */
-export const markdownMentions = (text: string, mention: (word: string, raw: string) => string): string => {
+export const markdownMentions = (text: string, mention: (word: string, raw: string) => string): string => messages.parser(mentionTokens(text, mention))
+
+/** A message's words lexed, each mention's html as `mention` draws it set on its token. */
+const mentionTokens = (text: string, mention: (word: string, raw: string) => string): TokensList => {
   const tokens = messages.lexer(text)
   messages.walkTokens(tokens, (token) => {
     if (token.type === 'mention') (token as DrawnMention).html = mention((token as MentionToken).word, token.raw)
   })
-  return messages.parser(tokens)
+  return tokens
 }
+
+/**
+ * A message's words as `markdownMentions` draws them, each top-level block after a mark naming the source lines it
+ * was written on, as `markdownLined` marks them. @since 2.190
+ */
+export const markdownMentionsLined = (text: string, mention: (word: string, raw: string) => string): string => linedHtml(messages, mentionTokens(text, mention))
 
 /** How many texts' markdown a page keeps drawn: a brief at work is drawn on every event, its words mostly the same. */
 const MARKDOWN_KEPT = 500
@@ -284,6 +298,17 @@ const markdowns = new Map<string, string>()
 /** A text as `markdownHtml` draws it, a pure function of the text, kept for the texts this page drew most lately. @since 2.22 */
 export function markdownKept(text: string) {
   return keepNewest(markdowns, text, markdowns.get(text) ?? markdownHtml(text), MARKDOWN_KEPT)
+}
+
+const lineds = new Map<string, string>()
+
+/**
+ * A text as `markdownKept` draws it, each top-level block after a mark naming the source lines it was written on, so
+ * the lines of what is picked in it can be read back (`sourceLinesIn`, `/lib/view.js`). What a mark is otherwise is
+ * unspecified and may change in any version. Kept as `markdownKept` keeps its texts. @since 2.190
+ */
+export function markdownLined(text: string) {
+  return keepNewest(lineds, text, lineds.get(text) ?? linedHtml(words, words.lexer(text)), MARKDOWN_KEPT)
 }
 
 /**
@@ -469,6 +494,12 @@ const linesOf = (lexed: TokensList): Map<Token, SourceLines> => {
 
 /** Tokens that draw nothing: no mark goes before them. */
 const UNDRAWN = new Set(['space', 'def'])
+
+/** `tokens`, lexed by `m`, drawn a top-level block at a time, each after the mark naming its source lines (`sourceMark`). */
+const linedHtml = (m: Marked, tokens: TokensList): string => {
+  const lines = linesOf(tokens)
+  return tokens.map((t) => (UNDRAWN.has(t.type) ? '' : sourceMark(lines.get(t)!)) + m.parser(Object.assign([t], { links: tokens.links }))).join('')
+}
 
 /**
  * Each section of a markdown file served at `url` as html for a frame without scripts, as `documentHtml` draws the

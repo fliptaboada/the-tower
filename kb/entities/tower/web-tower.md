@@ -1,6 +1,6 @@
 ---
 {
-  "reviewed": "2026-12-26",
+  "reviewed": "2026-12-29",
   "type": "container",
   "name": "Tower page",
   "summary": "The tower page, the renderer / opens by default: projects as floors, sessions as terminals, shells docked as tabs, and each project's shelf.",
@@ -51,7 +51,8 @@
 Built to learn from and throw away ([[renderer-is-disposable]]): it draws the board the [[tower-server]] serves and
 drives the system through `/tower.js`; no capability lives in it. It is `index.html` and the modules beside it, served as
 written and checked by `npm run typecheck` through JSDoc ([`tsconfig.page.json`](ref:hub/tsconfig.page.json)); CI
-boots it in headless Chrome over a tower alone ([`page-boot.ts`](ref:hub/scripts/page-boot.ts)). It targets current WebKit
+boots it in headless Chrome over a tower alone ([`page-boot.ts`](ref:hub/scripts/page-boot.ts)), within a budget of
+requests and modules ([[count-budgets]]). It targets current WebKit
 (Safari 26 and later, which Tower.app's web view is) and Chrome, so its CSS may use what both have shipped, such as anchor
 positioning, with no fallback for older engines.
 
@@ -225,6 +226,14 @@ collection's items have no Delete…, since the tower refuses both deletes. The 
 collection's tray button is its collection's area the same way (`tray:collection:<p>/<id>`), with no ⋯ either: its menu has
 every item (`tower/collection`), its folder in Finder and the editor once it holds an item of its own
 ([`keptFolder`](ref:hub/src/shared/items.ts#keptFolder): the first write makes it), and extensions' actions on the collection. A
+document (`doc:` by its home, `doc-copy:` in a worktree) has a menu too: the document in a browser tab (markdown in
+`/r/doc/`, anything else at its read), its file in Finder and the editor where the board holds its floor's dir, and
+extensions' actions. A document drawn alone, in the main pane, has a head with its name and that ⋯
+([`docHeadHtml`](ref:hub/src/shared/view-item.ts#docHeadHtml)), drawn through the kit's `menuButton`, which the page
+lends as `subjectButtonHtml`; Messages' dialog hides that head, since its own bar draws the same ⋯ ([[comms-view]]). A
+message (`message:<n>`) has a menu too, though the board never holds one: Messages publishes each message it draws on
+the page's bus ([`messageSubject`](ref:hub/src/shared/subjects.ts#messageSubject)), the menu reads it from there
+(`MenuContext.held`), and offers its markdown as written onto the clipboard, then extensions' actions on it. A
 menu's line ids are each its own, and `subjectMenu` throws on two alike. Their ids follow the id rule: `sign:floor:<p>`,
 `row:card:<id>`, `<scope>/tab:shown:<card>/<at>`, each ⋯ its place's `/menu`. The open shown tab draws, before its ⋯, what
 its layout pins in `shown.tab` of its menu, an extension's command or one of the menu's own lines run as the menu

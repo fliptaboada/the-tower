@@ -43,7 +43,8 @@
  * zoomed in and out at the pointer by a plain wheel, turned by `r` and back by Shift+R, zoomed in by its slider's large step
  * and its arrow, out by `-`, its bar's buttons pressed, its bar still driving it once
  * taken out of the page and put back and its slider's range following the frame as it grows, and in Chrome its bar walked by Tab and the
- * toolbar's arrows; each checked as it happens by the scene's own steps
+ * toolbar's arrows; a phone-width page that follows the viewport, its root holding the viewport's measures and its
+ * whole-screen dialog filling them, nothing left once stopped; each checked as it happens by the scene's own steps
  * (`playground.act`); a check failing fails the run.
  * Run it on every bump of the UI SDK, in both engines:
  *
@@ -74,7 +75,8 @@ import { POINTS as FOLD_POINTS } from '../renderers/playground/scenes/collapsibl
 import { POINTS as CHOICE_POINTS } from '../renderers/playground/scenes/choice.js'
 import { POINTS as LISTBOX_POINTS } from '../renderers/playground/scenes/listbox.js'
 import { POINTS as ZOOM_POINTS } from '../renderers/playground/scenes/zoom.js'
-import { freePort, sleep, withPage } from './drive.ts'
+import { withPage } from './drive.ts'
+import { freePort, sleep } from '../src/headless.ts'
 
 const ENGINES = ['chrome', 'webkit'] as const
 type Engine = (typeof ENGINES)[number]
@@ -1003,7 +1005,8 @@ const DOCUMENT = (shots: (name: string) => Step[]): Step[] => {
 /**
  * `<tower-trigger-menu>`: `@` typed at a word's start opens the list above the caret, a letter narrows it, ↓ moves the
  * highlight and Enter chooses without the form hearing it; Enter again sends; Escape closes a list and keeps the text;
- * an `@` inside a word opens nothing, and Enter sends a message ending in an `@word` no item matches.
+ * an `@` inside a word opens nothing, and Enter sends a message ending in an `@word` no item matches; a keyword finds
+ * its item, listed after the items whose label matches and leading its hint, so Enter takes the label's match.
  */
 const TRIGGER_MENU = (shots: (name: string) => Step[]): Step[] => {
   const t = (step: string, ...args: unknown[]) => act('trigger-menu', step, ...args)
@@ -1021,10 +1024,10 @@ const TRIGGER_MENU = (shots: (name: string) => Step[]): Step[] => {
     t('listing', ['HERMES-43', 'HOLMES-42', 'ODIN-07'], 'HERMES-43'),
     { key: 'o' },
     { wait: 300 },
-    t('listing', ['HOLMES-42', 'ODIN-07'], 'HOLMES-42'),
+    t('listing', ['HOLMES-42', 'ODIN-07', 'HERMES-43'], 'HOLMES-42'),
     { key: 'ArrowDown' },
     { wait: 200 },
-    t('listing', ['HOLMES-42', 'ODIN-07'], 'ODIN-07'),
+    t('listing', ['HOLMES-42', 'ODIN-07', 'HERMES-43'], 'ODIN-07'),
     ...shots('trigger-menu'),
     { key: 'Enter' },
     { wait: 300 },
@@ -1056,6 +1059,26 @@ const TRIGGER_MENU = (shots: (name: string) => Step[]): Step[] => {
     { key: 'Tab' },
     { wait: 300 },
     t('closed', 'See #review ', ['Ask @ODIN-07 ', 'hi @ mail a@', 'bump to @node-24']),
+    t('insert', 'and @rev'),
+    { wait: 300 },
+    t('listing', ['HERMES-43', 'HOLMES-42'], 'HERMES-43'),
+    t('hinted', 'HOLMES-42', 'reviewer · the-tower'),
+    { key: 'Backspace' },
+    { key: 'Backspace' },
+    { key: 'Backspace' },
+    { key: 'h' },
+    { wait: 300 },
+    t('hinted', 'HOLMES-42', 'the-tower'),
+    { key: 'Escape' },
+    { wait: 300 },
+    t('closed', 'See #review and @h', ['Ask @ODIN-07 ', 'hi @ mail a@', 'bump to @node-24']),
+    t('insert', ' @odin'),
+    { wait: 300 },
+    t('listing', ['ODIN-07', 'HERMES-43'], 'ODIN-07'),
+    t('hinted', 'HERMES-43', 'reviews ODIN-07 · the-tower'),
+    { key: 'Enter' },
+    { wait: 300 },
+    t('closed', 'See #review and @h @ODIN-07 ', ['Ask @ODIN-07 ', 'hi @ mail a@', 'bump to @node-24']),
   ]
 }
 
@@ -1186,7 +1209,13 @@ const PICKER = (): Step[] => [
   act('picker', 'check'),
 ]
 
-const RUNS = { picker: PICKER, composer: COMPOSER, combobox: COMBOBOX, 'trigger-menu': TRIGGER_MENU, menu: MENU, split: SPLIT, 'escape-out': ESCAPE_OUT, 'menu-in-dialog': MENU_IN_DIALOG, popover: POPOVER, 'worker-card': WORKER_CARD, toolbar: TOOLBAR, collapsible: COLLAPSIBLE, toasts: TOASTS, choice: CHOICE, listbox: LISTBOX, tabs: TABS, 'markdown-editor': MARKDOWN_EDITOR, settings: SETTINGS, document: DOCUMENT, defined: DEFINED, brief: BRIEF, 'brief-messages': BRIEF_MESSAGES, zoom: ZOOM }
+/** `followViewport`: the root holds the viewport's measures, the whole-screen dialog fills it, and stopping clears them. */
+const VIEWPORT = (shots: (name: string) => Step[]): Step[] => {
+  const v = (step: string, ...args: unknown[]) => act('viewport', step, ...args)
+  return [READY, v('follows'), v('fills'), ...shots('viewport'), v('stop'), v('follows'), v('fills'), v('errors')]
+}
+
+const RUNS = { viewport: VIEWPORT, picker: PICKER, composer: COMPOSER, combobox: COMBOBOX, 'trigger-menu': TRIGGER_MENU, menu: MENU, split: SPLIT, 'escape-out': ESCAPE_OUT, 'menu-in-dialog': MENU_IN_DIALOG, popover: POPOVER, 'worker-card': WORKER_CARD, toolbar: TOOLBAR, collapsible: COLLAPSIBLE, toasts: TOASTS, choice: CHOICE, listbox: LISTBOX, tabs: TABS, 'markdown-editor': MARKDOWN_EDITOR, settings: SETTINGS, document: DOCUMENT, defined: DEFINED, brief: BRIEF, 'brief-messages': BRIEF_MESSAGES, zoom: ZOOM }
 
 /** Serves the playground, the design and every module it reaches. */
 async function serve() {

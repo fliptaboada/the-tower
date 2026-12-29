@@ -64,7 +64,7 @@ type Facts = {
   hostStopped?: boolean
   /** Stranded mid-turn. */
   cutOff?: boolean
-  leftovers?: Omit<Card['resources'][number], 'verbs' | 'calls' | 'actions'>[]
+  leftovers?: Omit<Card['resources'][number], 'id' | 'verbs' | 'calls' | 'actions'>[]
   /** What it showed you, `ago` minutes since. */
   shown?: (Omit<Card['shown'][number], 'at' | 'session'> & { ago: number })[]
   /** The worktree it works in, by name; the main checkout without one. */
@@ -127,7 +127,7 @@ function card(project: string, n: number, f: Facts, now: number, floor: Facts[])
     resumes: f.resumes === undefined ? undefined : linkOf(f.resumes), resumedBy,
     ...conversationOffers(id, `${id}-conversation`, life.live, !life.unresumable, resumedBy),
   }]
-  const resources = (f.leftovers ?? []).map((r) => ({ ...r, ...resourceOffers(id, r.pid) }))
+  const resources = (f.leftovers ?? []).map((r) => ({ ...r, id: String(r.pid), ...resourceOffers(id, r.pid) }))
   return {
     id, callsign: callsign(id), runtime: 'claude', project, cwd: f.worktree ? `/work/${project}/.worktrees/${f.worktree}` : `/work/${project}`, checkout: checkoutOf(f),
     checkoutState: { is: 'live' },
@@ -140,7 +140,7 @@ function card(project: string, n: number, f: Facts, now: number, floor: Facts[])
     ...life, hiredBy, enteredAt, startedAt,
     context: f.context, costUsd: f.costUsd, tool: f.tool, says: f.says ?? [], subagents: f.subagents ?? 0, subagentRuns: runsOf(id, startedAt, f), turns: f.turns ?? 0, lineage: lineageOf(id, startedAt, f.sessions ?? 1), model: f.model, effort: undefined, runtimeUntested: false,
     resources, shown: (f.shown ?? []).map(({ ago, ...s }) => ({ ...s, at: now - ago * MIN, session: id })), conversations,
-    ...cardOffers(id, life.status, true, !life.unresumable, conversations, resources.length, awaitsResume(life), life.cutOff),
+    ...cardOffers(id, life.status, true, true, !life.unresumable, conversations, resources.length, awaitsResume(life), life.cutOff),
   }
 }
 
@@ -243,7 +243,7 @@ const worktreesOf = (f: FloorFacts): Floor['worktrees'] =>
     if (w.landed === undefined || w.worktree === undefined) return []
     const path = `/work/${f.id}/.worktrees/${w.worktree}`
     const repo = { dir: `/work/${f.id}`, path, branch: `tower/${w.worktree}`, present: true, dirty: 0, unpushed: w.landed ? 0 : 2, absorbed: w.landed, risk: [], atRisk: false }
-    return [{ name: w.worktree, repos: [repo], sessions: [idOf(f.id, n)], state: 'live' as const, ...worktreeOffers(f.id, w.worktree, 'live', true, [repo], true) }]
+    return [{ name: w.worktree, id: w.worktree, repos: [repo], sessions: [idOf(f.id, n)], state: 'live' as const, ...worktreeOffers(f.id, w.worktree, 'live', true, [repo], true) }]
   })
 
 /** A floor's Tidy: what the bridge would prune from its cards and worktrees; fixture floors keep no branches and no old logs. */
@@ -306,7 +306,7 @@ function boardOf(floors: FloorFacts[], now: number, extra: Partial<Pick<CommandL
     today: extra.today ?? { since: now - 15 * 60 * MIN, spend: 0, agentHours: 0, waits: { n: 0, p50: 0 } },
     hostUp: true,
     hostOutdated: false,
-    runtimes: { claude: { label: CLAUDE_LABEL, defaults: {}, untested: [], tested: CLAUDE_TESTED, statuses: ['booting', 'blocked', 'idle', 'working', 'needs_input', 'watching', 'done', 'failed', 'exited', 'lost'], models: CLAUDE_MODELS.map((id) => ({ id, efforts: CLAUDE_EFFORTS })), absent: [] } },
+    runtimes: { claude: { label: CLAUDE_LABEL, defaults: {}, untested: [], tested: CLAUDE_TESTED, statuses: ['booting', 'blocked', 'idle', 'working', 'needs_input', 'watching', 'done', 'failed', 'exited', 'lost'], models: CLAUDE_MODELS.map((id) => ({ id, efforts: CLAUDE_EFFORTS })), absent: [], capabilities: { midTurn: 'queue' } } },
     shells: extra.shells ?? [],
     termsUp: true,
     jobs: [],

@@ -28,6 +28,7 @@ import { BUNDLED, type Adds } from '../src/shared/extensions.ts'
 import type { BoardMsg, ChangeMsg, Reads, ScreenMsg } from '../src/shared/shelf-page.ts'
 import { changedBoard } from '../src/shared/board-patch.ts'
 import type { Card } from '../src/bridge/board.ts'
+import { messageData } from '../src/sse.ts'
 import { CORE_VIEWS_DIR, sourceUrl, libraryUrls, SERVER_ONLY } from '../src/tower/served.ts'
 import type { Library } from './library.ts'
 import { bundledClient } from '../src/extensions.ts'
@@ -470,8 +471,10 @@ test('server: /board/changes sends the whole board, then a change that turns it 
     res.setEncoding('utf8').on('data', (chunk) => {
       text += chunk
       for (let end = text.indexOf('\n\n'); end >= 0; end = text.indexOf('\n\n')) {
-        events.push(JSON.parse(text.slice(0, end).replace(/^data: /, '')))
+        const data = messageData(text.slice(0, end))
         text = text.slice(end + 2)
+        if (data === undefined) continue
+        events.push(JSON.parse(data))
         heard()
       }
     })
@@ -680,13 +683,13 @@ test('server: the modules served before the library are gone', async () => {
   assert.equal((await get('/cards.js')).status, 404)
 })
 
-test('server: a sandboxed html file read by a script is the file as written; loaded any other way, its frame keys follow it', async () => {
+test('server: a sandboxed html file read by a script is the file as written; loaded any other way, its frame scripts come first after its doctype, before any policy it declares', async () => {
   const page = '/shelf/lab/0/report/index.html'
   const read = await request(page, { headers: { 'sec-fetch-dest': 'empty' } })
   assert.equal(read.body, '<!doctype html><title>report</title>')
   for (const dest of ['iframe', 'document', undefined]) {
     const loaded = await request(page, { headers: dest ? { 'sec-fetch-dest': dest } : {} })
-    assert.ok(loaded.body.endsWith('<script src="/frame-keys.js"></script>\n'), `${dest}: ${loaded.body}`)
+    assert.equal(loaded.body, '<!doctype html><script src="/frame-picks.js"></script><script src="/frame-keys.js"></script><title>report</title>', String(dest))
   }
 })
 
@@ -1252,7 +1255,7 @@ test("server: an extension's read that serves a file serves the path its handler
   const page = await get('/pulse/page/lab/beat.html')
   assert.equal(page.status, 200, page.body)
   assert.deepEqual([page.headers['content-type'], String(page.headers['content-security-policy']).startsWith('sandbox')], ['text/html; charset=utf-8', true])
-  assert.ok(page.body.startsWith('<!doctype html>\n<p>beat</p>') && page.body.includes('/frame-keys.js'), 'an html page carries the frame keys, after its doctype')
+  assert.ok(page.body.startsWith('<!doctype html><script src="/frame-picks.js"></script><script src="/frame-keys.js"></script>\n<p>beat</p>'), 'an html page carries the frame scripts, after its doctype')
   assert.match(String(page.headers['content-security-policy']), /\ballow-scripts\b/, 'a page runs its scripts at an origin of its own')
   const svg = await get('/pulse/page/lab/beat.svg')
   assert.deepEqual([svg.status, svg.headers['content-type'], svg.headers['content-security-policy']], [200, 'image/svg+xml', 'sandbox'], 'anything else runs no script, opened in a tab of its own')
@@ -1693,8 +1696,10 @@ const boardAfter = (act: () => Promise<unknown>, holds: (board: Board) => boolea
       res.setEncoding('utf8').on('data', (chunk) => {
         text += chunk
         for (let end = text.indexOf('\n\n'); end >= 0; end = text.indexOf('\n\n')) {
-          const event = JSON.parse(text.slice(0, end).replace(/^data: /, '')) as BoardMsg
+          const data = messageData(text.slice(0, end))
           text = text.slice(end + 2)
+          if (data === undefined) continue
+          const event = JSON.parse(data) as BoardMsg
           if (!acted) actWhenQuiet()
           else if ('board' in event && holds(event.board)) done()
         }
@@ -2269,16 +2274,17 @@ test("server: each viewer's selected worker is on the board while its board stre
   await boardWhere((b) => b.viewers.active === undefined && b.viewers.selected === undefined)
 })
 
-test('server: a prompt is refused where it would answer a question, and at-prompt refuses a busy worker or a composer that may hold text and is not on its screen, before typing anything', async () => {
+test('server: a prompt is refused where it would answer a question, and at-prompt refuses a busy worker or a composer that may hold text and is not on its screen, before typing anything; a follow-up refuses the same, while it works too; an interrupt is refused where no turn runs or it would answer a question', async () => {
   const log = (id: string, events: unknown[]) => {
     const header = { id, project: 'bare', cwd: BARE, argv: ['claude'], startedAt: Date.now() - 60_000, cols: 80, rows: 24 }
     writeFileSync(path.join(ROOT, 'sessions', `${id}.jsonl`), [header, ...events].map((line) => JSON.stringify(line)).join('\n') + '\n')
   }
   const started = [0.1, 'h', { hook_event_name: 'SessionStart', source: 'startup', session_id: 'c-prompt' }]
-  const sessions = { asking: '20261004-212000-a5c1', holding: '20261004-212100-b0d2', working: '20261004-212200-c3e4' }
+  const sessions = { asking: '20261004-212000-a5c1', holding: '20261004-212100-b0d2', working: '20261004-212200-c3e4', workingHolding: '20261004-212450-e7a8' }
   log(sessions.asking, [started, [0.2, 'h', { hook_event_name: 'UserPromptSubmit', session_id: 'c-prompt', prompt: 'Write it.' }], [0.3, 'h', { hook_event_name: 'PermissionRequest' }]])
   log(sessions.holding, [started, [0.2, 'i', 'half typed']])
   log(sessions.working, [started, [0.2, 'h', { hook_event_name: 'UserPromptSubmit', session_id: 'c-prompt', prompt: 'Write it.' }]])
+  log(sessions.workingHolding, [started, [0.2, 'h', { hook_event_name: 'UserPromptSubmit', session_id: 'c-prompt', prompt: 'Write it.' }], [0.3, 'i', 'half typed']])
   await boardWhere((b) => Object.values(sessions).every((id) => floorOf(b, 'bare').cards.some((c) => c.id === id)))
   const refusal = async (verb: string, id: string) => {
     const reply = await post(verb, { id, text: 'hello' })
@@ -2290,6 +2296,11 @@ test('server: a prompt is refused where it would answer a question, and at-promp
   assert.equal(await refusal('submit/at-prompt', sessions.working), 'not_at_prompt')
   assert.equal(await refusal('submit/at-prompt', sessions.holding), 'composer_unseen')
   assert.equal(errorCode(await post('submit/at-prompt', { id: sessions.holding, text: '' })), 'invalid')
+  assert.equal(await refusal('submit/follow-up', sessions.asking), 'not_at_prompt')
+  assert.equal(await refusal('submit/follow-up', sessions.holding), 'composer_unseen')
+  assert.equal(await refusal('submit/follow-up', sessions.workingHolding), 'composer_unseen')
+  assert.equal(await refusal('interrupt', sessions.asking), 'not_working')
+  assert.equal(await refusal('interrupt', sessions.holding), 'not_working')
 })
 
 test('server: a composer the log reads as holding text is read off the screen: drawn empty, the prompt is sent; clear-and-send deletes held text without Ctrl+C, and types nothing once the worker is busy', async () => {
@@ -2606,4 +2617,18 @@ test('server: a resume of a lineage a launch contributor restricted is refused w
   const resumed = await post('resume', { id, conversation: 'c-guarded' })
   assert.equal(errorCode(resumed), 'refused', resumed.body)
   assert.match(JSON.parse(resumed.body).message, /^\S+ was started restricted by tally, so its resume must be restricted too: tally's launch contributor failed or gave no restriction\. Bring it back \(`tower extensions` says what is wrong\), or start a new session$/)
+})
+
+test("server: review mail copies the recipient's hirer only when it carries the sender's own verdict", async () => {
+  const board = await boardWhere(() => true)
+  const card = board.floors.flatMap((f) => f.cards).find((c) => c.hiredBy?.session === DESK_SESSIONS.lark && reviewerOf(c) === AUTHOR)!
+  const asAuthor = callerHeaders(DESK_SESSIONS.author)
+  const mailed = async (body: string) => {
+    assert.equal((await post('reviews/note', { project: 'desk', body }, asAuthor)).status, 200)
+    const sent = await post('reviews/send', { to: card.callsign }, asAuthor)
+    assert.equal(sent.status, 200, sent.body)
+    return (JSON.parse(sent.body) as { reached: { name: string }[] }).reached.map((r) => r.name)
+  }
+  assert.deepEqual(await mailed('Answered.'), [card.callsign], 'notes without the sender\'s verdict reach the recipient alone')
+  assert.deepEqual((await mailed(`**ship** ${'a'.repeat(40)}`)).sort(), [card.callsign, deskCallsign(DESK_SESSIONS.lark)].sort(), 'a send carrying its verdict copies the recipient\'s hirer')
 })

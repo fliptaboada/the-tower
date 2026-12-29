@@ -17,9 +17,9 @@ import { killedByHost, killedOutside, type CrewEdge, type Exemption, type RateLi
 import type { Peer, Resource } from './resources.ts'
 import { bucketStart, keptToday, nextBucket, type Today } from './stats.ts'
 import { isOutcome, withLiveness, type Ask, type Status } from './status.ts'
-import type { AskKind } from './events.ts'
+import type { AskKind, MidTurn } from './events.ts'
 import { boardAskOf, withFilesIn, type BoardAskCall } from './asks.ts'
-import { askCallOf, composerOf, toolFormatOf } from './normalize.ts'
+import { askCallOf, composerOf, midTurnOf, runtimeMidTurn, toolFormatOf } from './normalize.ts'
 import { awaitsResume, lifeOf, type Attention } from './life.ts'
 import type { BlockedKind } from './blocked.ts'
 import { prunable, type Prune } from './prunable.ts'
@@ -88,7 +88,15 @@ const excerpt = (text: string | undefined) => (text && text.length > EXCERPT_CHA
 export type CardConversation = Pick<Thread, 'id' | 'prompt' | 'answer' | 'resumes' | 'resumedBy'> & { promptBy?: string; startedAt: number; actions: ConversationAction[] }
 
 /** A process a session left running: `orphan` when re-parented out of the host's tree. */
-export type CardResource = { pid: number; command: string; ports: number[]; orphan: boolean; actions: ResourceAction[] }
+export type CardResource = {
+  pid: number
+  /** Its `pid` as a string, by which a card's resources are diffed one by one in the board's changes. @since 2.%NEXT:tower% */
+  id: string
+  command: string
+  ports: number[]
+  orphan: boolean
+  actions: ResourceAction[]
+}
 
 /** A thing a worker showed, with when (`at`, epoch ms) and the session that showed it. */
 export type CardShown = Omit<Shown, 'at'> & { at: number; session: string }
@@ -195,6 +203,13 @@ export type Card = {
    * it runs is the host's word, so it can still be driven and killed, or resumed once it no longer runs.
    */
   broken?: { message: string; code: string; at: number }
+  /**
+   * The prompts its runtime holds in its own queue while it runs, typed while its turn ran and not yet taken into it,
+   * oldest first: when each was submitted (epoch ms), its text, cut to an excerpt, and `by` who sent it, the user or a
+   * worker typing through the tower. Derived from the log; Claude Code's are inferred taken at the turn's next tool
+   * result or turn start, as it logs no delivery. Absent when none waits. @since 2.%NEXT:tower%
+   */
+  queued?: { at: number; text: string; by: 'user' | 'worker' }[]
   startedAt: number
   context?: number
   costUsd?: number
@@ -328,6 +343,12 @@ export type BoardRuntime = {
   models: ModelChoice[]
   /** What the tower can't offer for its workers, so a renderer draws nothing rather than a blank. @since 2.3 */
   absent: RuntimeFeature[]
+  /**
+   * What its workers can do, each named only once a verb or a renderer branches on it. `midTurn`: what it does with a
+   * prompt typed while a turn runs, `queue` (it waits for the turn's next step, `card.queued` listing it), `steer` (it
+   * enters the running turn at once) or `none` (the composer takes none until the turn ends). @since 2.%NEXT:tower%
+   */
+  capabilities: { midTurn: MidTurn }
   /**
    * The config no longer runs it, and it is listed for the cards that ran it: drawn for them, never offered to start a
    * worker. @since 2.188
@@ -630,6 +651,9 @@ const cardWorktree = (project: Project | undefined, cwd: string, reads: RepoRead
   return name === undefined ? undefined : { name, branch: tree?.branch, from: tree?.from, gone: checkoutGone(project!, cwd, projectRead) }
 }
 
+/** What a runtime does with a prompt typed while its turn runs, when its card offers `follow-up` then. */
+const TAKES_MID_TURN: ReadonlySet<MidTurn | undefined> = new Set(['queue', 'steer'])
+
 const EVERY_STATUS: Status[] = ['booting', 'blocked', 'idle', 'working', 'needs_input', 'watching', 'done', 'failed', 'exited', 'lost']
 
 /**
@@ -668,6 +692,7 @@ const untested = (runtime: string, release: string | undefined): boolean =>
 
 /** What the board says of `runtime` from what the tower declares and its sessions showed, whether the config runs it or not. */
 const runtimeOfSessions = (runtime: Runtime, sessions: Session[], cards: Card[]): BoardRuntime => ({
+  capabilities: { midTurn: runtimeMidTurn(runtime) },
   ...DECLARED[runtime],
   models: DECLARED[runtime].models ?? reportedModels(sessions, runtime),
   defaults: runtimeDefaults(sessions, runtime),
@@ -754,7 +779,7 @@ const card = (
   }))
   const shown = shownBy(worker)
   const continuedBy = successorOf(session)?.header.id
-  const resources = resourcesOf(header.id).map(({ pid, command, ports, orphan }) => ({ pid, command, ports, orphan, ...resourceOffers(header.id, pid) }))
+  const resources = resourcesOf(header.id).map(({ pid, command, ports, orphan }) => ({ pid, id: String(pid), command, ports, orphan, ...resourceOffers(header.id, pid) }))
   return {
     id: header.id,
     callsign,
@@ -779,6 +804,7 @@ const card = (
     startedAt: header.startedAt,
     context: facts.context,
     costUsd: facts.costUsd,
+    ...(life.live && facts.queued.length && { queued: facts.queued.map(({ at, text, origin }) => ({ at, text: excerpt(text)!, by: origin === 'composer' ? ('user' as const) : ('worker' as const) })) }),
     tool: askedLabel(session) ?? facts.tool,
     ...(life.status === 'needs_input' && asksOfCard(session)),
     says: facts.says,
@@ -794,7 +820,7 @@ const card = (
     shown,
     conversations,
     continuedBy: continuedBy === undefined ? undefined : { id: continuedBy, callsign },
-    ...cardOffers(header.id, life.status, composerOf(header) !== undefined, !life.unresumable, conversations, resources.length, awaitsResume(life), life.cutOff),
+    ...cardOffers(header.id, life.status, composerOf(header) !== undefined, TAKES_MID_TURN.has(midTurnOf(header)), !life.unresumable, conversations, resources.length, awaitsResume(life), life.cutOff),
   }
 }
 

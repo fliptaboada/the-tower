@@ -1,6 +1,6 @@
 ---
 {
-  "reviewed": "2026-12-28",
+  "reviewed": "2026-12-29",
   "type": "container",
   "name": "Tower 3D",
   "summary": "A first-person renderer over the renderer API: walk a tower with a floor per project, and sit at a worker's desk to drive its session.",
@@ -73,7 +73,7 @@
     "hub/extensions/tower3d/renderer/src/acts.ts#KEY",
     "hub/extensions/tower3d/renderer/src/door.ts",
     "hub/extensions/tower3d/renderer/src/input.ts",
-    "hub/extensions/tower3d/renderer/src/fixtures.ts#startFixture",
+    "hub/extensions/tower3d/renderer/src/fixture-file.ts#startFixture",
     "hub/scripts/tower3d-fixtures.ts",
     "hub/extensions/tower3d/renderer/src/contract.ts#CONTRACT",
     "hub/extensions/tower3d/renderer/src/lab.ts",
@@ -129,9 +129,11 @@ frame, and which verbs a thing offers comes from the board's verbs ([[board-verb
 outside) are [`onKey`](ref:hub/extensions/tower3d/renderer/src/controls.ts#onKey)'s. A stopped worker's desk offers resume first
 and shows its last screen read-only; a stranded one offers Let go beside Resume ([[let-go]], [[carry-on]]). Beside
 every keyboard lies the worker's logbook ([[logbook]]). Each floor's Running board
-([`buildRunning`](ref:hub/extensions/tower3d/renderer/src/running.ts#buildRunning)) lists what the floor's workers left running
+([`buildRunning`](ref:hub/extensions/tower3d/renderer/src/running.ts#buildRunning)) lists what the floor's workers run or left running
 and the hires whose work landed, ended from there or from the floor panel's Tidy ([[tidy]], [[carried]],
-[[discard]], [[press-feedback]]). Where you stand is kept with `tower.remember`. What you keep for every renderer of
+[[discard]], [[press-feedback]]). A running worker's listening process reads as a server, never an orphan: its row's
+act and the floor panel open it beside the worker through `show`, on a page served on loopback
+([`showServerCall`](ref:hub/src/shared/tidy.ts#showServerCall), [[leftover]]). Where you stand is kept with `tower.remember`. What you keep for every renderer of
 yours in `tower.store` is read again on every board and on each key it, or a shelf page it relays, sets, as the page
 does ([[web-tower]]).
 
@@ -238,7 +240,7 @@ a model, who opens it by its address or a shelf entry. `dresser.html` dresses, p
 **The door** ([[tower3d-door]]): `window.tower3d` ([`door.ts`](ref:hub/extensions/tower3d/renderer/src/door.ts)) is how an
 agent drives and sees it: intents in ([`input.ts`](ref:hub/extensions/tower3d/renderer/src/input.ts)), a simulated clock
 stepped frame by frame, a seeded `random`, and fixture boards
-([`startFixture`](ref:hub/extensions/tower3d/renderer/src/fixtures.ts#startFixture)) whose tower opens no streams
+([`startFixture`](ref:hub/extensions/tower3d/renderer/src/fixture-file.ts#startFixture)) whose tower opens no streams
 ([`fixtureTower`](ref:hub/extensions/tower3d/renderer/src/fixtures.ts#fixtureTower)), so two loads with the same seed and steps
 give the same pixels. The fixture boards are data the page fetches; their scenarios live in core tooling,
 [`tower3d-fixtures.ts`](ref:hub/scripts/tower3d-fixtures.ts), which builds them with the bridge into

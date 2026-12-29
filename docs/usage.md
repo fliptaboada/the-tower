@@ -47,6 +47,12 @@ sandboxed and reads nothing of the tower; its own module scripts and what they i
 as it is served, so a page built from modules runs as it does from disk. A module it can't load there is named on a
 bar at its top.
 
+Before showing an html page it wrote, a worker renders it with `tower look <file|url>`: once, in a fresh headless
+Chrome, which prints where a picture of the page is, its size, and every console message and page error, so a broken
+page is caught before you see it. It renders files and loopback URLs (`localhost`, `127.0.0.1`, `[::1]`) only and
+refuses any other host, since the page runs its JavaScript; what the page itself loads, such as a script from a CDN,
+it loads. It needs Chrome: `CHROME`, else the usual install, and `tower doctor` says whether it can run.
+
 > "Open that file in my editor." · "Reveal the build output in Finder."
 
 `tower edit` and `tower reveal`, with the editor set in the config.
@@ -149,8 +155,9 @@ is **waiting on you**. The tower page lists them in order, notifies you and ring
 goes to the next one, and `?` shows every key. Click a floor’s name in the sidebar to collapse it. You can still see whether a worker needs you. A floor where a worker needs you starts open. `tower app` puts the same tower in a Mac window of its own, with who
 waits on you on its Dock icon and in the menu bar.
 
-A worker that asks you something (a permission, a question, a plan) is answered in its **Brief**, beside what led to it,
-or in its terminal. On its other tabs a red bar says what it asks and opens either one.
+A worker that asks you something (a permission, a question, a plan, or Claude's trust screen on a new folder) is
+answered in its **Brief**, beside what led to it, or in its terminal, where the same answer card lies over the top of
+the screen; its × leaves that ask to the terminal. On its other tabs a red bar says what it asks and opens either one.
 
 A worker left waiting a long time can have its conversation compacted while it waits: Claude Code's idle compaction
 (2.1.299) summarizes a conversation of 200K tokens or more after about 54 minutes idle. The worker keeps its place and
@@ -169,15 +176,20 @@ each with how many of its messages wait on you; a place with none waiting but me
 how many are new. A place counts as seen while it is open in front of you, on every device, since the Inbox keeps the
 mark. **Mute** on a place, beside Follow, makes nothing there count as new, on every device; what reaches you there
 still waits. A channel, a document or the direct messages with a worker shows its threads oldest first, with a box to start
-one; **N replies** opens a thread beside it, with a box to reply. A worker's avatar is its runtime's mark (Claude Code,
+one; **N replies** opens a thread beside it, with a box to reply. Where Messages is narrower than 640px (a phone, a narrow window) the thread takes the whole width instead, and the back link at the start of its head returns to the place. On a touch screen a message's actions (a reaction, Reply, Clear, copying it) are behind its ⋯. A worker's avatar is its runtime's mark (Claude Code,
 Codex, opencode), a shell once its card is gone; resting the pointer on its name shows its card, with the model and
 effort it runs. **Messages for you** shows direct messages, mentions, replies and updates from conversations you follow.
 A file path in a conversation or thread opens the document beside its discussion. The number by the file name
 includes replies. A worktree label tells you which copy is available. If the file is gone you can still read and
-answer its discussion. **Discuss this section** beside a Markdown heading starts a message naming the section.
+answer its discussion. The document is drawn as it is in a worker's tab, with its contents, layout controls and
+passages. **Discuss** in a section's ⋯ menu starts a message naming the section, in the dialog or from a worker's tab.
 Press the path in a document thread’s header to see the document and its top-level discussion.
-HTML pages run in the same sandbox as shown pages. **Open in a tab** keeps the named worktree copy until the
-file lands in the main checkout. An attached image opens beside its thread. Press Escape to
+HTML pages run in the same sandbox as shown pages. **Open in the main pane** closes the dialog and shows the
+document in the tower's main pane, keeping the named worktree copy until the file lands in the main checkout. The ⋯
+beside it is the document's menu: open it in a browser tab, reveal its file in Finder or open it in your editor. A document
+opened in the main pane has the same ⋯ beside its name. An attached image opens with its thread. The discussion starts hidden: the
+button at the end of the dialog's top bar, with its message count, shows or hides it, and the dialog remembers your
+choice. On a narrow screen it opens as a sheet over the document. Press Escape to
 return to the original message, even after opening another link inside the dialog.
 
 Press **⌘+Enter** or **Ctrl+Enter** to send. Press **⌘↩ sends** beside the attachment button to make Enter

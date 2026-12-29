@@ -47,10 +47,11 @@ needs one keeps it in the script or command its settings name.
 (`update` on each board, `close`, and optionally `show`, `visible`, `tab`, `options`, `kept`). A view without `options`
 is mounted afresh when its options change. `ctx` is a `ViewCtx`, `kit` a `Kit`: their JSDoc says what each member is
 for, and [renderers.md](renderers.md#your-own-renderer) lists the kit members a renderer lends. A view uses the
-optional members (`href`, `showing`, `location`, `spawn`, `now`, `displays`, `menuArea`) as `kit.x?.(…)`, so a
+optional members (`href`, `showing`, `location`, `spawn`, `now`, `displays`, `menuArea`, `menuButton`) as `kit.x?.(…)`, so a
 renderer without them still hosts it. `menuArea(place, key, html)` makes a row's markup the place its subject's menu
 opens (a right-click, the context-menu key, a long press): the core's tray and collection views draw each kept item's
-row through it (since 2.188). A view that can be
+row through it (since 2.188). `menuButton(place, key, label)` is the ⋯ that opens the same menu on a press or the
+keyboard: Messages' document dialog draws one in its bar (since 2.190). A view that can be
 mounted twice at once (a worker in the main pane and in a grid cell) puts `ctx.scope` first in every id it spells,
 `domId(scope + '/row', key)`.
 
@@ -206,7 +207,7 @@ only by the page that picked them. The Changes ask the kit for `lines.acts`, a r
 a command `on: ["lines"]` runs on them, and a view `on: ["lines"]` is drawn there (`reviews/composer`). A view done with
 the lines dispatches a bubbling `done` event on its host, and the Changes let the pick go. Lines can be picked while
 the worker's checkout is live and something is offered on them. The viewer kinds (`lines`, `file`, `said`, `section`,
-`subsection`, `passage`, `settings`) are ones a view, a command or a region may be on; a fold on one is refused, since
+`subsection`, `passage`, `message`, `settings`) are ones a view, a command or a region may be on; a fold on one is refused, since
 the board never carries the subject to fold. A command's `limits` take no fold either: the board carries them, with no
 place for an extension's part.
 
@@ -325,6 +326,9 @@ The viewer subjects, each made by its function in `/lib/board.js`:
 - `said` (`saidSubject`): a prompt, an answer, a step of a turn or what it failed with (`error`, since 2.83) in the Brief, keyed
   `said:<session>:<conversation>:<startedAt>:<side>`. The Brief asks the kit for `said.acts` beside each copy button,
   where anything is offered on `said`, and takes `show(said)`, scrolling to it.
+- `message` (`messageSubject`, since 2.190): a message of the tower's messaging as Messages draws it, keyed
+  `message:<n>`, its markdown as `body`, a child of its thread. Messages publishes each one it draws on the page's bus,
+  and its subject menu offers the commands on `message` after Copy as Markdown.
 - `section` (`sectionSubject`): a section of a markdown document, keyed `section:<of key>#<n>`. A document splits before
   each heading of the shallowest level that occurs more than once; `sectionsOf`, `sectionsHtml` and `sectionLabels` in
   `/lib/markdown.js` split and name it so. Don't parse `sectionsHtml`'s html.
@@ -336,8 +340,15 @@ The viewer subjects, each made by its function in `/lib/board.js`:
   the kit for `passage.acts` and draw it in a `<tower-popover>` at the passage; a renderer that declares it `one` gets
   its view drawn at once there. A view in it that dispatches a bubbling `done` lets the pick go, as do Escape and a
   click outside. The bundled `quote` extension's `composer` notes the passage, and its `notes` view in `document.foot` marks it.
+  Since 2.190 a view drawing text of its own subjects in the page gets the same toolbar on its words:
+  `pickPassages(el, host, kit, pageSource(el, at))` (`/lib/view.js`), where `at(range)` names the subject a range is
+  in and what is picked (a `Picked`: `quote`, and `from`/`to` where the view knows them), or none for a range across
+  two. Markdown drawn by `markdownLined` or `markdownMentionsLined` (`/lib/markdown.js`) carries source-line marks,
+  which `sourceLinesIn(el, range)` reads back as `from`/`to`; call the result's `visible`, `update` and `close` from the view's own. Messages does so for each message, a
+  passage of `message:<n>`, and Note on one replies in its thread.
 
-**Documents.** Since 2.162 the page offers `document.head` before Copy in the Markdown toolbar. Row views on the
+**Documents.** Since 2.162 the page offers `document.head` before Copy in the Markdown toolbar, and since
+2.190 in a row above an html page with a source, hidden while nothing is drawn in it. Row views on the
 viewer subject `document` receive `{ of, source }` in its value. `of` is the parent subject. `source` is the absolute
 path of a shown or shelf file, or the document tab's `doc:` home. The key is `document:<source>`. Messages uses this
 region to open the discussion without navigating away.

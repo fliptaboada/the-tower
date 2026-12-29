@@ -1,6 +1,6 @@
 ---
 {
-  "reviewed": "2026-12-28",
+  "reviewed": "2026-12-29",
   "type": "flow",
   "name": "Review round",
   "summary": "One review end to end: a worker (or the user) hires a reviewer in a fork of the author's checkout, the reviewer leaves notes on the checkout's thread, delivers a pointer to them, and the author answers each note on the same thread.",
@@ -14,6 +14,7 @@
     "hub/extensions/reviews/server.ts#unreviewable",
     "hub/extensions/reviews/server.ts#launch",
     "hub/extensions/reviews/client/reviews.ts#sendText",
+    "hub/extensions/reviews/client/reviews.ts#givesVerdict",
     "hub/extensions/reviews/client/reviews.ts#unseenBy",
     "hub/src/tower/spawning.ts#spawnCut",
     "hub/extensions/reviews/server.ts#append",
@@ -45,7 +46,7 @@ sequenceDiagram
   T->>R: reviews/append: the next n on reviews/<checkout>.md
   H->>M: reviewer (with tell): tower x reviews send <CALLSIGN>
   M->>T: POST /reviews/send {to: author, cc?: [hirer]}, as the caller
-  T->>T: reviews: messaging/post {home: author's inbox, text: sendText(...), to: cc}, as the reviewer
+  T->>T: reviews: messaging/post {home: author's inbox, text: sendText(...), to: cc, and the hirer on a verdict}, as the reviewer
   T->>H: tower.wake in the author's log; its runtime takes the notice and reads tower m pending
   A->>T: tower x reviews note --on <checkout> --re <k> (one answer per note)
   T->>R: reviews/append
@@ -73,11 +74,13 @@ sequenceDiagram
   author it ends with whom to report to once the notes are answered: its hirer (`card.hiredBy`).
   An author can also send answers back with `tower x reviews send <REVIEWER>`. The recipient's default thread
   determines the checkout and its new notes, so both directions use the author's thread even for a direct hire.
-- **One round.** The reviewer stops after delivering; a re-review is a new hire. The author answers with
+- **One round.** The reviewer stops after delivering. An author that fixes notes after the verdict sends it back with
+  `tower x reviews send <REVIEWER>`, and it re-checks the commits since and gives a verdict on the new head ([[reviewer]]);
+  once it has gone home, a re-review is a new hire. The author answers with
   `tower x reviews note --on <checkout> --re <k>`; a note once dealt with is resolved by a note marking it
   (`reviews/resolve`, `tower x reviews resolve <k>`), so it no longer counts as new ([[review-threads]]).
-- **The loop closes at the hirer.** When the author was hired, the reviewer copies the author's hirer on the send
-  carrying its verdict, and the author, once it has answered every note, reports to its hirer what changed and whether the work
+- **The loop closes at the hirer.** When the author was hired, the send carrying the reviewer's verdict copies the
+  author's hirer by itself (`reviews/send`, [`givesVerdict`](ref:hub/extensions/reviews/client/reviews.ts#givesVerdict)), and the author, once it has answered every note, reports to its hirer what changed and whether the work
   is ready: the thread alone reaches no one who isn't reading it (the `review` skill and the `reviews:threads` skill). The reviewer reports to its author, so sending the author home sends it too once it has
   given its verdict ([[crews]]); before that, it moves up to the author's lead ([[reviewer]]); once the checkout's work lands, [[tidy]] files the thread.
 - **Failure.** `tower x reviews review` fails when the hire is refused, saying which of those is missing, or when the

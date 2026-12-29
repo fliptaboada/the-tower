@@ -1,6 +1,6 @@
 ---
 {
-  "reviewed": "2026-12-28",
+  "reviewed": "2026-12-29",
   "type": "decision",
   "name": "A worker shows the user things beside itself, as facts in its log",
   "summary": "tower show puts a file a worker wrote, or a web page, in front of the user, and tower open asks them to open a page in a browser tab; each is an tower.show event in the worker's own log, folded onto its card, and every renderer draws them beside the worker that showed them.",
@@ -32,6 +32,10 @@
     "hub/src/page-modules.ts#bundleGraph",
     "hub/src/shared/worker-details.ts#shownTitle",
     "hub/src/shared/launch.ts#towerBrief",
+    "hub/src/look.ts#look",
+    "hub/src/look.ts#lookable",
+    "hub/src/headless.ts#withPage",
+    "hub/src/doctor.ts#readiness",
     "hub/src/mod/skills/handbook/SKILL.md",
     "hub/renderers/page/index.html",
     "hub/renderers/page/page.js",
@@ -68,12 +72,32 @@ worker that made it.
   worker `by`, `{}` for the user, so the user tells what was placed from the worker's own output (the tower page's
   tab tip says who put it there). A worker placing on its own session shows it as its own. Same-user processes are
   trusted, so anyone may place beside anyone; only a running session takes one, and a file must be there (its real
-  path is logged). `tower hire` takes no `--show`: hire, then show beside.
+  path is logged). `tower hire` takes no `--show`: hire, then show beside. The card's Open beside on a server a running
+  worker listens on calls it with the url `http://localhost:<port>` ([[leftover]]).
+- A framed `url` is also fetched once, without credentials (`no-cors`): when that fails or gets no answer in 15 s (a
+  server stopped or not up yet, a port that speaks no HTTP, an http page under an https one), the frame's place says
+  nothing there answers as a web page, with Try again, and an answer that comes later (a cold compile) brings the frame
+  back; Try again drops the ask before it ([`tower/link`](ref:hub/src/views/link.ts#mount)). The frame
+  itself keeps a browser's error from the page.
 - `kind` takes the shelf's words: `file` (drawn in place), `url` (framed in place), `link` (opened in a browser
   tab: one that refuses framing, such as a claude.ai artifact).
 - The tower brief (`launch.ts`) says that the user watches from the tower and that every file or page written for
   them to read gets `tower show`, again after a change ([[brief-first]]). The handbook covers `tower open`. Showing adds to how a worker answers or
   publishes, and replaces neither.
+- Before showing an html page it wrote, a worker looks at it: `tower look <file|url> [--size WxH] [--shot <file>]`
+  ([`look`](ref:hub/src/look.ts#look)) renders it once in a fresh headless Chrome and prints the path of a picture of
+  it (below the fold too, up to 4000 px), its size (saying when it is wider than the window), and every console
+  message, page error and failed load. A page can be broken (an uncaught error, an empty chart, a layout that
+  overflows) while it looks fine to the worker that wrote it, and the user is the one who finds out. A load event that
+  doesn't come in 15 s (a request that never answers) doesn't hold it: it goes on with the page as drawn and names the
+  requests still open ([`Stall`](ref:hub/src/headless.ts#Stall)). It runs no tower
+  and logs nothing: one run, one result, no browser kept between runs. It renders files and loopback URLs only
+  ([`lookable`](ref:hub/src/look.ts#lookable)), and refuses any other host: the page runs its JavaScript, and a worker
+  looks at what it wrote or serves itself. The core it drives Chrome with
+  ([`withPage`](ref:hub/src/headless.ts#withPage)) is the one the repository's browser scripts use. Chrome is
+  `CHROME`, else the platform's usual install; without it the verb fails naming the fix, and `tower doctor` warns.
+  The brief names it in one clause beside `tower show`, and nowhere else: agents overuse a tool they are nudged
+  toward.
 - The bridge folds them into `facts.shown`, oldest first. Showing a target again moves it last with a new `at`,
   so a renderer shows it again, as news. The fold retains the session's earliest `firstAt` for the target too,
   so a later showing cannot change who showed the document first ([[messaging-documents]]). Only the latest time
@@ -130,7 +154,7 @@ worker that made it.
   bundled, stays as written and is named, with why, on a bar at the top of the page. A file is named in the page's
   served text (the bar, esbuild's messages, the bundle's comments, a module's `import.meta`) only by its path from the
   page's folder, and a file that can't be read by its error's code: never by its path on disk. A page with no module script is
-  served byte for byte as before, `/frame-keys.js` appended; a script's read of the page (`sec-fetch-dest: empty`)
+  served byte for byte as before, `/frame-keys.js` added after its doctype; a script's read of the page (`sec-fetch-dest: empty`)
   gets the file as written. The page's version stream covers the module files its bundling read, and those it would
   read but found gone, found again on each change ([`shownPageVersions`](ref:hub/src/tower/http-streams.ts#shownPageVersions)),
   so an edit to one of them, or one deleted and written back, draws the page again as it would the page; a module the

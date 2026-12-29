@@ -235,8 +235,8 @@ export const rulingOf = (m: Pick<Message, 'anchors' | 'body'>): Ruling | undefin
 
 /**
  * Whether a commit a verdict names carries the same change as the head being landed, as the caller's git says: `same`
- * when both hold the same ordered patches since their merge-base with the branch they land on, `missing` when the
- * repository holds no such commit. @since 2.4
+ * when both hold the same ordered patches of their own (since their merge-base with the branch they land on, leaving out
+ * those that branch already holds), `missing` when the repository holds no such commit. @since 2.4
  */
 export type Carries = (sha: string) => 'same' | 'changed' | 'missing'
 
@@ -323,11 +323,11 @@ export const landingProblemText = (p: LandingProblem, checkout: string): string 
   switch (p.t) {
     case 'no-ship':
       return [
-        `No **ship** on ${p.head} or on a head with the same patches${p.last ? ` (the last, n${p.last.n} by ${p.last.author}, is on ${p.last.head})` : ''}: it needs one by someone other than ${p.by}, who checks that commit and posts \`**ship** ${p.head}\` alone on the first line.`,
+        `No **ship** on ${p.head} or on a head with the same patches${p.last ? ` (the last, n${p.last.n} by ${p.last.author}, is on ${p.last.head})` : ''}: it needs one by someone other than ${p.by}, who checks that commit and posts \`**ship** ${p.head}\` alone on the first line.${p.last ? ` If n${p.last.n} read an earlier head of this change and ${p.last.author} is still on duty, \`tower x reviews send ${p.last.author}\` has it re-check the commits since; otherwise hire a fresh review.` : ''}`,
         ...p.missing.map((m) => `n${m.n} names ${m.head}, which this repository does not hold: fetch it, or ask for a ship of ${p.head}.`),
       ].join('\n')
     case 'held':
-      return `Held by **${p.verdict}** n${p.n} (${p.author}) on this change: a later **ship** on it, or its resolution by someone other than the author, clears it.`
+      return `Held by **${p.verdict}** n${p.n} (${p.author}) on this change: a later **ship** on it, or its resolution by someone other than the author, clears it. Once the fixes are in, \`tower x reviews send ${p.author}\` has ${p.author} re-check them if it is still on duty; otherwise hire a fresh review.`
     case 'unanswered':
       return `n${p.n} **${p.severity}** by ${p.author} has no answer from ${p.by}: \`tower x reviews note --on ${checkout} --re ${p.n}\`, or resolve it.`
     case 'open':
@@ -383,6 +383,10 @@ export type AnchorStates = Record<string, AnchorState>
 
 export const anchorStates = (thread: ReviewThread, repos: RepoChanges[]): AnchorStates =>
   Object.fromEntries(thread.messages.flatMap((m) => m.anchors.map((a, i) => [`${m.n}|${i}`, anchorState(a, repos)])))
+
+/** Whether `notes` of `thread` hold a verdict `author` gave (`rulingOf`): a send carrying it closes a review round. @since 2.5 */
+export const givesVerdict = (thread: ReviewThread, notes: number[], author: string): boolean =>
+  thread.messages.some((m) => notes.includes(m.n) && m.author === author && rulingOf(m) !== undefined)
 
 /**
  * The pointer that sends a worker to a thread, the text of the mail `reviews/send` posts: who sent it (a callsign, or `THE_USER`), which

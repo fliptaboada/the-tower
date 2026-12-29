@@ -22,6 +22,7 @@ export {
   /** @provisional */ extensionTitle,
 } from '../shared/extension-words.ts'
 export {
+  /** @provisional */ boardErrorHtml,
   boardErrorTitle,
   heldButtonHtml,
   heldWhy,
@@ -110,6 +111,10 @@ export {
   /** @provisional */ KILL_COST,
   /** @provisional */ leftoversOf,
   reapAsk,
+  reachesServers,
+  SERVERS_UNREACHED,
+  serverUrl,
+  showServerCall,
   tidiedLine,
   tidyAllAsk,
   tidyLine,

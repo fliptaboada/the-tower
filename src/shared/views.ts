@@ -188,8 +188,10 @@ export const busOf = (): Bus => {
  * arguments would show the subject here, for a view that offers a way somewhere only where the renderer has it (a
  * worker's terminal: a phone has none) (@since 2.67); `menuArea`, a subject's markup made the place its menu opens (a
  * right-click, the context-menu key on what is focused in it, a long press), `place` naming where it is drawn, lent by a
- * renderer that draws subject menus (@since 2.188). A renderer lends what its `renderer.json`
- * kit names; a view uses `href`, `showing`, `location`, `spawn`, `now`, `displays` and `menuArea` when they are lent, so a renderer without
+ * renderer that draws subject menus (@since 2.188); `menuButton`, the ⋯ that opens the subject menu for `key` on a press or
+ * the keyboard, named `label`, `place` naming where it is drawn, lent by the same renderers (@since 2.190). A
+ * renderer lends what its `renderer.json` kit names; a view uses `href`, `showing`, `location`, `spawn`, `now`,
+ * `displays`, `menuArea` and `menuButton` when they are lent, so a renderer without
  * them still hosts the views that do.
  */
 export type Kit = {
@@ -210,6 +212,7 @@ export type Kit = {
   spawn?(on: Subject): Promise<string | undefined>
   now?(): number
   menuArea?(place: string, key: string, html: string): string
+  menuButton?(place: string, key: string, label: string): string
 }
 
 /**
@@ -326,7 +329,7 @@ export const CORE_VIEWS: readonly View[] = [
   served(core('tower/tray', ['collection'], ['row'], { label: 'Tray', hint: "open to see the latest items in this collection" }), ['display']),
   { ...served(core('tower/shelf', ['shelf'], ['pane'], { label: 'Shelf', hint: 'a shelf entry' }), ['region', 'bus', 'display', 'go', 'toast']), shows: ['section', 'subsection', 'passage'], regions: ['document.head', 'document.foot', 'section.acts', 'subsection.acts', 'passage.acts'] },
   { ...byType('document', ['text/markdown'], { label: 'Document', hint: 'the markdown drawn as a document' }), shows: ['section', 'subsection', 'passage'], regions: ['document.head', 'document.foot', 'section.acts', 'subsection.acts', 'passage.acts'], needs: ['region', 'bus', 'display', 'toast', 'confirm'] },
-  { ...byType('html', ['text/html'], { label: 'Page', hint: 'the page, running framed at an origin of its own' }), shows: ['passage'], regions: ['document.foot', 'passage.acts'], needs: ['region', 'bus', 'display', 'toast', 'confirm'] },
+  { ...byType('html', ['text/html'], { label: 'Page', hint: 'the page, running framed at an origin of its own' }), shows: ['passage'], regions: ['document.head', 'document.foot', 'passage.acts'], needs: ['region', 'bus', 'display', 'toast', 'confirm'] },
   byType('image', ['image/*'], { label: 'Image', hint: 'the image' }),
   byType('video', ['video/*'], { label: 'Video', hint: 'the video, playing' }),
   byType('pdf', ['application/pdf'], { label: 'PDF', hint: "the document in the browser's viewer" }),

@@ -1,6 +1,6 @@
 ---
 {
-  "reviewed": "2026-12-28",
+  "reviewed": "2026-12-29",
   "type": "decision",
   "name": "One keymap: commands as data, defaults in the module, overrides in the config",
   "summary": "Every shared keyboard command is data in src/shared/keymap.ts (keymap.ts): an id, a scope (global, terminal, field), a group, what it does, its default chords and, for a command that opens a worker's tab, that tab's view and name, listed as PANES, from which every table of panes derives; panesOf adds each worker's tab of a started extension with a chord bound. The config's keys replaces a command's chords by id (null unbinds it), checked by tower config check; the board carries the result as board.keys, so every renderer and every sheet follows shared chords live. Tower Native adds its window commands locally. ⌥Esc leaves a terminal, and ⌃⇧1–4 show a worker's panes, from inside the terminal too.",
@@ -133,7 +133,7 @@ every other key, and reach every renderer the way `user.name` does.
   a shelf page or a kept item. A document frame (a srcdoc the renderer wrote, `allow-same-origin` and never scripts:
   [[markdown-safe]]) is the renderer's own, and it listens on the frame's document at each load. A script frame (an
   html file the tower serves sandboxed, a framed renderer) runs [`/frame-keys.js`](ref:hub/src/tower/frame-keys.js),
-  which the tower appends to every html page it serves sandboxed
+  which the tower adds first after the doctype of every html page it serves sandboxed
   ([`serveSandboxed`](ref:hub/src/tower/http-replies.ts#serveSandboxed)) and `/tower.js` runs first: a key none of the page's
   handlers took (`preventDefault`), typing in a field excepted, is posted to the parent as `{ t: 'key' }`
   ([`FromPage`](ref:hub/src/shared/shelf-page.ts#FromPage)), with no token. The page hears it only from the frame

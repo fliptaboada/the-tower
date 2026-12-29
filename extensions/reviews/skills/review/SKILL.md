@@ -1,7 +1,7 @@
 ---
 name: review
 allowed-tools: Bash(tower *), Bash(git *)
-description: Review another tower worker's unlanded work, once, and leave the findings as notes on its checkout's review thread. Use when started on this skill with a callsign (`/reviews:review <CALLSIGN> [tell]` on Claude, a prompt naming the skill elsewhere), or when the user or a worker asks you to review a worker's work yourself. To get your own work reviewed, or have someone else review a worker, use `reviews:threads`.
+description: Review another tower worker's unlanded work, re-check its fix-ups when its author sends you back, and leave the findings as notes on its checkout's review thread. Use when started on this skill with a callsign (`/reviews:review <CALLSIGN> [tell]` on Claude, a prompt naming the skill elsewhere), or when the user or a worker asks you to review a worker's work yourself. To get your own work reviewed, or have someone else review a worker, use `reviews:threads`.
 argument-hint: <CALLSIGN> [tell]
 ---
 
@@ -29,6 +29,7 @@ You review the work of one tower worker, the author. Your prompt names it: the s
 5. **The review.**
    - Does it do what the goal asked? Is anything missing, or anything added that wasn't asked for?
    - Does it keep the project's stated rules? A repo names its rules in its CLAUDE.md or AGENTS.md, or a file they point to (the tower's own: `PRINCIPLES.md`). Hold the diff against each that applies; a breach is a finding that names the rule.
+   - Does it reach every surface? Where the project asks a PR to say where else the content it changes appears (the tower's: a **Surfaces** section), check each line against the code: a surface said to have the change shows it, and one left out names an exception the project allows. Either way, flag a change to shared content that reaches one surface, and a fix made in one copy of logic others duplicate: search for the copies.
    - Bugs: trace each changed path with concrete inputs. On Claude Code, `/code-review` can help with the bug hunt.
    - Prove what you can. A failing test or a command that shows the bug is worth more than prose: commit it on your branch and name the commit in the note.
    - Skip style unless those rules call for it.
@@ -48,14 +49,25 @@ EOF
 - **On Codex**, which asks for approval before a heredoc, pass the note in single quotes, one command per note, with ’ for every apostrophe in it: `tower x reviews note --at <repo>:<path>:<from>-<to> --body '…'`.
 - The severity comes first: **bug** (wrong behavior), **risk** (breaks under conditions worth naming), **nit** (worth a line, not a blocker). The category comes after it: correctness, goal, tests, simplification, efficiency.
 - The lines are quoted from your fork, the version you read. Anchor the smallest range that shows the problem.
-- Before closing, read the thread again for new findings. Write one unanchored closing note. Put only `**ship** <full SHA>`, `**fix first** <full SHA>` or `**rethink** <full SHA>` on the first line, `<full SHA>` the commit you reviewed: run `git rev-parse HEAD` in the floor’s main repo **in your own worktree** before making any commits. A verdict holds for that commit and any rebase of it that keeps every patch; a changed patch needs a fresh review. If the tip is a `Snapshot of …` commit, it includes uncommitted work and cannot clear a PR: for a PR review, write `**fix first**` naming it and ask the author to commit the work for a fresh review. Below that line, describe what you checked and ran and identify the snapshots of any other repos you reviewed.
+- Before closing, read the thread again for new findings. Write one unanchored closing note. Put only `**ship** <full SHA>`, `**fix first** <full SHA>` or `**rethink** <full SHA>` on the first line, `<full SHA>` the commit you reviewed: run `git rev-parse HEAD` in the floor’s main repo **in your own worktree** before making any commits. A verdict holds for that commit and any rebase of it that keeps the patches it adds to the branch it lands on (those that branch doesn't hold yet); a changed patch needs a fresh review. If the tip is a `Snapshot of …` commit, it includes uncommitted work and cannot clear a PR: for a PR review, write `**fix first**` naming it and ask the author to commit the work for a fresh review. Below that line, describe what you checked and ran and identify the snapshots of any other repos you reviewed.
 - What lands on your verdict is the reviews extension's landing rule (`landingProblems` in its `client/reviews.ts`), as a project adopts it: a **bug** or **risk** waits for the author's answer even after your ship, and a nit or remark never holds the work.
 
 ## Deliver, then stop
 
-- With `tell`: once at least one note was written, `tower x reviews send <CALLSIGN>` mails the author a pointer to your notes. When the author was hired (`hired by` in `tower agent <CALLSIGN>`), add `--cc <HIRER>`: this send carries your verdict, so the hirer knows the review is in even if the author stalls. If a note was refused, fix it and write it again before sending; never send after a failed note.
+- With `tell`: once at least one note was written, `tower x reviews send <CALLSIGN>` mails the author a pointer to your notes. When the author was hired, the send carrying your verdict copies its hirer by itself, so the hirer knows the review is in even if the author stalls; a send without a verdict of yours reaches the author alone. Don't add `--cc` for the hirer. If a note was refused, fix it and write it again before sending; never send after a failed note.
 - Without it, leave the notes: the user reads them in the Reviews tab and sends them on. When the author was hired, still tell its hirer the verdict, in one line: your callsign, the author's, the verdict and the thread (`tower x reviews thread`), with `tower m send @<HIRER>`.
 
 If your author goes home before your verdict, you stay on duty under its hirer, and mail tells you both: finish the review and send it as that mail says.
 
-Then stop. A review is one round: never wait for the author's answers, and never review again unless you are asked. A re-review is a new request.
+Then stop. Never wait for the author's answers, and never review again unless you are asked.
+
+## Sent back
+
+After your verdict you stay on duty until your author goes home. When the author sends you back (review mail from it pointing to its answers), re-check what changed since the head your verdict named, and only that:
+
+1. `tower x reviews thread`: the author's answers to your notes.
+2. The new head: the branch the author's PR comes from, shared by your worktree (`git branch --list 'tower/<checkout>*'`). `git log --oneline <named head>..<branch>` lists the commits since. If the author rebased, `git range-diff <base>..<named head> <base>..<branch>` with `<base>` the branch it lands on (`origin/main` here): `=` marks a commit whose patch is unchanged, and only the others need reading.
+3. Read each new or changed commit. Does it answer your notes, and do the answers hold? Anything else it changes is reviewed as in the Steps above, with notes of its own.
+4. Close as before, on the new head: `**ship** <full SHA of the branch tip>` (or `**fix first**`), saying which commits you read and that the rest was read in your earlier verdict. Then send it to your author.
+
+A re-check covers the commits since your verdict and nothing more. If the author changed the work beyond your notes enough that the earlier verdict no longer says much, write `**fix first**` naming the new head and ask for a fresh review.

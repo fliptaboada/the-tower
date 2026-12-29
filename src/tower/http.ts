@@ -23,8 +23,8 @@
  *   GET  /screen/<id>   SSE: a snapshot of the session's screen, then its output as the host logs it
  *   GET  /tower.js      the client a renderer page includes to read the board and drive the system (src/shared/shelf-page.ts);
  *                       `?v=<major>.<minor>` pins the version the page was written against
- *   GET  /frame-keys.js a framed page's keys sent to the tower framing it, appended to every html page served sandboxed
- *   GET  /frame-picks.js a framed page's selection sent to the tower framing it, appended the same way
+ *   GET  /frame-keys.js a framed page's keys sent to the tower framing it, added to every html page served sandboxed, after its doctype
+ *   GET  /frame-picks.js a framed page's selection sent to the tower framing it, added the same way
  *   GET  /origins       the web page of each project directory's origin remote, by directory
  *   GET  /config        the config file as it holds it now, parsed: what the config verbs edit (src/config-edit.ts)
  *   GET  /patterns      what users found doing with the tower, from the checkout's docs/patterns/*.md (src/shared/capabilities.ts)
@@ -124,7 +124,7 @@ import type { PublisherResource } from './publisher.ts'
 import type { ScreensResource } from './screens.ts'
 import { FRAME_KEYS, FRAME_PICKS, towerClient } from './served.ts'
 import type { ConfigResource, MessagingResource, SystemResource } from './spine.ts'
-import { problemPage, revalidated, htmlPage, serveSandboxed, serveRead, serveMade, send, fail, type ReadReply, json, failed } from './http-replies.ts'
+import { problemPage, revalidated, revalidatedRead, htmlPage, serveSandboxed, serveRead, serveMade, send, sendJson, fail, type ReadReply, json, failed } from './http-replies.ts'
 import { shownFiles } from './http-shown.ts'
 import { httpStreams } from './http-streams.ts'
 import { httpThemes } from './http-themes.ts'
@@ -209,8 +209,9 @@ export const httpServer = defineResource({
     /** A read's reply over HTTP: a file sandboxed as the request loads it, a page or a script's read. */
     const write = (req: http.IncomingMessage, res: http.ServerResponse, reply: ReadReply) => {
       if (reply.t === 'file') return reply.shownBy === undefined ? serveSandboxed(req, res, reply.file) : serveShown(req, res, reply.file, reply.shownBy)
+      if (reply.t === 'revalidated') return revalidatedRead(req, res, reply.body)
       if (reply.headers) setHeaders(res, reply.headers)
-      send(res, reply.body)
+      return sendJson(req, res, reply.body)
     }
 
     /** The media types beside `text/*` whose files are text. */
@@ -223,7 +224,7 @@ export const httpServer = defineResource({
      * bytes with its media type, read without holding the tower and refused past `READ_BYTES_LIMIT`.
      */
     const taken = async (reply: ReadReply): Promise<unknown> => {
-      if (reply.t === 'json') return JSON.parse(JSON.stringify(reply.body))
+      if (reply.t !== 'file') return JSON.parse(JSON.stringify(reply.body))
       const stat = statSync(reply.file, { throwIfNoEntry: false })
       if (!stat?.isFile()) return apiError('not_found', `"${reply.file}" is not a file`)
       const type = mediaTypeOf(reply.file)
@@ -395,7 +396,7 @@ export const httpServer = defineResource({
       plain('page', { path: /^\/$/, serve: ({ res, search }) => home(res, search) }),
       streamRead({
         description: 'The whole system as one view, again whenever it changes.',
-        read: "GET /board is SSE, one `data:` line per change, each a `message`: an envelope, the board is its `board` field. A page names itself with `?viewer=<id>`, which `viewer/active` and `viewer/selected` (1.172) then take, and its renderer with `&renderer=<name>` (1.129). One event: `curl -sN -m 2 <address>/board | grep -m1 '^data:' | cut -c7-`",
+        read: "GET /board is SSE, one `data:` line per change, each a `message`: an envelope, the board is its `board` field. A page names itself with `?viewer=<id>`, which `viewer/active` and `viewer/selected` (1.172) then take, and its renderer with `&renderer=<name>` (1.129). The stream opens with a `retry: 500` line, which joins the first event, and every 25 s (unless the client is still reading what was sent) carries `event: beat` with an empty `data:` line (2.%NEXT:tower%): a raw reader takes only blocks with `data:` and no `event:`. One event: `curl -sN -m 2 <address>/board | grep -m1 '^data:' | cut -c7-`",
         message: boardSchema,
       }, { path: /^\/board$/, serve: ({ req, res, search }) => boardStream(req, res, search, streamBoard) }),
       streamRead({
@@ -626,7 +627,7 @@ export const httpServer = defineResource({
       const answer = await dispatch.read(cap, found.name, found.params, Object.fromEntries(new URLSearchParams(search)), callerOf(req))
       if (found.serves === 'file' && !isApiError(answer)) return serveRead(req, res, (answer as { file: string }).file)
       if (found.serves === 'bytes' && !isApiError(answer)) return serveMade(res, answer as ReadBytes)
-      send(res, answer)
+      return sendJson(req, res, answer)
     }
 
     /**

@@ -7,14 +7,14 @@ import { briefKey, briefNewHtml, expandedSaid, measureFolds, tickSince, followEx
 import { type StatsRange, STATS_ALL, statsHtml } from '/lib/stats.js'
 import { fenceText } from '/lib/markdown.js'
 import { frameLook } from '/lib/design.js'
-import { sendHome, deleteAsk, pressingAs, morphPanel, keepingFocus, failedHtml, fileCall, pressing, type Press, itemKind, itemPath, keptOf, readsText, writeSince } from '/lib/view.js'
+import { sendHome, copyTelling, deleteAsk, pressingAs, morphPanel, keepingFocus, failedHtml, fileCall, pressing, type Press, itemKind, itemPath, keptOf, readsText, writeSince } from '/lib/view.js'
 import { readViewer, seenOf } from '/lib/viewer.js'
 import { runAdded, offeredIds, layoutKey, type Layout } from '/lib/layout.js'
 import { cardSubject, linesSubject, shownSubject, subjectAt, type Lines, type Subject } from '/lib/board.js'
 import type { MenuPick } from '/lib/palette.js'
 import { esc } from '/lib/words.js'
 import { shelfFiles, shelfText, shelfUrl, type Board, type Brief, type Card, type Floor, type ShelfSelf, type Tower } from './api.ts'
-import { pictureOf, rendererUrl, renderersHtml, shelfKind, shelfPage, tidiedLine, heededWaits, current, findCard, gistLine, wordsOf, sendTarget, shownHref, workerIn, callOf, noLongerOffered, offeredCall, landedRow, letGoneLine, resumeStranded, shellWhere, strandedOf, WORKTREE_DONE, discardedLine, keptLine, landingHtml } from './cards.ts'
+import { pictureOf, rendererUrl, showServerCall, renderersHtml, shelfKind, shelfPage, tidiedLine, heededWaits, current, findCard, gistLine, wordsOf, sendTarget, shownHref, workerIn, callOf, noLongerOffered, offeredCall, landedRow, letGoneLine, resumeStranded, shellWhere, strandedOf, WORKTREE_DONE, discardedLine, keptLine, landingHtml } from './cards.ts'
 import { heldIn, threadSubjectKey, type AppEvent, type GamePanel, type Panel, type TabTo, type Threads } from './app.ts'
 import { loop, timers, type Executors, type Handlers, type Loop, type StateEffect, type TimerEffect } from '/lib/machine.js'
 import { hueOf } from './avatar.ts'
@@ -25,7 +25,8 @@ import { bigScreens, cabinetOf, kioskOf, levelY } from './layout.ts'
 import { isMarkdown, type Pictures, type Shown } from './showing.ts'
 import { shellIo, type TowerIo } from '/lib/terminal.js'
 import { pastIo as pastIoOf } from './term.ts'
-import { mdPage, activityHtml, keptFileHtml, keptHeadHtml, keptTextHtml, archiveListHtml, archiveSideHtml, drawerSideHtml, logbookBriefHtml, logbookHeadHtml, logbookTabsHtml, sessionsHtml, stampHtml, directoryHtml, shellPickHtml, docHeadHtml, statsHeadHtml, docHtml, relayedFrameHtml, draftHeadHtml, draftNoteHtml, floorHtml, gameHeadHtml, gameHtml, pictureHeadHtml, shellHeadHtml, shownHtml, threadHeadHtml, type LogbookTab } from './ui.ts'
+import { mdPage } from './md-page.ts'
+import { activityHtml, keptFileHtml, keptHeadHtml, keptTextHtml, archiveListHtml, archiveSideHtml, drawerSideHtml, logbookBriefHtml, logbookHeadHtml, logbookTabsHtml, sessionsHtml, stampHtml, directoryHtml, shellPickHtml, docHeadHtml, statsHeadHtml, docHtml, relayedFrameHtml, draftHeadHtml, draftNoteHtml, floorHtml, gameHeadHtml, gameHtml, pictureHeadHtml, shellHeadHtml, shownHtml, threadHeadHtml, type LogbookTab } from './ui.ts'
 import { commandOf, panesOf } from '/lib/keys.js'
 import type { Clock } from './clock.ts'
 import type { Sim } from './sim.ts'
@@ -737,6 +738,7 @@ export function startPanels(started: PanelsDeps) {
     menu: {
       display: (subject) => started.views.kit.display(subject),
       file: (does) => void tried(() => tower.run([does.verb, { path: does.path }] as never)),
+      copy: (does) => void copyTelling(does.text, 'the message as Markdown', toast),
       dir(does) {
         const f = floorOf(does.project)
         if (does.verb === 'shell') return void tried(() => spawnShell(offeredCall(f, 'shell', f.name), does.dir))
@@ -800,7 +802,9 @@ export function startPanels(started: PanelsDeps) {
     },
     leftover(a, verb) {
       if (verb === 'goto') return goDesk(a.id)
-      const r = findCard(boardNow()!, a.id)?.resources.find((r) => r.pid === a.pid)
+      const c = findCard(boardNow()!, a.id)
+      const r = c?.resources.find((r) => r.pid === a.pid)
+      if (verb === 'use') return void (c && r && tried(() => tower.run(showServerCall(c, r, r.ports[0]!))))
       return void (r && tried(() => tower.run(offeredCall(r, 'reap', `process ${r.pid}`))))
     },
     shell: (a, verb) => void (verb === 'use' ? goShell(a.id) : killShell(boardNow()!.shells.find((sh) => sh.id === a.id)!)),
@@ -1332,6 +1336,7 @@ export function startPanels(started: PanelsDeps) {
     if (d.resume) return resume(JSON.parse(d.resume))
     if (d.resumeAll) return pressing(el, () => resumeAll(floorOf(d.resumeAll!)))
     if (d.reapPid) return pressing(el, () => reapProcess(d.reapPid!))
+    if (d.openServer) return pressing(el, () => openServer(d.openServer!))
     if (d.shellDir) return pressing(el, () => tried(() => spawnShell(offeredCall(floorOf(d.shellProject!), 'shell', floorOf(d.shellProject!).name), d.shellDir!)))
     if (d.wtCall) {
       const verb = d.wtVerb as keyof typeof WORKTREE_DONE
@@ -1386,6 +1391,14 @@ export function startPanels(started: PanelsDeps) {
   async function tidy(c: Call<'tidy'>) {
     const reply = await offered(c)
     if (reply) toast(tidiedLine(reply))
+  }
+
+  /** `"<session> <pid> <port>"` from the floor panel, put beside its worker. */
+  async function openServer(which: string) {
+    const [id, pid, port] = which.split(' ')
+    const c = findCard(boardNow()!, id!)
+    const r = c?.resources.find((r) => r.pid === Number(pid))
+    if (c && r) await tried(() => tower.run(showServerCall(c, r, Number(port))))
   }
 
   /** `"<session> <pid>"` from the floor panel, ended at once. */

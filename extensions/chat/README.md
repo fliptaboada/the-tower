@@ -14,23 +14,36 @@ The box clears once the prompt is sent, and the turn then shows in the Brief abo
 | --- | --- |
 | ![A worker's Brief with the chat box at its foot](shots/brief-light.png) | ![A worker's Brief with the chat box at its foot](shots/brief-dark.png) |
 
+**Mentions.** Type `@` and part of a callsign or of a word on the worker's badges (its role: `@reviewer`), or `#` and
+part of a channel's name, and the box suggests them as
+Messages' box does: picking one writes `@CALLSIGN` or `#channel` into the prompt, plain text the worker reads as
+written and can pass to `tower m send` or `tower m read`.
+
 **Attach** picks images or files (on a phone: a photo, the camera or Files). You can also paste or drop files.
 Each temporary upload gets a marker like `[File 1]` at the caret. Remove the file or delete its marker to leave
 it out. On Send, the marker becomes the path the worker reads. The operating system clears temporary files.
 A file over the upload limit is refused and the line under the box says why.
 
-**Send only while the worker waits at its prompt.** At other times the box still takes typing, but Send is off, and
-the line under the box says why: it is working, it asks you something, or one of Claude's screens holds it.
+**Send while it works, too.** While the worker works, Send types your prompt into its harness's own composer, and the
+harness does what it does with a prompt typed mid-turn. The box's placeholder says which:
+- Claude Code and opencode **queue** it until the turn's next step. It is listed above the box as **Queued** until the
+  worker takes it in, and then it shows in the Brief where it entered.
+- Codex puts it **into the running turn** at once.
+
+The box sends nothing while the worker asks you something, while one of its harness's screens holds it, or while it
+starts. At those times Send is off and the line under the box says why. The same goes for any harness that takes no
+prompt mid-turn: there the box says the worker takes one when it is done.
 
 | Light | Dark |
 | --- | --- |
-| ![The box under a working worker](shots/working-light.png) | ![The box under a working worker](shots/working-dark.png) |
+| ![A follow-up queued above the box, under a working worker](shots/queued-light.png) | ![A follow-up queued above the box, under a working worker](shots/queued-dark.png) |
 
 When someone has typed into the worker's terminal and not sent it, the box won't add to that text. On Send, the line
 under the box quotes what the terminal holds and offers **Clear it and send**, which deletes that text from the
 terminal and sends yours, or a link to the terminal, where you can send that text instead. A key typed there and
 deleted again, or one a screen of Claude's took, holds nothing: the tower reads the terminal's screen before it
-refuses, and sends.
+refuses, and sends. While the worker works, only the link to the terminal is offered: clearing what it holds waits
+until it sits at its prompt.
 
 | Light | Dark |
 | --- | --- |
@@ -67,7 +80,8 @@ that view in `card.composer`, the region at the foot of the Brief. The region gr
 scrolls, so the view draws at its natural height. The view sends only when the card offers the `prompt` verb, and it
 calls the verb's own call, `submit/at-prompt`. Each refusal comes back with a code (`not_at_prompt`,
 `composer_holds`, `composer_unseen`, `moved`) and a message, and the view shows the message. After a `composer_holds`, it offers the card's
-`clear-and-prompt` verb, whose call, `submit/after-clear`, clears the terminal's composer and sends the same prompt. The shared `tower-composer` handles the send shortcut. What you type is kept per worker in the view's state
+`clear-and-prompt` verb, whose call, `submit/after-clear`, clears the terminal's composer and sends the same prompt. The shared `tower-composer` handles the send shortcut, and
+`/lib/mentions.js`'s `offerMentions` fills its `@` and `#` suggestions, ranked from the worker's floor. What you type is kept per worker in the view's state
 (`tower.store`), so it survives a reload.
 
 ## Make it yours

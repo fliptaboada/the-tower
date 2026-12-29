@@ -3,14 +3,14 @@ import type { Tower } from './shelf-page.ts'
 import type { Kit, RegionHandle } from './views.ts'
 import { esc } from './format.ts'
 import { contentsShown, type ContentsEntry, sectionLabels, sectionsHtml, sectionsOf, subsectionsOf } from './markdown.ts'
-import { linesPicked, SOURCE_MARK, type SourceLines } from './source-lines.ts'
+import { SOURCE_MARK } from './source-lines.ts'
 import { ICON } from './icons.ts'
 import { drawerHtml, popoverButtonHtml, popoverHtml, toolbarButtonHtml, toolbarHtml } from './elements.ts'
 import { copyTelling } from './clipboard.ts'
 import { type DocColumn, type DocWidth, readViewer, type Viewer, VIEWER_DEFAULT, VIEWER_KEYS } from './viewer.ts'
 import { contain, DOCUMENT_SANDBOX, type LinkTo, writeImageLinks, writeLinks } from './view-frame.ts'
 import { type Drawn, frameDoc } from './view-item.ts'
-import { frameSource, PASSAGE_RULES, pickPassages, type Picks, type Where } from './view-passages.ts'
+import { frameSource, PASSAGE_RULES, pickPassages, type Picks, sourceLinesIn, type Where } from './view-passages.ts'
 import { documentFoot, FOOT_RULES, frameMarks, MARK_RULES, markPassages, type Marks } from './view-marks.ts'
 
 /**
@@ -66,7 +66,6 @@ export const SECTIONS_RULES = `& .doc-view { flex: 1; min-width: 0; min-height: 
   & .doc-bar .icon-btn:hover { color: var(--ink); border-color: var(--line); }
   & .doc-bar .icon-btn[aria-pressed="true"] { color: var(--ink); border-color: var(--line); background: var(--panel-2); }
   & .doc-bar [data-document-head]:empty { display: none; }
-  & .doc-bar .doc-name { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   & .doc-view { container: doc / inline-size; }
   & .doc-view.full .doc-bar [data-doc-column] { display: none; }
   @container doc (max-width: 559px) {
@@ -240,23 +239,8 @@ function followSections(frame: HTMLIFrameElement, blocks: HTMLElement[], buttons
   }
 }
 
-/** The source lines `range` spans, read from the marks `sectionsHtml` wrote before each block (`linesPicked`). */
-function rangeLines(doc: Document, range: Range): SourceLines | undefined {
-  const before: SourceLines[] = []
-  const within: SourceLines[] = []
-  const marks = doc.createTreeWalker(doc.body, NodeFilter.SHOW_COMMENT)
-  for (let mark = marks.nextNode(); mark; mark = marks.nextNode()) {
-    const found = SOURCE_MARK.exec(mark.nodeValue ?? '')
-    if (!found) continue
-    const at = range.comparePoint(mark, 0)
-    if (at > 0) break
-    ;(at < 0 ? before : within).push({ from: Number(found[1]), to: Number(found[2]) })
-  }
-  return linesPicked(before, within)
-}
-
 /** Where a range is in a document drawn by sections: its words and the source lines of the blocks it spans. */
-const sectionsWhere: Where = (doc, range) => ({ quote: range.toString().trim(), ...rangeLines(doc, range) })
+const sectionsWhere: Where = (doc, range) => ({ quote: range.toString().trim(), ...sourceLinesIn(doc.body, range) })
 
 /**
  * What a document drawn by sections is drawn from: `of`, the subject whose document it is (its sections' parent);
@@ -351,7 +335,7 @@ export function drawSections(el: HTMLElement, at: Sectioned): Drawn {
   const contents = contentsShown(text)
   const n = ++popovers
   const popId = `doc-contents-${n}`
-  el.innerHTML = `<div class="doc-view"><div class="doc-bar">${contents.length ? contentsButtonHtml(popId) : ''}${of.kind === 'doc' ? `<span class="doc-name" title="${esc(title)}">${esc(title)}</span>` : ''}${toolbarHtml('The document', 'doc-tools')}<div data-document-head></div><button type="button" class="icon-btn" data-doc-copy aria-label="Copy the markdown" data-tip="Copy the markdown, as written">${ICON.copy}</button></div><div class="doc-split"><div class="doc-frame"><iframe title="${esc(title)}" sandbox="${DOCUMENT_SANDBOX}"></iframe><div class="doc-mores" role="group" aria-label="on each section"></div></div>${
+  el.innerHTML = `<div class="doc-view"><div class="doc-bar">${contents.length ? contentsButtonHtml(popId) : ''}${toolbarHtml('The document', 'doc-tools')}<div data-document-head></div><button type="button" class="icon-btn" data-doc-copy aria-label="Copy the markdown" data-tip="Copy the markdown, as written">${ICON.copy}</button></div><div class="doc-split"><div class="doc-frame"><iframe title="${esc(title)}" sandbox="${DOCUMENT_SANDBOX}"></iframe><div class="doc-mores" role="group" aria-label="on each section"></div></div>${
     contents.length ? `<nav class="doc-contents" aria-label="Contents">${contentsHtml(contents)}</nav>` : ''
   }</div><div data-document-foot></div>${contents.length ? popoverHtml(popId, 'Contents', { align: 'start' }, 'doc-contents-pop') : ''}${popoverHtml(`doc-more-${n}`, 'On the section', { align: 'end' }, 'doc-more-pop')}${drawerHtml('', 'bottom', 'doc-more-drawer')}${contents.length ? drawerHtml('Contents', 'bottom', 'doc-contents-drawer') : ''}<div class="doc-held" hidden></div></div>`
   const view = el.querySelector<HTMLElement>('.doc-view')!
@@ -574,7 +558,7 @@ export function drawSections(el: HTMLElement, at: Sectioned): Drawn {
     if (kit.href) writeImageLinks(doc, of.key, kit.href)
     follow = followSections(frame, placed.map((p) => p.block), mores.map((m) => m.button), targets, reading, () => layout.docGutterSide === 'left')
     fit()
-    picks = pickPassages(frame, split, kit, of, frameSource(frame, sectionsWhere))
+    picks = pickPassages(frame, split, kit, frameSource(frame, sectionsWhere, of))
     marks = markPassages(frame, el.querySelector<HTMLElement>('.doc-frame')!, kit, of, frameMarks(frame, sectionsWhere), (found) => documentRegions?.found(found))
     if (!seen) (follow.visible(false), picks.visible(false), marks.visible(false))
     if (wanted) scrollTo(wanted)

@@ -1,6 +1,6 @@
 ---
 {
-  "reviewed": "2026-12-28",
+  "reviewed": "2026-12-29",
   "type": "decision",
   "name": "One landing rule, the reviews extension's, adopted by a project",
   "summary": "Whether a review lets a head land is one pure function of the reviews extension, `landingProblems`: on a callsign checkout, the latest verdict by another worker on a head carrying the same change is a ship, and every bug or risk someone else wrote has the author's reply or a resolution, and no resolution stands in for that ship; a thread only its author wrote, or on a checkout naming no author, lands once every note is resolved. The caller says which heads carry the same change. The rule blocks nothing by itself: this project's tool:land adopts it as its policy, and every other text points at it instead of restating it.",
@@ -61,8 +61,13 @@ for every tower user: the extension provides the capability and a project adopts
   [`Carries`](ref:hub/extensions/reviews/client/reviews.ts#Carries): `same`, `changed`, or `missing` for a commit the
   repository doesn't hold, which carries nothing and is named in the refusal. Every verdict carries this way, fix-first
   included. This project's tool:land supplies [`carriesTo`](ref:hub/scripts/land.ts#carriesTo): the same ordered patch
-  IDs since each head's merge-base with main. CI still runs on every landing, since a carried verdict never saw the new
-  base.
+  IDs since each head's merge-base with main, leaving out those main already holds. Both heads are read against the same
+  main, so the same own patches means every patch that would land is one the verdict read; a pull request stacked on
+  another keeps its verdict once the one below lands and the rebase drops its commits. CI still runs on every landing,
+  since a carried verdict never saw the new base.
+- *Several pull requests of one checkout* share its thread and each lands on its own latest verdict: a verdict naming
+  another pull request's head doesn't carry to this one, so it neither counts for nor holds it. A **bug** or **risk**
+  still holds every head of the checkout until answered, since findings name no head.
 - *Refusals are data.* The rule returns tagged problems (`no-ship`, `held`, `unanswered`, `open`), each naming the
   note and who can act; [`landingProblemText`](ref:hub/extensions/reviews/client/reviews.ts#landingProblemText) words
   one.
@@ -82,6 +87,8 @@ for every tower user: the extension provides the capability and a project adopts
 - *A read on the extension's server.* Would let anyone ask over HTTP, but the carry needs git against the branch a
   project lands on, which the extension doesn't know; a pure function with the carry supplied keeps one answer.
 - *Carry only within the run that rebased.* Ties approval to who rebased rather than what changed.
+- *Carry over every patch since the merge-base.* A stacked pull request lost its verdict when the one below it landed:
+  the rebase dropped commits main now held, the series shrank, and nothing the reviewer read had changed.
 
 **Impact.** The reviews extension gains `rulingOf`, `landingProblems`, `landingProblemText` and the `Carries` and
 `LandingProblem` types, and negative verdicts may name a head. tool:land's own gate and in-run carry are gone. Authors'

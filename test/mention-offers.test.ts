@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Board, Card } from '../src/bridge/board.ts'
-import { mentionablesOf, type MessageView } from '../extensions/comms/client/model.ts'
+import type { MessageView } from '../extensions/comms/client/model.ts'
+import { workerMentions } from '../src/shared/mention-offers.ts'
 
 const worker = (callsign: string, project: string, onDuty: boolean, enteredAt: number) =>
-  ({ callsign, project, onDuty, enteredAt, lineage: [{ id: callsign }] }) as Card
+  ({ id: callsign, callsign, project, onDuty, enteredAt, lineage: [{ id: callsign }] }) as Card
 
 const message = (card: Card, n: number, root = n): MessageView => ({
   author: { w: card.callsign, name: card.callsign, onDuty: card.onDuty, live: card.onDuty },
@@ -23,16 +24,17 @@ test('mentions rank thread participants, on-duty followers and floor workers, an
   const board = { floors: [
     { name: 'Lab', cards: [root, local, older] },
     { name: 'Other', cards: [reply, follower, newer, unrelated] },
-  ] } as Board
+  ], adds: { [`card:${local.id}`]: { badges: [{ label: 'reviewer' }, { label: 'pinned' }] } } } as unknown as Board
   const thread = { root: message(root, 1), replies: [message(reply, 2, 1)] }
   const place = { floor: 'lab', followers: new Set([follower.callsign]), history: [
     thread.root, ...thread.replies, message(older, 3), message(newer, 4),
-  ] }
+  ], thread: [thread.root, ...thread.replies] }
 
-  const items = mentionablesOf(board, place, thread)
+  const items = workerMentions(board, place)
   assert.deepEqual(items.map((item) => item.label), [
     reply.callsign, root.callsign, follower.callsign, local.callsign, newer.callsign, older.callsign, unrelated.callsign,
   ])
   assert.deepEqual(items.filter((item) => item.queryOnly).map((item) => item.label), [unrelated.callsign])
-  assert.equal(mentionablesOf(board, place, undefined)[0].label, follower.callsign)
+  assert.deepEqual(items.find((item) => item.label === local.callsign)?.keywords, ['reviewer', 'pinned'])
+  assert.equal(workerMentions(board, { ...place, thread: [] })[0].label, follower.callsign)
 })

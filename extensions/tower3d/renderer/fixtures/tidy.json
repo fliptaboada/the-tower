@@ -108,6 +108,7 @@
             "worktrees": [
               {
                 "name": "stage-docs",
+                "id": "stage-docs",
                 "repos": [
                   {
                     "dir": "/work/ops",
@@ -129,6 +130,7 @@
               },
               {
                 "name": "stage-bench",
+                "id": "stage-bench",
                 "repos": [
                   {
                     "dir": "/work/ops",
@@ -224,6 +226,7 @@
                       8080
                     ],
                     "orphan": true,
+                    "id": "5101",
                     "actions": [
                       {
                         "verb": "reap",
@@ -242,6 +245,7 @@
                     "command": "tail -f build.log",
                     "ports": [],
                     "orphan": true,
+                    "id": "5102",
                     "actions": [
                       {
                         "verb": "reap",
@@ -342,6 +346,7 @@
                     "command": "esbuild --watch --outdir=out",
                     "ports": [],
                     "orphan": false,
+                    "id": "5201",
                     "actions": [
                       {
                         "verb": "reap",
@@ -487,6 +492,15 @@
                     ]
                   },
                   {
+                    "verb": "follow-up",
+                    "call": [
+                      "submit/follow-up",
+                      {
+                        "id": "20261004-090014-opsx"
+                      }
+                    ]
+                  },
+                  {
                     "verb": "brief"
                   },
                   {
@@ -577,6 +591,15 @@
                     ]
                   },
                   {
+                    "verb": "follow-up",
+                    "call": [
+                      "submit/follow-up",
+                      {
+                        "id": "20261004-090021-opsx"
+                      }
+                    ]
+                  },
+                  {
                     "verb": "brief"
                   },
                   {
@@ -649,6 +672,15 @@
                     ]
                   },
                   {
+                    "verb": "follow-up",
+                    "call": [
+                      "submit/follow-up",
+                      {
+                        "id": "20261004-090028-opsx"
+                      }
+                    ]
+                  },
+                  {
                     "verb": "brief"
                   },
                   {
@@ -705,6 +737,7 @@
                       5173
                     ],
                     "orphan": false,
+                    "id": "5301",
                     "actions": [
                       {
                         "verb": "reap",
@@ -736,6 +769,15 @@
                     "verb": "submit",
                     "call": [
                       "submit",
+                      {
+                        "id": "20261004-090035-opsx"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "follow-up",
+                    "call": [
+                      "submit/follow-up",
                       {
                         "id": "20261004-090035-opsx"
                       }
@@ -852,6 +894,15 @@
                     ]
                   },
                   {
+                    "verb": "follow-up",
+                    "call": [
+                      "submit/follow-up",
+                      {
+                        "id": "20261004-090042-opsx"
+                      }
+                    ]
+                  },
+                  {
                     "verb": "brief"
                   },
                   {
@@ -957,6 +1008,15 @@
                     ]
                   },
                   {
+                    "verb": "follow-up",
+                    "call": [
+                      "submit/follow-up",
+                      {
+                        "id": "20261004-090049-opsx"
+                      }
+                    ]
+                  },
+                  {
                     "verb": "brief"
                   },
                   {
@@ -1048,7 +1108,7 @@
           {
             "id": "reviews",
             "provides": "reviews",
-            "version": "2.4",
+            "version": "2.5",
             "title": "Review threads",
             "bundled": true,
             "state": "started",
@@ -1228,7 +1288,10 @@
                 ]
               }
             ],
-            "absent": []
+            "absent": [],
+            "capabilities": {
+              "midTurn": "queue"
+            }
           }
         },
         "shells": [],

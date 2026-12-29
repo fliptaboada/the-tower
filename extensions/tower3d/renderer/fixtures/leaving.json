@@ -312,6 +312,15 @@
                     ]
                   },
                   {
+                    "verb": "follow-up",
+                    "call": [
+                      "submit/follow-up",
+                      {
+                        "id": "20261004-090007-leav"
+                      }
+                    ]
+                  },
+                  {
                     "verb": "brief"
                   },
                   {
@@ -420,7 +429,7 @@
           {
             "id": "reviews",
             "provides": "reviews",
-            "version": "2.4",
+            "version": "2.5",
             "title": "Review threads",
             "bundled": true,
             "state": "started",
@@ -600,7 +609,10 @@
                 ]
               }
             ],
-            "absent": []
+            "absent": [],
+            "capabilities": {
+              "midTurn": "queue"
+            }
           }
         },
         "shells": [
@@ -1072,7 +1084,7 @@
           {
             "id": "reviews",
             "provides": "reviews",
-            "version": "2.4",
+            "version": "2.5",
             "title": "Review threads",
             "bundled": true,
             "state": "started",
@@ -1252,7 +1264,10 @@
                 ]
               }
             ],
-            "absent": []
+            "absent": [],
+            "capabilities": {
+              "midTurn": "queue"
+            }
           }
         },
         "shells": [],
@@ -1573,6 +1588,15 @@
                     ]
                   },
                   {
+                    "verb": "follow-up",
+                    "call": [
+                      "submit/follow-up",
+                      {
+                        "id": "20261004-090007-leav"
+                      }
+                    ]
+                  },
+                  {
                     "verb": "brief"
                   },
                   {
@@ -1681,7 +1705,7 @@
           {
             "id": "reviews",
             "provides": "reviews",
-            "version": "2.4",
+            "version": "2.5",
             "title": "Review threads",
             "bundled": true,
             "state": "started",
@@ -1861,7 +1885,10 @@
                 ]
               }
             ],
-            "absent": []
+            "absent": [],
+            "capabilities": {
+              "midTurn": "queue"
+            }
           }
         },
         "shells": [
@@ -2333,7 +2360,7 @@
           {
             "id": "reviews",
             "provides": "reviews",
-            "version": "2.4",
+            "version": "2.5",
             "title": "Review threads",
             "bundled": true,
             "state": "started",
@@ -2513,7 +2540,10 @@
                 ]
               }
             ],
-            "absent": []
+            "absent": [],
+            "capabilities": {
+              "midTurn": "queue"
+            }
           }
         },
         "shells": [],
@@ -2834,6 +2864,15 @@
                     ]
                   },
                   {
+                    "verb": "follow-up",
+                    "call": [
+                      "submit/follow-up",
+                      {
+                        "id": "20261004-090007-leav"
+                      }
+                    ]
+                  },
+                  {
                     "verb": "brief"
                   },
                   {
@@ -2942,7 +2981,7 @@
           {
             "id": "reviews",
             "provides": "reviews",
-            "version": "2.4",
+            "version": "2.5",
             "title": "Review threads",
             "bundled": true,
             "state": "started",
@@ -3122,7 +3161,10 @@
                 ]
               }
             ],
-            "absent": []
+            "absent": [],
+            "capabilities": {
+              "midTurn": "queue"
+            }
           }
         },
         "shells": [
@@ -3594,7 +3636,7 @@
           {
             "id": "reviews",
             "provides": "reviews",
-            "version": "2.4",
+            "version": "2.5",
             "title": "Review threads",
             "bundled": true,
             "state": "started",
@@ -3774,7 +3816,10 @@
                 ]
               }
             ],
-            "absent": []
+            "absent": [],
+            "capabilities": {
+              "midTurn": "queue"
+            }
           }
         },
         "shells": [],
@@ -4095,6 +4140,15 @@
                     ]
                   },
                   {
+                    "verb": "follow-up",
+                    "call": [
+                      "submit/follow-up",
+                      {
+                        "id": "20261004-090007-leav"
+                      }
+                    ]
+                  },
+                  {
                     "verb": "brief"
                   },
                   {
@@ -4203,7 +4257,7 @@
           {
             "id": "reviews",
             "provides": "reviews",
-            "version": "2.4",
+            "version": "2.5",
             "title": "Review threads",
             "bundled": true,
             "state": "started",
@@ -4383,7 +4437,10 @@
                 ]
               }
             ],
-            "absent": []
+            "absent": [],
+            "capabilities": {
+              "midTurn": "queue"
+            }
           }
         },
         "shells": [
@@ -4855,7 +4912,7 @@
           {
             "id": "reviews",
             "provides": "reviews",
-            "version": "2.4",
+            "version": "2.5",
             "title": "Review threads",
             "bundled": true,
             "state": "started",
@@ -5035,7 +5092,10 @@
                 ]
               }
             ],
-            "absent": []
+            "absent": [],
+            "capabilities": {
+              "midTurn": "queue"
+            }
           }
         },
         "shells": [],
@@ -5356,6 +5416,15 @@
                     ]
                   },
                   {
+                    "verb": "follow-up",
+                    "call": [
+                      "submit/follow-up",
+                      {
+                        "id": "20261004-090007-leav"
+                      }
+                    ]
+                  },
+                  {
                     "verb": "brief"
                   },
                   {
@@ -5464,7 +5533,7 @@
           {
             "id": "reviews",
             "provides": "reviews",
-            "version": "2.4",
+            "version": "2.5",
             "title": "Review threads",
             "bundled": true,
             "state": "started",
@@ -5644,7 +5713,10 @@
                 ]
               }
             ],
-            "absent": []
+            "absent": [],
+            "capabilities": {
+              "midTurn": "queue"
+            }
           }
         },
         "shells": [
@@ -6116,7 +6188,7 @@
           {
             "id": "reviews",
             "provides": "reviews",
-            "version": "2.4",
+            "version": "2.5",
             "title": "Review threads",
             "bundled": true,
             "state": "started",
@@ -6296,7 +6368,10 @@
                 ]
               }
             ],
-            "absent": []
+            "absent": [],
+            "capabilities": {
+              "midTurn": "queue"
+            }
           }
         },
         "shells": [],
@@ -6617,6 +6692,15 @@
                     ]
                   },
                   {
+                    "verb": "follow-up",
+                    "call": [
+                      "submit/follow-up",
+                      {
+                        "id": "20261004-090007-leav"
+                      }
+                    ]
+                  },
+                  {
                     "verb": "brief"
                   },
                   {
@@ -6725,7 +6809,7 @@
           {
             "id": "reviews",
             "provides": "reviews",
-            "version": "2.4",
+            "version": "2.5",
             "title": "Review threads",
             "bundled": true,
             "state": "started",
@@ -6905,7 +6989,10 @@
                 ]
               }
             ],
-            "absent": []
+            "absent": [],
+            "capabilities": {
+              "midTurn": "queue"
+            }
           }
         },
         "shells": [
@@ -7377,7 +7464,7 @@
           {
             "id": "reviews",
             "provides": "reviews",
-            "version": "2.4",
+            "version": "2.5",
             "title": "Review threads",
             "bundled": true,
             "state": "started",
@@ -7557,7 +7644,10 @@
                 ]
               }
             ],
-            "absent": []
+            "absent": [],
+            "capabilities": {
+              "midTurn": "queue"
+            }
           }
         },
         "shells": [],
@@ -7878,6 +7968,15 @@
                     ]
                   },
                   {
+                    "verb": "follow-up",
+                    "call": [
+                      "submit/follow-up",
+                      {
+                        "id": "20261004-090007-leav"
+                      }
+                    ]
+                  },
+                  {
                     "verb": "brief"
                   },
                   {
@@ -7986,7 +8085,7 @@
           {
             "id": "reviews",
             "provides": "reviews",
-            "version": "2.4",
+            "version": "2.5",
             "title": "Review threads",
             "bundled": true,
             "state": "started",
@@ -8166,7 +8265,10 @@
                 ]
               }
             ],
-            "absent": []
+            "absent": [],
+            "capabilities": {
+              "midTurn": "queue"
+            }
           }
         },
         "shells": [
@@ -8638,7 +8740,7 @@
           {
             "id": "reviews",
             "provides": "reviews",
-            "version": "2.4",
+            "version": "2.5",
             "title": "Review threads",
             "bundled": true,
             "state": "started",
@@ -8818,7 +8920,10 @@
                 ]
               }
             ],
-            "absent": []
+            "absent": [],
+            "capabilities": {
+              "midTurn": "queue"
+            }
           }
         },
         "shells": [],
@@ -9139,6 +9244,15 @@
                     ]
                   },
                   {
+                    "verb": "follow-up",
+                    "call": [
+                      "submit/follow-up",
+                      {
+                        "id": "20261004-090007-leav"
+                      }
+                    ]
+                  },
+                  {
                     "verb": "brief"
                   },
                   {
@@ -9247,7 +9361,7 @@
           {
             "id": "reviews",
             "provides": "reviews",
-            "version": "2.4",
+            "version": "2.5",
             "title": "Review threads",
             "bundled": true,
             "state": "started",
@@ -9427,7 +9541,10 @@
                 ]
               }
             ],
-            "absent": []
+            "absent": [],
+            "capabilities": {
+              "midTurn": "queue"
+            }
           }
         },
         "shells": [

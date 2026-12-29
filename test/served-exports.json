@@ -611,6 +611,7 @@
       "reserved.floor",
       "reserved.hook",
       "reserved.hooks",
+      "reserved.interrupt",
       "reserved.item",
       "reserved.keys",
       "reserved.kill",
@@ -854,6 +855,9 @@
         "linkedFile": {
           "since": "2.0",
           "stability": "provisional"
+        },
+        "messageSubject": {
+          "since": "2.190"
         },
         "noLongerOffered": {
           "since": "2.0"
@@ -1370,6 +1374,9 @@
         "ON_DUTY_MEANS": {
           "since": "2.0"
         },
+        "SERVERS_UNREACHED": {
+          "since": "2.%NEXT:tower%"
+        },
         "SOUNDS": {
           "since": "2.0"
         },
@@ -1439,6 +1446,10 @@
         },
         "attentionOrder": {
           "since": "2.0"
+        },
+        "boardErrorHtml": {
+          "since": "2.%NEXT:tower%",
+          "stability": "provisional"
         },
         "boardErrorTitle": {
           "since": "2.0"
@@ -1610,6 +1621,9 @@
           "since": "2.124",
           "stability": "provisional"
         },
+        "reachesServers": {
+          "since": "2.%NEXT:tower%"
+        },
         "reapAsk": {
           "since": "2.0"
         },
@@ -1648,6 +1662,9 @@
         "sendHomeAsk": {
           "since": "2.0"
         },
+        "serverUrl": {
+          "since": "2.%NEXT:tower%"
+        },
         "shelfKind": {
           "since": "2.0"
         },
@@ -1662,6 +1679,9 @@
         },
         "shellWhere": {
           "since": "2.0"
+        },
+        "showServerCall": {
+          "since": "2.%NEXT:tower%"
         },
         "shownHref": {
           "since": "2.0"
@@ -2918,8 +2938,14 @@
         "markdownKept": {
           "since": "2.21"
         },
+        "markdownLined": {
+          "since": "2.190"
+        },
         "markdownMentions": {
           "since": "2.117"
+        },
+        "markdownMentionsLined": {
+          "since": "2.190"
         },
         "mentionsIn": {
           "since": "2.173"
@@ -2957,6 +2983,28 @@
         },
         "ReadmeRefs": {
           "since": "2.148"
+        }
+      }
+    },
+    "/lib/mentions.js": {
+      "runtime": "browser",
+      "values": {
+        "offerMentions": {
+          "since": "2.%NEXT:tower%"
+        }
+      },
+      "types": {
+        "MentionOffer": {
+          "since": "2.%NEXT:tower%"
+        },
+        "MentionPlace": {
+          "since": "2.%NEXT:tower%"
+        },
+        "MentionSource": {
+          "since": "2.%NEXT:tower%"
+        },
+        "Said": {
+          "since": "2.%NEXT:tower%"
         }
       }
     },
@@ -3803,6 +3851,9 @@
         "originIcon": {
           "since": "2.0"
         },
+        "pageSource": {
+          "since": "2.190"
+        },
         "paintOnce": {
           "since": "2.0"
         },
@@ -3811,6 +3862,9 @@
         },
         "passageKey": {
           "since": "2.178"
+        },
+        "pickPassages": {
+          "since": "2.190"
         },
         "pinsForLines": {
           "since": "2.184",
@@ -3853,6 +3907,9 @@
         },
         "settledHtml": {
           "since": "2.0"
+        },
+        "sourceLinesIn": {
+          "since": "2.190"
         },
         "tabRegions": {
           "since": "2.184",
@@ -3963,6 +4020,9 @@
           "since": "2.184",
           "stability": "provisional"
         },
+        "Picked": {
+          "since": "2.190"
+        },
         "Placed": {
           "since": "2.0"
         },
@@ -3986,6 +4046,9 @@
         "RegionOptions": {
           "since": "2.0",
           "stability": "provisional"
+        },
+        "SourceLines": {
+          "since": "2.190"
         },
         "Tab": {
           "since": "2.0"
@@ -4785,6 +4848,7 @@
         "states": {}
       }
     },
+    "/lib-ui/viewport.js": {},
     "/lib-ui/worker-card.js": {
       "tower-worker-card": {
         "attributes": {

@@ -158,21 +158,23 @@ function rebase(base: string) {
 }
 
 // A merge or empty commit has no patch ID. Require a one-to-one match in commit order.
-function patchIds(range: string) {
-  const commits = git('rev-list', range).split('\n')
+function patchIds(commits: string[]) {
+  if (!commits.length) return []
   const options = { env, timeout: 60_000, maxBuffer: 64 << 20 }
-  const input = execFileSync('git', ['log', '--format=commit %H', '--no-color', '--binary', '--no-ext-diff', '--no-textconv', '--no-renames', '--diff-merges=off', '-p', range], options)
-  const patches = execFileSync('git', ['patch-id', '--verbatim'], { ...options, input, encoding: 'utf8' }).trim().split('\n').map(line => line.split(' '))
+  const input = execFileSync('git', ['log', '--no-walk=unsorted', '--format=commit %H', '--no-color', '--binary', '--no-ext-diff', '--no-textconv', '--no-renames', '--diff-merges=off', '-p', ...commits], options)
+  const patches = execFileSync('git', ['patch-id', '--verbatim'], { ...options, input, encoding: 'utf8' }).trim().split('\n').filter(Boolean).map(line => line.split(' '))
   if (patches.length !== commits.length || patches.some(([, commit], i) => commit !== commits[i])) return undefined
-  return patches.map(([id]) => id).join(' ')
+  return patches.map(([id]) => id)
 }
 
 /**
- * This project's notion of one change: the same ordered patches since the commit's merge-base with `base`. A verdict on
- * one head carries to every head holding the same patches, whoever rebased it.
+ * This project's notion of one change: the same ordered patches of the commit's own, those since its merge-base with
+ * `base` that `base` doesn't already hold (as a rebase onto it drops them). A verdict on one head carries to every head
+ * holding the same patches of its own, whoever rebased it, so a pull request stacked on another keeps its verdict once
+ * the one below lands.
  */
 export function carriesTo(base: string, head: string): Carries {
-  const series = (commit: string) => patchIds(`${git('merge-base', base, commit)}..${commit}`)
+  const series = (commit: string) => patchIds(git('rev-list', '--cherry-pick', '--right-only', `${base}...${commit}`).split('\n').filter(Boolean))?.join(' ')
   const target = series(head)
   const holds = (commit: string) => spawnSync('git', ['cat-file', '-e', `${commit}^{commit}`], { env, stdio: 'ignore' }).status === 0
   return commit => !holds(commit) ? 'missing' : target !== undefined && series(commit) === target ? 'same' : 'changed'

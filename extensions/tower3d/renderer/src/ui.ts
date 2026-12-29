@@ -3,18 +3,19 @@ import type { Draft } from '../../../drafts/client/drafts.ts'
 import { collectionTrayHtml, deletable, deleteAsk, itemKind, itemPath, itemsCss, keptFile, itemTextHtml, failedHtml, fileButtonsHtml, ICON, SHELF_ICON, originIcon } from '/lib/view.js'
 import { type FloorCollection, type FloorItem, defaultLimits } from '/lib/board.js'
 import { usd } from '/lib/stats.js'
-import { documentHtml, markdownKept } from '/lib/markdown.js'
+import { markdownKept } from '/lib/markdown.js'
 import { boardFaces, foldedBriefHtml as lineageBriefHtml, RESUMED_IDLE, resumedIdle, sessionLabel, sessionWhen, type BriefView } from '/lib/brief.js'
 import { drawerLabel, type Archive, type Drawer } from './archive.ts'
 import { CAT_CARDS, catName, HELD, KEY, type Act, type CatNames, type Offer } from './acts.ts'
 import type { Board, Brief, Card, Floor, GalleryShowing, KeptBy, SessionRef, Shell, Wait } from './api.ts'
 import { verbLabel } from '/lib/cards.js'
 import { chordLabel, keysLabel, MOVE_COMMAND } from '/lib/keys.js'
-import { badgeHtml, badgesOf, conversationSubject, type Subject, ATTENTION_MEANS, ATTENTION_NAME, HOST_ATTENTION, HOST_MEANS, HOST_NAME, ON_DUTY_MEANS, hostState, LIMITS_STALE_MS, extraUsageAmounts, extraUsageLine, limitsFromTitle, WORKTREE_STATE_NAME, WORKTREE_VERB_NAME, ago, when, shownHref, base, callOf, can, cardsOf, goneBases, pastCount, pastCrews, pastMatching, pastSize, type PastCrew, pictureOf, rendererUrl, risky, shelfKind, shelfPaths, shelfSource, onDisk, keptBranchHtml, landingButtonHtml, editedRowAction, heldButtonHtml, toolHtml, fillOf, mainUnreadHtml, commandName, esc, findCard, gistLine, gistLineHtml, gistOf, lampOf, leftoversOf, loudest, modelName, paceLine, plain, resetLine, resetWhen, shownTitle, span, statusName, statusTitle, addedTidyOf, tidyLine, tidyRows, tidyRowHtml, landedRow, KILL_COST, type DaemonVerb, weekElapsed, worktreeBranch, worktreeRisk, UNRESUMABLE_NAME, UNRESUMABLE_TITLE, resumeAllAsk, strandedOf, killShellAsk, tidyRowAsk, tidyAllAsk, shellPlaces, type ShellPlace, WORKTREE_ASK, carriedLine, discardAsk, editedRows, type EditedRow, pairLineOf } from './cards.ts'
+import { badgeHtml, badgesOf, reachesServers, SERVERS_UNREACHED, serverUrl, conversationSubject, type Subject, ATTENTION_MEANS, ATTENTION_NAME, HOST_ATTENTION, HOST_MEANS, HOST_NAME, ON_DUTY_MEANS, hostState, LIMITS_STALE_MS, extraUsageAmounts, extraUsageLine, limitsFromTitle, WORKTREE_STATE_NAME, WORKTREE_VERB_NAME, ago, when, shownHref, base, callOf, can, cardsOf, goneBases, pastCount, pastCrews, pastMatching, pastSize, type PastCrew, pictureOf, rendererUrl, risky, shelfKind, shelfPaths, shelfSource, onDisk, keptBranchHtml, landingButtonHtml, editedRowAction, heldButtonHtml, toolHtml, fillOf, mainUnreadHtml, commandName, esc, findCard, gistLine, gistLineHtml, gistOf, lampOf, leftoversOf, loudest, modelName, paceLine, plain, resetLine, resetWhen, shownTitle, span, statusName, statusTitle, addedTidyOf, tidyLine, tidyRows, tidyRowHtml, landedRow, KILL_COST, type DaemonVerb, weekElapsed, worktreeBranch, worktreeRisk, UNRESUMABLE_NAME, UNRESUMABLE_TITLE, resumeAllAsk, strandedOf, killShellAsk, tidyRowAsk, tidyAllAsk, shellPlaces, type ShellPlace, WORKTREE_ASK, carriedLine, discardAsk, editedRows, type EditedRow, pairLineOf } from './cards.ts'
 import { waitingAt, type Level, type Plan } from './layout.ts'
 import type { Titles } from './titles.ts'
 import type { Clients } from './clients.ts'
 import { gameItem, gamePath, gamesOf } from './games.ts'
+import { MD_SANDBOX, mdPage } from './md-page.ts'
 import { isImage, isMarkdown, isVideo, type Shown } from './showing.ts'
 import { LOBBY_BAND } from './sign.ts'
 
@@ -34,13 +35,13 @@ const tint = (l: Level) => (l.kind === 'floor' ? (l.floor.color ?? NO_BAND) : LO
 const levelKey = (l: Level) => (l.kind === 'roof' ? 'R' : String(l.index))
 
 /** A project's lamp: its colour, never an attention. */
-const swatch = (color: string) => `<span class="lamp" style="--c:${color}"></span>`
+const swatch = (color: string) => `<span class="lamp" style="--c:${esc(color)}"></span>`
 /** A worker's status, said once: its lamp, its word and how long it has been so. */
 const stateHtml = (c: Card, now: number) =>
   `<span class="state ${lampOf(c)}" data-tip="${esc(statusTitle(c))}"><span class="lamp"></span><span class="word">${esc(statusName(c))}</span> ${ago(now - c.enteredAt)}</span>`
 /** A floor sign: the key that rides there on a tile in the floor's colour, then the name. */
 const sign = (key: string, name: string, band: string, extra = '') =>
-  `<div class="sign" style="--p:${band}"><span class="num">${esc(key)}</span><span class="name">${esc(name)}</span>${extra}</div>`
+  `<div class="sign" style="--p:${esc(band)}"><span class="num">${esc(key)}</span><span class="name">${esc(name)}</span>${extra}</div>`
 /** A project's floor sign, as the elevator and the HUD draw it. */
 export const floorSignHtml = (p: Plan, project: string) => {
   const l = p.levels.find((l) => l.kind === 'floor' && l.floor.id === project)!
@@ -78,13 +79,14 @@ export function hudHtml(board: Board, here: Level, { music, sharing, fresh, wait
   const age = now - (account.rateLimitsAt ?? now)
   const stale = age > LIMITS_STALE_MS
   const limits = account.rateLimits.map((r) => {
+    const pct = Number(r.percentUsed)
     const elapsed = weekElapsed(r, now)
-    const title = [`${r.kind.replaceAll('_', ' ')}: ${r.percentUsed}% used`, r.resetsAt && resetLine(r.resetsAt, now),
-      elapsed !== undefined && paceLine(r.percentUsed, elapsed), `as of ${span(age)} ago`].filter(Boolean).join(' · ')
-    const pace = elapsed === undefined ? '' : `<s style="left:${elapsed}%"></s>`
+    const title = [`${r.kind.replaceAll('_', ' ')}: ${pct}% used`, r.resetsAt && resetLine(r.resetsAt, now),
+      elapsed !== undefined && paceLine(pct, elapsed), `as of ${span(age)} ago`].filter(Boolean).join(' · ')
+    const pace = elapsed === undefined ? '' : `<s style="left:${Number(elapsed)}%"></s>`
     const reset = r.resetsAt ? `<small>${resetWhen(r.resetsAt, now) ?? 'reset'}</small>` : ''
     return `<span data-tip="${esc(title)}">${esc(limitName(r.kind))}
-      <span class="meter" style="--fill:${fillOf(r.percentUsed)}"><i style="width:${r.percentUsed}%"></i>${pace}</span><b>${r.percentUsed}%</b>${reset}</span>`
+      <span class="meter" style="--fill:${fillOf(pct)}"><i style="width:${pct}%"></i>${pace}</span><b>${pct}%</b>${reset}</span>`
   })
   const asOf = stale ? [`<small data-tip="${esc(limitsFromTitle(account))}">as of ${span(age)} ago</small>`] : []
   /** Extra usage only once it is spent from: the HUD stays short while the plan's limits hold. */
@@ -101,13 +103,19 @@ export function hudHtml(board: Board, here: Level, { music, sharing, fresh, wait
 
 const LEFT_SHOWN = 4
 
-/** What a worker left running on the machine: each process, the ports it listens on, and whether it was orphaned. */
+/** An orphan is said only once its worker stopped: a running worker's backgrounded server is re-parented by design. */
+const orphanMark = (c: Card, r: Card['resources'][number]) => (r.orphan && !c.live ? ' orphan' : '')
+
+/**
+ * What a worker runs beside its session, its servers while it runs, else what it left running: each process, the
+ * ports it listens on, and once it stopped whether it was orphaned.
+ */
 const leftHtml = (c: Card) => {
   if (!c.resources.length) return ''
   const rows = c.resources.slice(0, LEFT_SHOWN).map((r) =>
-    `<code data-tip="${esc(r.command)}">${r.pid}${r.ports.length ? ` :${r.ports.join(' :')}` : ''}${r.orphan ? ' orphan' : ''} · ${esc(r.command)}</code>`).join('')
+    `<code data-tip="${esc(r.command)}">${r.pid}${r.ports.length ? ` :${r.ports.join(' :')}` : ''}${orphanMark(c, r)} · ${esc(r.command)}</code>`).join('')
   const more = c.resources.length > LEFT_SHOWN ? `<span>and ${c.resources.length - LEFT_SHOWN} more</span>` : ''
-  return `<div class="left"><span>left running</span>${rows}${more}</div>`
+  return `<div class="left"><span>${!c.live ? 'left running' : c.resources.some((r) => r.ports.length) ? 'serving' : 'running'}</span>${rows}${more}</div>`
 }
 
 /** What you're looking at: its name and state. */
@@ -168,7 +176,7 @@ function aimedHead(act: Act, board: Board, cats: CatNames, galleries: GallerySho
     const c = findCard(board, act.id)
     const r = c?.resources.find((r) => r.pid === act.pid)
     if (!c || !r) return ''
-    return `<div class="head"><span class="call">${r.pid}${r.ports.length ? ` :${r.ports.join(' :')}` : ''}</span><span class="meta">${r.orphan ? 'orphaned · ' : ''}left by ${esc(c.callsign)}</span></div>
+    return `<div class="head"><span class="call">${r.pid}${r.ports.length ? ` :${r.ports.join(' :')}` : ''}</span><span class="meta">${c.live ? `${r.ports.length ? 'served' : 'run'} by ${esc(c.callsign)}` : `${r.orphan ? 'orphaned · ' : ''}left by ${esc(c.callsign)}`}</span></div>
       <div class="left"><code data-tip="${esc(r.command)}">${esc(r.command)}</code></div>`
   }
   if (act.kind === 'tidy') {
@@ -255,7 +263,7 @@ export function promptHtml(act: Act, board: Board, offers: Offer[], marked: numb
 export function elevatorHtml(p: Plan, here: number, riding: boolean, heeded: Wait[]) {
   const rows = [...p.levels].reverse().map((l) => {
     const waits = waitingAt(l, heeded)
-    return `<button class="lift-row${l.index === here ? ' here' : ''}" style="--p:${tint(l)}" data-ride="${l.index}" ${riding ? 'disabled' : ''}>
+    return `<button class="lift-row${l.index === here ? ' here' : ''}" style="--p:${esc(tint(l))}" data-ride="${l.index}" ${riding ? 'disabled' : ''}>
       <span class="num">${levelKey(l)}</span><span class="name">${esc(l.name)}</span>${waits.length ? `<span class="chip ${loudest(waits)} some"><span class="lamp"></span><b>${waits.length}</b></span>` : ''}</button>`
   }).join('')
   return `<h3 class="eyebrow">Elevator${riding ? ' · riding' : ''}</h3>${rows}`
@@ -310,13 +318,6 @@ export const statsHeadHtml = () =>
 export const threadHeadHtml = (f: Floor, checkout: string, worker: Card | undefined) =>
   `${swatch(f.color ?? NO_BAND)}<span class="call">Thread</span><span class="meta">${esc(f.name)} · ${esc(checkout)} · ${worker ? `${esc(worker.callsign)} works there` : 'nobody works there now'}</span>
     <span class="acts">${closeButton}</span>`
-
-/**
- * The sandbox of a markdown frame: nothing runs, links open a tab of their own, and the panel reaches in to keep where
- * it was scrolled when the file is drawn again. It never gets `allow-scripts`: with `allow-same-origin` a script in the
- * file would run as Tower 3D and could lift its own sandbox.
- */
-const MD_SANDBOX = 'allow-same-origin allow-popups allow-popups-to-escape-sandbox'
 
 /**
  * A showing in the desk panel: a file framed from the tower, sandboxed; a web page framed at its address; markdown
@@ -404,10 +405,11 @@ const workerCards = (cards: Card[], now: number) =>
   cards.map((c) => `<div class="sess ${lampOf(c)}" data-desk="${esc(c.id)}"><div class="top"><span class="lamp"></span><span class="call">${esc(c.callsign)}</span>
     <span class="st">${esc(statusName(c))} · ${ago(now - c.enteredAt)}</span></div>${gistLine(c) ? `<div class="line">${gistLineHtml(c)}</div>` : ''}</div>`).join('')
 
-/** Every process the floor's workers left running, each with its own reap. */
+/** Every process the floor's workers run or left running, each with its own reap, a running worker's servers with Open beside. */
 const runningHtml = (f: Floor) =>
   leftoversOf(f).map(({ card, resource: r }) => `<div class="proc"><span class="call">${esc(card.callsign)}</span><code data-tip="${esc(r.command)}">${r.pid}${
-    r.ports.length ? ` :${r.ports.join(' :')}` : ''}${r.orphan ? ' orphan' : ''} · ${esc(commandName(r.command))}</code>${
+    r.ports.length ? ` :${r.ports.join(' :')}` : ''}${orphanMark(card, r)} · ${esc(commandName(r.command))}</code>${
+    card.live ? r.ports.map((p) => (reachesServers(location.hostname) ? `<button data-open-server="${esc(card.id)} ${r.pid} ${p}" data-tip="open ${esc(serverUrl(p))} beside ${esc(card.callsign)}">open${r.ports.length > 1 ? ` :${p}` : ''}</button>` : `<span data-tip="${esc(SERVERS_UNREACHED)}">open on the tower’s machine</span>`)).join('') : ''}${
     can(r, 'reap') ? `<button data-reap-pid="${esc(card.id)} ${r.pid}" data-tip="end ${r.pid}">end</button>` : ''}</div>`).join('')
 
 /** Everything the floor's Tidy would do, a row each. */
@@ -540,7 +542,7 @@ export function floorHtml(board: Board, f: Floor, origins: Record<string, string
   ].filter(Boolean).join('')
   return `${sign(String(level), f.name, f.color ?? NO_BAND, closeButton)}
     <div class="section eyebrow">Dirs</div>${dirs}
-    ${shelf && `<div class="section eyebrow">Shelf</div><div class="shelf" style="--p:${f.color ?? NO_BAND}">${shelf}</div>`}
+    ${shelf && `<div class="section eyebrow">Shelf</div><div class="shelf" style="--p:${esc(f.color ?? NO_BAND)}">${shelf}</div>`}
     <div class="section eyebrow">On duty</div><div class="cards">${workerCards(duty, now) || '<div class="past">lights off</div>'}</div>
     ${resumeAllButton(f, held)}${spawnButton(f, held)}
     ${running && `<div class="section eyebrow">Running</div>${running}`}
@@ -693,11 +695,3 @@ export function docHtml(doc: { files: string[]; file?: string; text: string; url
   const list = doc.files.map((f) => `<div class="doc-file-row"><button class="doc-file${f === doc.file ? ' on' : ''}" data-file="${esc(f)}"${f === doc.file ? ' aria-current="true"' : ''} data-tip="${esc(f)}">${esc(base(f).replace(/\.md$/, ''))}</button>${fileButtonsHtml(onDisk(doc.hub, f))}</div>`).join('')
   return `<div class="doc-files">${list || '<i>no files</i>'}</div><iframe class="doc-frame" sandbox="${MD_SANDBOX}" srcdoc="${esc(mdPage(doc.text, doc.url, look))}"></iframe>`
 }
-
-/**
- * Markdown served at `url` as a page in the viewer's appearance, its root's attributes `root` (`tower.prefs.attributes`),
- * for a frame without scripts (`documentHtml` keeps raw HTML).
- */
-export const mdPage = (text: string, url: string, look: FrameLook) =>
-  `<!doctype html><html ${look.root}><meta charset="utf-8"><base target="_blank">${look.links}
-    <style>${documentCss}</style><article>${documentHtml(text, url)}</article>`

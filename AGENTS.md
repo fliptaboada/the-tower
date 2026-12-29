@@ -77,7 +77,8 @@ re-renders (`kb.mjs render`). `/kb verify` for a full check; `/kb build` to docu
 - Tests replay recorded session logs (`test/fixtures/*.jsonl`) through the bridge, check Tower 3D's models against
   their contract, and drive the tower's API over HTTP once (`test/server.test.ts`): `npm test`. Fixtures are real
   sessions recorded in a throwaway system, expectations written by hand from what was observed live. Add a fixture
-  when Claude shows a behavior the bridge must handle. No other tests unless asked. One file:
+  when Claude shows a behavior the bridge must handle. `test/budgets.test.ts` holds what the tower sends for them to
+  byte budgets, and the page boot its requests: a deliberate growth raises the budget in its PR. No other tests unless asked. One file:
   `npm run test:one -- test/<name>.test.ts` (plain `node --test` fails on the served `/lib/…` imports). The runner
   prints `ℹ pass`/`ℹ fail` and `✖`, not `# pass`.
 - Agent tools are npm scripts named `tool:<name>`, documented in their script's header. `tool:tells` (in CI) fails on a side stripe in any CSS, the
@@ -130,6 +131,9 @@ CI (`.github/workflows/ci.yml`) runs these; run the same before pushing, and lea
   `.%NEXT:<id>%`. Never a number: the release writes them, and `npm run tool:stamps -- check` refuses one above the
   last release. A removal or rename is a major, the next major then `.%NEXT:tower%`, and the PR says what renderers use instead. A
   branch opened before pending stamps, rebased: `npm run tool:stamps -- unstamp`, then `served:update`.
+- A PR body has a **Surfaces** section: where else the content it changes appears (the page, the phone, Tower 3D,
+  shown documents, messages, the shelf, workers through verbs), one line each, saying it got the change or which
+  exception of decision `surface-parity` keeps it out.
 - One concern per commit. A UI change carries screenshots and says what was and wasn't run. A host change says it
   kills running sessions when the host restarts.
 - A pull request's screenshots go on `main` of `RegiByte/the-tower-assets` under `pr-<n>/`, never in this repository,
@@ -142,8 +146,8 @@ CI (`.github/workflows/ci.yml`) runs these; run the same before pushing, and lea
   `tower/<checkout>` PR into main, or `tower/<checkout>-<topic>` for one of several PRs from a checkout, read on
   that checkout's review thread (a branch it can't place on one thread is refused). This project adopts the reviews
   extension's landing rule (`landingProblems` in `extensions/reviews/client/reviews.ts`) as its policy, and tool:land
-  enforces it: its refusal names what is missing and who can act. A verdict carries across a rebase that keeps every
-  patch, and CI runs on every landing. The tool rebases detached, converts old stamps, regenerates served files, board schema and Tower 3D fixtures,
+  enforces it: its refusal names what is missing and who can act. A verdict carries across a rebase that keeps the
+  PR's own patches (those main doesn't hold yet), and CI runs on every landing. The tool rebases detached, converts old stamps, regenerates served files, board schema and Tower 3D fixtures,
   lays out the kb's front matter, renders the kb, checks, pushes with an explicit lease and rebase-merges after CI. A stop leaves the checkout for
   inspection. See `scripts/land.ts` for recovery. Deployment and releases stay separate.
 - Tags and releases are the maintainer's: leave them unless asked to release. A release's notes are its annotated

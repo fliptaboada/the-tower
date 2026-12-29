@@ -51,6 +51,16 @@ export const CLI_VERBS = {
     help: "start a session that continues <id>'s conversation, print its id; through the tower's resume queue. --carry-on tells Claude it was cut off mid-turn by the host and to carry on (a card's `carry-on`)",
   },
   submit: { of: 'user', usage: 'submit <id> <text...>', help: "type a prompt and submit it, through the tower; refused while it asks you something or waits on a screen. A worker's prompt (TOWER_SESSION_ID) is named in its log first" },
+  'follow-up': {
+    of: 'user',
+    usage: 'follow-up <id|CALLSIGN> <text...>',
+    help: "type a prompt while the worker works, into its runtime's own queue or running turn (at its prompt, as a prompt), through the tower; refused while its composer holds text typed in its terminal. A worker's prompt (TOWER_SESSION_ID) is named in its log first",
+  },
+  interrupt: {
+    of: 'user',
+    usage: 'interrupt <id|CALLSIGN>',
+    help: "stop a worker's running turn by its runtime's interrupt keys, through the tower; answers once its turn ended. A worker's interrupt (TOWER_SESSION_ID) is named in its log first",
+  },
   kill: { of: 'user', usage: 'kill <id|CALLSIGN>', help: "end a session, by its id or its worker's callsign; a worker's kill (TOWER_SESSION_ID) is named in its log first" },
   live: { of: 'user', usage: 'live', help: 'ids of running sessions' },
   ls: { of: 'user', usage: 'ls', help: 'every session, with project, status and what it left running' },
@@ -95,6 +105,11 @@ export const CLI_VERBS = {
     help: "every extension the tower found, bundled first: its state, the floors it is off on, its slots and each problem at its path; `restart` reads an extension's folder again and restarts it, with what depends on it; `check` reads a folder as the tower would, resolves it against the running tower and starts it in a throwaway process; `freeze` writes its contract.json",
   },
   show: { of: 'worker', usage: 'show <file|url> [title]', help: 'put a file this session wrote, or a web page, in front of the user beside this session' },
+  look: {
+    of: 'worker',
+    usage: 'look <file|url> [--size WxH] [--shot <file>]',
+    help: "render a page once in headless Chrome and print where its picture is, its size and every console message and page error: before `tower show` of an html page you wrote. Files and loopback URLs only; any other host is refused. Needs Chrome (CHROME, else the usual install: `tower doctor` says)",
+  },
   'show-beside': {
     of: 'worker',
     usage: 'show-beside <CALLSIGN|session> <file|url> [title]',

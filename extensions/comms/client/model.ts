@@ -1,6 +1,7 @@
 import { threadHome, type DocumentLink } from '/lib/view.js'
-import { type Board, type Card, workerKeyOf } from '/lib/board.js'
+import type { Board } from '/lib/board.js'
 import { dayKey, timeOfDay } from '/lib/words.js'
+import type { MentionPlace } from '/lib/mentions.js'
 
 /**
  * The pure part of Messages: what messaging's reads answer, as far as Messages reads them, where a location's args put
@@ -123,46 +124,8 @@ export const rowsOf = (threads: readonly Thread[]): Row[] =>
 /** A message's time of day, `3:02 PM`. */
 export const clockOf = (m: MessageView) => timeOfDay(atOf(m))
 
-/** A worker the composer offers to mention, as `<tower-trigger-menu>` lists it: its callsign, its floor, and off duty when it is. */
-export type Mentionable = { value: string; label: string; hint: string; queryOnly?: boolean }
-
-export type MentionPlace = { floor: string | undefined; followers: ReadonlySet<string>; history: readonly MessageView[] }
-
-const authorActivity = (messages: readonly MessageView[]) => {
-  const activity = new Map<string, number>()
-  for (const message of messages) {
-    const key = message.author.w
-    activity.set(key, Math.max(activity.get(key) ?? 0, atOf(message)))
-  }
-  return activity
-}
-
-/**
- * One entry per unambiguous callsign, ranked by the worker's activity in the thread, on duty at this place,
- * or as a past author here. The remaining workers are searchable by callsign.
- */
-export const mentionablesOf = (board: Board, place: MentionPlace, thread: Thread | undefined): Mentionable[] => {
-  const inThread = authorActivity(thread ? [thread.root, ...thread.replies] : [])
-  const inPlace = authorActivity(place.history)
-  const holders = new Map<string, { card: Card; floor: string }[]>()
-  for (const floor of board.floors)
-    for (const card of floor.cards) if (!card.continuedBy) holders.set(card.callsign, [...(holders.get(card.callsign) ?? []), { card, floor: floor.name }])
-  const named = [...holders.values()].flatMap((held) => {
-    const onDuty = held.filter((h) => h.card.onDuty)
-    return onDuty.length === 1 ? onDuty : !onDuty.length && new Set(held.map((h) => workerKeyOf(h.card))).size === 1 ? [held[0]] : []
-  })
-  return named.map(({ card, floor }) => {
-    const value = workerKeyOf(card)
-    const threadAt = inThread.get(value)
-    const placeAt = inPlace.get(value)
-    const activeHere = card.onDuty && (place.followers.has(value) || card.project === place.floor)
-    const tier = threadAt !== undefined ? 1 : activeHere ? 2 : !card.onDuty && placeAt !== undefined ? 3 : 4
-    const at = threadAt ?? (tier === 3 ? placeAt! : Math.max(placeAt ?? 0, card.enteredAt, card.typedAt ?? 0, card.heardAt ?? 0))
-    return { tier, at, item: { value, label: card.callsign, hint: card.onDuty ? floor : `${floor} · off duty`, ...(tier === 4 && { queryOnly: true }) } }
-  })
-    .sort((a, b) => a.tier - b.tier || b.at - a.at || a.item.label.localeCompare(b.item.label))
-    .map(({ item }) => item)
-}
+/** Where a Messages composer writes, as mentions rank by it (`MentionPlace` of `/lib/mentions.js`), less the thread it answers. */
+export type MentionHome = Omit<MentionPlace, 'thread'>
 
 /** The addressee a mention in a message's text names (`HERMES-43`, `user` or a worker key), as the message's read names it now. */
 export const mentionedIn = (m: MessageView, word: string): Party | undefined => m.addressed?.find((p) => p.w === word || p.name === word)
@@ -180,6 +143,24 @@ export const otherOf = (m: MessageView): Party | undefined => (m.author.w === US
 export const replyOf = (thread: Thread, pending: ReadonlySet<number>): { re: number; ack: number[] } => {
   const waiting = [thread.root, ...thread.replies].filter((m) => pending.has(m.n)).map((m) => m.n)
   return { re: waiting.at(-1) ?? thread.root.n, ack: waiting }
+}
+
+/** The first line a Reply on message `n` starts a thread's box with. */
+export const aboutLine = (n: number): string => `About m${n}\n`
+
+const ABOUT = /^About m(\d+)(?:\n|$)/
+
+/** The length of the `aboutLine` that starts `text`, 0 when none does. */
+export const aboutLength = (text: string): number => ABOUT.exec(text)?.[0].length ?? 0
+
+/**
+ * The message of `thread` a reply's text says it is about on its first line (`aboutLine`), so its author hears back;
+ * none when the line is gone, names a message outside the thread, or names one of the user's own, whose author a
+ * reply never reaches.
+ */
+export const aboutIn = (thread: Thread, text: string): number | undefined => {
+  const n = Number(ABOUT.exec(text)?.[1])
+  return [thread.root, ...thread.replies].some((m) => m.n === n && m.author.w !== USER) ? n : undefined
 }
 
 /** Why a message reached the user, as `messaging/pending` names its reasons, in a few words. */
@@ -201,32 +182,30 @@ export const placesOf = (messages: readonly MessageView[]): ((m: MessageView) =>
   return (m) => homeOf(roots.get(m.root) ?? m)
 }
 
+/** A worker the user has direct messages with, and the number of their latest message there. */
+export type Partner = { party: Party; latest: number }
+
 /**
- * The workers the user has direct messages with, the latest first: the other side of each thread among `messages`
- * (the user's inbox), dated by its latest message, then each worker with a direct place among `waiting` and no thread
- * there, so whatever waits on the user has a place to be read. Such a worker is named by its key until the board names
- * it.
+ * The workers the user has direct messages with, the latest first, each with the number of the newest message in its
+ * place among `messages` (the user's inbox) and `waiting`, so whatever waits on the user has a place to be read. A
+ * message is placed by `placeOf`, by itself when its thread's root is among neither. A worker is named as the message
+ * names it, by its key where none does, until the board names it.
  */
-export const partnersOf = (messages: readonly MessageView[], waiting: readonly MessageView[], placeOf: (m: MessageView) => string): Party[] => {
-  const latest = new Map<string, { party: Party; at: number }>()
-  const roots = new Map(messages.filter((m) => m.n === m.root).map((m) => [m.n, m]))
-  for (const m of messages) {
-    const root = roots.get(m.root)
-    const other = root && otherOf(root)
-    if (other && atOf(m) >= (latest.get(other.w)?.at ?? -Infinity)) latest.set(other.w, { party: other, at: atOf(m) })
-  }
-  for (const m of waiting) {
+export const partnersOf = (messages: readonly MessageView[], waiting: readonly MessageView[], placeOf: (m: MessageView) => string): Partner[] => {
+  const latest = new Map<string, Partner>()
+  for (const m of [...messages, ...waiting]) {
     const place = placeOf(m)
     const w = place.slice(1)
-    if (!place.startsWith('@') || latest.has(w)) continue
-    const party = [m.author, ...(m.addressed ?? [])].find((p) => p.w === w) ?? { w, name: w, onDuty: false, live: false }
-    latest.set(w, { party, at: atOf(m) })
+    const was = latest.get(w)
+    if (!place.startsWith('@') || (was && was.latest >= m.n)) continue
+    const party = [m.author, ...(m.addressed ?? [])].find((p) => p.w === w) ?? was?.party ?? { w, name: w, onDuty: false, live: false }
+    latest.set(w, { party, latest: m.n })
   }
-  return [...latest.values()].sort((a, b) => b.at - a.at).map((p) => p.party)
+  return [...latest.values()].sort((a, b) => b.latest - a.latest)
 }
 
 /** How far the user read each place, and the places they muted, as the Inbox keeps them (`HomesSeen` of `/x/inbox/inbox.js`). */
-export type Seen = { since: number; seen: Record<string, number>; muted: string[] }
+export type Seen = { since: number; seen: Record<string, number>; muted: string[]; closed: Record<string, number> }
 
 /** The newest message's number among `messages`, 0 when there are none. */
 export const latestOf = (messages: readonly MessageView[]): number => messages.reduce((n, m) => Math.max(n, m.n), 0)

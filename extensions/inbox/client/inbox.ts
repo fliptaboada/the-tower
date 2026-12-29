@@ -6,21 +6,18 @@
  */
 import type { Board, Card } from '/lib/board.js'
 import type { BoardAsk } from '/lib/extension.js'
-import { clearingInputOf, mailItemsOf, needsYou, withMail, type InboxItem, type Mail } from '../inbox.ts'
+import { clearingInputOf, keyed, mailItemsOf, needsYou, withMail, type InboxItem, type Mail } from '../inbox.ts'
 import type { HomesSeen } from '../marks.ts'
 
 export { mailItemsOf, needsYou, withMail, type HomesSeen, type InboxItem, type Mail }
 
-/**
- * The extension's part of the board: every item but the extensions' asks, and how far the user read each place of
- * messaging. An item's `id` is its `key`: a list whose items have an `id` reaches pages as the items that changed, not whole.
- */
-export type BoardPart = { items: (InboxItem & { id: string })[]; homes?: HomesSeen }
+/** The extension's part of the board: every item but the extensions' asks, and how far the user read each place of messaging. */
+export type BoardPart = { items: InboxItem[]; homes?: HomesSeen }
 
 /** The extension's part of a card: the turns of its worker the viewer hasn't read. */
 export type CardPart = { unread: number }
 
-const offerOf = (ask: BoardAsk): InboxItem => ({ t: 'offer', key: ask.key, at: ask.since, subject: ask.subject })
+const offerOf = (ask: BoardAsk): InboxItem => ({ t: 'offer', ...keyed(ask.key), at: ask.since, subject: ask.subject })
 
 /**
  * The viewer's Inbox but their messages, which messaging keeps (`withMail` joins them): what needs them first (the workers' asks and failures, the extensions' asks, stranded workers),
@@ -48,6 +45,15 @@ export const isMuted = (board: Board, home: string): boolean => homesSeenOn(boar
 /** The calls that mute a place of messaging and unmute it: in it nothing is new to the user, and what reaches them still waits. */
 export const muteCall = (home: string) => ['inbox/mute', { home }] as const
 export const unmuteCall = (home: string) => ['inbox/unmute', { home }] as const
+
+/**
+ * Whether the user closed a place of messaging and nothing was written there since: `latest`, the number of its newest
+ * message. A closed place leaves the lists that name it; its history stays. None is while the extension doesn't run.
+ */
+export const isClosed = (board: Board, home: string, latest: number): boolean => latest <= (homesSeenOn(board)?.closed[home] ?? 0)
+
+/** The call that closes a place of messaging up to message `through`, the latest the viewer saw there. */
+export const closeCall = (home: string, through: number) => ['inbox/close', { home, through }] as const
 
 /** The call that marks the worker on `card` seen up to the turns the viewer saw: a renderer makes it on opening its Brief. */
 export const seenCall = (card: Card) => ['inbox/seen', { session: card.id, turns: card.turns }] as const

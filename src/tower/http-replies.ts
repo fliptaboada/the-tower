@@ -57,13 +57,21 @@ export const FRESH = { 'cache-control': 'no-store' }
 /** A validator naming `body` by its hash: the same bytes, the same tag, whichever tower serves them. */
 const etagOf = (body: string | Buffer) => `"${createHash('sha256').update(body).digest('base64url').slice(0, 22)}"`
 
-/** A text the browser keeps but asks about each time: answered 304 while its hash is the one it holds. */
-export function revalidated(req: http.IncomingMessage, res: http.ServerResponse, type: string, body: string | Buffer) {
+/** A body the browser keeps but asks about each time: answered 304 while its hash is the one it holds. */
+function revalidatedWith(req: http.IncomingMessage, res: http.ServerResponse, type: string, body: string | Buffer, more: http.OutgoingHttpHeaders) {
   const etag = etagOf(body)
-  const headers = { 'cache-control': 'no-cache', etag, ...ANY_ORIGIN }
+  const headers = { 'cache-control': 'no-cache', etag, ...more }
   if (req.headers['if-none-match'] === etag) return res.writeHead(304, headers).end()
   return sendBody(req, res, 200, { 'content-type': type, ...headers }, body)
 }
+
+/** A served text, revalidated by its hash, that framed pages at an opaque origin load too. */
+export const revalidated = (req: http.IncomingMessage, res: http.ServerResponse, type: string, body: string | Buffer) =>
+  revalidatedWith(req, res, type, body, ANY_ORIGIN)
+
+/** A read's JSON body, revalidated by its hash, readable by the tower's own origin alone as every read is. */
+export const revalidatedRead = (req: http.IncomingMessage, res: http.ServerResponse, body: unknown) =>
+  revalidatedWith(req, res, 'application/json', JSON.stringify(body), {})
 
 /**
  * A shelved page runs its own scripts at an origin of its own, opened in a frame or a tab alike: it can't reach the
@@ -71,11 +79,21 @@ export function revalidated(req: http.IncomingMessage, res: http.ServerResponse,
  */
 const SHELF_SANDBOX = 'sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox allow-pointer-lock'
 
+const FRAME_SCRIPTS = '<script src="/frame-picks.js"></script><script src="/frame-keys.js"></script>'
+
+/** A doctype at a page's start, after a byte order mark, white space and comments, which may come before it. */
+const LEADING_DOCTYPE = /^\uFEFF?(?:\s|<!--[\s\S]*?-->)*<!doctype[^>]*>/i
+
 /**
- * What a sandboxed html page gets appended: its selection and its keys sent to the tower framing it, with no API and
- * at its own origin.
+ * A sandboxed html page with the scripts that send its selection and its keys to the tower framing it, with no API and
+ * at its own origin: first after its doctype, so they load before any policy the page declares in a `<meta>` (which
+ * governs only what follows it: a page that allows inline scripts alone would refuse them later on), and the doctype
+ * still first, so the page keeps its mode.
  */
-export const FRAME_KEYS_TAG = '\n<script src="/frame-picks.js"></script>\n<script src="/frame-keys.js"></script>\n'
+export const withFrameScripts = (html: string): string => {
+  const doctype = LEADING_DOCTYPE.exec(html)?.[0] ?? ''
+  return doctype + FRAME_SCRIPTS + html.slice(doctype.length)
+}
 
 /** The tower's own modules and styles, sent as their bare type. */
 const SCRIPTS = ['text/javascript', 'text/css']
@@ -102,13 +120,10 @@ export const serveFile = (res: http.ServerResponse, file: string, headers: http.
 /** Whether a script is reading the response (`sec-fetch-dest: empty`), not loading it as a page or a frame. */
 export const scriptRead = (req: http.IncomingMessage) => req.headers['sec-fetch-dest'] === 'empty'
 
-/**
- * A file served sandboxed: an html page with `/frame-picks.js` and `/frame-keys.js` appended after it, which keeps its doctype first;
- * read by a script, the file as written.
- */
+/** A file served sandboxed: an html page `withFrameScripts`; read by a script, the file as written. */
 export const serveSandboxed = (req: http.IncomingMessage, res: http.ServerResponse, file: string) =>
   mediaTypeOf(file) === 'text/html' && !scriptRead(req)
-    ? serveBytes(res, file, sandboxed(file), (f) => readFileSync(f, 'utf8') + FRAME_KEYS_TAG)
+    ? serveBytes(res, file, sandboxed(file), (f) => withFrameScripts(readFileSync(f, 'utf8')))
     : serveFile(res, file, sandboxed(file))
 
 /** What runs as code when an extension's read serves it: a page, and a script a page or a worker it starts loads. */
@@ -166,12 +181,23 @@ export const send = (res: http.ServerResponse, answer: unknown) =>
 export const fail = (res: http.ServerResponse, code: ErrorCode, message: string) => send(res, apiError(code, message))
 
 /**
- * What a read answers: a body sent as JSON, its status an error's when it is one; or a file, served sandboxed, with
- * `shownBy`, the session whose shown read serves it, when that read's pages are served with their modules bundled.
+ * What a read answers: a body sent as JSON, its status an error's when it is one; a body sent as JSON that the browser
+ * keeps and revalidates by its hash (`revalidated`), for a read a page asks again unchanged; or a file, served
+ * sandboxed, with `shownBy`, the session whose shown read serves it, when that read's pages are served with their
+ * modules bundled.
  */
-export type ReadReply = { t: 'json'; body: unknown; headers?: http.OutgoingHttpHeaders } | { t: 'file'; file: string; shownBy?: string }
+export type ReadReply =
+  | { t: 'json'; body: unknown; headers?: http.OutgoingHttpHeaders }
+  | { t: 'revalidated'; body: unknown }
+  | { t: 'file'; file: string; shownBy?: string }
 
 export const json = (body: unknown): ReadReply => ({ t: 'json', body })
+
+export const revalidatedJson = (body: unknown): ReadReply => ({ t: 'revalidated', body })
+
+/** A read's JSON body, its status an error's when it is one, gzipped when the client takes it. */
+export const sendJson = (req: http.IncomingMessage, res: http.ServerResponse, answer: unknown) =>
+  sendBody(req, res, isApiError(answer) ? ERROR_STATUS[answer.code] : 200, { 'content-type': 'application/json' }, JSON.stringify(answer))
 
 export const failed = (code: ErrorCode, message: string): ReadReply => json(apiError(code, message))
 

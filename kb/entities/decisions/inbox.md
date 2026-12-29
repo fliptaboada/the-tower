@@ -1,6 +1,6 @@
 ---
 {
-  "reviewed": "2026-12-26",
+  "reviewed": "2026-12-29",
   "type": "decision",
   "name": "Inbox: what waits on the user and what is new to them, a bundled extension over a system stream of marks",
   "summary": "The bundled inbox extension derives the user's Inbox from the board: a worker's ask or failure, an extension's ask and a stranded worker first, then a worker's answers past its read mark, documents shown since it was seen and the newest review note someone else left, newest first. The only state it keeps is the user's marks, as facts in its own system stream (a worker seen, its answers read, an item done), so every renderer on every device reads the same; renderers write them through its verbs and read the Inbox from its board part and its client module.",
@@ -22,6 +22,8 @@
     "hub/extensions/inbox/client/inbox.ts#homeSeenCall",
     "hub/extensions/comms/client/model.ts#unreadIn",
     "hub/extensions/inbox/client/inbox.ts#muteCall",
+    "hub/extensions/inbox/client/inbox.ts#closeCall",
+    "hub/extensions/inbox/client/inbox.ts#isClosed",
     "hub/extensions/inbox/inbox.ts#mailItemsOf",
     "hub/extensions/inbox/inbox.ts#withMail",
     "hub/extensions/phone/renderer/inbox.js",
@@ -94,13 +96,18 @@ kinds of state.
   [`muteCall`](ref:hub/extensions/inbox/client/inbox.ts#muteCall)), folded into `homes.muted`. In a muted place
   nothing is news; what reaches the user there still waits, since muting decides only what counts as new and
   following what reaches them. Two facts, not one with a flag: each is what the user did.
+- **Places closed**: a `c` fact closes a place up to a message's number (verb `close {home, through}`,
+  [`closeCall`](ref:hub/extensions/inbox/client/inbox.ts#closeCall)), folded into `homes.closed`, a number that never
+  moves back. A list that names places leaves one out while its latest message is at or before that number
+  ([`isClosed`](ref:hub/extensions/inbox/client/inbox.ts#isClosed)), so it comes back on the next message written
+  there, with no fact to reopen it. Its history and what waits there stay. Messages closes a direct conversation this
+  way; workers come and go, and a list of everyone the user ever wrote to grows without end.
 - **The derivation** ([`itemsOf`](ref:hub/extensions/inbox/inbox.ts#itemsOf)) is the board fold's: waits (`ask`,
   `failed`, key the wait's), then `stranded` workers on duty, then news newest first: `answer` (unread turns, left out
   while the worker waits on the user, key `answer:<worker>@<turns>`), `shown` (shown after its worker was last seen),
   `note` (a live thread's newest note by anyone but `board.user.name`, key `note:<thread>#<n>`, so a newer note is a
-  new item). Each item has `t`, `key`, `at` and `subject`, the subject opening it shows. The fold adds
-  each item's key as its `id`, so `/board/changes` names the items that changed and not the whole list, which holds
-  over a thousand on a busy tower. A card fold gives `card.x.inbox.unread`.
+  new item). Each item has `t`, `key`, `id` (equal to `key`, so the board's changes diff the list item by item), `at` and `subject`, the subject opening it shows. A card fold gives
+  `card.x.inbox.unread`.
 - **The extensions' asks** (`board.asks`) are built beside the folds, so no board fold sees them:
   [`inboxOf`](ref:hub/extensions/inbox/client/inbox.ts#inboxOf) in `/x/inbox/inbox.js` adds them after the waits, as
   `offer` items. They leave by their own actions or `until`, so `done` refuses them.
@@ -109,8 +116,8 @@ kinds of state.
   [`mailItemsOf`](ref:hub/extensions/inbox/inbox.ts#mailItemsOf) makes each a `mail` item (key `mail:<m>`, its
   author, its words, opening its author's card), and [`withMail`](ref:hub/extensions/inbox/inbox.ts#withMail) puts them
   among what needs the user, after the asks and stranded workers. The `list` read joins them itself, and says so when
-  messaging can't answer; a renderer reads the pending read and reads it again on each fact of `tower.messaging`, as
-  the phone's Inbox does. Done on one acknowledges it in messaging (`messaging/ack`, the user's call alone: a worker's would clear its own copy of a message that reached it too), which keeps
+  messaging can't answer; a renderer reads the pending read and reads it again on each fact of `tower.messaging`. The
+  phone's Inbox draws them in Messages' own view instead, under what needs the user, and only counts them. Done on one acknowledges it in messaging (`messaging/ack`, the user's call alone: a worker's would clear its own copy of a message that reached it too), which keeps
   what is pending: the Inbox writes no mark of its own for it, so `tower m pending` and the Inbox never disagree.
 - **Verbs**: `seen {session, turns}`, the turns the viewer saw, writes only when it tells something new; `clear {workers, notes}`
   clears the news the viewer saw at once ([`clearingOf`](ref:hub/extensions/inbox/inbox.ts#clearingOf)): every worker

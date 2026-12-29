@@ -48,7 +48,8 @@ type Neutral =
   /** `id`: the prompt waits in a queue until a `prompt.accepted` with the same id delivers it. */
   | { t: 'prompt'; origin: string; text: string; id?: string }
   | { t: 'command'; origin?: string }
-  | { t: 'turn.started'; agent?: string }
+  /** `text`: the prompt the turn opens on, for a runtime that says it (Claude Code). */
+  | { t: 'turn.started'; agent?: string; text?: string }
   /** `stopReason`: why the model stopped, as the runtime names it (Claude's `tool_use` is the only one that asks for tool calls). */
   | { t: 'turn.step'; agent?: string; model: string; effort?: string; answer?: string; stopReason?: string; tokens?: Tokens }
   /** The text a step said, for a runtime that logs it apart from the step: the last one before a turn ends is its answer. */
@@ -165,10 +166,27 @@ type Composer = { text: string; image: number; pasting: boolean }
 export type ComposerRead = (grid: ScreenGrid) => Composer | undefined
 
 /**
+ * How a runtime's terminal is told to stop its running turn, as its user would at its keyboard: `presses`, each a
+ * write of its own, `gapMs` apart, so a terminal reads each as one key and none as the start of an escape sequence.
+ * The keys reach the turn only while the runtime's composer has the keyboard: under a dialog or menu they answer or
+ * close it, which the tower avoids by pressing only while the fold reads the turn working with nothing asked. A
+ * runtime that takes more than one press keeps the first armed for a while, which `gapMs` stays well inside.
+ */
+export type InterruptKeys = { presses: readonly string[]; gapMs: number }
+
+/**
+ * What a runtime does with a prompt typed into its composer while its main loop's turn runs: `queue`, it holds it until
+ * the turn's next step takes it in (Claude Code, opencode); `steer`, it puts it into the running turn at once (Codex);
+ * `none`, its composer takes no prompt until the turn ends.
+ */
+export type MidTurn = 'queue' | 'steer' | 'none'
+
+/**
  * A runtime as the bridge reads it: its log, its tool calls in words, a tool call as the ask about it
  * (`askCall`, read from its own input fields, `undefined` for a question or plan whose input doesn't hold one), its
- * dialogs, answered by keys, for a runtime the tower answers them on, and its composer read off the screen
- * (`undefined` where it isn't drawn), for a runtime that takes a pasted image after the keys that follow it.
+ * dialogs, answered by keys, for a runtime the tower answers them on, its composer read off the screen
+ * (`undefined` where it isn't drawn), for a runtime that takes a pasted image after the keys that follow it, the
+ * keys that stop its running turn, and what it does with a prompt typed while that turn runs.
  */
 export type RuntimeReader = {
   normalizer: (header: SessionHeader) => Normalizer
@@ -176,4 +194,6 @@ export type RuntimeReader = {
   askCall: (tool: string, input: Record<string, unknown>) => AskCall | undefined
   asks?: AskTable
   composer?: ComposerRead
+  interrupt: InterruptKeys
+  midTurn: MidTurn
 }

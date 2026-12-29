@@ -1,6 +1,6 @@
 ---
 {
-  "reviewed": "2026-12-28",
+  "reviewed": "2026-12-29",
   "type": "decision",
   "name": "The UI model: regions, views, the layout, locations and display",
   "summary": "A renderer is made of regions, places it declares for one subject kind, which hold contributions extensions fold or views: modules that draw one subject into an element the region gives them, the core's and extensions' alike, given the board, the subject and the renderer's kit, never importing one another. The layout (the renderer's own, the config's, the viewer's) picks which view fills a region; where a renderer is, its location, is written in the URL by one grammar; display is the one navigation, placing a subject by walking its chain to the view that shows it. Extensions' commands and views take default chords on the subject in focus.",
@@ -139,7 +139,8 @@ and a framed document's section are the same thing.
 **How.**
 - Messages offers commands on a thread by its root number and on the user's direct conversation by worker key.
   Both subjects belong to the board and can open a dialog on the same subject, as [[exports]] does.
-- On the page, `document.head` holds row views before Copy in the Markdown toolbar. The viewer subject
+- On the page, `document.head` holds row views before Copy in the Markdown toolbar, and in a row above an html page
+  with a source, hidden while it holds nothing. The viewer subject
   `document` names the file shown, the selected shelf file or the tab's document home.
 - Under each document view (markdown, text, html), `document.foot` holds one row view on the same subject, whose
   `found` says where each passage marked on the document is drawn now ([[passage-picks]]).
@@ -219,7 +220,8 @@ and a framed document's section are the same thing.
   [`noticer`](ref:hub/src/shared/toasts.ts#noticer)), `confirm`, `href`, `showing`, `location` (where the renderer is,
   read-only, told again through `update` as it changes), `menuArea` (a row's markup made the place its subject's menu
   opens, lent where the renderer draws subject menus: the page lends it, so a kept item's row in a tray or a collection
-  opens that item's menu on a right-click), `spawn` and `now` (the renderer's clock, which a view stamps
+  opens that item's menu on a right-click), `menuButton` (the ⋯ that opens a subject's menu on a press, lent with
+  `menuArea`: Messages' document dialog draws one), `spawn` and `now` (the renderer's clock, which a view stamps
   what it reads with and ages what it draws by, so a renderer with a pinned clock, Tower 3D on a fixture or under `?at`,
   shows an age the same on every load: the Changes stamp their read with it, a collection's items and the Policies
   panel's slots are aged by it), named in its `renderer.json`; a view is offered
@@ -265,12 +267,12 @@ and a framed document's section are the same thing.
   more until closed, or until its extension restarts: a restart imports every view of it again from the address of its
   new instance ([`startedUrl`](ref:hub/src/shared/adds.ts#startedUrl)) and mounts it afresh, a failed one too.
 - *Viewer subjects* are what a renderer page holds and the board never carries: their kinds are `doc` (a document by its [[messaging-documents]] home, a child of its floor), `file`, `lines`,
-  `said`, `section`, `passage`, `settings`, a tab of the settings dialog, and `renderer`, a renderer the tower serves,
+  `said`, `section`, `passage`, `message`, a message of messaging as Messages draws it, `settings`, a tab of the settings dialog, and `renderer`, a renderer the tower serves,
   which the core's `tower/renderer` frames ([[rail]]) ([`ViewerKind`](ref:hub/src/shared/extensions.ts#ViewerKind)); views, commands and
   regions may be on one, and no fold may. A command's limits (`limits:<command>`, or `limits` alone in a single-command
   system: [`limitsSubject`](ref:hub/src/shared/subjects.ts#limitsSubject)) are of the same kinds, though the board
   carries them, as entries of `board.limits`: an entry has no place for a fold's part.
-  A `passage` is text picked in a file a view frames
+  A `passage` is text picked in a file a view frames, or in a message Messages draws, its `of` then `message:<n>`
   ([`passageSubject`](ref:hub/src/shared/passage.ts#passageSubject), [[passage-picks]]): it lives only in the
   `passage.acts` region the view asks for under the pick, and is never published on the bus. A file in a checkout, `file:<card>/<repo>/<path>`
   ([`fileSubject`](ref:hub/src/shared/subjects.ts#fileSubject)), is a child of its card like `lines`, carrying `text`,

@@ -4,10 +4,12 @@ import { retryReads } from './retry.ts'
 import '/lib-ui/dialog.js'
 import { zoomImage } from '/lib-ui/zoom.js'
 import '/lib-ui/popover.js'
+import '/lib-ui/menu.js'
 import '/lib-ui/toolbar.js'
 import '/lib-ui/split.js'
-import { type Board, type Card, type Subject, cardSubject, directSubject, threadSubject, subjectAt, workerCardOf, workerKeyOf } from '/lib/board.js'
+import { type Board, type Card, type Subject, cardSubject, directSubject, messageSubject, threadSubject, subjectAt, workerCardOf, workerKeyOf } from '/lib/board.js'
 import { actionId, actionWords, addedActions, glyphHtml, glyphOf } from '/lib/layout.js'
+import { type MenuLine, subjectMenu } from '/lib/palette.js'
 import { badgeHtml, rankedBadges } from '/lib/layout.js'
 import { archivedWorker, lampOf, pastReadsOf, statusWord } from '/lib/cards.js'
 import { failureOf } from '/lib/machine.js'
@@ -15,12 +17,13 @@ import { clientOf } from '/lib/client.js'
 import { reducedMotion } from '/lib/viewer.js'
 import { popoverButtonHtml, popoverHtml } from '/lib/elements.js'
 import { copyLabel, type DocumentLink, linkReferences, messageReferences, referenceCss, type RefLinks, threadHome } from '/lib/view.js'
-import { markdownCss, markdownKept, markdownMentions } from '/lib/markdown.js'
+import { markdownCss, markdownLined, markdownMentionsLined } from '/lib/markdown.js'
 import '/lib-ui/composer.js'
 import type { ComposerSend } from '/lib-ui/composer.js'
+import { offerMentions } from '/lib/mentions.js'
 import '/lib-ui/worker-card.js'
 import { morph } from '/lib/morph.js'
-import { type Mount, type ViewCtx, ICON, badgeCss, componentsLayer, copyWithStatus, runtimeIcon, viewLayer } from '/lib/view.js'
+import { type Mount, type Picked, type ViewCtx, ICON, badgeCss, componentsLayer, copyWithStatus, pageSource, pickPassages, runtimeIcon, sourceLinesIn, viewLayer } from '/lib/view.js'
 import type { WorkerActDetail } from '/lib-ui/worker-card.js'
 import { dayHeading, dayKey, esc } from '/lib/words.js'
 import {
@@ -37,15 +40,18 @@ import {
   clockOf,
   followable,
   mentionedIn,
-  mentionablesOf,
-  type MentionPlace,
+  type MentionHome,
   homeOf,
   isDirect,
   latestOf,
   placeOf,
+  placesOf,
   reasonWords,
   repliersOf,
   replyOf,
+  aboutIn,
+  aboutLength,
+  aboutLine,
   rowsOf,
   threadsOf,
   documentWords,
@@ -84,23 +90,50 @@ const PAGE = 500
 const QUOTE = '<svg aria-hidden="true" width="1em" height="1em" viewBox="0 0 16 16" fill="currentColor"><path d="M2.5 8.2C2.5 5.6 3.9 3.8 6.3 3.3l.4 1.1C5.4 4.9 4.8 5.8 4.7 7H7v5.5H2.5zM9 8.2c0-2.6 1.4-4.4 3.8-4.9l.4 1.1c-1.3.5-1.9 1.4-2 2.6h2.3v5.5H9z"/></svg>'
 const PERSON = '<svg class="icon" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="5.5" r="2.8"/><path d="M2.5 14c.6-2.9 2.8-4.3 5.5-4.3s4.9 1.4 5.5 4.3"/></svg>'
 
+/** A thread's head where the thread takes the whole width: its Back to the place leads, in place of its ✕ and its home link there. */
+const ONE_COLUMN_HEAD = `
+    & .detail .head { padding-inline-start: var(--sp-s); }
+    & .detail .head :is(h2, .about.here, .close) { display: none; }
+    & .detail .head .back { display: inline-flex; margin-inline-end: auto; min-width: 0; color: var(--ink); font: var(--display-weight) var(--fs-xl)/1.2 var(--display); }
+    & .detail .head .back span { overflow: hidden; text-overflow: ellipsis; }
+    & .detail .head .back .icon { width: var(--icon-m); height: var(--icon-m); color: var(--accent); }`
+
 const STYLE = `
 tower-dialog.image-preview {
+  & .reading-col { height: 100%; display: flex; flex-direction: column; background: var(--panel); }
+  & .reading-bar { flex: none; display: flex; align-items: center; gap: var(--sp-s); padding: var(--sp-2xs) var(--sp-s) var(--sp-2xs) var(--sp-l); border-block-end: 1px solid var(--line); color: var(--muted); font-size: var(--fs-s); }
+  & .reading-bar .where { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  & .reading-bar .open-main { background: none; border: none; color: var(--accent); cursor: pointer; font: inherit; }
+  @media (max-width: 639px) { & .reading-bar .open-main { display: none; } }
+  & .drawn .doc-head { display: none; }
+  & .reading-bar .thread-toggle { display: flex; align-items: center; gap: var(--sp-xs); min-height: var(--control); padding-inline: var(--sp-s); font-variant-numeric: tabular-nums; }
+  & .reading-bar .thread-toggle .unsent:not([hidden]) { display: flex; align-items: center; gap: var(--sp-xs); margin-left: var(--sp-xs); white-space: nowrap; }
+  & .reading-bar .thread-toggle[aria-pressed="true"] { color: var(--ink); background: var(--selected-fill); }
   & .reading { height: 100%; background: var(--panel); }
+  & .reading-col > .reading { flex: 1; min-height: 0; height: auto; container-type: inline-size; }
   & .reading article { display: flex; flex-direction: column; overflow: auto; padding: var(--sp-l) var(--sp-xl); }
   & tower-split.reading [data-discussion] { border-inline-start: 1px solid var(--line); }
   & .reading [data-discussion] > div, & .reading[data-discussion] > div { height: 100%; }
   & .reading .comms { border: none; border-radius: 0; }
-  & .reading .where-copy { display: flex; align-items: center; gap: var(--sp-s); color: var(--muted); font-size: var(--fs-s); }
-  & .where-copy span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; flex: 1; }
-  & .where-copy button, & .section-talk { background: none; border: none; color: var(--accent); cursor: pointer; }
-  & .section-talk { opacity: 0; vertical-align: middle; margin-inline-start: var(--sp-s); }
-  & .section-talk .icon { width: 16px; height: 16px; }
-  & :hover > .section-talk, & .section-talk:focus-visible { opacity: 1; }
-  @media (hover: none) { & .section-talk { opacity: 1; } }
+  & .reading article.document { padding: 0; overflow: hidden; }
+  & .reading article.document > .drawn { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  & .reading article.document > .drawn > * { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  & .reading-col:not(.thread-open) tower-split :is(ui-resizable-handle, ui-resizable-panel:last-of-type) { display: none !important; }
+  & .reading-col:not(.thread-open) tower-split ui-resizable-panel:first-of-type { flex: 1 1 100% !important; }
+  & .reading-col tower-split ui-resizable { position: relative; }
+  @container (max-width: 640px) {
+    & .reading-col tower-split ui-resizable-handle { display: none !important; }
+    & .reading-col tower-split ui-resizable-panel:first-of-type { flex: 1 1 100% !important; }
+    & .reading-col.thread-open tower-split ui-resizable-panel:last-of-type { position: absolute; inset-block: 0; inset-inline-end: 0; z-index: 2;
+      width: min(100%, 380px); flex: none !important; background: var(--panel); box-shadow: var(--shadow); }
+  }
+  @container (max-width: 427px) {
+    & .reading-col.thread-open tower-split ui-resizable-panel:last-of-type { width: 100%; box-shadow: none; }
+    & .reading-col.thread-open [data-discussion] { border-inline-start: 0; }
+  }
   & .reading .detail { grid-row: 1 / -1; border-inline-start: 0; }
-  & .reading article iframe { flex: 1; width: 100%; border: 0; background: #fff; }
-  & .reading article .md img { max-width: 100%; }
+  & .reading { ${ONE_COLUMN_HEAD} }
+  & .reading .detail .head .about:has([data-discussion-home]) { display: none; }
   & .reading .comms.failed > .detail { display: none; }
   & .reading .comms:not(.failed):has(.detail) > :is(.head, .pane:not(.detail)) { display: none; }
 }
@@ -108,8 +141,17 @@ tower-dialog.image-preview {
   display: flex; min-height: 0; font: var(--fs-l)/1.5 var(--ui); color: var(--ink);
   ${referenceCss}
   & .comms { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); background: var(--panel);
-    border: var(--fit-hair) solid var(--line); border-radius: var(--fit-outer); overflow: hidden; }
+    border: var(--fit-hair) solid var(--line); border-radius: var(--fit-outer); overflow: hidden; container: comms / inline-size; }
   & .comms > :not(.head) { grid-row: 2; }
+  & .detail .head .back { display: none; }
+  @container comms (max-width: 639px) {
+    & .comms:not(.failed):has(.detail) > .head, & .comms:not(.failed) tower-split :is(ui-resizable-handle, ui-resizable-panel:first-of-type) { display: none !important; }
+    & .comms:not(.failed) tower-split ui-resizable-panel:last-of-type { flex: 1 1 100% !important; }
+    & .comms.failed tower-split :is(ui-resizable-handle, ui-resizable-panel:last-of-type) { display: none !important; }
+    & .comms.failed tower-split ui-resizable-panel:first-of-type { flex: 1 1 100% !important; }
+    & .comms .detail { border-inline-start: 0; }
+    ${ONE_COLUMN_HEAD}
+  }
   & .pane { --shot-limit: 50cqh; display: flex; flex-direction: column; min-width: 0; min-height: 0; container-type: size; }
   & .detail { border-inline-start: 1px solid var(--line); }
   & .head { display: flex; align-items: center; gap: var(--sp-l); min-height: 52px; padding: var(--sp-s) var(--sp-l) var(--sp-s) var(--sp-xl);
@@ -118,6 +160,11 @@ tower-dialog.image-preview {
   & .head h2 { margin: 0; font: var(--display-weight) var(--fs-xl)/1.2 var(--display); white-space: nowrap; display: flex; align-items: center; gap: var(--sp-s); }
   & .head h2 > .icon { flex: none; width: var(--icon-m); height: var(--icon-m); color: var(--muted); }
   & .head .about { flex: 1; min-width: 0; color: var(--faint); font-size: var(--fs-m); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  @container (max-width: 559px) {
+    & .head { flex-wrap: wrap; row-gap: 0; }
+    & .head h2 { margin-inline-end: auto; }
+    & .head .about { order: 1; flex-basis: 100%; white-space: normal; }
+  }
   & .channel-editor [data-slot="dialog-content"] { width: min(26rem, calc(100vw - 2 * var(--gutter))); height: fit-content; max-height: calc(100dvh - 2 * var(--gutter)); }
   & .channel-editor :is(form, label) { display: grid; gap: var(--sp-xs); }
   & .channel-editor form { gap: var(--sp-m); }
@@ -162,6 +209,12 @@ tower-dialog.image-preview {
   & .msg-acts .act { min-height: 22px; padding: 0 var(--sp-s); font-size: var(--fs-s); }
   & .msg:is(:hover, :focus-within, .open) .msg-acts, & .msg-acts:has([aria-expanded="true"]) { opacity: 1; pointer-events: auto; }
   & .msg-acts .icon-btn { min-width: 22px; min-height: 22px; }
+  & .touch-acts { display: none; }
+  @media (hover: none) {
+    & .msg:has(.touch-acts) { padding-inline-end: calc(var(--sp-s) + 40px); }
+    & .msg-acts { display: none; }
+    & .touch-acts { display: block; position: absolute; top: 0; right: var(--sp-s); }
+  }
   & :is(.msg-acts, .reacts) .icon-btn[aria-expanded="true"] { background: var(--selected-fill); color: var(--ink); }
   ${PICKER_CSS}
   & .av { cursor: pointer; }
@@ -248,9 +301,11 @@ type Read = {
   /** The newest message's number the place's read holds, 0 for what waits on the user, which is no place to mark seen. */
   latest: number
   waiting: { m: MessageView; reasons: string[]; where: string }[]
+  /** The messages that wait on the user in the place, by number: what its Clear acknowledges. */
+  here: number[]
   open?: Thread & { where: string }
-  mentions?: MentionPlace
-  threadMentions?: MentionPlace
+  mentions?: MentionHome
+  threadMentions?: MentionHome
 }
 
 /** Every message a read shows, in its list, its open thread and what waits on the user. */
@@ -392,11 +447,11 @@ const mentionHtml = (who: string, p: Party) =>
 /** A message's words, each mention that addressed someone drawn as a mention; an `@` that addressed nobody stays as written. */
 const wordsHtml = (who: string, m: MessageView) =>
   m.addressed?.length && m.text.includes('@')
-    ? markdownMentions(m.text, (word, raw) => {
+    ? markdownMentionsLined(m.text, (word, raw) => {
         const p = mentionedIn(m, word)
         return p ? mentionHtml(who, p) : esc(raw)
       })
-    : markdownKept(m.text)
+    : markdownLined(m.text)
 
 /** Markdown escapes HTML in messages. Only fold a complete passage around a single quote or code block. */
 const passagesHtml = (html: string) => {
@@ -413,7 +468,8 @@ const passagesHtml = (html: string) => {
     details.dataset.owned = 'attributes'
     details.innerHTML = `<summary>${ICON.caret}<span>${esc(summary[1]!)}</span></summary>`
     start.replaceWith(details)
-    details.append(passage)
+    const mark = passage.previousSibling
+    details.append(...(mark?.nodeType === Node.COMMENT_NODE ? [mark] : []), passage)
     end.remove()
   }
   return template.innerHTML
@@ -438,11 +494,24 @@ const messageOf = (read: Read, n: number): MessageView | undefined =>
 /** Whether the user has reacted to `m` with `emoji`. */
 const mineOf = (m: MessageView, emoji: string) => !!m.reactions?.some((r) => r.emoji === emoji && r.by.some((p) => p.w === USER))
 
-/** A message as a list draws it, `top` when it starts a run, with what goes under it, hover actions and a muted unread mark. */
-const messageHtml = (board: Board, picker: string, who: string, m: MessageView, refLinks: RefLinks, top: boolean, under = '', cls = '', actions = '', unread = false) => {
+/** The `<tower-menu>` holding a message's actions on touch, one per mount, named after the mount's picker. */
+const touchMenuId = (picker: string) => `${picker}-acts`
+
+/** Where a message's actions are drawn: a thread's root is drawn in its home's list and atop the open thread. */
+type ActsPane = 'list' | 'thread'
+
+/** A message's hover actions, `html`, and the pane they are drawn in, which its ⋯ on touch names in its payload. */
+type Acts = { html: string; pane: ActsPane }
+
+/**
+ * A message as a list draws it, `top` when it starts a run, with what goes under it, hover actions and a muted unread
+ * mark. On touch the actions are behind a ⋯ of their own, since a toolbar that waits for a hover makes iOS spend the
+ * first tap on a link in the row showing it.
+ */
+const messageHtml = (board: Board, picker: string, who: string, m: MessageView, refLinks: RefLinks, top: boolean, under = '', cls = '', actions?: Acts, unread = false) => {
   const mark = unread ? '<span class="unread-mark" title="In Messages for you" aria-label="In Messages for you"></span>' : ''
   const lead = top ? avatarHtml(board, who, m.author) : unread ? `<span class="gutter">${mark}</span>` : '<span></span>'
-  const acts = actions ? `<div class="msg-acts"><span class="msg-copy"><button type="button" class="act num" data-copy-id="m${m.n}" aria-label="Copy m${m.n}" data-tip="Copy m${m.n}">m${m.n}</button><span class="tower-copy-status" role="status" data-owned="children"></span></span>${actions}</div>` : ''
+  const acts = actions ? `<div class="msg-acts"><span class="msg-copy"><button type="button" class="act num" data-copy-id="m${m.n}" aria-label="Copy m${m.n}" data-tip="Copy m${m.n}">m${m.n}</button><span class="tower-copy-status" role="status" data-owned="children"></span></span>${actions.html}</div><tower-menu-button class="touch-acts" for="${touchMenuId(picker)}" payload="${actions.pane}:${m.n}" label="m${m.n}: actions" data-owned="children"></tower-menu-button>` : ''
   return `<div class="msg${top ? '' : ' cont'}${cls}" data-row="${m.n}" tabindex="-1">
   ${lead}
   <div>
@@ -452,7 +521,10 @@ const messageHtml = (board: Board, picker: string, who: string, m: MessageView, 
   </div>${acts}</div>`
 }
 
-const rowHtml = (board: Board, picker: string, who: string, read: Read, row: Row, link: Link, refLinks: RefLinks) => {
+/** A message's ⋯, opening its subject menu where the renderer lends one. */
+type MenuOf = (m: MessageView) => string
+
+const rowHtml = (board: Board, picker: string, who: string, read: Read, row: Row, link: Link, refLinks: RefLinks, menu: MenuOf) => {
   const { root } = row
   const repliers = repliersOf(row)
   const last = row.replies.at(-1)
@@ -461,9 +533,9 @@ const rowHtml = (board: Board, picker: string, who: string, read: Read, row: Row
     : ''
   const { ack } = replyOf(row, new Set(read.pending.keys()))
   const clear = ack.length ? `<button class="act" data-clear="${ack.join(',')}">${CHECK}Clear</button>` : ''
-  const acts = `${pickHtml(picker, root)}<a class="act" ${link(root.n)}>Reply</a>${clear}`
+  const acts = `${pickHtml(picker, root)}<a class="act" ${link(root.n)}>Reply</a>${clear}${menu(root)}`
   const cls = read.open?.root.n === root.n ? ' open' : ''
-  return messageHtml(board, picker, who, root, refLinks, !row.cont, replies, cls, acts, ack.length > 0)
+  return messageHtml(board, picker, who, root, refLinks, !row.cont, replies, cls, { html: acts, pane: 'list' }, ack.length > 0)
 }
 
 /**
@@ -495,6 +567,15 @@ const muteHtml = (board: Board, home: string) => {
   return `<button class="act" data-mute="${esc(home)}" data-muted="${muted}" title="${muted ? 'Unmute: what is written here is new to you again' : 'Mute: nothing written here counts as new; messages for you still appear in Messages for you'}">${muted ? `${CHECK}Muted` : 'Mute'}</button>`
 }
 
+/**
+ * Clear on a place or a thread, while more than one message there waits on the user (`ids`): it acknowledges them
+ * all. One waiting message has its own Clear.
+ */
+const clearHtml = (ids: readonly number[], where: string) =>
+  ids.length > 1
+    ? `<button class="act" data-clear="${ids.join(',')}" title="${esc(`Clear the ${ids.length} messages for you ${where}`)}">${CHECK}Clear</button>`
+    : ''
+
 const directCommands = (board: Board, read: Read) => read.with ? commandsHtml(board, directSubject(read.with.w)) : ''
 
 const headCommands = (board: Board, read: Read) =>
@@ -515,7 +596,7 @@ const homeHeadHtml = (board: Board, place: Place, read: Read) => {
   const edit = read.channel === undefined ? '' : `<button type="button" class="icon-btn" data-edit-channel aria-label="Edit channel" data-tip="Edit channel" aria-haspopup="dialog">${ICON.draft}</button>`
   const doc = documentWords(place.home)
   const face = doc ? ICON.doc : lamp
-  return `<h2${doc ? ` title="${esc(doc.where)}"` : ''}>${face}${esc(read.title)}</h2><span class="about">${about}</span>${edit}${directCommands(board, read)}${muteHtml(board, place.home)}${followable(place.home) ? followHtml(board, place.home, read.follows.has(place.home)) : ''}`
+  return `<h2${doc ? ` title="${esc(doc.where)}"` : ''}>${face}${esc(read.title)}</h2><span class="about">${about}</span>${edit}${directCommands(board, read)}${clearHtml(read.here, 'here')}${muteHtml(board, place.home)}${followable(place.home) ? followHtml(board, place.home, read.follows.has(place.home)) : ''}`
 }
 
 /** Keeps each separator inside the messages it labels, so the next group scrolls it away. */
@@ -536,10 +617,10 @@ const sentHtml = (board: Board, picker: string, who: string, m: MessageView, ref
   messageHtml(board, picker, who, m, refLinks, top, '', ' sending')
 
 /** A home's threads, then what the user sent there that the read doesn't hold yet (`sent`), each run and day as one. */
-const listHtml = (board: Board, picker: string, who: string, read: Read, sent: readonly MessageView[], now: number, link: Link, refLinks: RefLinks) => {
+const listHtml = (board: Board, picker: string, who: string, read: Read, sent: readonly MessageView[], now: number, link: Link, refLinks: RefLinks, menu: MenuOf) => {
   const rows = sent.length ? rowsOf([...read.rows, ...sent.map((root) => ({ root, replies: [] }))]) : read.rows
   return rows.length
-    ? datedHtml(rows.map((r) => ({ day: r.day, html: r.root.n < 0 ? sentHtml(board, picker, who, r.root, refLinks, !r.cont) : rowHtml(board, picker, who, read, r, link, refLinks) })), now)
+    ? datedHtml(rows.map((r) => ({ day: r.day, html: r.root.n < 0 ? sentHtml(board, picker, who, r.root, refLinks, !r.cont) : rowHtml(board, picker, who, read, r, link, refLinks, menu) })), now)
     : '<p class="empty">Nothing written here yet: write the first message below.</p>'
 }
 
@@ -550,7 +631,7 @@ const waitingHeadHtml = (read: Read) => {
   return `<h2>${esc(read.title)}</h2><span class="about">${esc(read.about ?? '')}</span>${clear}`
 }
 
-const waitingHtml = (board: Board, who: string, read: Read, link: Link, refLinks: RefLinks) =>
+const waitingHtml = (board: Board, who: string, read: Read, link: Link, refLinks: RefLinks, menu: MenuOf) =>
   read.waiting.length
     ? read.waiting
         .map(
@@ -560,28 +641,29 @@ const waitingHtml = (board: Board, who: string, read: Read, link: Link, refLinks
     <div><div class="meta">${authorHtml(who, m.author)}<span class="when">${esc(clockOf(m))}</span>${badgesBesideHtml(board, m.author.w)}${labelsHtml(board, m)}</div>
     <div class="text md">${textHtml(board, who, m, refLinks)}</div>
     <div class="where">${esc(where)} · ${esc(reasonWords(reasons))}</div>
-    <div class="acts"><a class="act" ${link(m.root)}>Reply</a><button class="act" data-clear="${m.n}">${CHECK}Clear</button></div></div></div>`,
+    <div class="acts"><a class="act" ${link(m.root)}>Reply</a><button class="act" data-clear="${m.n}">${CHECK}Clear</button>${menu(m)}</div></div></div>`,
         )
         .join('')
     : '<p class="empty">No messages for you.</p>'
 
-const threadHeadHtml = (board: Board, read: Read, place: Place, to: To) => {
+/** The open thread's head; `back` names the place its Back returns to, drawn where the thread takes the whole width. */
+const threadHeadHtml = (board: Board, read: Read, place: Place, to: To, back: string) => {
   const open = read.open!
   const on = `thread:${open.root.n}`
   const home = homeOf(open.root)
   const target = home.startsWith('doc:')
     ? `<button class="act" data-discussion-home="${esc(home)}" title="Open document and discussion" aria-label="Open document and discussion: ${esc(open.where)}">${ICON.doc}<span>${esc(open.where)}</span></button>`
     : `<a class="act" ${to({ home, open: open.root.n })}>${esc(open.where)}</a>`
-  return `<h2>Thread</h2><span class="about">${target}</span>${commandsHtml(board, threadSubject(open.root.n))}${followable(open.root.home) ? followHtml(board, on, read.follows.has(on)) : ''}<a class="act" ${to({ home: place.home })} aria-label="Close the thread" title="Close the thread">${CLOSE}</a>`
+  return `<a class="act back" ${to({ home: place.home })} aria-label="Back to ${esc(back)}">${ICON.back}<span>${esc(back)}</span></a><h2>Thread</h2><span class="about${home === place.home && !home.startsWith('doc:') ? ' here' : ''}">${target}</span>${commandsHtml(board, threadSubject(open.root.n))}${clearHtml(replyOf(open, new Set(read.pending.keys())).ack, 'in this thread')}${followable(open.root.home) ? followHtml(board, on, read.follows.has(on)) : ''}<a class="act close" ${to({ home: place.home })} aria-label="Close the thread" title="Close the thread">${CLOSE}</a>`
 }
 
 /** The open thread, then the replies the user sent in it that the read doesn't hold yet (`sent`). */
-const threadHtml = (board: Board, picker: string, who: string, read: Read, sent: readonly MessageView[], now: number, refLinks: RefLinks) => {
+const threadHtml = (board: Board, picker: string, who: string, read: Read, sent: readonly MessageView[], now: number, refLinks: RefLinks, menu: MenuOf) => {
   const { root, replies } = read.open!
   const one = (m: MessageView, top: boolean) => {
     const waiting = read.pending.has(m.n)
-    const acts = `${pickHtml(picker, m)}${waiting ? `<button class="act" data-clear="${m.n}">${CHECK}Clear</button>` : ''}`
-    return messageHtml(board, picker, who, m, refLinks, top, '', '', acts, waiting)
+    const acts = `${pickHtml(picker, m)}<button type="button" class="act" data-reply-to="${m.n}">Reply</button>${waiting ? `<button class="act" data-clear="${m.n}">${CHECK}Clear</button>` : ''}${menu(m)}`
+    return messageHtml(board, picker, who, m, refLinks, top, '', '', { html: acts, pane: 'thread' }, waiting)
   }
   const count = replies.length ? `<div class="day"><span>${replies.length} ${replies.length === 1 ? 'reply' : 'replies'}</span></div>` : ''
   const all = [...replies, ...sent]
@@ -655,7 +737,7 @@ const isChannel = (home: string) => home.startsWith('channel:')
 const followersOn = async (tower: Tower, home: string): Promise<ReadonlySet<string>> =>
   isChannel(home) ? new Set((await tower.get(`messaging/followers?on=${q(home)}` as 'messaging/followers')).followers.map((party) => party.w)) : new Set()
 
-const mentionPlaceOf = (home: string, followers: ReadonlySet<string>, latest: MessageView[]): MentionPlace => ({
+const mentionPlaceOf = (home: string, followers: ReadonlySet<string>, latest: MessageView[]): MentionHome => ({
   floor: home.startsWith('doc:') ? home.slice(4).split('/')[0] : undefined,
   followers,
   history: isChannel(home) ? latest : [],
@@ -728,7 +810,7 @@ const readPlace = async (tower: Tower, place: Place, preview: Preview | undefine
     const base = { channels: directory.channels, follows: new Set(follows.follows.map((f) => f.on)), pending: waitingOn, ...(open && { open }) }
     if (image && opened) {
       const threadMentions = mentionPlaceOf(opened.home, followers!, opened.messages)
-      return { t: 'read', read: { ...base, threadMentions, title: preview.name, rows: [], latest: 0, waiting: [] } }
+      return { t: 'read', read: { ...base, threadMentions, title: preview.name, rows: [], latest: 0, waiting: [], here: [] } }
     }
     if (feed) {
       const waiting = pending.messages.toReversed().map((m) => ({ m, reasons: m.reasons, where: m.home === `inbox:${USER}` ? 'Direct message' : named(pending.names, m.home) }))
@@ -737,17 +819,19 @@ const readPlace = async (tower: Tower, place: Place, preview: Preview | undefine
         (await Promise.all([followersOn(tower, opened.home), isChannel(opened.home) ? historyOf(tower, opened.home) : undefined]).then(([by, around]) =>
           mentionPlaceOf(opened.home, by, around?.messages ?? []),
         ))
-      return { t: 'read', read: { ...base, threadMentions, title: 'Messages for you', about: 'Messages stay here until you reply, react, or select Clear.', rows: [], latest: 0, waiting } }
+      return { t: 'read', read: { ...base, threadMentions, title: 'Messages for you', about: 'Messages stay here until you reply, react, or select Clear.', rows: [], latest: 0, waiting, here: [] } }
     }
     if (!history) return { t: 'failed', message: `No channel ${place.home}: pick one in Messages' column or start one.` }
     const mentions = mentionPlaceOf(history.home, history.home === place.home ? followers! : await followersOn(tower, history.home), history.messages)
     const rows = rowsOf(threadsOf(history.messages))
     const latest = latestOf(history.messages)
-    if (isDirect(place.home)) return { t: 'read', read: { ...base, mentions, title: history.with?.name ?? place.home.slice(1), with: history.with, rows, latest, waiting: [] } }
+    const placed = placesOf([...history.messages, ...pending.messages])
+    const here = pending.messages.filter((m) => placed(m) === place.home).map((m) => m.n)
+    if (isDirect(place.home)) return { t: 'read', read: { ...base, mentions, title: history.with?.name ?? place.home.slice(1), with: history.with, rows, latest, waiting: [], here } }
     const channel = isChannel(place.home) ? directory.channels.find((c) => c.home === place.home) : undefined
     const doc = documentWords(place.home)
     const title = channel ? `#${channel.name}` : doc ? doc.name : named(history.names, place.home)
-    return { t: 'read', read: { ...base, mentions, title, channel: channel && Number(channel.home.slice('channel:'.length)), about: channel?.about ?? (doc ? `${doc.where} · discussion` : ''), rows, latest, waiting: [] } }
+    return { t: 'read', read: { ...base, mentions, title, channel: channel && Number(channel.home.slice('channel:'.length)), about: channel?.about ?? (doc ? `${doc.where} · discussion` : ''), rows, latest, waiting: [], here } }
   } catch (err) {
     return { t: 'failed', message: `Messages couldn't be read: ${(err as Error).message}`, again: true }
   }
@@ -758,6 +842,31 @@ const SETTLE_MS = 120
 
 type Preview = { t: 'document'; doc: DocumentLink } | { t: 'image'; src: string; name: string; message: number }
 type Inside = { preview: Preview; show(target: Preview, place: Place): void }
+
+/** Goes on with a document's discussion at its home, its composer started on `section` when one is named. */
+type Discussing = (section?: string) => void
+
+/**
+ * Where each document's discussion goes on in this page, by the key of the document drawn: an open dialog drawing it,
+ * else the Discuss button in its head (`toolbar`). `dialogsAt` holds each open dialog by the home it discusses, so a
+ * Discuss button drawn inside it goes on there instead of opening another over it. Each key holds every holder drawn
+ * now, the latest last, so one closing uncovers the one drawn before it (one document in two panes).
+ */
+type Holders = Map<string, Discussing[]>
+const dialogsOn: Holders = new Map()
+const buttonsOn: Holders = new Map()
+const dialogsAt: Holders = new Map()
+
+const held = (map: Holders, key: string, fn: Discussing) => {
+  map.set(key, [...(map.get(key) ?? []), fn])
+  return () => {
+    const rest = (map.get(key) ?? []).filter((f) => f !== fn)
+    if (rest.length) map.set(key, rest)
+    else map.delete(key)
+  }
+}
+
+const topOf = (map: Holders, key: string): Discussing | undefined => map.get(key)?.at(-1)
 
 const rememberDiscussionWidth = (split: HTMLElement, store: ViewCtx['tower']['store']) => {
   const key = 'comms.discussion.split'
@@ -778,123 +887,247 @@ const rememberDiscussionWidth = (split: HTMLElement, store: ViewCtx['tower']['st
   })
 }
 
+/**
+ * The key a document link is drawn by: its copy in the checkout it was found in, else its home. The same file is the
+ * same document wherever it is shown.
+ */
+const documentKey = (doc: DocumentLink) =>
+  doc.location.t === 'worktree' && doc.location.checkout ? `doc-copy:${doc.location.checkout}/${doc.home.slice(4)}` : doc.home
+
+/** Whether the discussion beside a document or an image starts shown, as the viewer last chose it. */
+const THREAD_SHOWN = 'comms.discussion.shown'
+
+/** What a discussion holds, as its controls say it: `3 messages`, `no messages yet`. */
+const messagesWords = (count: number) => (count ? `${count} message${count === 1 ? '' : 's'}` : 'no messages yet')
+
+/** What a document's unsent notes add to its control's words: ` · 2 unsent notes`, nothing with none. */
+const unsentWords = (unsent: number) => (unsent ? ` · ${unsent} unsent note${unsent === 1 ? '' : 's'}` : '')
+
+/**
+ * How many messages a discussion holds, told to `told` now and again as it changes: every thread at a document's
+ * `home`, or the one thread of an attached image, by its `root`. It is counted again as a thread starts at that home or
+ * a reply names a counted thread's root (one naming another reply in it waits for the next). It follows the log before
+ * its first read, so nothing written between the two goes uncounted. An answer to an earlier read, arriving after a
+ * later one, is dropped. Answers what stops it, and `counted`, settled once the first read is told or failed.
+ */
+const watchMessageCount = (tower: ViewCtx['tower'], at: { home: string } | { root: number }, told: (count: number) => void, toast: (text: string) => void) => {
+  let closed = false
+  /** The roots of the threads counted, whose replies change the count. */
+  let roots = new Set<number>()
+  /** The latest count asked for. */
+  let asked = 0
+  const read = 'root' in at ? `messaging/threads?q=m${at.root}&limit=1` : `messaging/threads?home=${q(at.home)}&limit=500`
+  const recount = () => {
+    const n = ++asked
+    return tower.get(read as 'messaging/threads').then(({ threads }) => {
+      if (closed || n !== asked) return
+      roots = new Set(threads.map((t) => t.root))
+      told(threads.reduce((sum, t) => sum + t.size, 0))
+    }, (err: Error) => toast(`The discussion's messages couldn't be counted: ${err.message}`))
+  }
+  let unwatch: (() => void) | undefined
+  const counted = tower.get('messaging/facts?after=0&limit=1' as 'messaging/facts').then(({ last: from }) => {
+    if (closed) return
+    unwatch = tower.messaging(from, (msg) => {
+      if (msg.t !== 'fact') return toast(msg.message)
+      const { fact } = msg
+      if ((fact.t === 'post' && 'home' in at && fact.home === at.home) || (fact.t === 'reply' && roots.has(fact.re))) void recount()
+    })
+    return recount()
+  }, (err: Error) => toast(`The discussion's messages couldn't be followed: ${err.message}`))
+  return { stop: () => ((closed = true), unwatch?.()), counted }
+}
+
+/** A document's unsent notes, shown beside its discussion's count: a quote mark and `2 unsent`. */
+const UNSENT_HTML = `<span class="unsent" hidden>${QUOTE}<span></span></span>`
+
+const drawUnsent = (button: HTMLElement, unsent: number) => {
+  const notes = button.querySelector<HTMLElement>('.unsent')!
+  notes.hidden = !unsent
+  notes.querySelector('span')!.textContent = unsent ? `${unsent} unsent` : ''
+}
+
+/**
+ * The toggle at the end of the dialog's bar that shows and hides the discussion beside what it opened, starting as
+ * the viewer last chose it (hidden at first), its words saying how many messages the discussion holds
+ * (`watchMessageCount`) and, for a document, how many notes on it are unsent. `show` opens it without changing that
+ * choice, for a press that starts a message in it.
+ */
+const threadToggle = (col: HTMLElement, tower: ViewCtx['tower'], toast: (text: string) => void, preview: Preview, place: Place) => {
+  const button = col.querySelector<HTMLButtonElement>('.thread-toggle')!
+  let open = false
+  let chosen = false
+  let count = 0
+  let unsent = 0
+  const draw = () => {
+    col.classList.toggle('thread-open', open)
+    button.setAttribute('aria-pressed', String(open))
+    button.querySelector('span')!.textContent = count ? String(count) : ''
+    drawUnsent(button, unsent)
+    button.ariaLabel = button.dataset.tip = `${open ? 'Hide' : 'Show'} the discussion · ${messagesWords(count)}${unsentWords(unsent)}`
+  }
+  const set = (on: boolean) => {
+    chosen = true
+    open = on
+    draw()
+  }
+  button.onclick = () => {
+    set(!open)
+    tower.store.set(THREAD_SHOWN, open)
+  }
+  void tower.store.get(THREAD_SHOWN).then((stored) => {
+    if (!chosen && stored === true) ((open = true), draw())
+  })
+  const at = preview.t === 'image' ? { root: place.open! } : { home: place.home }
+  const { stop: uncount } = watchMessageCount(tower, at, (next) => ((count = next), draw()), toast)
+  const unstore = preview.t === 'document' ? watchNotes(tower, (notes) => ((unsent = notes[preview.doc.home] ?? 0), draw())) : () => {}
+  draw()
+  return {
+    show: () => set(true),
+    close: () => (uncount(), unstore()),
+  }
+}
+
 export const discussion = (ctx: ViewCtx) => {
   const dialog = document.createElement('tower-dialog')
   dialog.className = 'image-preview'
   document.body.append(dialog)
   let board = ctx.board
   let current: Awaited<ReturnType<Mount>> | undefined
+  /** The document the dialog draws, by the view the renderer picks for its type, and its key on the board. */
+  let drawn: { key: string; region: ReturnType<ViewCtx['kit']['region']> } | undefined
+  let unhold: (() => void)[] = []
   const frameEscape = (event: MessageEvent) => {
     const msg = event.data
     if (msg?.t !== 'key' || msg.key !== 'Escape' || msg.mods?.length !== 0) return
-    const frame = dialog.body.querySelector('article > iframe')
-    if (!(frame instanceof HTMLIFrameElement) || event.source !== frame.contentWindow || document.activeElement !== frame) return
+    const frames = [...dialog.body.querySelectorAll('article iframe')]
+    if (!frames.some((f) => f instanceof HTMLIFrameElement && event.source === f.contentWindow && document.activeElement === f)) return
     dialog.open = false
     clear()
   }
   const clear = () => {
     window.removeEventListener('message', frameEscape)
+    unhold.forEach((fn) => fn())
+    unhold = []
     current?.close()
     current = undefined
+    drawn?.region.close()
+    drawn = undefined
     dialog.body.replaceChildren()
   }
   dialog.addEventListener('openchange', (event) => {
     if (event.target === dialog && !(event as CustomEvent).detail.value) clear()
   })
+  /**
+   * A document frame the drawn view wrote (a srcdoc where nothing runs) keeps its keys from the page, so Escape pressed
+   * in it closes the dialog here, heard on its document at each load. WebKit runs no listener in such a document.
+   */
+  dialog.addEventListener('load', (event) => {
+    const frame = event.target
+    if (!(frame instanceof HTMLIFrameElement) || frame.sandbox.contains('allow-scripts') || frame.contentDocument?.URL !== 'about:srcdoc') return
+    frame.contentDocument.addEventListener('keydown', (key) => {
+      if (key.key !== 'Escape' || key.defaultPrevented || key.altKey || key.ctrlKey || key.metaKey || key.shiftKey) return
+      dialog.open = false
+      clear()
+    })
+  }, true)
 
   const show = (preview: Preview, place: Place) => {
     clear()
     const discussionOnly = preview.t === 'document' && preview.doc.home.startsWith('path:')
-    dialog.body.innerHTML = discussionOnly ? '<div class="reading" data-discussion></div>' : `<tower-split class="reading" data-owned="children" sized="last" step="0" label="Discussion width"
-      tip="Drag to resize the discussion · double-click for its usual width"
-      default-size="calc(100% / 2.4)" min="min(340px, 45%)" max="calc(100% - min(320px, 45%))">
-      <article></article><div data-discussion></div>
-    </tower-split>`
+    dialog.body.innerHTML = discussionOnly ? '<div class="reading" data-discussion></div>' : `<div class="reading-col">
+      <div class="reading-bar"><span class="where"></span><button type="button" class="icon-btn thread-toggle" aria-pressed="false">${ICON.thread}<span></span>${UNSENT_HTML}</button></div>
+      <tower-split class="reading" data-owned="children" sized="last" step="0" label="Discussion width"
+        tip="Drag to resize the discussion · double-click for its usual width"
+        default-size="calc(100% / 2.4)" min="min(340px, 45%)" max="calc(100% - min(320px, 45%))">
+        <article></article><div data-discussion></div>
+      </tower-split></div>`
     const split = dialog.body.querySelector('tower-split')
     if (split) rememberDiscussionWidth(split, ctx.tower.store)
     const article = dialog.body.querySelector('article')
     const pane = dialog.body.querySelector<HTMLElement>('[data-discussion]')!
-    const drawPane = (at: Place) => {
+    const thread = split && threadToggle(dialog.body.querySelector<HTMLElement>('.reading-col')!, ctx.tower, ctx.kit.toast, preview, place)
+    if (thread) unhold.push(thread.close)
+    /** Where the pane is, and its mount once it settles. */
+    let at = place
+    let mounting: Promise<void> = Promise.resolve()
+    const drawPane = (to: Place) => {
       current?.close()
       current = undefined
+      at = to
       const next = document.createElement('div')
       next.dataset.view = ID
       pane.replaceChildren(next)
-      void messages(next, { ...ctx, board, args: argsOf(at) }, { preview, show: navigate }).then((mounted) => {
+      mounting = messages(next, { ...ctx, board, args: argsOf(to) }, { preview, show: navigate }).then((mounted) => {
         if (!next.isConnected) return mounted.close()
         current = mounted
         mounted.update(board, ctx.subject)
       }).catch((err: Error) => ctx.kit.toast(err.message))
     }
-    const navigate = (target: Preview, at: Place) => {
-      if (target !== preview) return show(target, at)
-      drawPane(at)
+    const navigate = (target: Preview, to: Place) => {
+      if (target !== preview) return show(target, to)
+      drawPane(to)
       dialog.querySelector<HTMLElement>('ui-dialog-content')!.focus()
-    }
-    const startSection = (box: HTMLTextAreaElement, title: string) => {
-      box.setRangeText(`About “${title}” — `, 0, 0, 'end')
-      box.dispatchEvent(new Event('input', { bubbles: true }))
-      box.focus()
     }
     const name = preview.t === 'image' ? preview.name : preview.doc.home.split('/').pop()!
     dialog.setAttribute('label', name)
     if (preview.t === 'image') {
       article!.append(zoomImage(preview.src, name))
-    } else if (article) {
+    } else {
       const { doc } = preview
-      const key = doc.location.t === 'worktree' && doc.location.checkout
-        ? `doc-copy:${doc.location.checkout}/${doc.home.slice(4)}` : doc.home
-      const subject = subjectAt(board, key)!
-      const { text, type } = subject.value as { text: string; type: string }
-      const where = esc(doc.home.slice(4))
-      const gone = doc.location.t === 'gone'
-      article.innerHTML = `<div class="where-copy"><span title="${where}">${where}</span>${gone ? '' : '<button>Open in a tab</button>'}</div><div class="md"></div>`
-      const label = article.querySelector('.where-copy span') as HTMLElement
-      label.textContent = label.title = `${doc.home.slice(4)} · ${copyLabel(doc) || 'in the hub'}`
-      article.querySelector('button')?.addEventListener('click', () => {
-        dialog.open = false
-        clear()
-        ctx.kit.display(subject)
-      })
-      const body = article.querySelector<HTMLElement>('.md')!
-      if (gone) body.textContent = 'This file is gone. Its discussion is still here.'
-      else if (type === 'text/html') {
-        const frame = document.createElement('iframe')
-        frame.title = name
-        frame.sandbox.value = 'allow-scripts allow-popups allow-popups-to-escape-sandbox allow-pointer-lock'
-        frame.allow = 'clipboard-write'
-        frame.src = `/${text}`
-        body.replaceWith(frame)
-        window.addEventListener('message', frameEscape)
-      } else if (type.startsWith('image/')) body.innerHTML = `<img src="/${esc(text)}" alt="${esc(name)}">`
-      else if (type.startsWith('text/')) void ctx.tower.text(text).then((source) => {
-        if (!body.isConnected) return
-        body.innerHTML = type === 'text/markdown' ? markdownKept(source) : `<pre>${esc(source)}</pre>`
-        for (const heading of body.querySelectorAll('h1,h2,h3,h4,h5,h6')) {
-          const title = heading.textContent
-          const button = document.createElement('button')
-          button.className = 'section-talk'
-          button.ariaLabel = button.title = 'Discuss this section'
-          button.innerHTML = ICON.thread
-          button.onclick = () => {
-            if (pane.querySelector('[data-tlist]')) drawPane({ home: doc.home })
-            const box = dialog.body.querySelector<HTMLTextAreaElement>('[data-composer="home"] textarea')!
-            startSection(box, title)
-          }
-          heading.append(button)
+      const home = doc.home
+      const discuss: Discussing = (section) => {
+        thread?.show()
+        if (at.home !== home || at.open !== undefined) drawPane({ home })
+        void mounting.then(() => {
+          const box = pane.querySelector<HTMLTextAreaElement>('[data-composer="home"] textarea')
+          if (!box) return
+          if (section) box.setRangeText(`About “${section}” — `, 0, 0, 'end')
+          box.dispatchEvent(new Event('input', { bubbles: true }))
+          box.focus()
+        })
+      }
+      unhold.push(held(dialogsAt, home, discuss))
+      if (article) {
+        const key = documentKey(doc)
+        const subject = subjectAt(board, key)!
+        const gone = doc.location.t === 'gone'
+        const where = dialog.body.querySelector<HTMLElement>('.reading-bar .where')!
+        const copy = copyLabel(doc) || 'in the hub'
+        where.textContent = `${home.slice(4, home.lastIndexOf('/'))} · ${copy}`
+        where.title = `${home.slice(4)} · ${copy}`
+        if (!gone) {
+          where.insertAdjacentHTML('afterend', `<button type="button" class="open-main">Open in the main pane</button>${ctx.kit.menuButton?.(`${ctx.scope}/dialog`, key, `${name}: menu`) ?? ''}`)
+          dialog.body.querySelector('.reading-bar .open-main')!.addEventListener('click', () => {
+            dialog.open = false
+            clear()
+            ctx.kit.display(subject)
+          })
         }
-      }, (err: Error) => { body.textContent = err.message })
-      else body.textContent = 'Open this file in a tab to view it.'
+        article.classList.add('document')
+        article.innerHTML = '<div class="drawn"></div>'
+        const body = article.querySelector<HTMLElement>('.drawn')!
+        if (gone) body.textContent = 'This file is gone. Its discussion is still here.'
+        else {
+          drawn = { key, region: ctx.kit.region(body, 'board.main', subject) }
+          unhold.push(held(dialogsOn, key, discuss))
+          window.addEventListener('message', frameEscape)
+        }
+      }
     }
     drawPane(place)
     if (dialog.open) dialog.querySelector<HTMLElement>('ui-dialog-content')!.focus()
     else dialog.open = true
+    return thread
   }
   return {
     show,
+    /** Shows what `preview` holds with its discussion shown, whatever the viewer last chose for the toggle. */
+    discuss: (preview: Preview, place: Place) => show(preview, place)?.show(),
     update(next: Board) {
       board = next
       current?.update(next, ctx.subject)
+      if (drawn) drawn.region.update(subjectAt(next, drawn.key)!)
     },
     close() {
       dialog.open = false
@@ -902,6 +1135,17 @@ export const discussion = (ctx: ViewCtx) => {
       dialog.remove()
     },
   }
+}
+
+/**
+ * "Discuss this section", on each section and sub-section of a document: the document's discussion, its home's
+ * composer started on the heading, in the dialog drawing the document or by the document's Discuss button.
+ */
+export const discussSection = ({ target, kit }: { target: Subject; kit: Pick<ViewCtx['kit'], 'toast'> }) => {
+  const { of, heading, title } = target.value as { of: string; heading?: string; title?: string }
+  const go = topOf(dialogsOn, of) ?? topOf(buttonsOn, of)
+  if (!go) return kit.toast('This document has no discussion here: open it where its Discuss button is.')
+  go(heading ?? title)
 }
 
 export const mount: Mount = (host, ctx) => messages(host, ctx, undefined)
@@ -926,7 +1170,7 @@ const messages = async (host: HTMLElement, ctx: ViewCtx, inside: Inside | undefi
   const listPane = `<section class="pane"><div class="msgs" data-list></div>${feed || inside?.preview.t === 'image' ? '' : composerHtml('home', 'Message')}</section>`
   const detailPane = `<section class="pane detail"><header class="head" data-thead></header><div class="msgs" data-tlist></div>${composerHtml('thread', 'Reply in the thread')}</section>`
   host.innerHTML = `<style>${viewLayer(STYLE)}${componentsLayer(markdownCss + badgeCss)}</style>
-  <div class="comms"><header class="head" data-head></header>${inside && split ? listPane + detailPane : split ? `<tower-split step="0" label="Resize message list" default-size="${feed ? '36%' : '60%'}" min="min(280px, 45%)" max="calc(100% - min(320px, 45%))"${size} data-owned="children">${listPane}${detailPane}</tower-split>` : listPane}</div>${popoverHtml(picker, 'Add reaction', { align: 'end' }, 'picker')}<tower-worker-card id="${who}" acts="open message" data-owned="children"></tower-worker-card>`
+  <div class="comms"><header class="head" data-head></header>${inside && split ? listPane + detailPane : split ? `<tower-split step="0" label="Resize message list" default-size="${feed ? '36%' : '60%'}" min="min(280px, 45%)" max="calc(100% - min(320px, 45%))"${size} data-owned="children">${listPane}${detailPane}</tower-split>` : listPane}</div>${popoverHtml(picker, 'Add reaction', { align: 'end' }, 'picker')}<tower-menu id="${touchMenuId(picker)}" presentation="auto" data-owned="children"></tower-menu><tower-worker-card id="${who}" acts="open message" data-owned="children"></tower-worker-card>`
   const splitter = host.querySelector('tower-split')
   splitter?.addEventListener('sizecommit', (event) => {
     if (event.target === splitter) tower.store.set(splitKey, (event as CustomEvent<{ value: number | null }>).detail.value)
@@ -1014,11 +1258,43 @@ const messages = async (host: HTMLElement, ctx: ViewCtx, inside: Inside | undefi
   const head = (read: Read) => inside?.preview.t === 'document'
     ? homeHeadHtml(board, place, { ...read, title: 'Discussion' })
     : feed ? waitingHeadHtml(read) : homeHeadHtml(board, place, read)
+  /** The ⋯ on a message, opening its subject menu: its markdown copied, extensions' actions on it. */
+  const menu: MenuOf = (m) => kit.menuButton?.('comms/message', `message:${m.n}`, `m${m.n}: menu`) ?? ''
+  /** The messages drawn, each published on the page's bus, by key, as a subject its menu and passages are on. */
+  let published = new Set<string>()
+  const publish = (messages: readonly MessageView[]) => {
+    const drawn = new Map(messages.filter((m) => m.n > 0).map((m) => [`message:${m.n}`, m]))
+    for (const key of published) if (!drawn.has(key)) kit.bus.clear(key)
+    for (const [key, m] of drawn) if (!published.has(key)) kit.bus.publish(messageSubject({ n: m.n, root: m.root, home: m.home, author: m.author.w, text: m.text }), `thread:${m.root}`)
+    published = new Set(drawn.keys())
+  }
+  /**
+   * What a range picked in a list is a pick of: the message whose words hold it all, and the source lines of the
+   * blocks it spans there. A range that runs on past the words without picking more, as a triple-click on a message's last paragraph
+   * does, is in them.
+   */
+  const pickedIn = (range: Range): { of: Subject; picked: Picked } | undefined => {
+    const textOf = (node: Node) => (node instanceof Element ? node : node.parentElement)?.closest<HTMLElement>('[data-row] .text')
+    const text = textOf(range.startContainer)
+    if (!text || shown.t !== 'read') return undefined
+    if (textOf(range.endContainer) !== text) {
+      const past = range.cloneRange()
+      past.setStartAfter(text)
+      if (past.toString().trim() !== '') return undefined
+    }
+    const n = Number(text.closest<HTMLElement>('[data-row]')!.dataset.row)
+    const m = n > 0 ? shownMessages(shown.read).find((m) => m.n === n) : undefined
+    if (!m) return undefined
+    const quote = range.toString().trim()
+    return { of: messageSubject({ n: m.n, root: m.root, home: m.home, author: m.author.w, text: m.text }), picked: { quote, ...sourceLinesIn(text, range) } }
+  }
+  const passages = [list, tlist].flatMap((el) => (el ? [pickPassages(el, host, kit, pageSource(el, pickedIn))] : []))
   const draw = () => {
     const now = kit.now?.() ?? Date.now()
     const stick = [list, tlist].map((el) => !!el && (el === toEnd || !placed || atBottom(el)))
     toEnd = null
     $('.comms')!.classList.toggle('failed', shown.t === 'failed')
+    publish(shown.t === 'read' ? shownMessages(shown.read) : [])
     if (shown.t !== 'read') {
       morph($('[data-head]')!, '')
       morph(list, shown.t === 'failed' ? `<p class="failed">${esc(shown.message)}</p>` : '')
@@ -1043,18 +1319,18 @@ const messages = async (host: HTMLElement, ctx: ViewCtx, inside: Inside | undefi
     const focused = host.querySelector('.reacts :focus')?.closest<HTMLElement>('.msg')
     const focusedMessage = focused && messageOf(read, Number(focused.dataset.row))
     morph($('[data-head]')!, head(read))
-    morph(list, feed ? waitingHtml(board, who, read, link, refLinks) : listHtml(board, picker, who, read, sentOf(homeDraftKey, read, undefined), now, link, refLinks))
+    morph(list, feed ? waitingHtml(board, who, read, link, refLinks, menu) : listHtml(board, picker, who, read, sentOf(homeDraftKey, read, undefined), now, link, refLinks, menu))
     const composer = host.querySelector<HTMLElement>('[data-composer="home"]')
     composer?.setAttribute('placeholder', inside?.preview.t === 'document' ? `Message about ${place.home.split('/').pop()}` : `Message ${read.title}`)
     if (tlist && read.open) {
-      morph($('[data-thead]')!, threadHeadHtml(board, read, place, to))
-      morph(tlist, threadHtml(board, picker, who, read, sentOf(threadDraftKey, read, read.open.root.n), now, refLinks))
+      morph($('[data-thead]')!, threadHeadHtml(board, read, place, to, inside?.preview.t === 'document' ? 'Discussion' : read.title))
+      morph(tlist, threadHtml(board, picker, who, read, sentOf(threadDraftKey, read, read.open.root.n), now, refLinks, menu))
       if (inside?.preview.t === 'image') {
         const { message, src } = inside.preview
         for (const img of tlist.querySelectorAll<HTMLImageElement>(`[data-row="${message}"] [data-image] img`)) {
           if (img.src === src) img.parentElement!.remove()
         }
-        $('[data-thead]')!.querySelector('[aria-label="Close the thread"]')?.remove()
+        $('[data-thead]')!.querySelectorAll('.back, .close').forEach((link) => link.remove())
       }
       const { ack } = replyOf(read.open, new Set(read.pending.keys()))
       const say = host.querySelector<HTMLElement>('[data-composer="thread"] .say')
@@ -1103,8 +1379,7 @@ const messages = async (host: HTMLElement, ctx: ViewCtx, inside: Inside | undefi
         else retry.landed()
         draw()
         if (shown.t === 'read') void placeMessages(shown.read)
-        const focusedMenu = host.querySelector<HTMLElementTagNameMap['tower-trigger-menu']>('tower-trigger-menu:focus-within')
-        if (focusedMenu) offer(focusedMenu)
+        for (const offer of offers) offer.refresh()
         markSeen()
         if (again) return ((again = false), reread())
       })
@@ -1153,6 +1428,18 @@ const messages = async (host: HTMLElement, ctx: ViewCtx, inside: Inside | undefi
     if (!closed && host.isConnected) draw()
   }
 
+  /**
+   * Reply on a message in the open thread: the thread's box starts with "About m<n>" on a line of its own, in place of
+   * the one an earlier Reply put there, what the user wrote kept after it, and takes the focus at the end of its text.
+   * Sent with that line, the reply answers message `n`, so its author hears back (`aboutIn`).
+   */
+  const replyTo = (n: number) => {
+    const box = host.querySelector<HTMLTextAreaElement>('[data-composer="thread"] textarea')!
+    box.setRangeText(aboutLine(n), 0, aboutLength(box.value))
+    box.dispatchEvent(new Event('input', { bubbles: true }))
+    box.focus()
+    box.setSelectionRange(box.value.length, box.value.length)
+  }
   /** Scrolls to the message numbered `n` in each pane that shows it, and flashes it there so the eye finds it. */
   const arrive = (n: number) => {
     for (const row of host.querySelectorAll<HTMLElement>(`[data-row="${n}"]`)) {
@@ -1180,54 +1467,19 @@ const messages = async (host: HTMLElement, ctx: ViewCtx, inside: Inside | undefi
   }
   document.addEventListener('visibilitychange', markSeen)
 
-  let channelActivity: ReadonlyMap<string, number> = new Map()
-  let ranking: Promise<void> | undefined
-  let ranked = false
-  const rankChannels = (channels: Channel[]) => {
-    if (ranked || ranking) return
-    ranked = true
-    ranking = Promise.all(channels.map(async ({ home }) => {
-      const { messages } = await tower.get(`messaging/history?home=${q(home)}&limit=1` as 'messaging/history')
-      return [home, messages[0] ? atOf(messages[0]) : -Infinity] as const
-    })).then((entries) => {
-      channelActivity = new Map(entries)
-      offerOpen()
-    }).catch((err: Error) => { ranked = false; failed(err) }).finally(() => { ranking = undefined })
-  }
-
-  /** The workers and channels the composer can suggest. */
-  const offer = (menu: HTMLElementTagNameMap['tower-trigger-menu']) => {
-    const read = shown.t === 'read' ? shown.read : undefined
-    const at = read?.mentions ?? { floor: undefined, followers: new Set<string>(), history: [] }
-    const thread = menu.closest('[data-composer="thread"]') ? read?.open : undefined
-    const context = (thread && read?.threadMentions) || at
-    const workers = mentionablesOf(board, { ...context, floor: context.floor ?? ctx.subject.project }, thread)
-      .map((item) => ({ ...item, trigger: '@' }))
-    const channels = (read?.channels ?? []).toSorted((a, b) => {
-      const recent = (channel: Channel) => channelActivity.get(channel.home) ?? -Infinity
-      return recent(b) - recent(a) || a.name.localeCompare(b.name)
-    }).map((channel) => ({ value: channel.home, label: channel.name, hint: channel.about, trigger: '#' }))
-    const items = JSON.stringify([...workers, ...channels])
-    if (menu.getAttribute('items') !== items) menu.setAttribute('items', items)
-  }
-
-  /**
-   * Refresh an open menu when the choices it already displays change.
-   */
-  const offerOpen = () => {
-    for (const menu of host.querySelectorAll('tower-trigger-menu')) if (menu.open) offer(menu)
-  }
-  for (const menu of host.querySelectorAll('tower-trigger-menu')) {
-    if (menu.matches(':focus-within')) offer(menu)
-    menu.querySelector('textarea')!.addEventListener('focus', () => offer(menu))
-    menu.addEventListener('openchange', (e) => {
-      if (e.target !== menu) return
-      const { value, trigger } = (e as CustomEvent<{ value: boolean; trigger: string | null }>).detail
-      if (!value) return
-      offer(menu)
-      if (trigger === '#' && shown.t === 'read') rankChannels(shown.read.channels)
-    })
-  }
+  /** The workers and channels each composer suggests, ranked by where it writes: the place, or the thread open in it. */
+  const offers = [...host.querySelectorAll('tower-trigger-menu')].map((menu) => offerMentions(menu, {
+    tower,
+    board: () => board,
+    place: () => {
+      const read = shown.t === 'read' ? shown.read : undefined
+      const at = read?.mentions ?? { floor: undefined, followers: new Set<string>(), history: [] }
+      const thread = menu.closest('[data-composer="thread"]') ? read?.open : undefined
+      const context = (thread && read?.threadMentions) || at
+      return { ...context, floor: context.floor ?? ctx.subject.project, thread: thread ? [thread.root, ...thread.replies] : [] }
+    },
+    failed,
+  }))
 
   const composerListeners = new AbortController()
   /** The echoes of either composer drawn again as they come and go, wherever the send that made them started. */
@@ -1316,8 +1568,9 @@ const messages = async (host: HTMLElement, ctx: ViewCtx, inside: Inside | undefi
         draft.echoes.push(echo)
         toEnd = kind === 'thread' ? tlist : list
         echoed()
+        const about = open && aboutIn(open, text)
         return (kind === 'thread' && open
-          ? call('messaging/reply', { text, ...replyOf(open, waiting), ...(inside?.preview.t === 'image' && { re: inside.preview.message }) })
+          ? call('messaging/reply', { text, ...replyOf(open, waiting), ...(about !== undefined && { re: about }), ...(inside?.preview.t === 'image' && { re: inside.preview.message }) })
           : call('messaging/post', { home: place.home, text })) as Promise<{ n: number }>
       })
       await written.then(
@@ -1358,6 +1611,59 @@ const messages = async (host: HTMLElement, ctx: ViewCtx, inside: Inside | undefi
     picks.offer(page.recent, (emoji) => !!message && mineOf(message, emoji))
   }, true)
 
+  /**
+   * A message's ⋯ on touch: its toolbar's own buttons, each pressed for it as a click would, then its subject menu's
+   * lines (its markdown copied, extensions' actions), drawn as a sheet on a small screen. Its reaction picker opens at
+   * the ⋯, since the toolbar's button is not drawn there.
+   */
+  const touchMenu = host.querySelector<HTMLElementTagNameMap['tower-menu']>(`#${touchMenuId(picker)}`)!
+  const panes: Record<ActsPane, string> = { list: '[data-list]', thread: '[data-tlist]' }
+  let touched: { n: number; msg: HTMLElement | undefined; own: HTMLElement[]; lines: Map<string, MenuLine> } = { n: 0, msg: undefined, own: [], lines: new Map() }
+  touchMenu.addEventListener('payloadchange', (e) => {
+    const [pane, at] = (e as CustomEvent<{ value: string }>).detail.value.split(':') as [ActsPane, string]
+    const n = Number(at)
+    const msg = host.querySelector<HTMLElement>(`${panes[pane]} .msg[data-row="${n}"]`)!
+    const acts = msg.querySelector('.msg-acts')!
+    const own = [...acts.querySelectorAll<HTMLElement>('.act:not(.num)')]
+    const shared = subjectMenu(board, `message:${n}`, { open: [], origins: {}, held: (key) => kit.bus.at(key) })
+    const groups = (shared?.groups ?? []).map((g) => ({
+      label: g.label,
+      lines: g.lines.map((l) => {
+        if ('lines' in l) throw new Error(`A message's menu has a submenu, "${l.label}", which its ⋯ on touch does not draw`)
+        return l
+      }),
+    }))
+    const lines = new Map(groups.flatMap((g) => g.lines).map((l) => [l.id, l]))
+    touched = { n, msg, own, lines }
+    touchMenu.items = [
+      { value: 'react', label: 'Add reaction' },
+      ...own.map((b, i) => ({ value: `own:${i}`, label: b.textContent!.trim() })),
+      { type: 'separator' as const },
+      { value: 'copy-id', label: `Copy m${n}`, hint: 'Its id, to name it elsewhere' },
+      ...groups.flatMap((g) => [{ type: 'separator' as const }, ...g.lines.map((l) => ({ value: `line:${l.id}`, label: l.label, ...(l.hint && { hint: l.hint }) }))]),
+    ]
+  })
+  const copied = (text: string, words: string) => navigator.clipboard.writeText(text).then(() => kit.toast(words), failed)
+  touchMenu.addEventListener('action', (e) => {
+    const value = (e as CustomEvent<{ value: string }>).detail.value
+    const { n, msg, own, lines } = touched
+    if (value === 'react') {
+      const trigger = msg!.querySelector<HTMLElement>('.touch-acts')!
+      const message = shown.t === 'read' ? messageOf(shown.read, n) : undefined
+      picking = message && { message, trigger }
+      pop.setAttribute('align', 'end')
+      picks.offer(page.recent, (emoji) => !!message && mineOf(message, emoji))
+      return void pop.openAt(trigger)
+    }
+    // The menu gives the focus back to its ⋯ as it closes: a button that moves the focus (Reply) is pressed after that.
+    if (value.startsWith('own:')) return void requestAnimationFrame(() => own[Number(value.slice(4))].click())
+    if (value === 'copy-id') return void copied(`m${n}`, `Copied m${n}`)
+    const does = lines.get(value.slice(5))!.does
+    if (does.t === 'copy') return void copied(does.text, 'Copied')
+    if (does.t === 'added') return void kit.run(actionId(does.action), subjectAt(board, does.subject) ?? kit.bus.at(does.subject)!).catch(failed)
+    throw new Error(`A message's ⋯ on touch can't run a "${does.t}" line`)
+  })
+
   host.addEventListener('click', (e) => {
     const link = (e.target as Element).closest<HTMLButtonElement>('[data-discussion-home]')
     if (link) {
@@ -1377,9 +1683,10 @@ const messages = async (host: HTMLElement, ctx: ViewCtx, inside: Inside | undefi
       const img = opener.querySelector('img')!
       return show({ t: 'image', message: n, src: img.src, name: img.alt || 'Attached image' }, { home: homeOf(m), open: m.root })
     }
-    const at = (e.target as Element).closest<HTMLElement>('[data-message-command],[data-go],[data-clear],[data-react],[data-emoji-pick],[data-follow],[data-mute],[data-worker],[data-copy-id],[data-label-m],[data-label-subject]')
+    const at = (e.target as Element).closest<HTMLElement>('[data-message-command],[data-go],[data-clear],[data-react],[data-emoji-pick],[data-follow],[data-mute],[data-worker],[data-copy-id],[data-label-m],[data-label-subject],[data-reply-to]')
     if (!at) return
     const d = at.dataset
+    if (d.replyTo) return replyTo(Number(d.replyTo))
     if (d.messageCommand) return void kit.run(d.messageCommand, subjectAt(board, d.on!)!).catch(failed)
     if (d.labelSubject) {
       const subject = subjectAt(board, d.labelSubject)
@@ -1406,7 +1713,7 @@ const messages = async (host: HTMLElement, ctx: ViewCtx, inside: Inside | undefi
       if (!kit.href) kit.go(locationOf(goes))
       return
     }
-    if (d.clear) return void call('messaging/ack', { ids: d.clear.split(',').map(Number) }).catch(failed)
+    if (d.clear) return void call('messaging/ack', { ids: d.clear.split(',').map(Number) }).then(markSeen, failed)
     if (d.react && shown.t === 'read') {
       const m = Number(d.react)
       const mine = at.classList.contains('mine')
@@ -1456,7 +1763,8 @@ const messages = async (host: HTMLElement, ctx: ViewCtx, inside: Inside | undefi
     page = reactionsAt(tower, last, failed)
     await reread()
     if (!host.isConnected) return
-    if (place.open !== undefined) host.querySelector<HTMLTextAreaElement>('[data-composer="thread"] textarea')?.focus()
+    // On touch a focused box raises the keyboard over the thread being opened to read; Reply there still focuses it.
+    if (place.open !== undefined && !matchMedia('(hover: none)').matches) host.querySelector<HTMLTextAreaElement>('[data-composer="thread"] textarea')?.focus()
     // Catch up across mounts as well as reconnects. The place itself only needs changes after its own cursor.
     return tower.messaging(Math.min(last, page.through), (msg) => {
       if (msg.t === 'fact') {
@@ -1466,7 +1774,6 @@ const messages = async (host: HTMLElement, ctx: ViewCtx, inside: Inside | undefi
           if (fact.t === 'react' && fact.w === USER) page.recent = recentOf([...page.recent.toReversed(), fact.emoji], FIXED)
         }
         if (fact.n <= last) return
-        if (fact.t === 'channel' || ((fact.t === 'post' || fact.t === 'reply') && fact.home?.startsWith('channel:'))) ranked = false
         soon()
       } else {
         shown = { t: 'failed', message: `Messages stopped following the log: ${msg.message}` }
@@ -1480,10 +1787,11 @@ const messages = async (host: HTMLElement, ctx: ViewCtx, inside: Inside | undefi
   return {
     update(next) {
       owner?.update(next)
+      for (const p of passages) p.update()
       const read = shown.t === 'read' ? shown.read : undefined
       const before = read && { commands: headCommands(board, read), lamps: lampsOf(board, read), authors: authorsKeyOf(board, read), muted: inbox.isMuted(board, place.home), marks: !!inbox.homesSeenOn(board) }
       board = next
-      offerOpen()
+      for (const offer of offers) offer.refresh()
       if (read && before) {
         if (headCommands(board, read) !== before.commands || authorsKeyOf(board, read) !== before.authors || !!inbox.homesSeenOn(board) !== before.marks) draw()
         else if (lampsOf(board, read) !== before.lamps || inbox.isMuted(board, place.home) !== before.muted) relamp(read)
@@ -1492,10 +1800,13 @@ const messages = async (host: HTMLElement, ctx: ViewCtx, inside: Inside | undefi
     },
     visible(on) {
       hidden = !on
+      for (const p of passages) p.visible(on)
       markSeen()
     },
     close() {
       closed = true
+      for (const p of passages) p.close()
+      publish([])
       owner?.close()
       composerListeners.abort()
       document.removeEventListener('visibilitychange', markSeen)
@@ -1506,11 +1817,16 @@ const messages = async (host: HTMLElement, ctx: ViewCtx, inside: Inside | undefi
   }
 }
 
-/** Document toolbar contribution. Each open document follows posts at its shared home. */
+/**
+ * Document toolbar contribution: a button with the messages of the discussion at the document's shared home
+ * (`watchMessageCount`) and its unsent notes, as the dialog's toggle counts them. A press opens the discussion dialog
+ * with its discussion shown: the document is already on screen where the button is. Drawn inside a discussion dialog,
+ * it draws nothing: the dialog's own toggle shows and hides the same discussion.
+ */
 export const toolbar: Mount = async (host, ctx) => {
+  if (host.closest('tower-dialog.image-preview')) return { update() {}, close() {} }
   const { tower, kit } = ctx
   const { source } = ctx.subject.value as { source: string }
-  const { last } = await tower.get('messaging/facts?after=0&limit=1' as 'messaging/facts')
   const names = source.startsWith('/') ? `${source}\npath:${source}` : source
   const { documents } = await tower.get(`messaging/documents?names=${q(names)}` as 'messaging/documents')
   const doc = documents[source] ?? documents[`path:${source}`]
@@ -1519,52 +1835,46 @@ export const toolbar: Mount = async (host, ctx) => {
     get: (key: string) => tower.store.get(`view.${ID}.${key}`),
     set: (key: string, value: unknown) => tower.store.set(`view.${ID}.${key}`, value),
   }
-  const threadCount = async () => (await tower.get(`messaging/threads?home=${q(doc.home)}&limit=1` as 'messaging/threads')).total
-  let count = await threadCount()
+  let count = 0
+  let drawn = false
+  const counting = watchMessageCount(tower, { home: doc.home }, (next) => ((count = next), drawn && draw()), kit.toast)
+  await counting.counted
   const preview = discussion({ ...ctx, state })
   const control = `[data-view="comms/discussion"] > button.icon-btn[aria-haspopup] {
     display: flex; align-items: center; gap: var(--sp-xs); padding-inline: var(--sp-s); font-variant-numeric: tabular-nums;
     & .unsent:not([hidden]) { display: flex; align-items: center; gap: var(--sp-xs); margin-left: var(--sp-xs); white-space: nowrap; }
   }`
-  host.innerHTML = `<style>${viewLayer(STYLE + control)}</style><button type="button" class="icon-btn" aria-haspopup="dialog">${ICON.thread}<span></span><span class="unsent" hidden>${QUOTE}<span></span></span></button>`
+  host.innerHTML = `<style>${viewLayer(STYLE + control)}</style><button type="button" class="icon-btn" aria-haspopup="dialog">${ICON.thread}<span></span>${UNSENT_HTML}</button>`
   const button = host.querySelector('button')!
   let unsent = 0
   const draw = () => {
     button.querySelector('span')!.textContent = count ? String(count) : 'Discuss'
-    const notes = button.querySelector<HTMLElement>('.unsent')!
-    notes.hidden = !unsent
-    notes.querySelector('span')!.textContent = unsent ? `${unsent} unsent` : ''
-    const discussion = count ? `Discussion: ${count} thread${count === 1 ? '' : 's'}` : 'Discuss'
-    button.ariaLabel = button.dataset.tip = unsent ? `${discussion} · ${unsent} unsent note${unsent === 1 ? '' : 's'}` : discussion
+    drawUnsent(button, unsent)
+    button.ariaLabel = button.dataset.tip = `${count ? `Discussion: ${messagesWords(count)}` : 'Discuss'}${unsentWords(unsent)}`
   }
+  drawn = true
   draw()
   const unstore = watchNotes(tower, (notes) => {
     unsent = notes[doc.home] ?? 0
     draw()
   })
+  const discuss: Discussing = (section) => {
+    const open = topOf(dialogsAt, doc.home)
+    if (open) return open(section)
+    preview.discuss({ t: 'document', doc: { ...doc, word: source } }, { home: doc.home })
+    if (section) topOf(dialogsAt, doc.home)?.(section)
+  }
+  const unhold = held(buttonsOn, (ctx.subject.value as { of: Subject }).of.key, discuss)
   button.onclick = () => {
     button.focus({ preventScroll: true })
-    preview.show({ t: 'document', doc: { ...doc, word: source } }, { home: doc.home })
+    discuss()
   }
-  let latest = last
-  const unwatch = tower.messaging(last, (msg) => {
-    if (msg.t !== 'fact') return kit.toast(msg.message)
-    const { fact } = msg
-    if (fact.t === 'post' && fact.home === doc.home) {
-      latest = fact.n
-      void threadCount().then((next) => {
-        if (latest !== fact.n) return
-        count = next
-        draw()
-      })
-        .catch((err: Error) => kit.toast(err.message))
-    }
-  })
   return {
     update: preview.update,
     close() {
-      unwatch()
+      counting.stop()
       unstore()
+      unhold()
       preview.close()
     },
   }

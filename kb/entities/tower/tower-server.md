@@ -1,6 +1,6 @@
 ---
 {
-  "reviewed": "2026-12-28",
+  "reviewed": "2026-12-29",
   "type": "container",
   "name": "Tower server",
   "summary": "The HTTP server whose routes are the renderer API, and which serves the renderers at /r/<name>/: the board from the live system, commands relayed to the daemons, streams multiplexed per client.",
@@ -218,11 +218,13 @@ rewritten entry offers a Reload button if the graph fails to load, even when the
 The tower keeps its own hashed modules for the life of the process. An unknown library hash after a restart
 answers the current text uncached. Every other response from a file or
 built text carries `cache-control: no-store` (`FRESH`): pages, redirects, problem pages. The few large unhashed texts
-(`/tower.js`, `/design.css`, the unhashed module URLs, the vendored scripts) are `no-cache` with an `ETag` of their
-text ([`revalidated`](ref:hub/src/tower/http-replies.ts#revalidated)), and unhashed files under `/r/<name>/` (except HTML pages) and `/x/<cap>/`
-(except TypeScript bundles and core views) with an `ETag` of the file's identity, its inode, mtime and size ([`keptFile`](ref:hub/src/tower/http-replies.ts#keptFile)),
+(`/tower.js`, `/design.css`, the unhashed module URLs, the vendored scripts, and the bundles of `/x/<cap>/`'s TypeScript
+clients and core views, built in memory) are `no-cache` with an `ETag` of their text ([`revalidated`](ref:hub/src/tower/http-replies.ts#revalidated)), and unhashed files under `/r/<name>/` (except HTML pages) and `/x/<cap>/`
+(but its bundles) with an `ETag` of the file's identity, its inode, mtime and size ([`keptFile`](ref:hub/src/tower/http-replies.ts#keptFile)),
 so a 304 costs no read: a reload over a slow link is a 304, and a file edited on disk
-reaches the next load. The modules, a renderer's pages and its files go gzipped to a client that takes it
+reaches the next load. The `GET /renderers` read, about 20 KB that a page and its rail each ask at load, is revalidated
+by an ETag of its JSON too ([`revalidatedRead`](ref:hub/src/tower/http-replies.ts#revalidatedRead)), without the
+open `access-control-allow-origin` of the served texts: like every read, only the tower's own origin reads it. The modules, a renderer's pages and its files, and the JSON every read answers, go gzipped to a client that takes it
 ([`sendBody`](ref:hub/src/tower/encoding.ts#sendBody)), but for media whose format is compressed already (images,
 video, audio, fonts) and a byte range, and so do the event streams, the board's, the mux's and each screen's ([`eventStream`](ref:hub/src/tower/encoding.ts#eventStream)):
 each event is one write flushed through the gzip stream, and a stream's backlog is read on that stream, so a slow
@@ -241,8 +243,9 @@ permission goes in the header and in each frame that needs it
 ([`tower/shelf`](ref:hub/src/views/shelf.ts#showPage), [`tower/html`](ref:hub/src/views/html.ts#mount), Tower 3D's
 [`relayedFrameHtml`](ref:hub/extensions/tower3d/renderer/src/ui.ts#relayedFrameHtml)). A file says its length, without
 which WebKit refuses it as a media element's `src` (`MEDIA_ERR_SRC_NOT_SUPPORTED`), and answers a single byte range
-([`byteRange`](ref:hub/src/tower/http-replies.ts#byteRange)), as media players ask to stream and seek a file. An html one gets `<script src="/frame-keys.js">` appended,
-which sends its keys, and nothing else, to the tower framing it ([[keymap]]), and `<script src="/frame-picks.js">`
+([`byteRange`](ref:hub/src/tower/http-replies.ts#byteRange)), as media players ask to stream and seek a file. An html one gets `<script src="/frame-keys.js">` first after its doctype
+([`withFrameScripts`](ref:hub/src/tower/http-replies.ts#withFrameScripts)), before any policy the page declares in a
+`<meta>`, which sends its keys, and nothing else, to the tower framing it ([[keymap]]), and `<script src="/frame-picks.js">`
 before it, which sends its selection ([[passage-picks]]). So are collection items
 (`/collection/<project>/<collection>/<item>`, the project `_tower` for a tower-wide one; a contributed item from its
 extension's folder while the store holds none of its id; `/titles/collection/…` and `/titles/shelf/…` list a

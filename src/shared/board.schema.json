@@ -797,6 +797,34 @@
           "additionalProperties": false,
           "description": "Its log holds an event the tower can't fold (`Facts.broken`): the error, the event's code and its time (epoch ms). Its facts stand as they were before it and are never folded on, so it waits on no one and is never stuck; whether it runs is the host's word, so it can still be driven and killed, or resumed once it no longer runs."
         },
+        "queued": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "at": {
+                "type": "number"
+              },
+              "text": {
+                "type": "string"
+              },
+              "by": {
+                "type": "string",
+                "enum": [
+                  "user",
+                  "worker"
+                ]
+              }
+            },
+            "required": [
+              "at",
+              "text",
+              "by"
+            ],
+            "additionalProperties": false
+          },
+          "description": "The prompts its runtime holds in its own queue while it runs, typed while its turn ran and not yet taken into it, oldest first: when each was submitted (epoch ms), its text, cut to an excerpt, and `by` who sent it, the user or a worker typing through the tower. Derived from the log; Claude Code's are inferred taken at the turn's next tool result or turn start, as it logs no delivery. Absent when none waits."
+        },
         "startedAt": {
           "type": "number"
         },
@@ -1257,6 +1285,10 @@
         "pid": {
           "type": "number"
         },
+        "id": {
+          "type": "string",
+          "description": "Its `pid` as a string, by which a card's resources are diffed one by one in the board's changes."
+        },
         "command": {
           "type": "string"
         },
@@ -1278,6 +1310,7 @@
       },
       "required": [
         "pid",
+        "id",
         "command",
         "ports",
         "orphan",
@@ -1574,6 +1607,35 @@
           },
           "required": [
             "verb"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "verb": {
+              "type": "string",
+              "const": "follow-up"
+            },
+            "call": {
+              "type": "array",
+              "minItems": 2,
+              "items": [
+                {
+                  "type": "string",
+                  "const": "submit/follow-up"
+                },
+                {
+                  "type": "object",
+                  "description": "The verb's input, the fields the board knows: `tower api <verb>` describes it."
+                }
+              ],
+              "maxItems": 2
+            }
+          },
+          "required": [
+            "verb",
+            "call"
           ],
           "additionalProperties": false
         },
@@ -1973,6 +2035,10 @@
         "name": {
           "type": "string"
         },
+        "id": {
+          "type": "string",
+          "description": "Its `name`, by which a floor's worktrees are diffed one by one in the board's changes."
+        },
         "repos": {
           "type": "array",
           "items": {
@@ -1998,6 +2064,7 @@
       },
       "required": [
         "name",
+        "id",
         "repos",
         "sessions",
         "state",
@@ -2292,6 +2359,10 @@
         "name": {
           "type": "string"
         },
+        "id": {
+          "type": "string",
+          "description": "Its `name`, by which a floor's kept branches are diffed one by one in the board's changes."
+        },
         "repos": {
           "type": "array",
           "items": {
@@ -2362,6 +2433,7 @@
       },
       "required": [
         "name",
+        "id",
         "repos",
         "absorbed",
         "carried",
@@ -4665,6 +4737,19 @@
           },
           "description": "What the tower can't offer for its workers, so a renderer draws nothing rather than a blank."
         },
+        "capabilities": {
+          "type": "object",
+          "properties": {
+            "midTurn": {
+              "$ref": "#/definitions/MidTurn"
+            }
+          },
+          "required": [
+            "midTurn"
+          ],
+          "additionalProperties": false,
+          "description": "What its workers can do, each named only once a verb or a renderer branches on it. `midTurn`: what it does with a prompt typed while a turn runs, `queue` (it waits for the turn's next step, `card.queued` listing it), `steer` (it enters the running turn at once) or `none` (the composer takes none until the turn ends)."
+        },
         "unconfigured": {
           "type": "boolean",
           "const": true,
@@ -4678,7 +4763,8 @@
         "tested",
         "statuses",
         "models",
-        "absent"
+        "absent",
+        "capabilities"
       ],
       "additionalProperties": false,
       "description": "One runtime the tower knows, as the board says it (`board.runtimes`)."
@@ -4749,6 +4835,15 @@
         "askAnswers"
       ],
       "description": "A feature a runtime's workers may lack: rate limits read, `watching` (a turn that wakes itself), messages between workers, the callsign shown in its own TUI, slash commands seen in the log, and a model list that holds every model it runs (`modelList`): without one, a model missing from `models` may still run, such as one the user defined, so a form takes any id typed. Since 2.80: `failedTurns`, a turn that fails seen to end (without it the worker reads as working until its next event); `commentary`, what the agent says between its tool calls, beside each turn's final answer; `promptOrigin`, who sent a prompt; `subagents`, the subagents it runs; `askAnswers`, its asks answered by keys (`ask/answer`)."
+    },
+    "MidTurn": {
+      "type": "string",
+      "enum": [
+        "queue",
+        "steer",
+        "none"
+      ],
+      "description": "What a runtime does with a prompt typed into its composer while its main loop's turn runs: `queue`, it holds it until the turn's next step takes it in (Claude Code, opencode); `steer`, it puts it into the running turn at once (Codex); `none`, its composer takes no prompt until the turn ends."
     },
     "Job": {
       "type": "object",
@@ -4875,7 +4970,8 @@
         "not_attached",
         "unsettled",
         "not_taken",
-        "composer_unseen"
+        "composer_unseen",
+        "not_working"
       ]
     }
   }

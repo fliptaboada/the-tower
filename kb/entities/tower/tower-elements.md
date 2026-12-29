@@ -1,6 +1,6 @@
 ---
 {
-  "reviewed": "2026-12-28",
+  "reviewed": "2026-12-29",
   "type": "library",
   "name": "The tower's elements (/lib-ui/)",
   "summary": "The tower-* custom elements a page or an extension's client draws as tags, served at /lib-ui/<module>.js: each builds the UI SDK's ui-* parts inside itself, so menus, comboboxes, the dialog, the drawer, the split, popovers, the toolbar and the collapsible get the SDK's keyboard, focus, placement and dismissal while views keep drawing html as strings through the morph; the markdown editor stands on an engine of its own, CodeMirror, bundled the same way.",
@@ -14,10 +14,12 @@
     "hub/renderers/playground/scenes/composer.js",
     "hub/src/lib-ui/menu.ts#elements",
     "hub/src/lib-ui/zoom.ts#elements",
+    "hub/src/lib-ui/viewport.ts#followViewport",
+    "hub/renderers/playground/scenes/viewport.js",
     "hub/renderers/playground/scenes/zoom.js",
     "hub/src/lib-ui/combobox.ts#elements",
     "hub/src/lib-ui/trigger-menu.ts#elements",
-    "hub/extensions/comms/client/model.ts#mentionablesOf",
+    "hub/src/shared/mention-offers.ts#offerMentions",
     "hub/renderers/playground/scenes/trigger-menu.js",
     "hub/src/lib-ui/dialog.ts#elements",
     "hub/src/lib-ui/drawer.ts#elements",
@@ -139,7 +141,17 @@ bubble either, is fired again on the menu with the item chosen; the owner writes
   name; a close button after its body closes it. The page puts what it shows in its `body` property, which scrolls
   inside a box sized for reading beside an index and never past the window, or, with `size="fit"`, a narrower one as
   tall as what it holds, for a short question such as a confirm; `open` opens and closes it, and its
-  `openchange` is fired again on it. The page's `board.dialog` region draws in it ([[ui-model]]).
+  `openchange` is fired again on it. The page's `board.dialog` region draws in it ([[ui-model]]). Under 640 px the
+  document and image dialog (`image-preview`) is the whole screen, and while the keyboard is open the part of it above
+  the keyboard where the renderer follows the viewport, so a composer at its foot stays in view as one types on a
+  phone; only then, so a page that can be pinch-zoomed zooms the dialog with the rest of it.
+- **The part of the screen above the keyboard.** [`followViewport`](ref:hub/src/lib-ui/viewport.ts#followViewport) on a
+  renderer's root keeps there the visual viewport's height (`--visual-viewport-height`) and how far iOS pans the page
+  (`--visual-viewport-top`), the keyboard's inset (`--keyboard-inset`) and `data-keyboard` while it is open, measured by
+  the SDK's `bindViewport`. A layer fixed to the screen that holds a field is that height from that top: the phone's
+  frame and the whole-screen dialog. The phone calls it, and the page
+  while it is narrower than 640 px, the only width that reads it; its [playground scene](ref:hub/renderers/playground/scenes/viewport.js) draws a phone-width page
+  in a frame.
 - **A drawer the page fills.** `<tower-drawer>` holds the SDK's drawer: a modal sheet from the edge its `side` names
   (bottom by default, top, left or right), dragged and flung back to that edge by the SDK's spring, its backdrop, focus
   taken onto the sheet as it opens (so a touch raises no keyboard), Escape, a press outside and the page made inert
@@ -339,9 +351,17 @@ bubble either, is fired again on the menu with the item chosen; the owner writes
   can declare `chars` and assign each item to a trigger; choosing one replaces the char
   and what was typed with the char, the label and a space. The SDK binds its keys on the field, so an Enter or a Tab the
   list takes has its default prevented there. The composer listens above the field and skips one
-  whose `defaultPrevented` is set, whichever listener was added first. Messages' composer offers the workers to
-  mention after `@` this way, ranking thread participants, on-duty workers who follow the channel or work on the
-  floor, then past channel authors ([`mentionablesOf`](ref:hub/extensions/comms/client/model.ts#mentionablesOf)).
+  whose `defaultPrevented` is set, whichever listener was added first. Every composer that writes a message or a
+  prompt (Messages' boxes, a worker's Brief, Quote's notes) offers the workers to mention after `@` and the channels
+  after `#` this way, through one library function, `/lib/mentions.js`'s
+  [`offerMentions`](ref:hub/src/shared/mention-offers.ts#offerMentions): it ranks thread participants, on-duty workers
+  who follow the place or work on its floor, then past authors there, reads the channels itself and ranks them by
+  their latest message once `#` opens, so a worker or a channel is found the same way wherever it is named. The words
+  of a worker's badges, which any extension gives its card through a card fold (the roles extension its role), are its
+  item's `keywords`, so `@reviewer` lists the reviewers without Messages naming roles; while what was typed matches a
+  keyword and no part of the callsign, the list leads that item's hint with the keyword (`reviewer · the-tower`). Each
+  composer says only where it writes: Messages its place and open thread, the Brief the worker's floor, Quote the
+  document's.
   The popup scrolls after about eight rows, and items marked `queryOnly` appear only once a query is typed
   ([playground scene](ref:hub/renderers/playground/scenes/trigger-menu.js)).
 - **A combobox named from outside.** `labelledby` names a label the form draws itself (an eyebrow, an optional mark, a
@@ -386,7 +406,7 @@ playground ([`renderers/playground`](ref:hub/renderers/playground/scenes.js#SCEN
 the tower that draws every element and shared behavior from fixtures in each theme and scheme the page is offered, with
 a door for agents (`window.playground`); a sandbox serves it at `/r/playground/`, no user's tower does. It passes the
 morph proof: [`tool:lib-ui`](ref:hub/scripts/lib-ui-check.ts) serves the playground alone (the default look, no tower)
-and runs its menu, combobox, trigger-menu, split, popover, toolbar, collapsible, escape-out, menu-in-dialog, toasts, choice, tabs, markdown-editor and defined scenes' steps, the
+and runs its menu, combobox, trigger-menu, split, popover, toolbar, collapsible, escape-out, menu-in-dialog, toasts, choice, tabs, markdown-editor, defined and viewport scenes' steps, the
 page redrawn every 100 ms while typing and while open, a check failing when it finds nothing drawn to check, in Chrome
 and WebKit, on every SDK bump, which is its own commit with the pins exact. CI runs its Chrome half on every pull
 request as the `lib-ui` job, allowed to fail so it warns without blocking a merge; WebKit needs a Mac and is run by hand.

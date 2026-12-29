@@ -1,6 +1,6 @@
 ---
 {
-  "reviewed": "2026-12-28",
+  "reviewed": "2026-12-29",
   "type": "decision",
   "name": "Review threads: one conversation per checkout, kept as a markdown file",
   "summary": "Notes about work that hasn't landed live in one append-only markdown thread per checkout (a tower worktree across every repo of its project, or the main checkouts as `main`), kept in a `reviews` collection; the user, the workers in that checkout and reviewers all write to it, a note may quote the lines it is about, and delivery is a submit into the worker the user picks.",
@@ -25,6 +25,7 @@
     "hub/extensions/reviews/client/composer.ts#mount",
     "hub/extensions/reviews/client/panel.ts#threadViewAt",
     "hub/extensions/reviews/client/reviews.ts#sendText",
+    "hub/extensions/reviews/client/reviews.ts#givesVerdict",
     "hub/extensions/reviews/threads.ts#floorThreads",
     "hub/extensions/reviews/server.ts",
     "hub/extensions/reviews/server.ts#append",
@@ -126,8 +127,12 @@ checkout's unlanded work, sometimes pointing at code. One primitive covers all o
   [`sendText`](ref:hub/extensions/reviews/client/reviews.ts#sendText), the mail's text, never carries notes inline: one line naming the sender, the
   notes new to the target and the checkout, how to read and answer them, and, to a hired worker, that it reports
   to its hirer (`card.hiredBy`) once it has, whoever sends it; `x.reviews` carries `{checkout, notes}`. Sending a few notes and "go read the
-  new ones" are the same call. `send` takes its recipients and decides none: `to`, and `cc` for others on the same
-  mail. The page's Send and Tower 3D's world (a desk's papers, a thread in the pigeonholes,
+  new ones" are the same call. `send` takes its recipients, `to`, and `cc` for others on the same
+  mail, and adds one by itself: the recipient's hirer, when the notes it points to hold the sender's own verdict
+  ([`givesVerdict`](ref:hub/extensions/reviews/client/reviews.ts#givesVerdict)), a worker's: the user's notes are signed
+  with the user's name and a send from the page is signed `the user`, so the user's own verdict copies no one. A hired author reports to its hirer once
+  it has answered, so the hirer hears of a review when a round closes, never of each batch of notes or answers: copied
+  on every send, a coordinator of several lanes was woken by each batch with nothing to do. The page's Send and Tower 3D's world (a desk's papers, a thread in the pigeonholes,
   [`sendNotes`](ref:hub/extensions/tower3d/renderer/src/panels.ts#sendNotes)) both call it with the thread as `on`.
 - *Where the work stands.* [`checkoutState`](ref:hub/src/bridge/checkouts.ts#checkoutState) folds each checkout to
   `live`, `landed` or `gone`: `main` is always live; a worktree is landed by the rule Tidy files on (absorbed or
@@ -139,7 +144,10 @@ checkout's unlanded work, sometimes pointing at code. One primitive covers all o
   ([`filedThreadOf`](ref:hub/extensions/reviews/threads.ts#filedThreadOf), applied by
   [`landedByRecord`](ref:hub/src/bridge/checkouts.ts#landedByRecord)). Each card carries the core's `checkoutState`
   and, in `x.reviews` ([`cardPart`](ref:hub/extensions/reviews/threads.ts#cardPart)), the checkout its thread is about
-  (a reviewer's is its author's, [`threadCheckoutOf`](ref:hub/extensions/reviews/client/reviews.ts#threadCheckoutOf), by `x.reviews.of`), its
+  (a reviewer's is its author's, [`threadCheckoutOf`](ref:hub/extensions/reviews/client/reviews.ts#threadCheckoutOf), by `x.reviews.of`: the
+  checkout its worktree was forked from, and once that worktree is gone its author's current card, read from the session
+  its crew edge named at its spawn ([`authorOf`](ref:hub/extensions/reviews/server.ts#authorOf)), so a board build reads
+  one card for it, not every card), its
   `threadState`, the thread `filed` for its own work, `unseen` and the `note` call, the last two only while the
   work is live; the reviews extension's Review is offered only while its own work is ([[board-verbs]], [[reviewer]]). `reviews/append` still takes any
   checkout. The core's card holds none of them: no thread state, unseen count or note verb.

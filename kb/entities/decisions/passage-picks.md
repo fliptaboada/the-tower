@@ -1,6 +1,6 @@
 ---
 {
-  "reviewed": "2026-12-28",
+  "reviewed": "2026-12-29",
   "type": "decision",
   "name": "Text picked in a shown document is a passage subject, read from the page and acted on over the frame",
   "summary": "A selection in a markdown document drawn by sections, a text file drawn as written (a showing, a kept item, a shelf file), or a shown html page that reports it through /frame-picks.js, becomes a passage subject once it stops changing: the page reads the frame's selection on each animation frame, since nothing in the frame is heard, and a shared machine (src/shared/picks.ts) says when it settles. The passage carries its words, its sections and its source lines (read from comments sectionsHtml writes before each block), is lit by a CSS highlight, and the page draws what acts on it (passage.acts) in a popover opened at it, the tower page as a toolbar whose view opens on a press. The bundled quote extension's composer adds a note on it, and its notes view in document.foot sends a document's notes as one message in its discussion.",
@@ -30,6 +30,11 @@
     "hub/src/views/text.ts#mount",
     "hub/src/views/html.ts#mount",
     "hub/src/shared/view-passages.ts#reportedSource",
+    "hub/src/shared/view-passages.ts#pageSource",
+    "hub/src/shared/markdown.ts#markdownLined",
+    "hub/src/shared/markdown.ts#markdownMentionsLined",
+    "hub/src/shared/view-passages.ts#sourceLinesIn",
+    "hub/extensions/quote/client/notes.ts#aboutMessage",
     "hub/src/tower/frame-picks.js",
     "hub/src/shared/source-lines.ts#textLines",
     "hub/src/shared/extensions.ts#RESERVED",
@@ -134,14 +139,16 @@ sentence the user picked.
   keeps ([`RESERVED`](ref:hub/src/shared/extensions.ts#RESERVED)).
 - *A page that runs its own scripts reports its selection* ([`reportedSource`](ref:hub/src/shared/view-passages.ts#reportedSource)).
   A shown html page runs at an origin of its own (`allow-scripts`, no `allow-same-origin`), so the page can't read
-  its frame. The tower appends [`/frame-picks.js`](ref:hub/src/tower/frame-picks.js) to every html file it serves
-  sandboxed, beside `/frame-keys.js`: it hears the page's own `selectionchange`, scroll and resize, and sends
+  its frame. The tower adds [`/frame-picks.js`](ref:hub/src/tower/frame-picks.js) to every html file it serves
+  sandboxed, beside `/frame-keys.js`, first after its doctype: a `<meta>` Content-Security-Policy governs only what
+  follows it, so a page that allows only inline scripts (as one written to run offline does) still runs them. It hears the page's own `selectionchange`, scroll and resize, and sends
   `{t: 'pick', token, sig, quote, rect, place}`, or `{t: 'pick', token}` for none, `place` being the words of the
   nearest heading at or above the selection's start, which a passage carries so a note names where an html passage
   sits as it names a markdown passage by its section; the
   tower sends `{t: 'unpick'}` to let it go. Since any script in the page can send the same, the words are the page's
   word, and four things bound what it can do. Only [`tower/html`](ref:hub/src/views/html.ts#mount) listens, and only
-  for a showing of a file: an address a worker showed is `tower/link`'s, framed from its own server, with no tower
+  for a page with a source (a showing of a file, or a document by its home, as Messages' discussion dialog draws it):
+  an address a worker showed is `tower/link`'s, framed from its own server, with no tower
   script in it. It hears only its own frame's window. Only the document the frame holds at its first load: on the
   frame's first `load` the tower sends it a random token (`{t: 'picks', token}`), which every pick must carry, and a second `load`
   (a link followed, a script sending the frame elsewhere, a reload) ends it, failing closed. The token closes the
@@ -178,6 +185,28 @@ sentence the user picked.
   such a view lives, and `display` of a marked passage scrolls it into sight. A document whose file can't be read
   (deleted or moved) still draws the region under what it says of the read, its subject `gone`
   ([`goneFoot`](ref:hub/src/shared/view-marks.ts#goneFoot)), so notes on a deleted file can still be sent.
+- *Picks from the page* ([`pageSource`](ref:hub/src/shared/view-passages.ts#pageSource), API 2.190).
+  Text a view draws in the page itself, not in a frame, is picked the same way: `pickPassages` takes any element, and a
+  source says what is picked and of which subject (`take` names it, so one element can hold many). `pageSource` reads
+  the page's own selection inside the element, and the view says what a range is a pick of. Messages names the message
+  whose words hold it all (a `message:<n>` subject, [[comms-view]]). A message's markdown carries the same source
+  marks as a document's ([`markdownLined`](ref:hub/src/shared/markdown.ts#markdownLined),
+  [`markdownMentionsLined`](ref:hub/src/shared/markdown.ts#markdownMentionsLined)), read by the same walk
+  ([`sourceLinesIn`](ref:hub/src/shared/view-passages.ts#sourceLinesIn), served for any view that draws them), so a
+  pick's lines are the blocks it spans, never narrowed, as in a document. Matching the picked words against the
+  message's lines, whole or within a block, was tried first and credited a pick to another line holding the same words
+  where markup split them on the line picked: a wrong line said in a reply is worse than a block's lines. A range across two
+  messages is no pick, so no toolbar opens. A range that runs past a message's words without picking more (a
+  triple-click on its last paragraph ends in the next element) is in them. The page has one selection, which a field
+  takes as it is focused, so while the focus is in the popover the selection is not read and the pick stays held; its
+  highlight keeps the words lit. Keys reach the toolbar from the page, outside the popover. The page's selection is heard
+  (`selectionchange`, the source's `listen`), so its picks are read each animation frame only while one is made or held,
+  and a view open all day, as Messages is, costs nothing while no one picks: a frame where nothing runs hears nothing,
+  so a framed document is read every frame it is seen. The `quote` composer on a
+  passage of a message replies in its thread instead of keeping a note
+  ([`aboutMessage`](ref:hub/extensions/quote/client/notes.ts#aboutMessage): "About this passage of m<n> lines a-b", the
+  passage quoted, the user's words), answering the message quoted, so its author hears back (on the user's own message, the latest one waiting on them there, else the message quoted),
+  and clearing every one waiting on the user there, as Messages' own reply does: a note on a message is a reply, the quote its anchor.
 - `tool:webkit` took a `--drag` ([`webkit.ts`](ref:hub/scripts/webkit.ts)), real AppKit mouse events, to check a
   selection in WebKit, where it matters.
 

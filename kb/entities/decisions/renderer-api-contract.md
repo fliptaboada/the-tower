@@ -1,6 +1,6 @@
 ---
 {
-  "reviewed": "2026-12-28",
+  "reviewed": "2026-12-29",
   "type": "decision",
   "name": "The renderer API is declared once, as schemas",
   "summary": "Every verb of the renderer API is a zod schema of its input and reply in one module; the tower parses every request with it and answers failures as typed errors, each action the board offers carries its ready request, and the schemas are served as JSON Schema for renderers in any language. Its version is major.minor, moved once per release: pull requests stamp what they add pending, the tower reads a pending stamp as the number its release will give it, and the release writes the numbers; only a major breaks a renderer. What the tower serves for renderers to build on (/tower.js, /design.css and the shared modules) is part of the contract: removing or renaming an export is a major, adding one a minor, held by a test over a checked-in list of every served name.",
@@ -10,6 +10,7 @@
   "refs": [
     "hub/src/shared/api.ts#VERBS",
     "hub/src/shared/board-patch.ts#change",
+    "hub/test/board-lists.test.ts#ATOMIC",
     "hub/src/shared/extensions.ts#MANIFEST_SCHEMA",
     "hub/src/shared/api.ts#ApiError",
     "hub/src/tower/http.ts#command",
@@ -127,7 +128,10 @@ went wrong, and know which changes can break it.
   node shapes, `{to}`, `{keys, gone}` and `{items, order}`, with one rule for which a part takes: a list whose every
   element has a unique string `id` is diffed by id, by that key alone, forever ([`board-patch.ts`](ref:hub/src/shared/board-patch.ts#change),
   [[renderer-api]]). A reader takes `{to}` at any node, so the board growing only makes a part coarser; renaming or
-  reshaping a node is a major. Boards handed to a page are read-only, frozen by `tower.js`.
+  reshaping a node is a major. Boards handed to a page are read-only, frozen by `tower.js`. A test walks the board's
+  schema and every extension's declared board parts, and fails on a list of objects whose items don't require a string
+  `id`, unless its committed list of lists sent whole names it with why
+  ([`ATOMIC`](ref:hub/test/board-lists.test.ts#ATOMIC)): a list that can't be diffed is caught where it is added.
 - **The served modules are part of the contract.** Every module of the library ([`/lib/`](ref:hub/src/tower/served.ts#libraryUrls)),
   each of the tower's elements ([`/lib-ui/`](ref:hub/src/tower/served.ts#libUiUrls): a `tower-*` tag's attributes,
   properties, events and custom states, never the SDK parts it builds inside, [[tower-elements]]),

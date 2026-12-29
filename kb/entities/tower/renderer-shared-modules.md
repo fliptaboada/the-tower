@@ -1,6 +1,6 @@
 ---
 {
-  "reviewed": "2026-12-28",
+  "reviewed": "2026-12-29",
   "type": "library",
   "name": "Renderer shared modules",
   "summary": "The TypeScript modules of src/shared that hold what every renderer draws alike (cards, the Changes and Stats panels, a worker's brief, icons, terminal keys), reached by renderers through the library's names (/lib/), each source file served once at its own internal URL so a page holds one instance of every module.",
@@ -45,6 +45,7 @@
     "hub/src/shared/termkeys.ts#terminalKeymap",
     "hub/src/shared/keymap.ts#COMMANDS",
     "hub/src/shared/terminal.ts",
+    "hub/src/shared/terminal.ts#copyToClipboard",
     "hub/src/shared/prefs.ts",
     "hub/extensions/policies/client/policies.ts",
     "hub/src/shared/loop.ts#loop",
@@ -173,7 +174,12 @@ behavior ([[renderer-is-disposable]]):
   marks (OSC 8) opens in a new tab, http(s) only, or goes to `io.link` with the click when given (Tower.app's page
   sends it to the worker's Web tab, or with ⌘ to the default browser); given `io.files`, a file path a line writes
   ([`fileMentions`](ref:hub/src/shared/term-view.ts#fileMentions)) is read from the terminal's directory and opened
-  with the `edit` verb, at its `:line`. Given `io.upload`, a file dropped or pasted on it (a paste carrying plain text stays the text's), up to 20 MB
+  with the `edit` verb, at its `:line`. What its program copies (OSC 52, which Claude Code writes on every copy beside
+  its `pbcopy` on the tower's machine) reaches the clipboard of the viewer whose terminal has focus
+  ([`copyToClipboard`](ref:hub/src/shared/terminal.ts#copyToClipboard)), so a copy reaches the device the user watches
+  from; other views ignore it, a read (`?`) is never answered, and a snapshot can't replay one, a serialized screen
+  holding none. The browser writes only in a secure context (https or localhost), and WebKit only within about 5 s of
+  a key or a press in the page; a refused write is said through `io.error`. Given `io.upload`, a file dropped or pasted on it (a paste carrying plain text stays the text's), up to 20 MB
   ([`UPLOAD_LIMIT`](ref:hub/src/shared/uploads.ts#UPLOAD_LIMIT)), is copied by the `upload` verb (API 1.137) to the user's own folder (mode 0700) in the temp folder, named by its hash, and its path pasted, as a
   native terminal pastes a dropped file's path: Claude takes a pasted image's path as the image. Its width rule is Claude Code's (`Bun.stringWidth`): given xterm's
   unicode-graphemes addon (`/addon-unicode-graphemes.js`, API 1.127), an emoji takes two cells and a grapheme cluster

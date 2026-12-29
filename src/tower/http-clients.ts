@@ -17,7 +17,7 @@ import { contributedRenderers, heldRenderers } from '../bridge/extensions.ts'
 import type { ExtensionsResource } from './extensions.ts'
 import { clientModule, CORE_VIEWS_DIR, hashedUrl, importMap, moduleEntries, moduleGraph, servedModule, unhashedUrl, withImportMap, withModuleUrls, withPreloads } from './served.ts'
 import type { ConfigResource } from './spine.ts'
-import { problemPage, ANY_ORIGIN, FRESH, revalidated, FILE_TYPES, htmlPage, keptFile, fail, type ReadReply, json, type WithConfig } from './http-replies.ts'
+import { problemPage, ANY_ORIGIN, FRESH, revalidated, FILE_TYPES, htmlPage, keptFile, fail, type ReadReply, revalidatedJson, type WithConfig } from './http-replies.ts'
 import type { httpThemes } from './http-themes.ts'
 
 type Deps = {
@@ -176,9 +176,7 @@ export const clientFiles = ({ paths, readConfig, extensions, withConfig, themes 
     if (!clientDirOf(cap)) return fail(res, 'not_found', `No running extension provides ${cap} with a client folder`)
     const source = clientFileOf(cap, file)
     if (!source) return fail(res, 'not_found', `${cap}'s client serves no "${file}"`)
-    if (path.extname(source) === '.ts') {
-      return sendBody(req, res, 200, { 'content-type': 'text/javascript', ...FRESH, ...ANY_ORIGIN }, await clientModule(source))
-    }
+    if (path.extname(source) === '.ts') return revalidated(req, res, 'text/javascript', await clientModule(source))
     return keptFile(req, res, source, ANY_ORIGIN)
   }
 
@@ -201,7 +199,7 @@ export const clientFiles = ({ paths, readConfig, extensions, withConfig, themes 
   async function coreViewFile(req: http.IncomingMessage, res: http.ServerResponse, file: string) {
     const source = clientSource(CORE_VIEWS_DIR, file)
     if (!source) return fail(res, 'not_found', `The core serves no view module "${file}"`)
-    return sendBody(req, res, 200, { 'content-type': 'text/javascript', ...FRESH, ...ANY_ORIGIN }, await clientModule(source))
+    return revalidated(req, res, 'text/javascript', await clientModule(source))
   }
 
   /** Every renderer, and the name of the one `/` opens, which says so itself when nothing serves that name. */
@@ -209,7 +207,7 @@ export const clientFiles = ({ paths, readConfig, extensions, withConfig, themes 
     const config = readConfig()
     const renderers = renderersOf(config, contributedRenderers(extensions.accepted()))
     const reach = layoutReachOf(extensions.accepted().map((a) => a.manifest))
-    return json({ default: defaultName(config), renderers: withLayoutProblems(renderers, reach) } satisfies Reads['renderers'])
+    return revalidatedJson({ default: defaultName(config), renderers: withLayoutProblems(renderers, reach) } satisfies Reads['renderers'])
   }
 
   return { design, served, home, rendered, clientFile, renderersRead, extensionDir }

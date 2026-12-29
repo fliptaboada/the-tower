@@ -1,7 +1,7 @@
 import { AT_COMPOSER, AT_PROMPT, COMPOSER_CLEARED, isPlain, promptRefusal, TYPED_ORIGINS } from '../bridge/composer.ts'
 import { towerFact, type ComposerRead } from '../bridge/events.ts'
-import { PROMPTED_BY, type Facts } from '../bridge/facts.ts'
-import { composerOf } from '../bridge/normalize.ts'
+import { KEYED_BY, PROMPTED_BY, type Facts } from '../bridge/facts.ts'
+import { composerOf, interruptOf, midTurnOf } from '../bridge/normalize.ts'
 import type { Status } from '../bridge/status.ts'
 import { isUpload, pressSubmit, typeText } from '../machine.ts'
 import { queue } from '../queue.ts'
@@ -17,7 +17,7 @@ type Deps = SessionInput & {
   daemon: (ask: () => Promise<FromHost>) => Promise<Answer>
 }
 
-/** The three submit verbs share one queue per session across typing, clearing and pressing Enter. */
+/** The three submit verbs and interrupt share one queue per session across typing, clearing and pressing keys. */
 export const promptHandlers = ({
   system, screens, paths, host, daemon, hostRefused, actedBy, withSession, fromWorker, nameOf, TRACK_TIMEOUT_MS,
 }: Deps) => {
@@ -291,9 +291,12 @@ export const promptHandlers = ({
 
   const readiness = async (id: string): Promise<Readiness> => {
     const facts = system.session(id)!.facts
-    const refusal = promptRefusal(facts.state.status, facts.heldSince)
-    if (refusal === 'not_at_prompt') return notAtPrompt(id, facts.state.status)
-    if (refusal === undefined) return { t: 'ready', facts }
+    return promptRefusal(facts.state.status, facts.heldSince) === 'not_at_prompt' ? notAtPrompt(id, facts.state.status) : composerReady(id, facts)
+  }
+
+  /** Whether the composer is free to type into, by `facts`, the screen deciding where the log says it may hold text. */
+  const composerReady = async (id: string, facts: Facts): Promise<Readiness> => {
+    if (facts.heldSince === undefined) return { t: 'ready', facts }
     const screen = await composerOnScreen(id)
     if (screen.t === 'unseen') return unseenRefusal(id, screen)
     if (screen.t === 'holds') return screen
@@ -352,22 +355,37 @@ export const promptHandlers = ({
     return isApiError(marked) ? marked : readiness(id)
   }
 
-  /** Why the worker moved while the text was typed, by what the log says now against what it said before. */
-  const movedWhileTyped = (id: string, before: Facts, after: Facts, typed: number) => {
+  /**
+   * Why Enter wasn't pressed on the text typed, by what the log says now against what it said before: the worker left
+   * where it took the prompt (`left`), someone else typed, or the fold didn't read the text back in time.
+   */
+  const movedWhileTyped = (id: string, before: Facts, after: Facts, typed: number, left: boolean) => {
     const name = nameOf(id)
     const where = 'the text waits unsent in its composer'
-    if (after.state.status !== before.state.status || after.state.since !== before.state.since)
+    if (left)
       return apiError('moved', `${name} went from ${STATUS_NAME[before.state.status]} to ${STATUS_NAME[after.state.status]} while the text was typed: ${where}`)
     if (after.typed > typed) return apiError('moved', `Someone typed into ${name}'s terminal while the text was typed: ${where}`)
     return apiError('moved', `The tower did not see the text reach ${name}'s log within ${TRACK_TIMEOUT_MS / 1000} s: ${where}`)
   }
 
+  /** At its prompt, the worker still sits where it sat: the same status since the same moment. */
+  const samePlace = (before: Facts, after: Facts) => after.state.status === before.state.status && after.state.since === before.state.since
+
+  /**
+   * While it works, the worker still takes a typed prompt: working, or its turn ended to its prompt, where Enter sends
+   * the text as a prompt of its own; not asking or held by a screen, where Enter would answer it.
+   */
+  const stillTakes = (_before: Facts, after: Facts) => AT_COMPOSER.has(after.state.status)
+
+  /** `typeChecked` at its prompt. */
+  const typeAtPrompt = (id: string, pieces: PromptPiece[], by: string | undefined, before: Facts) => typeChecked(id, pieces, by, before, samePlace)
+
   /**
    * Types a prompt into a composer that reads empty in `before`, then checks again once the fold has read every paste
-   * back from the log: Enter is pressed only if nothing moved the worker and nobody else typed in between. A worker's
-   * prompt is named just before Enter, so text left unsent names nobody.
+   * back from the log: Enter is pressed only if the worker is still where `still` wants it and nobody else typed in
+   * between. A worker's prompt is named just before Enter, so text left unsent names nobody.
    */
-  const typeAtPrompt = async (id: string, pieces: PromptPiece[], by: string | undefined, before: Facts): Promise<Answer> => {
+  const typeChecked = async (id: string, pieces: PromptPiece[], by: string | undefined, before: Facts, still: (before: Facts, after: Facts) => boolean): Promise<Answer> => {
     const unnamed = by ? hostRefused(PROMPT_FROM_WORKER) : undefined
     if (unnamed) return unnamed
     const typing = await typePrompt(id, pieces)
@@ -375,8 +393,8 @@ export const promptHandlers = ({
     const typed = before.typed + writesOf(pieces)
     await system.until(() => system.session(id)!.facts.typed >= typed, TRACK_TIMEOUT_MS)
     const after = system.session(id)!.facts
-    const still = after.state.status === before.state.status && after.state.since === before.state.since && after.typed === typed
-    if (!still) return movedWhileTyped(id, before, after, typed)
+    const left = !still(before, after)
+    if (left || after.typed !== typed) return movedWhileTyped(id, before, after, typed, left)
     const named = by ? await actedBy(id, PROMPTED_BY, by) : OK
     return named.t === 'error' ? named : submitTaken(id, pieces)
   }
@@ -408,5 +426,64 @@ export const promptHandlers = ({
       })),
     )
 
-  return { submit, submitAtPrompt, submitAfterClear }
+  /**
+   * A prompt typed while the worker works goes where its runtime puts one (`midTurnOf`): into its own queue, or into
+   * the running turn at once. It is typed only into a composer that holds nothing the tower didn't write, read off the
+   * screen where the runtime draws one, as at its prompt. A worker at its prompt takes it as `submitAtPrompt` would:
+   * that closes the race where the turn ends between a caller reading the card working and the call arriving, so the
+   * caller never has to send it again by another verb.
+   */
+  const submitFollowUp = (id: string, text: string, by: string | undefined) =>
+    withSession(id, () =>
+      fromWorker(by, () => prompting(id, async () => {
+        const pieces = piecesOf(text)
+        const plain = notPlain(id, pieces)
+        if (plain) return plain
+        const { header, facts } = system.session(id)!
+        const { status } = facts.state
+        if (AT_PROMPT.has(status)) {
+          const ready = await readiness(id)
+          if (ready.t === 'holds') return holdsRefusal(id, ready)
+          return ready.t === 'error' ? ready : typeAtPrompt(id, pieces, by, ready.facts)
+        }
+        if (status !== 'working') return notAtPrompt(id, status)
+        if (midTurnOf(header) === 'none') return apiError('not_at_prompt', `${nameOf(id)} takes no prompt while it works: send it once its turn ends`)
+        const ready = await composerReady(id, facts)
+        if (ready.t === 'holds') return holdsRefusal(id, ready)
+        return ready.t === 'error' ? ready : typeChecked(id, pieces, by, ready.facts, stillTakes)
+      })),
+    )
+
+  /** How long a runtime may take to end a turn once its interrupt keys are pressed. */
+  const INTERRUPT_TIMEOUT_MS = 10_000
+
+  /**
+   * Presses the runtime's interrupt keys (`interruptOf`) and answers once the fold reads the main loop's turn ended,
+   * the worker back at its prompt. Pressed only while it works with nothing asked: under a dialog the keys would
+   * answer it. A worker's interrupt is named in the log as `tower.keys` before the first key, so the turn's end isn't
+   * read as the user's stop.
+   */
+  const interrupt = (id: string, by: string | undefined) =>
+    withSession(id, () =>
+      fromWorker(by, () => prompting(id, async () => {
+        const { header, facts: { state } } = system.session(id)!
+        if (state.status !== 'working') return apiError('not_working', `${nameOf(id)} ${state.status === 'needs_input' || state.status === 'blocked' ? NOT_AT_PROMPT[state.status] : `is ${STATUS_NAME[state.status]}, with no turn running to stop`}`)
+        const keys = interruptOf(header)
+        return namedFirst(id, KEYED_BY, by, 'name the worker that interrupts a turn', async () => {
+          for (const [n, data] of keys.presses.entries()) {
+            if (n > 0) await new Promise((resolve) => setTimeout(resolve, keys.gapMs))
+            const pressed = await host({ t: 'write', id, data })
+            if (pressed.t === 'error') return pressed
+          }
+          await system.until(() => system.session(id)!.facts.state.status !== 'working', INTERRUPT_TIMEOUT_MS)
+          const now = system.session(id)!.facts.state.status
+          if (AT_PROMPT.has(now)) return OK
+          if (now === 'working')
+            return apiError('not_taken', `${nameOf(id)}'s turn didn't end within ${INTERRUPT_TIMEOUT_MS / 1000} s of its interrupt keys: something in its terminal holds the keyboard, such as a menu or a file viewer. Look at its terminal`)
+          return apiError('moved', `${nameOf(id)} went from working to ${STATUS_NAME[now]}, not to its prompt, as its interrupt keys were pressed: look at its terminal`)
+        })
+      })),
+    )
+
+  return { submit, submitAtPrompt, submitAfterClear, submitFollowUp, interrupt }
 }
