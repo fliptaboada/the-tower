@@ -9,6 +9,7 @@ import type { Capability } from './capabilities.ts'
 import { findCard } from './crews.ts'
 import { actionWords, addedActions, unboundCommands } from './adds.ts'
 import { gistLine } from './status-words.ts'
+import { gistRepeatsHead, headOf } from './head.ts'
 import { listedCardActions, reapLine } from './tidy.ts'
 import { heededWaits, type Heed } from './waits.ts'
 import type { Action, Added, Words } from './extensions.ts'
@@ -40,18 +41,17 @@ export type ActionPick =
 /** An action an extension added, on the subject `subject` names: its verb called, or its command run (decision `extensions`). */
 export type AddedPick = { t: 'added'; subject: string; action: Added<Action> }
 
-/**
- * What picking an entry does: a keymap command, a verb a thing on the board offers, an extension's action, going
- * somewhere, the patterns sheet, or a capability shown. A renderer that can't import modules leaves out the entries
- * whose action is a command (`isCommand`).
- */
 /** A view displaying the subject `subject` names, by its id (`views.ts`). @since 1.104 */
 export type OpenPick = { t: 'open'; subject: string; view: string }
 
 /** Reloading the page, which runs code the tower no longer serves (`tower.stale()`). @since 1.144 */
 export type ReloadPick = { t: 'reload' }
 
-/** What picking an entry does, for the renderer to carry out. */
+/**
+ * What picking an entry does: a keymap command, a verb a thing on the board offers, an extension's action, going
+ * somewhere, the patterns sheet, or a capability shown. A renderer that can't import modules leaves out the entries
+ * whose action is a command (`isCommand`).
+ */
 export type Pick = { t: 'command'; id: string } | ActionPick | AddedPick | OpenPick | ReloadPick | { t: 'go'; target: GoTarget } | { t: 'patterns' } | { t: 'learn'; id: string }
 
 /** A view a renderer offers to open on a subject, as "Open <label>" in `group` (where it opens), about the floor `project` when it has one. @since 1.104 */
@@ -77,8 +77,8 @@ export type Entry = {
 
 /**
  * What the palette is drawn from: the board, the worker selected, the capabilities, the entry ids the viewer picked,
- * the latest first, the waits the viewer dismissed (`new Set(viewer.dismissed)`, of `readViewer`'s `Viewer` in
- * `/lib/viewer.js`), and a kept item's title as the renderer has read it (`itemTitle`,
+ * the latest first, the waits the user dismissed (`dismissedOn(board)` of `/lib/cards.js`, or the attention
+ * machine's `dismissed`), and a kept item's title as the renderer has read it (`itemTitle`,
  * `keptTitles`' of `/lib/view.js`, @since 2.85), with which the palette lists the items of every collection that asks
  * for it (`palette`).
  */
@@ -267,16 +267,20 @@ const placeEntries = (f: Floor, ctx: PaletteContext): Entry[] => [
   ...(ctx.itemTitle ? itemEntries(f, ctx.itemTitle) : draftEntries(f, ctx)),
 ]
 
-const workerEntry = (f: Floor, c: Card): Entry => ({
-  id: `worker:${c.id}`,
-  group: 'Workers',
-  label: c.callsign,
-  hint: [f.name, gistLine(c)].filter(Boolean).join(' · '),
-  keywords: [gistLine(c), f.name, c.worktree?.name ?? ''].filter(Boolean),
-  card: c.id,
-  project: f.id,
-  does: { t: 'go', target: { t: 'worker', id: c.id } },
-})
+const workerEntry = (board: Board, f: Floor, c: Card): Entry => {
+  const head = headOf(board, c)
+  const title = head?.title
+  return {
+    id: `worker:${c.id}`,
+    group: 'Workers',
+    label: c.callsign,
+    hint: [title, f.name, gistRepeatsHead(c, head) ? undefined : gistLine(c)].filter(Boolean).join(' · '),
+    keywords: [title, gistLine(c), f.name, c.worktree?.name].filter((k): k is string => !!k),
+    card: c.id,
+    project: f.id,
+    does: { t: 'go', target: { t: 'worker', id: c.id } },
+  }
+}
 
 /** Every entry the palette can show from where the viewer stands, before ranking. */
 export const paletteEntries = (ctx: PaletteContext): Entry[] => {
@@ -327,7 +331,7 @@ export const paletteEntries = (ctx: PaletteContext): Entry[] => {
     ...openEntries(board, ctx.opens ?? []),
     ...commands,
     ...panes,
-    ...board.floors.flatMap((f) => f.cards.filter((w) => w.onDuty).map((w) => workerEntry(f, w))),
+    ...board.floors.flatMap((f) => f.cards.filter((w) => w.onDuty).map((w) => workerEntry(board, f, w))),
     ...board.floors.flatMap((f) => placeEntries(f, ctx)),
     ...learn,
   ]

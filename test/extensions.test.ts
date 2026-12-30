@@ -311,16 +311,28 @@ const PROJECTED = { card: { project: { lines: { from: 'fact:line', pick: 'last' 
 const atWritable = (found: Found[]) => resolve(found, config({ extensions: added(found) }), '1.126')
 const lined = (id: string, fields: Fields) => ext(id, { ...fields, requires: { tower: '1.126' } })
 
-test("a projected card fold is the newest value of its fact over the lineage, none when empty or null; start returns no fold for it", () => {
+test("a projected card fold is the newest value of its fact over the lineage, none when empty or null, published as its x; start returns no fold for it", () => {
   const tabline = atWritable([lined('tabline', { facts: { line: LINE }, folds: PROJECTED })]).accepted.get('tabline')!
   assert.deepEqual(tabline.problems, [])
-  const { adds, projected } = tabline.folds.get('card')!
+  const { adds, projected, x } = tabline.folds.get('card')!
   assert.deepEqual(adds, ['lines'])
   const own = (...values: unknown[]) => ({ own: { streams: {}, collections: {}, facts: values.map((value, at) => ({ name: 'line', value, at, session: 's' })) } }) as never
-  assert.deepEqual(projected!({}, own('first', 'then')), { lines: ['then'] })
+  assert.deepEqual(projected!({}, own('first', 'then')), { lines: ['then'], x: { line: 'then' } })
+  assert.ok(x!.safeParse({ line: 'then' }).success, "its x by the fact's schema")
+  assert.ok(!x!.safeParse({ line: 'x'.repeat(81) }).success)
+  assert.ok(!x!.safeParse({ other: 'then' }).success, 'only the facts it projects')
   assert.deepEqual([projected!({}, own('first', '')), projected!({}, own('first', '  ')), projected!({}, own('first', null)), projected!({}, own())], [{}, {}, {}, {}])
   assert.equal(mismatchOf({}, tabline.manifest), undefined)
   assert.match(mismatchOf({ folds: { card: () => ({}) } }, tabline.manifest)!, /which its manifest projects/)
+})
+
+test('a projected fact logged under an older, wider schema still puts its line on the card: its x holds no value its schema refuses', () => {
+  const tabline = atWritable([lined('tabline', { facts: { line: LINE }, folds: PROJECTED })]).accepted.get('tabline')!
+  const { projected, x } = tabline.folds.get('card')!
+  const logged = 'x'.repeat(81)
+  const part = projected!({}, { own: { streams: {}, collections: {}, facts: [{ name: 'line', value: logged, at: 0, session: 's' }] } } as never) as { lines: string[]; x?: unknown }
+  assert.deepEqual(part.lines, [logged])
+  assert.ok(part.x === undefined || x!.safeParse(part.x).success, 'checkPart refuses the whole part, line included, when its x is off the schema')
 })
 
 test("a projection is refused off a card, beside x or adds, from a fact not declared or not a string; a read a door shadows is a conflict", () => {

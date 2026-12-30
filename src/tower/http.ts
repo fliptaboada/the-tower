@@ -112,7 +112,7 @@ import { esc } from '../shared/format.ts'
 import { jobsNow } from '../bridge/jobs.ts'
 import { BUNDLED, MANIFEST_SCHEMA, qualifiedOf, tooDeep, type Caller, type Deprecated, type ReadBytes, READ_BYTES_LIMIT } from '../shared/extensions.ts'
 import { previewIn } from '../extensions.ts'
-import { ConfigError, towerHosts, type Config } from '../shared/model.ts'
+import { ConfigError, towerHosts, type Config, type Runtime } from '../shared/model.ts'
 import type { Reads } from '../shared/shelf-page.ts'
 import { mediaTypeOf } from '../shared/media.ts'
 import { readConfig as readConfigFile } from '../system.ts'
@@ -164,7 +164,7 @@ export const httpServer = defineResource({
       '/frame-picks.js': [FRAME_PICKS, 'text/javascript'],
     }
 
-    const { archive, conversations, conversation, toolCall, timeline, changes, summaryRead, landingRead, statsRead, origins } = sessionReads({ paths, readConfig, servedNow, system, publisher: { currentBoard, archivedCards }, extensions })
+    const { archive, conversations, conversation, toolCall, timeline, changes, summaryRead, landingRead, statsRead, origins, machine } = sessionReads({ paths, readConfig, servedNow, system, publisher: { currentBoard, archivedCards }, extensions })
 
     /** The ids the jobs daemon holds; `undefined` while it doesn't run. */
     const heldIds = () => {
@@ -391,12 +391,18 @@ export const httpServer = defineResource({
     const { design, served, home, rendered, clientFile, renderersRead, extensionDir } = clientFiles({ paths, readConfig, extensions, withConfig, themes })
     const { shelf, shelfTitles, run, collectionItem, collectionTitles } = shelfFilesOf({ paths, readConfig, extensions, withConfig, extensionDir })
 
+    /** The text a worker of `runtime` spawned now on the floor would be launched with, by part (`runtimes/<runtime>/launch`). */
+    const launchRead = async (runtime: Runtime, { project, hire, x }: z.output<(typeof QUERIES)['runtimes/claude/launch']>) => {
+      const text = await dispatch.launchText(runtime, project, hire, x)
+      return isApiError(text) ? failed(text.code, text.message) : json(text satisfies Reads['runtimes/claude/launch'])
+    }
+
     /** Every GET route but the served files: reads, the streams, the renderers and the floors' pages. */
     const READS = [
       plain('page', { path: /^\/$/, serve: ({ res, search }) => home(res, search) }),
       streamRead({
         description: 'The whole system as one view, again whenever it changes.',
-        read: "GET /board is SSE, one `data:` line per change, each a `message`: an envelope, the board is its `board` field. A page names itself with `?viewer=<id>`, which `viewer/active` and `viewer/selected` (1.172) then take, and its renderer with `&renderer=<name>` (1.129). The stream opens with a `retry: 500` line, which joins the first event, and every 25 s (unless the client is still reading what was sent) carries `event: beat` with an empty `data:` line (2.%NEXT:tower%): a raw reader takes only blocks with `data:` and no `event:`. One event: `curl -sN -m 2 <address>/board | grep -m1 '^data:' | cut -c7-`",
+        read: "GET /board is SSE, one `data:` line per change, each a `message`: an envelope, the board is its `board` field. A page names itself with `?viewer=<id>`, which `viewer/active` and `viewer/selected` (1.172) then take, and its renderer with `&renderer=<name>` (1.129). The stream opens with a `retry: 500` line, which joins the first event, and every 25 s (unless the client is still reading what was sent) carries `event: beat` with an empty `data:` line (2.192): a raw reader takes only blocks with `data:` and no `event:`. One event: `curl -sN -m 2 <address>/board | grep -m1 '^data:' | cut -c7-`",
         message: boardSchema,
       }, { path: /^\/board$/, serve: ({ req, res, search }) => boardStream(req, res, search, streamBoard) }),
       streamRead({
@@ -404,6 +410,7 @@ export const httpServer = defineResource({
         read: "GET /board/changes is SSE: its first event is /board's envelope with the whole `board`, and so is any event that starts the chain again (after the tower could not build a board, or once a client that fell behind has caught up); every other is `{v, served, change}`, the board before it with `change` applied, its shape in src/shared/board-patch.ts. Takes /board's `viewer` and `renderer`.",
       }, { path: /^\/board\/changes$/, serve: ({ req, res, search }) => boardStream(req, res, search, streamChanges) }),
       apiRead('perf', { path: /^\/perf$/, answer: () => json(perf.read()) }),
+      apiRead('machine', { path: /^\/machine$/, answer: () => machine() }),
       apiRead('board/workers', { path: /^\/board\/workers$/, answer: async () => json(workerDirectory(await observedBoard()) satisfies Reads['board/workers']) }),
       apiRead('board/workers/<id>', {
         path: /^\/board\/workers\/(?<id>[^/]+)$/,
@@ -425,6 +432,7 @@ export const httpServer = defineResource({
       } }),
       apiRead('messaging/participants', { path: /^\/messaging\/participants$/, answer: ({ query }) => json(messaging.reads['messaging/participants'](query)) }),
       apiRead('messaging/documents', { path: /^\/messaging\/documents$/, answer: ({ query }) => json(messaging.reads['messaging/documents'](query)) }),
+      apiRead('messaging/subjects', { path: /^\/messaging\/subjects$/, answer: ({ query }) => json(messaging.reads['messaging/subjects'](query)) }),
       apiRead('messaging/locations', { path: /^\/messaging\/locations$/, answer: ({ query }) => json(messaging.reads['messaging/locations'](query)) }),
       apiRead('messaging/threads', { path: /^\/messaging\/threads$/, answer: ({ query }) => json(messaging.reads['messaging/threads'](query)) }),
       apiRead('messaging/thread/<m>', { path: /^\/messaging\/thread\/(?<m>m?\d+)$/, answer: async ({ params, query, caller }) => json(await messaging.reads['messaging/thread/<m>'](params.m!, query, caller)) }),
@@ -452,6 +460,9 @@ export const httpServer = defineResource({
             ? failed('invalid', `${query.id} is a bundled extension's id, whose folder the config never replaces: preview yours under an id of its own, with provides: "${query.id}" to replace the bundled one`)
             : json(previewIn(readConfig(), query) satisfies Reads['extensions/preview']),
       }),
+      apiRead('runtimes/claude/launch', { path: /^\/runtimes\/claude\/launch$/, answer: ({ query }) => launchRead('claude', query) }),
+      apiRead('runtimes/codex/launch', { path: /^\/runtimes\/codex\/launch$/, answer: ({ query }) => launchRead('codex', query) }),
+      apiRead('runtimes/opencode/launch', { path: /^\/runtimes\/opencode\/launch$/, answer: ({ query }) => launchRead('opencode', query) }),
       apiRead('patterns', { path: /^\/patterns$/, answer: () => json(readPatterns() satisfies Reads['patterns']) }),
       apiRead('renderers', { path: /^\/renderers$/, answer: () => renderersRead() }),
       plain('page', { path: /^\/renderers\/(?<name>[\w-]+(?:\.[\w-]+)?)\/themes\.css$/, serve: ({ req, res, params, search }) => themesCss(req, res, params.name!, search) }),

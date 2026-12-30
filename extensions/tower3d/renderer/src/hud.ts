@@ -6,7 +6,7 @@ import { closePopoversOnFramePress, placeOnOpen, watchTips, toastsCss, ask } fro
 import { componentsLayer, contributionsCss, ICON, morphPanel, panelsCss, itemsCss, rendererLayer, tabRegionsCss } from '/lib/view.js'
 import { defaultLimits, limitsSubject } from '/lib/board.js'
 import type { Tower } from './api.ts'
-import { heldWhy, untestedHtml, heededWaits, heededAsks, type Ring, type Sound, type DaemonVerb } from './cards.ts'
+import { heldWhy, pluginUnloadedHtml, untestedHtml, heededWaits, needsCount, waitsOnYouOf, type Ring, type Sound, type DaemonVerb } from './cards.ts'
 import { ring } from './life.ts'
 import { sharing } from './tv.ts'
 import { carBox, inside } from './layout.ts'
@@ -75,14 +75,14 @@ export function startHud(started: HudDeps) {
   const turnMusic = (on: boolean) => void (on ? startMusic() : pause())
 
   function renderHud() {
-    const waits = heededWaits(boardNow()!, heed())
-    const asks = heededAsks(boardNow()!, heed())
-    document.title = waits.length + asks.length ? `(${waits.length + asks.length}) The Tower` : 'The Tower'
+    const onYou = waitsOnYouOf(boardNow()!)
+    const needs = needsCount(onYou)
+    document.title = needs ? `(${needs}) The Tower` : 'The Tower'
     const limits = limitsSubject(defaultLimits(boardNow()!))
-    morphPanel($('hud'), hudHtml(boardNow()!, here(), { music: !port.state().muted, sharing: sharing(), fresh: freshShown().length, waits, asks: asks.length, foot: foot.slotHtml(limits), now: wallNow() }))
+    morphPanel($('hud'), hudHtml(boardNow()!, here(), { music: !port.state().muted, sharing: sharing(), fresh: freshShown().length, onYou, foot: foot.slotHtml(limits), now: wallNow() }))
     foot.place($('hud'), limits)
     drawSettings()
-    const notes = untestedHtml(boardNow()!) ?? ''
+    const notes = `${untestedHtml(boardNow()!) ?? ''}${pluginUnloadedHtml(boardNow()!) ?? ''}`
     if (notes !== $('hud-notes').innerHTML) $('hud-notes').innerHTML = notes
   }
 
@@ -115,15 +115,15 @@ export function startHud(started: HudDeps) {
     drawSettings()
   }
 
-  /**
-   * The settings popover: how waits ring, the viewer's appearance and the building's lighting. Notifications are the tower page's, so it offers none. It
-   * stands by the button that opened it, in the HUD or on the pause card.
-   */
   /** The lighting setting as last chosen, kept in `tower.store` under `LIGHTING_KEY`: the page draws what it started with (`lit`). */
   let chosen = lit
 
   let settingsBy: Element = $('hud')
 
+  /**
+   * The settings popover: how waits ring, the viewer's appearance and the building's lighting. Notifications are the tower page's, so it offers none. It
+   * stands by the button that opened it, in the HUD or on the pause card.
+   */
   const settingsEl = $('settings')
 
   const drawSettings = () => settingsEl.matches(':popover-open') && paintSettings()

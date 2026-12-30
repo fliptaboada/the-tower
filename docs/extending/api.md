@@ -11,6 +11,9 @@ For a worker, post and reply can return `worktreeOnly`, the absolute paths that 
 the hub's notes before the worktree goes away. The CLI prints a warning for each after confirming the send.
 Use `GET /messaging/documents?names=…` for other views. Pass absolute paths or `doc:` keys separated by newlines
 and URL-encoded together. The answer's `documents` maps each repo name requested to the same fields except `word`.
+Since 2.197, `GET /messaging/subjects?keys=…&links=…` names subjects for anything drawn outside a message:
+subject keys and URLs, each newline-separated, answer `subjects` as a message read gives them, one per URL an
+extension's `links` claim.
 `GET /document/<project>/<repo>/<path>` serves the main copy first, then a worktree copy, oldest current session first.
 Since 2.164, a worktree location includes its `checkout`. Pass `?checkout=<name>` to restrict the search after
 a main checkout miss to that checkout. The batch read accepts `doc-copy:<checkout>/<project>/<repo>/<path>`.
@@ -26,6 +29,16 @@ so workers can share drafts and ignored notes before committing them. A message 
 Since 2.171 the batch accepts explicit `path:` homes. Raw paths outside configured repos remain omitted
 so callers can discover repo links in prose. An explicit `path:` home has a discussion
 and count but no copy served by `/document`, so their location is `gone`.
+
+Since 2.193, every read of messages gives each message that names a subject a `subjects` list: one entry per
+subject its words' inline references (`[label](tower:<key>)`) and its sources (`refs`) name, each with its `key` (the
+subject's, without a place), `kind`, `name`, `where` it is (`shown by RICK-15`, `in FRIDAY-84’s worktree`), `gone`
+with why where it went away, and `open`, what a worker runs or reads to open it. It is derived when read and never
+stored; a kind no running part of the tower knows is left out, so a reader draws its label. A subject key is
+`<kind>:<rest>[#<place>]`, read by `subjectKey` of `/lib/board.js` (decision `typed-references`); the writer refuses a
+key that doesn't read in either placement, never one whose subject is gone. `markdownHtml` draws an inline reference as
+its words in a span carrying its key (`data-subject-ref`), which `linkSubjects` of `/lib/view.js` turns into a link
+from the read's `subjects`; `sourcesHtml` draws the sources row.
 
 `GET /messaging/participants?name=…` (2.171) accepts an absolute path (including outside repos),
 a `doc:` or `path:` home, or a `doc-copy:` key, URL-encoded. It answers
@@ -50,10 +63,21 @@ callsign reuse. Reasons are evidence of participation and do not establish autho
   Enter once the worker moved: a composer for people calls this one. `submit/follow-up` is the same check while the
   worker works: the prompt goes into its runtime's own queue (Claude Code, opencode; `card.queued` lists it until the
   turn takes it in) or into its running turn at once (Codex), and at its prompt it sends as `submit/at-prompt` does,
-  so a turn ending as it is called refuses nothing (since 2.%NEXT:tower%). Each answers once the runtime logs the prompt
-  taken, and `not_taken` when nothing took it (something in the terminal holds the keyboard). Each says when it
+  so a turn ending as it is called refuses nothing (since 2.192). Each answers once the runtime logs the prompt
+  taken (or, for `submit`, the command it runs, such as `/clear`), and `not_taken` when nothing took it (something in the terminal holds the keyboard). Each says when it
   refuses in its schema. `interrupt` stops a working worker's turn by its runtime's interrupt keys, which the tower
-  knows per runtime, and answers once the log shows the turn ended (since 2.%NEXT:tower%).
+  knows per runtime, and answers once the log shows the turn ended (since 2.192).
+- **What waits on the user** (since 2.194): `waitsOnYouOf(board)` of `/lib/cards.js` is the one derivation
+  every renderer draws. `needs` is what holds until the user acts: the workers' screens, questions and failures, the
+  extensions' asks and offers, the workers stranded on duty, and `board.mail`, the messages pending for the user (each
+  one's first line). `finished` is the workers whose answer nobody has typed into since. `needsCount` is the count to
+  show, and `GET /board/summary` gives it as `needs`. A dismissal is the user's, not one device's: `POST /marks/dismiss
+  {keys}` writes it to the tower's stream `tower.marks`, and the board's `dismissed` lists the keys still standing, which
+  `waitsOnYouOf` leaves out. A wait's key names that one wait, so the worker's next wait comes back. A key nothing on the
+  board has is refused `not_found`. A message leaves `mail` when it is acknowledged (`messaging/ack`). A snooze is the
+  user's too (since 2.195): `POST /marks/snooze {session, until?}` holds a worker's answers back until `until`,
+  or until it needs the user without one, and what held it by then; `POST /marks/wake {session}` ends it. The board's
+  `snoozed` lists the snoozes standing, and `waitsOnYouOf` leaves out what they hold back (`snoozedKeys`).
 - **Answering a waiting worker**: a worker blocked on a dialog is a `board.waiting` entry whose `ask` says what it
   asks (`permission`, `question`, `plan`) and whose `call` names the tool call. `/conversations/<id>/tool/<call>` reads
   what it asks as `ask`, one shape for every runtime (`AskCall` in `/lib/board.js`): draw from it, never from a
@@ -113,7 +137,7 @@ callsign reuse. Reasons are evidence of participation and do not establish autho
   `invalid`, since a reply to `HEAD` ends at its headers.
 - **Every event stream** (`/board`, `/board/changes`, `/mux` and the streams under it) opens with a `retry: 500`
   line, so a browser reconnects half a second after a drop, and carries a `beat` event (`event: beat`, empty
-  `data:`) every 25 s, unless the client is still reading what was sent, since 2.%NEXT:tower%. A reader of plain messages reads past both:
+  `data:`) every 25 s, unless the client is still reading what was sent, since 2.192. A reader of plain messages reads past both:
   `EventSource.onmessage` never sees a named event, and a reader of its own takes only blocks with `data:` and no
   `event:`. The beat keeps a proxy from dropping a quiet connection and says the stream is alive: `tower.js` closes and
   reopens a stream silent for a minute, which a socket that died without closing (a sleep, a lost network) would

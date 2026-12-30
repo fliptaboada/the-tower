@@ -16,6 +16,7 @@ export type {
 export type {
   ApiError,
   Call,
+  MachineRead,
   Replies,
   ServerTimings,
   /** @provisional */ Verb,
@@ -24,6 +25,7 @@ export type {
 export type {
   Action,
   Added,
+  AddedHue,
   /** @provisional */ AddedLine,
   AddedTidy,
   Ask,
@@ -32,6 +34,7 @@ export type {
   /** @provisional */ BoardAsk,
   CallCtx,
   FoldCtx,
+  Hue,
   LaunchParts,
   LaunchRequest,
   Mark,

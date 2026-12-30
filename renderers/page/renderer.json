@@ -18,9 +18,9 @@
     { "id": "floor.trays", "short": "A floor’s trays", "subject": "collection", "holds": ["views"], "scale": "row", "arity": "one", "description": "a floor's row of trays in the sidebar, one view for each of its collections: the id names where it sits, its subject is the collection", "label": "A floor's trays" },
     { "id": "floor.dirs", "short": "A floor’s folders", "subject": "floor", "holds": [], "description": "the page's own buttons beside each of a floor's directories: a new shell, the editor, the repository on the web; the floor's menu has them under Repos", "label": "A floor's directory buttons" },
     { "id": "floor.shelf", "short": "A floor’s shelf", "subject": "floor", "holds": [], "description": "the floor's shelf entries in the sidebar; the floor's menu has them under Shelf", "label": "A floor's shelf" },
-    { "id": "card.row", "short": "Each worker’s row", "subject": "card", "holds": ["badges", "lines"], "description": "the worker's row in the sidebar", "overflows": ["count", "wrap"], "label": "Extensions on a worker's row" },
+    { "id": "card.row", "short": "Each worker’s row", "subject": "card", "holds": ["title", "hue", "badges", "lines"], "description": "the worker's row in the sidebar, its title above its callsign, its hue a square before the title or a wash over the row", "overflows": ["count", "wrap"], "label": "Extensions on a worker's row" },
     { "id": "card.row-verbs", "short": "A worker’s row buttons", "subject": "card", "holds": [], "description": "resume on a stopped worker's row, in its head beside its menu; the worker's menu has it and let go", "label": "Resume on a worker's row" },
-    { "id": "card.head", "short": "A worker’s header", "subject": "card", "holds": ["badges", "lines", "verbs", "commands"], "description": "the worker's header, and the palette", "overflows": ["menu", "wrap"], "label": "Extensions on a worker's head" },
+    { "id": "card.head", "short": "A worker’s header", "subject": "card", "holds": ["title", "hue", "badges", "lines", "verbs", "commands"], "description": "the worker's header, its title as the heading, its hue a square before the title or a wash over the header, each verb and command its icon alone, its label and hint the tip (its label where it names no icon), and the palette", "overflows": ["menu", "wrap"], "label": "Extensions on a worker's head" },
     { "id": "card.head-verbs", "short": "A worker’s buttons", "subject": "card", "holds": [], "description": "the worker head's own buttons: Resume, Let go, Send home and its details; the worker's menu has them", "label": "A worker's own buttons on its head" },
     { "id": "card.changes", "short": "A worker’s Changes", "subject": "card", "holds": ["marks"], "description": "marks beside changed lines" },
     { "id": "card.panes", "short": "A tab on each worker", "subject": "card", "holds": ["views"], "scale": "pane", "arity": "tabs", "description": "the worker's tabs (terminal, brief, changes, reviews, shown files)", "overflows": ["scroll", "menu", "wrap"] },
@@ -30,7 +30,7 @@
     { "id": "subsection.acts", "short": "A subsection’s menu", "subject": "subsection", "holds": ["commands", "views"], "scale": "row", "arity": "toolbar", "description": "in a menu from a ⋯ level with each heading below a markdown document's sections: what acts on that sub-section, from its heading to the next at its level or above, as a toolbar", "overflows": ["wrap"] },
     { "id": "document.head", "short": "Document toolbar", "subject": "document", "holds": ["views"], "scale": "row", "arity": "all", "description": "Before Copy on a Markdown document, and above a page with a path or shared home: for that path or home", "overflows": ["wrap"] },
     { "id": "document.foot", "short": "Under a document", "subject": "document", "holds": ["views"], "scale": "row", "arity": "one", "optIn": true, "description": "under a markdown document, a text file or a page a worker showed, for its path or shared home: what gathers about the document as it is read, such as notes on its passages, which it may mark in the document (bus.mark on a passage under it)" },
-    { "id": "passage.acts", "short": "Selected text", "subject": "passage", "holds": ["commands", "views"], "scale": "row", "arity": "toolbar", "description": "over a markdown document, a text file or a page a worker showed, at text picked in it: what acts on the passage, noting it among them, as a toolbar", "overflows": ["wrap"] },
+    { "id": "passage.acts", "short": "Selected text", "subject": "passage", "holds": ["commands", "views"], "scale": "row", "arity": "toolbar", "description": "over a markdown document, a text file or a page a worker showed, or a prompt or answer in the worker's Brief, at text picked in it: what acts on the passage, noting it among them, as a toolbar", "overflows": ["wrap"] },
     { "id": "shown.head", "short": "Beside a showing’s tabs", "subject": "shown", "holds": ["badges", "verbs"], "description": "beside the worker's tabs while the showing is open", "overflows": ["wrap"], "label": "Extensions beside a showing's tabs" },
     { "id": "shown.tab", "short": "A showing’s menu", "subject": "shown", "holds": ["commands"], "description": "inside the showing's tab while it is open, before its ⋯: what is pinned of its menu, an extension's command or one of the menu's own lines (out, a file's reveal and edit, worker; a link's tab no out), each its icon alone, its label and hint the tip; the rest tucked in the ⋯, which pins them", "overflows": ["menu"] },
     { "id": "card.composer", "short": "Below the Brief", "subject": "card", "holds": ["views"], "scale": "row", "arity": "one", "description": "at the foot of the worker's Brief, under its latest turn: what writes to the worker" },
@@ -43,7 +43,7 @@
     { "id": "item.head", "short": "A collection item’s menu", "subject": "item.*", "holds": ["badges", "verbs", "commands"], "description": "the item's view, and the palette", "overflows": ["wrap"] }
   ],
   "themeSample": "theme-sample.js",
-  "kit": ["terminal", "region", "run", "display", "displays", "go", "bus", "toast", "notice", "confirm", "href", "showing", "location", "spawn", "now", "menuArea", "menuButton"],
+  "kit": ["terminal", "region", "run", "display", "displays", "go", "bus", "toast", "notice", "confirm", "href", "showing", "location", "spawn", "now", "menuArea", "menuButton", "close"],
   "keeps": [],
   "layout": {
     "board.sections": { "order": ["tower/waiting"] },
@@ -51,7 +51,7 @@
     "board.dialog": { "hidden": ["tower/themes"] },
     "board.nav": { "order": ["tower/stats"], "views": 4 },
     "card.panes": { "hidden": ["tower/shown"] },
-    "card.head": { "lines": 1 },
+    "card.head": { "lines": 1, "pinned": ["pins/pin", "pins/unpin", "reviews/hire", "exports/export"], "actions": 0 },
     "card.row": { "lines": 1, "badges": 2 },
     "shown.tab": { "pinned": ["out", "reveal", "edit"], "actions": 0 },
     "document.head": { "hidden": ["quote/notes"] }

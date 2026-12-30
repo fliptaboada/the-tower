@@ -14,7 +14,8 @@
 import { CLAUDE_EFFORTS, CLAUDE_LABEL, CLAUDE_MODELS, CLAUDE_TESTED } from '../src/shared/claude.ts'
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { archiveAtOf, pastEntryOf, onBoard, waitingOrder, withReports } from '../src/bridge/board.ts'
+import { archiveAtOf, finishedOf, pastEntryOf, onBoard, waitingOrder, withReports } from '../src/bridge/board.ts'
+import { NO_MARKS } from '../src/bridge/marks.ts'
 import { awaitsResume, lifeOf } from '../src/bridge/life.ts'
 import { bucketStart } from '../src/bridge/stats.ts'
 import { prunable, STUCK_MS } from '../src/bridge/prunable.ts'
@@ -138,9 +139,9 @@ function card(project: string, n: number, f: Facts, now: number, floor: Facts[])
       x: { reviews: { of: callsign(idOf(project, f.reviews)) } },
     }),
     ...life, hiredBy, enteredAt, startedAt,
-    context: f.context, costUsd: f.costUsd, tool: f.tool, says: f.says ?? [], subagents: f.subagents ?? 0, subagentRuns: runsOf(id, startedAt, f), turns: f.turns ?? 0, lineage: lineageOf(id, startedAt, f.sessions ?? 1), model: f.model, effort: undefined, runtimeUntested: false,
+    context: f.context, costUsd: f.costUsd, tool: f.tool, says: f.says ?? [], subagents: f.subagents ?? 0, subagentRuns: runsOf(id, startedAt, f), turns: f.turns ?? 0, lineage: lineageOf(id, startedAt, f.sessions ?? 1), model: f.model, effort: undefined, runtimeUntested: false, pluginUnloaded: false,
     resources, shown: (f.shown ?? []).map(({ ago, ...s }) => ({ ...s, at: now - ago * MIN, session: id })), conversations,
-    ...cardOffers(id, life.status, true, true, !life.unresumable, conversations, resources.length, awaitsResume(life), life.cutOff),
+    ...cardOffers(id, life.status, true, true, !life.unresumable, conversations, resources.length, awaitsResume(life), life.cutOff, true),
   }
 }
 
@@ -247,7 +248,7 @@ const worktreesOf = (f: FloorFacts): Floor['worktrees'] =>
   })
 
 /** A floor's Tidy: what the bridge would prune from its cards and worktrees; fixture floors keep no branches and no old logs. */
-const tidyOf = (cards: Card[], worktrees: Floor['worktrees']): Floor['tidy'] => ({ worktrees: [], branches: [], prune: prunable(cards, worktrees, cards), logs: [], streams: [] })
+const tidyOf = (cards: Card[], worktrees: Floor['worktrees']): Floor['tidy'] => ({ worktrees: [], branches: [], prune: prunable(cards, worktrees, cards), logs: [], streams: [], splits: [], screens: [] })
 
 /** A fixture board and what the page reads beside it: its floors' archived cards, newest first, and their files' texts. */
 type Built = { board: Board; archive: Card[] } & Omit<FixtureFile, 'at' | 'boards'>
@@ -293,6 +294,11 @@ function boardOf(floors: FloorFacts[], now: number, extra: Partial<Pick<CommandL
       return { ...f, cards: present, archived: cards.length - present.length }
     }),
     waiting: waitingOrder(seated, () => undefined),
+    finished: finishedOf(seated, waitingOrder(seated, () => undefined), NO_MARKS, now),
+    snoozed: [],
+    finishedDays: 3,
+    dismissed: [],
+    mail: [],
     archiveAt: archiveAtOf(seated.filter((c) => !kept(c)).map((c) => pastEntryOf(c, new Map(seated.map((s) => [s.id, s.startedAt]))))),
     limits: [{ rateLimits: extra.rateLimits ?? [], rateLimitsAt: extra.rateLimitsAt, ...(extra.extraUsage && { extraUsage: extra.extraUsage }) }],
     ...(extra.quota && { x: { quota: { ...extra.quota, commands: [extra.quota] } satisfies QuotaPart } }),
@@ -618,7 +624,7 @@ const logbook = (now: number) => boardOf([{
   id: 'logs', name: 'logbook', color: '#5fa8d3',
   workers: [
     { status: 'working', prompt: 'Wire the logbook into the desk panel', tool: 'Edit', ago: 20 },
-    { status: 'done', waiting: true, prompt: 'Measure the replay of a long log', answer: 'A 40 MB log takes 1.9 s to rebuild its screen.', sessions: 3, ago: 35 },
+    { status: 'done', waiting: true, turns: 1, prompt: 'Measure the replay of a long log', answer: 'A 40 MB log takes 1.9 s to rebuild its screen.', sessions: 3, ago: 35 },
     { status: 'idle', prompt: 'Keep the filing cabinet tidy', answer: 'Filed.', sessions: 9, turns: 3, ago: 50 },
     { status: 'needs_input', waiting: true, prompt: 'Archive the old drawers?', tool: 'Bash', sessions: 2, ago: 6 },
     ...[1000, 1060, 1300, 2500, 2610, 4000, 5500, 7000].map((ago, n) => ({
@@ -678,7 +684,7 @@ const crews = (now: number) => boardOf([
     workers: [
       { status: 'working', prompt: 'Lead the API review', tool: 'Read', ago: 60 },
       hire(0, 50, 'Read the routes'),
-      hire(0, 45, 'Read the schemas', { status: 'done', waiting: true, answer: 'The schemas agree.' }),
+      hire(0, 45, 'Read the schemas', { status: 'done', waiting: true, turns: 1, answer: 'The schemas agree.' }),
       { status: 'working', prompt: 'Lead the release', tool: 'Bash', ago: 55 },
       hire(3, 40, 'Write the notes'),
       hire(3, 35, 'Tag the build'),
@@ -728,7 +734,7 @@ const breakroom = (now: number) => boardOf([
       waitingHire(0, 70, 8, 'Measure the parse times', 'Twice as fast on the big files.'),
       waitingHire(0, 65, 1, 'Drop the old grammar', 'Dropped.'),
       hire(0, 60, 'Write the migration notes'),
-      { status: 'done', waiting: true, prompt: 'Tidy the changelog', answer: 'Tidied.', ago: 50 },
+      { status: 'done', waiting: true, prompt: 'Tidy the changelog', answer: 'Tidied.', turns: 1, ago: 50 },
       { status: 'working', prompt: 'Lead the docs pass', tool: 'Read', ago: 45 },
       waitingHire(7, 40, 6, 'Read the old docs', 'Read; three pages are stale.'),
     ],

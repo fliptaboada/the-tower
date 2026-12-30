@@ -89,6 +89,10 @@
             "Meta+Enter",
             "Ctrl+Enter"
           ],
+          "start-again": [
+            "Alt+Meta+Enter",
+            "Ctrl+Alt+Enter"
+          ],
           "cancel-pick": [
             "Escape"
           ],
@@ -199,7 +203,9 @@
               "branches": [],
               "prune": [],
               "logs": [],
-              "streams": []
+              "streams": [],
+              "splits": [],
+              "screens": []
             },
             "cards": [
               {
@@ -244,6 +250,7 @@
                 ],
                 "model": "opus",
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [],
                 "shown": [],
                 "conversations": [
@@ -276,6 +283,15 @@
                     "verb": "follow-up",
                     "call": [
                       "submit/follow-up",
+                      {
+                        "id": "20261004-090000-alph"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "interrupt",
+                    "call": [
+                      "interrupt",
                       {
                         "id": "20261004-090000-alph"
                       }
@@ -331,6 +347,7 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [],
                 "shown": [],
                 "conversations": [
@@ -394,6 +411,7 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [],
                 "shown": [
                   {
@@ -514,6 +532,7 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [],
                 "shown": [],
                 "conversations": [
@@ -645,6 +664,7 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [],
                 "shown": [
                   {
@@ -686,6 +706,15 @@
                     "verb": "follow-up",
                     "call": [
                       "submit/follow-up",
+                      {
+                        "id": "20261004-090028-alph"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "interrupt",
+                    "call": [
+                      "interrupt",
                       {
                         "id": "20261004-090028-alph"
                       }
@@ -740,6 +769,7 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [],
                 "shown": [],
                 "conversations": [],
@@ -795,6 +825,7 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [],
                 "shown": [
                   {
@@ -914,7 +945,9 @@
               "branches": [],
               "prune": [],
               "logs": [],
-              "streams": []
+              "streams": [],
+              "splits": [],
+              "screens": []
             },
             "cards": [
               {
@@ -951,6 +984,7 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [],
                 "shown": [],
                 "conversations": [
@@ -1049,6 +1083,7 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [],
                 "shown": [],
                 "conversations": [
@@ -1140,6 +1175,7 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [
                   {
                     "pid": 4242,
@@ -1292,6 +1328,7 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [],
                 "shown": [
                   {
@@ -1327,6 +1364,15 @@
                     "verb": "follow-up",
                     "call": [
                       "submit/follow-up",
+                      {
+                        "id": "20261004-090021-beta"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "interrupt",
+                    "call": [
+                      "interrupt",
                       {
                         "id": "20261004-090021-beta"
                       }
@@ -1380,6 +1426,7 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [],
                 "shown": [],
                 "conversations": [
@@ -1481,7 +1528,9 @@
               "branches": [],
               "prune": [],
               "logs": [],
-              "streams": []
+              "streams": [],
+              "splits": [],
+              "screens": []
             },
             "cards": [
               {
@@ -1518,6 +1567,7 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [],
                 "shown": [],
                 "conversations": [
@@ -1618,6 +1668,7 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [],
                 "shown": [],
                 "conversations": [
@@ -1680,6 +1731,7 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [],
                 "shown": [],
                 "conversations": [
@@ -1787,6 +1839,19 @@
             "since": 1791123660000
           }
         ],
+        "finished": [
+          {
+            "id": "20261004-090014-alph",
+            "key": "20261004-090014-alph@1791123660000",
+            "reason": "done",
+            "since": 1791123660000,
+            "unseen": 4
+          }
+        ],
+        "snoozed": [],
+        "finishedDays": 3,
+        "dismissed": [],
+        "mail": [],
         "archiveAt": 0,
         "limits": [
           {
@@ -2006,7 +2071,7 @@
             "defaults": {},
             "untested": [],
             "tested": {
-              "lowest": "2.1.292",
+              "lowest": "2.1.326",
               "highest": "2.1.349"
             },
             "statuses": [
@@ -2198,6 +2263,10 @@
             "Meta+Enter",
             "Ctrl+Enter"
           ],
+          "start-again": [
+            "Alt+Meta+Enter",
+            "Ctrl+Alt+Enter"
+          ],
           "cancel-pick": [
             "Escape"
           ],
@@ -2308,7 +2377,9 @@
               "branches": [],
               "prune": [],
               "logs": [],
-              "streams": []
+              "streams": [],
+              "splits": [],
+              "screens": []
             },
             "cards": [
               {
@@ -2353,6 +2424,7 @@
                 ],
                 "model": "opus",
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [],
                 "shown": [],
                 "conversations": [
@@ -2385,6 +2457,15 @@
                     "verb": "follow-up",
                     "call": [
                       "submit/follow-up",
+                      {
+                        "id": "20261004-090000-alph"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "interrupt",
+                    "call": [
+                      "interrupt",
                       {
                         "id": "20261004-090000-alph"
                       }
@@ -2440,6 +2521,7 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [],
                 "shown": [],
                 "conversations": [
@@ -2503,6 +2585,7 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [],
                 "shown": [
                   {
@@ -2623,6 +2706,7 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [],
                 "shown": [
                   {
@@ -2769,6 +2853,7 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [],
                 "shown": [
                   {
@@ -2810,6 +2895,15 @@
                     "verb": "follow-up",
                     "call": [
                       "submit/follow-up",
+                      {
+                        "id": "20261004-090028-alph"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "interrupt",
+                    "call": [
+                      "interrupt",
                       {
                         "id": "20261004-090028-alph"
                       }
@@ -2864,6 +2958,7 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [],
                 "shown": [],
                 "conversations": [],
@@ -2919,6 +3014,7 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [],
                 "shown": [
                   {
@@ -3038,7 +3134,9 @@
               "branches": [],
               "prune": [],
               "logs": [],
-              "streams": []
+              "streams": [],
+              "splits": [],
+              "screens": []
             },
             "cards": [
               {
@@ -3075,6 +3173,7 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [],
                 "shown": [],
                 "conversations": [
@@ -3173,6 +3272,7 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [],
                 "shown": [],
                 "conversations": [
@@ -3264,6 +3364,7 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [
                   {
                     "pid": 4242,
@@ -3416,6 +3517,7 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [],
                 "shown": [
                   {
@@ -3451,6 +3553,15 @@
                     "verb": "follow-up",
                     "call": [
                       "submit/follow-up",
+                      {
+                        "id": "20261004-090021-beta"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "interrupt",
+                    "call": [
+                      "interrupt",
                       {
                         "id": "20261004-090021-beta"
                       }
@@ -3504,6 +3615,7 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [],
                 "shown": [],
                 "conversations": [
@@ -3605,7 +3717,9 @@
               "branches": [],
               "prune": [],
               "logs": [],
-              "streams": []
+              "streams": [],
+              "splits": [],
+              "screens": []
             },
             "cards": [
               {
@@ -3642,6 +3756,7 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [],
                 "shown": [],
                 "conversations": [
@@ -3742,6 +3857,7 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [],
                 "shown": [],
                 "conversations": [
@@ -3804,6 +3920,7 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [],
                 "shown": [],
                 "conversations": [
@@ -3911,6 +4028,19 @@
             "since": 1791123660000
           }
         ],
+        "finished": [
+          {
+            "id": "20261004-090014-alph",
+            "key": "20261004-090014-alph@1791123660000",
+            "reason": "done",
+            "since": 1791123660000,
+            "unseen": 4
+          }
+        ],
+        "snoozed": [],
+        "finishedDays": 3,
+        "dismissed": [],
+        "mail": [],
         "archiveAt": 0,
         "limits": [
           {
@@ -4130,7 +4260,7 @@
             "defaults": {},
             "untested": [],
             "tested": {
-              "lowest": "2.1.292",
+              "lowest": "2.1.326",
               "highest": "2.1.349"
             },
             "statuses": [
@@ -4322,6 +4452,10 @@
             "Meta+Enter",
             "Ctrl+Enter"
           ],
+          "start-again": [
+            "Alt+Meta+Enter",
+            "Ctrl+Alt+Enter"
+          ],
           "cancel-pick": [
             "Escape"
           ],
@@ -4432,7 +4566,9 @@
               "branches": [],
               "prune": [],
               "logs": [],
-              "streams": []
+              "streams": [],
+              "splits": [],
+              "screens": []
             },
             "cards": [
               {
@@ -4477,6 +4613,7 @@
                 ],
                 "model": "opus",
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [],
                 "shown": [],
                 "conversations": [
@@ -4509,6 +4646,15 @@
                     "verb": "follow-up",
                     "call": [
                       "submit/follow-up",
+                      {
+                        "id": "20261004-090000-alph"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "interrupt",
+                    "call": [
+                      "interrupt",
                       {
                         "id": "20261004-090000-alph"
                       }
@@ -4564,6 +4710,7 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [],
                 "shown": [],
                 "conversations": [
@@ -4591,6 +4738,15 @@
                     "verb": "follow-up",
                     "call": [
                       "submit/follow-up",
+                      {
+                        "id": "20261004-090007-alph"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "interrupt",
+                    "call": [
+                      "interrupt",
                       {
                         "id": "20261004-090007-alph"
                       }
@@ -4646,6 +4802,7 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [],
                 "shown": [
                   {
@@ -4701,6 +4858,15 @@
                     ]
                   },
                   {
+                    "verb": "interrupt",
+                    "call": [
+                      "interrupt",
+                      {
+                        "id": "20261004-090014-alph"
+                      }
+                    ]
+                  },
+                  {
                     "verb": "brief"
                   },
                   {
@@ -4748,6 +4914,7 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [],
                 "shown": [
                   {
@@ -4894,6 +5061,7 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [],
                 "shown": [
                   {
@@ -4935,6 +5103,15 @@
                     "verb": "follow-up",
                     "call": [
                       "submit/follow-up",
+                      {
+                        "id": "20261004-090028-alph"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "interrupt",
+                    "call": [
+                      "interrupt",
                       {
                         "id": "20261004-090028-alph"
                       }
@@ -4989,6 +5166,7 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [],
                 "shown": [],
                 "conversations": [],
@@ -5009,6 +5187,15 @@
                     "verb": "follow-up",
                     "call": [
                       "submit/follow-up",
+                      {
+                        "id": "20261004-090035-alph"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "interrupt",
+                    "call": [
+                      "interrupt",
                       {
                         "id": "20261004-090035-alph"
                       }
@@ -5062,6 +5249,7 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [],
                 "shown": [
                   {
@@ -5181,7 +5369,9 @@
               "branches": [],
               "prune": [],
               "logs": [],
-              "streams": []
+              "streams": [],
+              "splits": [],
+              "screens": []
             },
             "cards": [
               {
@@ -5219,6 +5409,7 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [],
                 "shown": [],
                 "conversations": [
@@ -5246,6 +5437,15 @@
                     "verb": "follow-up",
                     "call": [
                       "submit/follow-up",
+                      {
+                        "id": "20261004-090000-beta"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "interrupt",
+                    "call": [
+                      "interrupt",
                       {
                         "id": "20261004-090000-beta"
                       }
@@ -5299,6 +5499,7 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [],
                 "shown": [],
                 "conversations": [
@@ -5390,6 +5591,7 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [
                   {
                     "pid": 4242,
@@ -5542,6 +5744,7 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [],
                 "shown": [
                   {
@@ -5577,6 +5780,15 @@
                     "verb": "follow-up",
                     "call": [
                       "submit/follow-up",
+                      {
+                        "id": "20261004-090021-beta"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "interrupt",
+                    "call": [
+                      "interrupt",
                       {
                         "id": "20261004-090021-beta"
                       }
@@ -5630,6 +5842,7 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [],
                 "shown": [],
                 "conversations": [
@@ -5731,7 +5944,9 @@
               "branches": [],
               "prune": [],
               "logs": [],
-              "streams": []
+              "streams": [],
+              "splits": [],
+              "screens": []
             },
             "cards": [
               {
@@ -5768,6 +5983,7 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [],
                 "shown": [],
                 "conversations": [
@@ -5868,6 +6084,7 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [],
                 "shown": [],
                 "conversations": [
@@ -5895,6 +6112,15 @@
                     "verb": "follow-up",
                     "call": [
                       "submit/follow-up",
+                      {
+                        "id": "20261004-090007-gamm"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "interrupt",
+                    "call": [
+                      "interrupt",
                       {
                         "id": "20261004-090007-gamm"
                       }
@@ -5948,6 +6174,7 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [],
                 "shown": [],
                 "conversations": [
@@ -6021,6 +6248,11 @@
           }
         ],
         "waiting": [],
+        "finished": [],
+        "snoozed": [],
+        "finishedDays": 3,
+        "dismissed": [],
+        "mail": [],
         "archiveAt": 0,
         "limits": [
           {
@@ -6240,7 +6472,7 @@
             "defaults": {},
             "untested": [],
             "tested": {
-              "lowest": "2.1.292",
+              "lowest": "2.1.326",
               "highest": "2.1.349"
             },
             "statuses": [

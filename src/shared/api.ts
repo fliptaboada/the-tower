@@ -220,7 +220,7 @@ const subjectRef = z.strictObject({ t: z.literal('subject'), id, quote: z.string
 const refs = z
   .array(z.discriminatedUnion('t', [messageRef, subjectRef, z.strictObject({ t: z.literal('link'), href: z.string().url() })]))
   .optional()
-  .describe('What the message points at, quoted or not: another message, a subject by its key, a link. A reference adds nobody to its audience.')
+  .describe('The sources the message was written from, quoted or not: another message, a subject by its key, a link. A reference adds nobody to its audience. A subject key is `<kind>:<rest>[#<place>]` (`card:<session>`, `file:<session>/<repo>/<path>#L3-5`, `item.drafts:<floor>/<id>`, an extension\'s `<cap>.<kind>`); one that doesn\'t read, or a `message:` or `thread:` key naming no message or no thread, is refused (`invalid`, `not_found`) @since 2.193.')
 
 const labelWord = z
   .string()
@@ -233,7 +233,7 @@ const labelWord = z
 const words = (blank: string) => z.string().regex(/\S/, blank)
 
 const carried = {
-  text: words('blank: write the words').describe('The words, as written: they never change. A mention in them, `@CALLSIGN`, `@user` or `@<worker key>` at the start of a word outside code and links, addresses that worker as `to` does, and one that names no worker, or several, refuses the write (since 2.117). Blank text, only whitespace, is refused (`invalid`) @since 2.189.'),
+  text: words('blank: write the words').describe('The words, as written: they never change. A mention in them, `@CALLSIGN`, `@user` or `@<worker key>` at the start of a word outside code and links, addresses that worker as `to` does, and one that names no worker, or several, refuses the write (since 2.117). Blank text, only whitespace, is refused (`invalid`) @since 2.189. An inline reference, a link `[label](tower:<subject key>)`, points the reader at a subject; its key is checked as a source\'s is @since 2.193.'),
   refs,
   to: z.array(id).optional().describe('Who it is addressed to: `@CALLSIGN` (the one worker on duty holding it, else the one worker that ever held it), `@user`, or a worker key. Each gets it in their pending.'),
   ack: z.array(messageNumber).optional().describe("Messages of the caller's own pending this one clears, published with it or not at all. One already cleared is no error; one that never reached the caller is."),
@@ -389,7 +389,7 @@ export const VERBS = {
     input: z
       .object({ id, text: z.string(), by })
       .describe(
-        "Type a prompt into the session's composer, after whatever it holds, and submit it, as the user would: queued while Claude works. Refused (`not_at_prompt`) while the worker asks the user something or waits on one of Claude's screens, where the text would answer it. @since 1.134 refused there. Answers once the runtime logs the prompt, taken into its conversation or its queue, and `not_taken` when it logs none within 10 s. @since 2.130",
+        "Type a prompt into the session's composer, after whatever it holds, and submit it, as the user would: queued while Claude works. Refused (`not_at_prompt`) while the worker asks the user something or waits on one of Claude's screens, where the text would answer it. @since 1.134 refused there. Answers once the runtime logs the prompt, taken into its conversation or its queue, or the command it runs (Claude's `/clear` logs no prompt), and `not_taken` when it logs neither within 10 s. @since 2.130",
       ),
     reply: ok,
   },
@@ -413,7 +413,7 @@ export const VERBS = {
     input: z
       .object({ id, text: z.string().min(1), by })
       .describe(
-        "Type a prompt into the session's composer while the worker works, and submit it into its runtime's own queue (Claude Code, opencode: the turn's next step takes it in; `card.queued` lists it until then) or into its running turn at once (Codex). Only into a composer with nothing in it the tower didn't type, checked as `submit/at-prompt` checks it: `composer_holds` quotes text typed in its terminal, `composer_unseen` where the composer may hold text and isn't on its screen, `not_plain` for `/` or `!`. Enter is pressed only while the worker still takes a typed prompt and nobody else typed meanwhile, else `moved`, the text left unsent in the composer. Refused `not_at_prompt` while it asks something, waits on a screen or isn't running, and on a runtime that takes no prompt while it works. A worker at its prompt takes it as `submit/at-prompt` would: that closes the race where its turn ends between reading the card working and the call arriving. A typed prompt and a messaging notice both wait in the runtime's own queue, which orders them: Claude Code takes every typed prompt it holds before a notice, even one typed after the notice reached it, and the log records the order they entered. The tower holds and reorders neither. Answers once the runtime logs the prompt, and `not_taken` when it logs none within 10 s. @since 2.%NEXT:tower%",
+        "Type a prompt into the session's composer while the worker works, and submit it into its runtime's own queue (Claude Code, opencode: the turn's next step takes it in; `card.queued` lists it until then) or into its running turn at once (Codex). Only into a composer with nothing in it the tower didn't type, checked as `submit/at-prompt` checks it: `composer_holds` quotes text typed in its terminal, `composer_unseen` where the composer may hold text and isn't on its screen, `not_plain` for `/` or `!`. Enter is pressed only while the worker still takes a typed prompt and nobody else typed meanwhile, else `moved`, the text left unsent in the composer. Refused `not_at_prompt` while it asks something, waits on a screen or isn't running, and on a runtime that takes no prompt while it works. A worker at its prompt takes it as `submit/at-prompt` would: that closes the race where its turn ends between reading the card working and the call arriving. A typed prompt and a messaging notice both wait in the runtime's own queue, which orders them: Claude Code takes every typed prompt it holds before a notice, even one typed after the notice reached it, and the log records the order they entered. The tower holds and reorders neither. Answers once the runtime logs the prompt, and `not_taken` when it logs none within 10 s. @since 2.192",
       ),
     reply: ok,
   },
@@ -421,7 +421,7 @@ export const VERBS = {
     input: z
       .object({ id, by: actor("named in the session's log as `tower.keys` before the first key.") })
       .describe(
-        "Stop the worker's running turn, as its user would at its terminal: its runtime's interrupt keys pressed (Esc on Claude and Codex, Esc twice on opencode). Answers once the log shows the turn ended, the worker at its prompt. Refused `not_working` while no turn runs, and while the worker asks something or waits on a screen, where the keys would answer it. `moved` when it left working for anything but its prompt (it asks something, or its process ended), `not_taken` when the turn didn't end within 10 s: something in its terminal holds the keyboard. @since 2.%NEXT:tower%",
+        "Stop the worker's running turn, as its user would at its terminal: its runtime's interrupt keys pressed (Esc on Claude and Codex, Esc twice on opencode). Answers once the log shows the turn ended, the worker at its prompt. Refused `refused` when the tower can't read the worker's log to its end (its card reads broken), `not_working` while no turn runs, and while the worker asks something or waits on a screen, where the keys would answer it. `moved` when it left working for anything but its prompt (it asks something, or its process ended), `not_taken` when the turn didn't end within 10 s: something in its terminal holds the keyboard. @since 2.192",
       ),
     reply: ok,
   },
@@ -486,6 +486,42 @@ export const VERBS = {
       .describe(
         "Move a worker into another worker's crew: a new crew edge in its log (`tower.reports-to`), appended by the host, which `card.reportsTo` and `send-home` read from then on. The edge keeps the capability its last one named, `tower` when it had none. A `send-home` calls it first for a worker whose edge `stays`, under the worker sent home, when that worker has a running lead to take it. @since 2.187",
       ),
+    reply: ok,
+  },
+  'marks/dismiss': {
+    input: z
+      .object({ keys: z.array(z.string().min(1)).min(1).describe("Keys of what waits on the user, as the board gives them: a wait's, a finished worker's, an ask's, a stranded worker's (`stranded:<id>`).") })
+      .describe(
+        "Put what waits on the user out of their way on every device: a fact in the tower's stream `tower.marks`, which the board's `dismissed` reads. A wait's key names that one wait, so the worker's next wait is heeded again; an ask stays out while it stands. A finished worker's key (`board.finished`) also marks the worker seen up to its turns (`marks/seen`), so its answer stays out once it goes home. Refused `not_found` for a key nothing on the board has now. @since 2.194",
+      ),
+    reply: ok,
+  },
+  'marks/seen': {
+    input: z
+      .object({
+        session: id.describe('Any session the worker ran as.'),
+        turns: z.int().min(0).describe("The worker's turns the user saw, as the board's card gave them (`card.turns`): no more than it ran."),
+      })
+      .describe(
+        "Mark that the user saw a worker up to its turns, on every device: a fact in the tower's stream `tower.marks`, by the worker's first session, so it survives a resume. Its answers up to them are no longer finished (`board.finished`); its next answer is. A renderer calls it as the user opens the worker (`seenCall` of `/lib/cards.js`). A mark never moves back: one at or below the worker's writes nothing. Refused `not_found` for a session no worker ran as, `invalid` for more turns than it ran. @since 2.194",
+      ),
+    reply: ok,
+  },
+  'marks/snooze': {
+    input: z
+      .object({
+        session: id.describe('Any session the worker ran as.'),
+        until: z.int().min(0).optional().describe('When it wakes (epoch ms), a time to come; none snoozes it until it needs the user. A renderer turns a choice into a time in the viewer\'s own time zone (`snoozeUntil` of `/lib/cards.js`).'),
+      })
+      .describe(
+        "Snooze a worker on every device: a fact in the tower's stream `tower.marks`, by the worker's first session, so it survives a resume, which the board's `snoozed` reads. Until `until`, or for good without one, its answers stay out of what waits on the user (lists, counts, rings, notifications); with `until`, so does what held it when it was snoozed, asked again as the snooze ends. A question, a screen, a failure or a stranding that begins after is heeded as ever. Nothing is written as it ends: the board is built after its time. A later snooze replaces it; `marks/wake` ends it. Refused `not_found` for a session no worker ran as, `invalid` for a time already past. @since 2.195",
+      ),
+    reply: ok,
+  },
+  'marks/wake': {
+    input: z.object({ session: id.describe('Any session the worker ran as.') }).describe(
+      "Wake a snoozed worker on every device: a fact in the tower's stream `tower.marks`, and the board's `snoozed` no longer holds it, so what it held back waits on the user again. Refused `not_found` for a session no worker ran as, or a worker not snoozed. @since 2.195",
+    ),
     reply: ok,
   },
   'let-go': {
@@ -719,6 +755,14 @@ export const VERBS = {
               .array(z.object({ file: z.string().min(1), bytes: z.int().nonnegative() }))
               .default([])
               .describe("Stream month files, by path under the system root's `streams/`, or the jobs log's as `jobs/<month>` (@since 1.149)."),
+            splits: z
+              .array(z.object({ id, bytes: z.int().nonnegative() }))
+              .default([])
+              .describe('Archived logs to split in two, its facts part and its screen part, by session id (@since 2.194).'),
+            screens: z
+              .array(z.object({ id, bytes: z.int().nonnegative() }))
+              .default([])
+              .describe("Split archives whose screen part to trim to its last frame, by session id, its size on disk as listed (@since 2.194)."),
             x: z
               .record(z.string(), z.array(z.string()))
               .optional()
@@ -727,7 +771,7 @@ export const VERBS = {
           .describe("The floor's `tidy` as the board listed it, and the extensions' tidy entries it lists in `board.adds`, or any part of them: refused when anything in it no longer qualifies."),
       })
       .describe(
-        "Apply the project's Tidy as listed: remove its removable worktrees, delete its absorbed kept branches, end the processes left by sessions no longer running, kill the hired workers done with their purpose, their work landed (resumable), and archive the logs of workers ended more than the config's `retention.days` ago and the stream months closed that long, the system's and the project's, the extensions' streams and the jobs log among them: each gzipped in place as `<file>.gz`, read the same as before. Then each extension applies its entries of `plan.x`, by its answer to the hook `tower/tidy.apply`.",
+        "Apply the project's Tidy as listed: remove its removable worktrees, delete its absorbed kept branches, end the processes left by sessions no longer running, kill the hired workers done with their purpose, their work landed (resumable), and archive the logs of workers ended more than the config's `retention.days` ago and the stream months closed that long, the system's and the project's, the extensions' streams and the jobs log among them: each gzipped in place as `<file>.gz`, read the same as before, a session's log split into its facts part and its screen part (`<id>.screen.gz`); and split in two the archives gzipped whole or split by another rule, each checked byte for byte before it is replaced; and trim the screen part of the split archives whose worker ended more than `retention.screenDays` ago to its last frame, kept as a viewer is sent it: facts, Brief and that last screen stay, an earlier moment can no longer be replayed, and it can't be undone. Then each extension applies its entries of `plan.x`, by its answer to the hook `tower/tidy.apply`.",
       ),
     reply: z.object({
       t: z.literal('tidied'),
@@ -738,6 +782,8 @@ export const VERBS = {
       skipped: z.array(z.string()).describe('Branches kept instead of deleted, workers left alive (no longer idle when their turn came, or their kill failed) and stream months another floor\'s Tidy archived meanwhile, each with why.'),
       archived: z.array(z.string()).describe('The sessions whose logs were archived.'),
       streams: z.array(z.string()).describe('The stream month files archived, by path under `streams/`, or the jobs log\'s as `jobs/<month>`.'),
+      split: z.array(z.string()).describe('The sessions whose archives were split in two (@since 2.194).'),
+      trimmed: z.array(z.string()).describe('The sessions whose screen recordings were trimmed to their last frame (@since 2.194).'),
       x: z
         .record(z.string(), z.union([tidyApplied, z.object({ code: z.string(), message: z.string() }).describe('Why its answer failed: nothing of it was applied, as far as the tower knows.')]))
         .optional()
@@ -798,6 +844,8 @@ export const BOARD_SUMMARY = z.object({
   jobsUp: z.boolean(),
   asks: z.int().describe("What extensions' folds ask of the user (`board.asks`)."),
   waiting: z.int().describe('The waits on the user (`board.waiting`).'),
+  needs: z.int().describe("What needs the user, the count every renderer shows (`needsCount` of `/lib/cards.js`): the workers' screens, questions and failures, the extensions' asks, the workers stranded on duty, the messages pending for them, less what they dismissed. @since 2.194"),
+  finished: z.int().describe('The workers whose answer nobody typed into since, less what the user dismissed (`waitsOnYouOf(board).finished`). @since 2.194'),
   floors: z.array(floorSummary),
 })
 
@@ -823,8 +871,42 @@ const PERF = z.object({
 /** Recent server timings from GET /perf. @since 2.183 */
 export type ServerTimings = z.infer<typeof PERF>
 
+const use = {
+  rss: z.number().describe('Resident memory in bytes, summed over the processes.'),
+  cpu: z.number().describe("CPU in percent of one core, summed: 250 is two and a half cores. As `ps` gives it: on macOS a decaying average over about the last minute, on Linux and WSL each process's CPU time over its whole life."),
+  procs: z.number(),
+}
+const MACHINE = z.object({
+  memory: z.object({
+    total: z.number(),
+    used: z.number().describe("In use as the system counts it: on macOS wired, the compressor's and the apps' own pages, on Linux the total less what is available."),
+    swap: z.number(),
+    level: z.enum(['normal', 'warn', 'critical', 'unknown']).describe("The kernel's own level of memory pressure; `unknown` on Linux without pressure stall information."),
+  }).describe('In bytes.'),
+  volumes: z.array(z.object({
+    dirs: z.array(z.string()).describe("The system root and each floor's dirs on the volume, the root first."),
+    free: z.number().describe('Bytes free to the user.'),
+    size: z.number(),
+  })),
+  owners: z.array(z.discriminatedUnion('t', [
+    z.object({ t: z.literal('session'), session: z.string(), callsign: z.string().optional().describe("Absent for a session this tower doesn't hold: another system's, such as an old sandbox's."), ...use }),
+    z.object({ t: z.enum(['jobs', 'shells', 'tower', 'rest']), ...use }),
+  ])).describe("Heaviest in memory first. A session's own Claude, what it started, and what a tool started for it (its sandbox) are its; `jobs` the jobs daemon's jobs, `shells` the terms daemon's, `tower` the tower's own daemons, `rest` everything else on the machine. A page shared by several processes counts in each, and what the compressor holds in none: the sum ranks owners and is no measure of memory in use."),
+  processes: z.number(),
+  pressure: z.object({
+    level: z.enum(['tight', 'severe']),
+    why: z.enum(['memory', 'disk']),
+    disk: z.object({ dir: z.string(), freeGb: z.number() }).optional(),
+    since: z.number(),
+    heaviest: z.array(z.object({ session: z.string(), mb: z.number() })),
+  }).nullable().describe("`board.machine` as this read finds it, null while the machine has room. @since 2.198"),
+}).describe("The machine now: its memory, the volumes of the system root and the floors' dirs, and every owner's memory and CPU. Read fresh on each request, and costs nothing while nobody reads it. @since 2.198")
+
+/** The machine's memory, volumes and owners from GET /machine. @since 2.198 */
+export type MachineRead = z.infer<typeof MACHINE>
+
 /** The reads whose reply the API declares as a schema, served at `/schema` as the read's `reply`. */
-export const READ_REPLIES = { perf: PERF, 'board/summary': BOARD_SUMMARY }
+export const READ_REPLIES = { perf: PERF, machine: MACHINE, 'board/summary': BOARD_SUMMARY }
 
 const page = {
   before: z.coerce.number().int().positive().optional().describe('Only messages before this number, the latest of them.'),
@@ -853,6 +935,12 @@ const MESSAGING_QUERIES = {
   'messaging/documents': z
     .object({ names: z.string().min(1).max(12000).describe('Newline-separated doc: or path: homes, doc-copy: keys or absolute repo paths. Outside repos use explicit path: homes.') })
     .describe('Current copies and message counts for documents (including path: discussions since 2.171), keyed by the requested names. @since 2.161'),
+  'messaging/subjects': z
+    .object({
+      keys: z.string().max(12000).optional().describe('Newline-separated subject keys, as a `tower:` link names them after its scheme.'),
+      links: z.string().max(12000).optional().describe('Newline-separated URLs a drawn document links.'),
+    })
+    .describe("The subjects of anything drawn outside a message, a document a worker showed or a shelf keeps, as a message read gives its own: each key's subject as it is now, a kind nothing running knows left out, and each URL an extension's `links` claim, one per URL, named and badged by the extension's `views`, which learns from being called that someone reads them now. @since 2.197"),
   'messaging/locations': z
     .object({ ids: z.string().regex(/^[1-9]\d*(,[1-9]\d*)*$/).max(12000).describe('Comma-separated message numbers.') })
     .describe('The home and thread root of each message, omitting unknown numbers. @since 2.158'),
@@ -862,10 +950,10 @@ const MESSAGING_QUERIES = {
     home: id.optional().describe('Exact home by key, #channel, @inbox owner or absolute document path.'),
     limit: z.coerce.number().int().positive().default(50),
   }).describe('Threads matching all filters, latest message first, with total before limit. A reply number finds its thread. @since 2.170'),
-  'messaging/thread/<m>': z.object(page).describe('The thread of a message, its root first, including document paths and counts (since 2.161), and who the message reached and who still has it. @since 2.105'),
+  'messaging/thread/<m>': z.object(page).describe('The thread of a message, its root first, including document paths and counts (since 2.161) and the subjects each names (since 2.193), and who the message reached and who still has it. @since 2.105'),
   'messaging/history': z
     .object({ home: id.describe('`#<channel>`, `@CALLSIGN` or `@user` (the direct messages between the caller and them; the caller naming themself, their whole inbox), an absolute path, or a home key.'), ...page })
-    .describe('Every message at a home, or between the caller and a worker, in order, including document paths and counts (since 2.161). @since 2.105'),
+    .describe('Every message at a home, or between the caller and a worker, in order, including document paths and counts (since 2.161) and the subjects each names (since 2.193). @since 2.105'),
   'messaging/facts': z
     .object({
       after: z.coerce.number().int().nonnegative().default(0).describe('The cursor: facts after this number.'),
@@ -883,6 +971,25 @@ const MESSAGING_QUERIES = {
       "The calling worker session's notice of waiting messages while its latest wake (`tower.wake`) is outstanding and it still has mail no notice covers: `notice`, its `through` (the worker's last pending message as read), `wake` (the wake's number in the session, to post back with `tower.noticed`, @since 2.111) and the tower's fixed text, which quotes no message; `{}` with none, and while the user's stop holds. The tower mod, the opencode plugin and the Codex wrapper read it. @since 2.108",
     ),
 }
+
+/** A launch read's query (`runtimes/<runtime>/launch`): the floor, and the spawn it reads the launch of. */
+const launchQuery = z.object({
+  project: id.describe('The floor whose new worker the text is for.'),
+  hire: z.stringbool().default(false).describe("`true` to read it as a hire's (`tower hire`), as most workers are: a contributor may add to a hire's launch what it leaves out of the user's own spawn, such as roles' default role."),
+  x: z
+    .string()
+    .default('{}')
+    .transform((text, ctx) => {
+      try {
+        return JSON.parse(text) as unknown
+      } catch {
+        ctx.addIssue({ code: 'custom', message: 'x takes the spawn fields as JSON' })
+        return z.NEVER
+      }
+    })
+    .pipe(z.record(z.string(), z.record(z.string(), z.unknown())))
+    .describe("The spawn's extension fields as JSON, by capability then field, as `spawn`'s `x` takes them (`{\"roles\":{\"role\":\"reviewer\"}}`), each parsed by its field's schema: a role's prompt is then its own part."),
+})
 
 /**
  * The reads that take a query, GET `/<read>?<query>`: each query parsed by its schema, served at `/schema` beside the
@@ -935,6 +1042,15 @@ export const QUERIES = {
     .describe(
       "What the config would make of one more extension, or of a new folder for one it has, resolved as the tower resolves the config and started nothing: the candidate's outcome (`accepted`, or `refused`, `skipped` or `off`) with the problems loading it would find, and each other extension whose outcome it would change. Reads every extension's folder as it is on disk now, and runs none of their code. @since 2.137",
     ),
+  'runtimes/claude/launch': launchQuery.describe(
+    "The text a Claude worker spawned now on the floor would be launched with, each part with its size in UTF-8 bytes: the appended system prompt as Claude is given it, then by part the tower's brief and what each launch contributor of the floor's running extensions adds to it, what they add after the first prompt, and each skill's description, which Claude lists to the worker in every request. Read as a spawn in the floor's main checkout with no prompt, by the user or as a hire, with the spawn fields `x` gives: a worker in a worktree is also told its worktree. Each contributor's `launch` is called as for that spawn, and nothing is started or logged. @since 2.196",
+  ),
+  'runtimes/codex/launch': launchQuery.describe(
+    "The text a Codex worker spawned now on the floor would be launched with, by part as `runtimes/claude/launch` gives it: `system` is its developer instructions, which Codex reads on every request, and end with the tower's list of the skills it is given (the `skills` part), each skill's entry with its description and file, as a `skill` part counted in `system` too. @since 2.198",
+  ),
+  'runtimes/opencode/launch': launchQuery.describe(
+    "The text an opencode worker spawned now on the floor would be launched with, by part as `runtimes/claude/launch` gives it: `system` is what the tower plugin adds to the system prompt of every request, and each skill's description is listed by opencode itself. @since 2.198",
+  ),
   landing: z
     .object({ project: id, branch: z.string().min(1).describe('A branch of a worktree or a kept branch, `carried` on the board.') })
     .describe(
@@ -959,15 +1075,15 @@ export const TRANSPORT = {
  * value the tower can't take, until the user fixes it. `limited`: the config's limits refuse it now (a hire past the
  * floor's `hiring`), until something ends or the user raises them. `internal`: the tower failed where it didn't expect to (its log has
  * the stack). Renderers branch on the code; the message is for people.
+ * `not_at_prompt`, `composer_holds`, `moved`: why a prompt was not submitted (`submit/at-prompt`, `submit/follow-up` @since 2.192). @since 1.134. `not_plain`: its text opens as a command. @since 1.136
+ * `changed`: the config's value at the key is no longer the `was` the caller read (`config/set`, `config/remove`): read it again. @since 1.147
+ * `not_shown`, `no_option`, `not_offered`, `mismatch`: why an ask was not answered (`ask/answer`, `ask/trust`). @since 2.63
+ * `unsettled`: not yet, and the same call a moment later may succeed: the caller's session hasn't settled into a worker, or messaging is still opening. @since 2.105
+ * `not_attached`: the runtime did not take an image pasted in the prompt, and the prompt was not sent (`submit`, `submit/at-prompt`). @since 2.102. The tower clears what it typed of it from a composer that held nothing before, and the message says what waits there when it can't. @since 2.104
+ * `composer_unseen`: the log says the composer may hold text, and the screen doesn't draw it to check, as when a menu covers it (`submit/at-prompt`, `submit/after-clear`): look at the worker's terminal. @since 2.181
+ * `not_taken`: the keys were typed and Enter pressed, but the runtime logged no prompt, nor a command it ran, within 10 s: something in its terminal holds the keyboard, such as Codex's file viewer (`submit`, `submit/at-prompt`). @since 2.130. Its interrupt keys were pressed, and its turn didn't end within 10 s (`interrupt`). @since 2.192
+ * `not_working`: no turn of the worker's runs to interrupt, or it asks something, where the keys would answer it (`interrupt`). @since 2.192
  */
-/** `not_at_prompt`, `composer_holds`, `moved`: why a prompt was not submitted (`submit/at-prompt`, `submit/follow-up` @since 2.%NEXT:tower%). @since 1.134. `not_plain`: its text opens as a command. @since 1.136 */
-/** `changed`: the config's value at the key is no longer the `was` the caller read (`config/set`, `config/remove`): read it again. @since 1.147 */
-/** `not_shown`, `no_option`, `not_offered`, `mismatch`: why an ask was not answered (`ask/answer`, `ask/trust`). @since 2.63 */
-/** `unsettled`: not yet, and the same call a moment later may succeed: the caller's session hasn't settled into a worker, or messaging is still opening. @since 2.105 */
-/** `not_attached`: the runtime did not take an image pasted in the prompt, and the prompt was not sent (`submit`, `submit/at-prompt`). @since 2.102. The tower clears what it typed of it from a composer that held nothing before, and the message says what waits there when it can't. @since 2.104 */
-/** `composer_unseen`: the log says the composer may hold text, and the screen doesn't draw it to check, as when a menu covers it (`submit/at-prompt`, `submit/after-clear`): look at the worker's terminal. @since 2.181 */
-/** `not_taken`: the keys were typed and Enter pressed, but the runtime logged no prompt within 10 s: something in its terminal holds the keyboard, such as Codex's file viewer (`submit`, `submit/at-prompt`). @since 2.130. Its interrupt keys were pressed, and its turn didn't end within 10 s (`interrupt`). @since 2.%NEXT:tower% */
-/** `not_working`: no turn of the worker's runs to interrupt, or it asks something, where the keys would answer it (`interrupt`). @since 2.%NEXT:tower% */
 export const ERROR_CODES = ['invalid', 'not_found', 'refused', 'unavailable', 'exists', 'would_lose', 'lost', 'offline', 'worktree_failed', 'config', 'limited', 'internal', 'not_at_prompt', 'composer_holds', 'moved', 'not_plain', 'changed', 'not_shown', 'no_option', 'not_offered', 'mismatch', 'not_attached', 'unsettled', 'not_taken', 'composer_unseen', 'not_working'] as const
 /** An error's shape, checked: its type is what the API answers, branch on `code`, show `message`. */
 export const ApiError = z.object({ t: z.literal('error'), code: z.enum(ERROR_CODES), message: z.string() })

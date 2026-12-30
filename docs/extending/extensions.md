@@ -264,15 +264,19 @@ tower loads it as it is, and its source may be gone. `tower extensions check` gi
 scratch root of its own.
 
 **Writable facts** put a value on a card with no server code. A fact that declares `writable` has a door,
-`POST /<cap>/facts/<name> { session?, value }`, which logs the value as the fact on the session through the host.
-`value` holds to the fact's schema, or is `null`; `writable` names who may write it: `user`, a caller with no
-`tower-session`, which names the `session`; `self`, a worker writing its own, which leaves `session` out or names its
-own. Both are claims, as every caller is. Its errors are `invalid` (the body or the value off its schema, a user
-naming no session), `refused` (a caller `writable` doesn't name, a worker naming another session, any other caller,
-since an extension logs its own facts with `ctx.facts.append`, or a floor where the capability is off), `not_found` (no
-capability, no such writable fact, no session) and `unavailable` (the capability starting or down). It answers
-`{ session, value }`. No `around` link wraps a door. A read whose path matches `facts/<name>` of a writable fact is a
-`conflict` warning, reached by `GET` and never by `tower x`.
+`POST /<cap>/facts/<name> { session?, value }`, which logs the value as the fact on the session through the host, with
+who wrote it as `by`: `user`, or the writing worker's session (since 2.193). `session` names the worker by its
+session's id or by its callsign, a worker on duty winning over past holders (since 2.193). `value` holds to
+the fact's schema, or is `null`; `writable` names who may write it: `user`, a caller with no `tower-session`, which
+names the `session`; `self`, a worker writing its own, which leaves `session` out or names its own; `workers`, any
+worker on any worker's session, its own included (since 2.193). All are claims, as every caller is. Its errors
+are `invalid` (the body or the value off its schema, a user naming no session), `refused` (a caller `writable` doesn't
+name, a worker naming another's session where `workers` isn't named, any other caller, since an extension logs its own
+facts with `ctx.facts.append`, or a floor where the capability is off), `not_found` (no capability, no such writable
+fact, no session or worker of that name) and `unavailable` (the capability starting or down). It answers
+`{ session, value, by }`. No `around` link wraps a door. A read whose path matches `facts/<name>` of a writable fact is
+a `conflict` warning, reached by `GET` and never by `tower x`. A spawn's field is logged the same way, `by` the hirer's
+session or `user`. A fold's `ctx.own.facts` and a server's `ctx.own.facts(session)` give each fact's `by` where it has one.
 
 **Guidance** tells the workers when to use an extension and how: `brief`, one line of at most 200 characters, and
 optionally `full`, markdown of at most 4000, with the exact commands. `tower whoami` lists the brief of each running
@@ -283,7 +287,13 @@ restart.
 
 `folds.card.project` is a card's fold written in the manifest: `{ "lines": { "from": "fact:<name>", "pick": "last" } }`
 puts one line on the card, the newest value of that fact over the worker's lineage, wherever a renderer draws a
-card's `lines`. Anything that computes is a fold of the server's.
+card's `lines`. The projection also publishes those values as its part, by their facts' names, each by its fact's
+schema (since 2.193): tabline's card holds `x.tabline = { line: "…" }`, none while the line is blank. A value logged under an older,
+wider schema still shows, and stays out of the part. An
+extension that declares `requires` or `wants` on it reads that in its own card fold, as it reads any part, so a
+manifest-only extension's facts are open to others with no server code; renaming a fact changes that part, so it moves
+the provider's major. A projection's `title` puts the fact's newest value as the card's title, with who set it
+(since 2.193). Anything that computes is a fold of the server's.
 [`examples/extensions/tabline`](../../examples/extensions/tabline/) is one: a fact, its projection and a command that
 asks for the line.
 
@@ -299,6 +309,26 @@ system stream: the core folds every started extension's readings beside the sess
 weekly budget and `/stats`, those two the default command's. Set a reading's `command` from `ctx.commands('claude')`,
 run Claude as the sessions do with `ctx.run(argv, { …, env })`, and read one account at a time. The bundled quota
 probe (`extensions/quota`) is one.
+
+**A card's title** (since 2.193) says what its worker is for, drawn as the card's first line above its
+callsign on every surface: a fold's `title`, `{ text, by? }`, one per card, the first extension's in fold order. With
+none, the card's `opening` stands in: the first non-empty line of its first prompt, its heading marks and markdown
+removed. `headOf(board, card)` in `/lib/cards.js` gives either, and `headTip`, `headName` and `gistRepeatsHead` say it
+the same way everywhere: a renderer draws a head through them, never from the card alone. A region holds `title` where
+it draws one. The bundled `titles` extension is the one that sets it.
+
+**A card's hue** (since 2.193) is its worker's identity colour: a fold's `hue`, `{ hue, look }`, one per card,
+the first extension's in fold order. `hue` is one of the ten names in `HUES` (`/lib/design.js`), each a preset
+`#rrggbb`, or any `#rrggbb`; `look` is `swatch`, a small square before the title (before the callsign when the card has
+no title), or `wash`, the square and a pastel wash over the card. `hueOf(board, card)` in `/lib/cards.js` reads it apart
+from `headOf`, so a colour shows on a card with no title. Every renderer fits the colour to its theme with `drawnHue` in
+`/lib/view.js` (`fitColour` over every surface the square sits on, `--panel`, `--panel-2`, `--card-surface`,
+`--card-hover` and `--selected-fill`, to 3:1, its hue kept; a translucent one shows the surface under it, so the opaque
+ones count), and draws it again when the scheme, the themes or the viewer's prefs change. A wash keeps the background's
+OKLCH lightness and takes only the hue's angle and a little of its chroma (`washOf`), so text keeps its contrast
+whatever colour was picked: `HUE_CSS` lays it over the background an element names in `--hue-under`. A card that needs
+the user never draws the wash (`washes`), and while any card washes (`washing`), a renderer draws its needs-you cards
+louder. A region holds `hue` where it draws one. The `colors` extension in tower-commons is one that sets it.
 
 **Folds and contributions** put an extension on the board. A subject is anything the board shows that extensions add
 to and commands run on, keyed `card:<id>`, `floor:<project>`, `board`, `conversation:<id>`,
@@ -321,12 +351,32 @@ doesn't declare costs its part on that subject, and its dependents' there, as a 
 extension whose folds take over 50 ms of one board is `slow`. Calling `ctx.board()` inside a fold throws: the fold
 has its `ctx.board`.
 
+**Links a message makes** (since 2.196) can be an extension's subjects. An own kind that declares `links`,
+URLs with `:name` segments (`"pr": { "in": "board", "links": ["https://github.com/:owner/:repo/pull/:n"] }`),
+claims every URL a message's words link or its sources name that matches one, query and fragment aside: it reads as
+`<cap>.<kind>:<in>/<host>/<each :name's segment>` (`pr-status.pr:board/github.com/acme/widgets/412`), the first claim
+in resolved order winning. Writers change nothing, and messages written before the claim are claimed too. `start`
+returns `views`, per claiming kind, `(keys) => ({ [key]: { name?, badges? } })`: synchronous, called once per kind
+for each message a read gives, and answered from what the extension already holds, never by a call out, since a read
+waits on it. Being called is how it learns that someone reads those subjects now, so work for them can run only
+while they are read. Each claimed URL is among the message's `subjects` with its `link`, the extension's `name` (else
+the URL without its scheme) and `badges`; Messages draws a bare URL by that name and its first badge after it as a
+lamp and its label (`subjectBadgeHtml`), and `tower m read` prints it as `↳ <kind>: <name> <label> · <hint>`. A key
+left out of the answer, or a view that throws (a `threw` problem at `subjects.<kind>`), draws the link as written.
+Such a kind needs no `list` (since 2.198): without one the board holds none of its subjects, nothing of it
+is folded and `subjectAt` finds none, and a `tower:` key of it is named and badged by its `views` as a link is. A kind
+may declare both, and one that declares neither is refused when its manifest is read.
+A markdown document a worker showed or a shelf keeps draws its links the same way: once per draw, its frame asks
+`GET /messaging/subjects?links=…` (URLs, and `keys=` for subject keys, each newline-separated) for the web links it
+drew, which calls `views` as a message read does and answers one subject per claimed URL, and `claimDrawnLinks`
+(`/lib/view.js`) names and badges them in place, in the page, the phone and Tower 3D alike.
+
 `client` names a folder served at `/x/<cap>/`, with CORS; a `<name>.ts` there is served bundled as `<name>.js`, with
 its own modules and packages, and what it imports from the tower's `src/` loaded from the URL the tower serves it at,
 so it shares one instance with the page. An import of the library (`/lib/…`), of `/tower.js` or of an extension's
 client (`/x/…`) stays that URL, so a client outside the tower's folder imports them the same way. `/tower.js` run on a
 page that already has `window.tower` leaves it as it is. Each of `commands` is one of its modules' exports, with
-`words`; a command's or a view's `icon` that names an SVG path with no file in the client folder refuses the
+`words`; a command's, a view's or a verb's `icon` (a verb's since 2.197) that names an SVG path with no file in the client folder refuses the
 extension. A command's `on` offers it on every subject of those kinds with no fold needed, whether the extension folds
 or not; one with no `on` is the palette's alone. `accepts` narrows that by media type, and a subject with no type is
 offered none of them.
@@ -368,7 +418,7 @@ declarations:
 <!-- regions: generated by `npm run served:update` from each renderer.json and /schema's cli.regions -->
 | Subject | The tower page (`page`) | Tower 3D (`tower3d`) | The Week (`week`) | The phone (`phone`) | The `tower` command (`cli`) |
 |---|---|---|---|---|---|
-| `card` | `card.row`, the worker's row in the sidebar: badges, lines<br>`card.head`, the worker's header, and the palette: badges, lines, verbs, commands<br>`card.changes`, marks beside changed lines: marks<br>`card.panes`, the worker's tabs (terminal, brief, changes, reviews, shown files): views<br>`card.composer`, at the foot of the worker's Brief, under its latest turn: what writes to the worker: views | `card.desk`, deprecated until 3.0: an alias of card.head; within one layer of the layout, card.head's entry wins each field both set: badges, lines, verbs, commands<br>`card.head`, the worker's head at its desk: badges, lines, verbs, commands<br>`card.panes`, the worker's tabs at its desk (terminal, brief, changes, reviews, shown files): views<br>`card.composer`, at the foot of the worker's Brief at its desk: what writes to the worker: views | not drawn | `card.head`, the ⋯ sheet of the worker's header, above its id and Send home: verbs, commands<br>`card.panes`, the worker's screens, as segments under its header: its Brief, what it showed, its changes, its review thread, and any view on a card an extension adds: views<br>`card.composer`, at the foot of the worker's Brief, under its latest turn: what writes to the worker: views | `card.whoami`, under the worker in `tower whoami`: lines |
+| `card` | `card.row`, the worker's row in the sidebar, its title above its callsign, its hue a square before the title or a wash over the row: title, hue, badges, lines<br>`card.head`, the worker's header, its title as the heading, its hue a square before the title or a wash over the header, each verb and command its icon alone, its label and hint the tip (its label where it names no icon), and the palette: title, hue, badges, lines, verbs, commands<br>`card.changes`, marks beside changed lines: marks<br>`card.panes`, the worker's tabs (terminal, brief, changes, reviews, shown files): views<br>`card.composer`, at the foot of the worker's Brief, under its latest turn: what writes to the worker: views | `card.desk`, deprecated until 3.0: an alias of card.head; within one layer of the layout, card.head's entry wins each field both set: title, badges, lines, verbs, commands<br>`card.head`, the worker's head at its desk, its title on the plate above its status and leading the panel, its hue a square before the panel's title, each verb and command in its open head its icon alone, its label and hint the tip: title, hue, badges, lines, verbs, commands<br>`card.panes`, the worker's tabs at its desk (terminal, brief, changes, reviews, shown files): views<br>`card.composer`, at the foot of the worker's Brief at its desk: what writes to the worker: views | not drawn | `card.row`, the worker's row in Workers: its title above its callsign, on two lines before …, its hue a square before the title, then the first of its lines: title, hue, lines<br>`card.head`, the ⋯ sheet of the worker's header, above its branch, its id and Send home: verbs, commands<br>`card.panes`, the worker's screens, as segments under its header: its Brief, what it showed, its changes, its review thread, and any view on a card an extension adds: views<br>`card.composer`, at the foot of the worker's Brief, under its latest turn: what writes to the worker: views | `card.whoami`, under the worker in `tower whoami`: lines<br>`card.agents`, after the callsign in `tower agents` and `tower whoami`, whole: title |
 | `conversation` | `conversation.head`, the conversation's heading in the Brief: badges, verbs, commands | `conversation.head`, the conversation's heading in the logbook: badges | not drawn | `conversation.head`, the conversation's heading in the Brief: badges, verbs, commands | not drawn |
 | `floor` | `floor.sign`, the floor's sign in the sidebar while the floor is open, and the palette: each command its icon alone, its label and hint the tip: commands<br>`floor.section`, the floor's section in the sidebar, its Tidy and the palette: badges, verbs, asks, tidy | `floor.console`, the floor's Tidy: tidy | not drawn | not drawn | not drawn |
 | `shown` | `shown.head`, beside the worker's tabs while the showing is open: badges, verbs<br>`shown.tab`, inside the showing's tab while it is open, before its ⋯: what is pinned of its menu, an extension's command or one of the menu's own lines (out, a file's reveal and edit, worker; a link's tab no out), each its icon alone, its label and hint the tip; the rest tucked in the ⋯, which pins them: commands | `shown.head`, beside the worker's tabs at its desk while the showing is open: badges, verbs<br>`shown.tab`, inside the showing's tab at a desk while it is open, before its ⋯: what is pinned of its menu, each its icon alone; the rest tucked in the ⋯: commands | not drawn | `shown.head`, the ⋯ sheet of a document a worker showed: verbs, commands | not drawn |
@@ -376,7 +426,7 @@ declarations:
 | `said` | `said.acts`, beside a prompt's or an answer's copy in the Brief: commands | `said.acts`, beside a prompt's or an answer's copy in the Brief at a desk: commands | not drawn | `said.acts`, beside a prompt's or an answer's copy in the Brief: commands | not drawn |
 | `section` | `section.acts`, in a menu from a ⋯ level with each section of a markdown document: what acts on that section, as a toolbar: commands, views | not drawn | not drawn | `section.acts`, in a menu from a ⋯ level with each section of a markdown document: what acts on that section, as a toolbar: commands, views | not drawn |
 | `subsection` | `subsection.acts`, in a menu from a ⋯ level with each heading below a markdown document's sections: what acts on that sub-section, from its heading to the next at its level or above, as a toolbar: commands, views | not drawn | not drawn | `subsection.acts`, in a menu from a ⋯ level with each heading below a markdown document's sections: what acts on that sub-section, from its heading to the next at its level or above, as a toolbar: commands, views | not drawn |
-| `passage` | `passage.acts`, over a markdown document, a text file or a page a worker showed, at text picked in it: what acts on the passage, noting it among them, as a toolbar: commands, views | not drawn | not drawn | `passage.acts`, over a markdown document, at text picked in it: what acts on the passage, as a toolbar: commands, views | not drawn |
+| `passage` | `passage.acts`, over a markdown document, a text file or a page a worker showed, or a prompt or answer in the worker's Brief, at text picked in it: what acts on the passage, noting it among them, as a toolbar: commands, views | not drawn | not drawn | `passage.acts`, over a markdown document, or a prompt or answer in the worker's Brief, at text picked in it: what acts on the passage, as a toolbar: commands, views | not drawn |
 | `item.*` | `item.head`, the item's view, and the palette: badges, verbs, commands | not drawn | not drawn | `item.head`, the item's view: badges, verbs, commands | not drawn |
 | `collection` | `floor.trays`, a floor's row of trays in the sidebar, one view for each of its collections: the id names where it sits, its subject is the collection: views | not drawn | not drawn | not drawn | not drawn |
 | `shelf` | not drawn | not drawn | not drawn | not drawn | not drawn |

@@ -3,18 +3,19 @@ import * as THREE from 'three'
 import type { Deleted, Draft } from '../../../drafts/client/drafts.ts'
 import type { Action, Added, Call } from '/lib/extension.js'
 import { byKind, keepsThreads, reviewAction, type Act, type ActOf, type ByKind, type Verb } from './acts.ts'
-import { briefKey, briefNewHtml, expandedSaid, measureFolds, tickSince, followExecutors, FOLLOWING, followHandlers, openFolds, openTools, saidKeys, saidText, saidWhat, toolCallHtml, toolCallSettled, watchFollow, withWhole, withWholesRead, type BriefMarkdown, type Follow, type FollowEvent } from '/lib/brief.js'
+import { briefKey, briefNewHtml, expandedSaid, measureFolds, measureNewFolds, settleEntries, tickSince, followExecutors, FOLLOWING, followHandlers, openFolds, openTools, saidKeys, saidText, saidWhat, toolCallHtml, toolCallSettled, watchFollow, withWhole, withWholesRead, type BriefMarkdown, type Follow, type FollowEvent } from '/lib/brief.js'
 import { type StatsRange, STATS_ALL, statsHtml } from '/lib/stats.js'
 import { fenceText } from '/lib/markdown.js'
 import { frameLook } from '/lib/design.js'
-import { sendHome, copyTelling, deleteAsk, pressingAs, morphPanel, keepingFocus, failedHtml, fileCall, pressing, type Press, itemKind, itemPath, keptOf, readsText, writeSince } from '/lib/view.js'
+import { claimDrawnLinks, chooseSnooze, type SnoozeMenu, sendHome, copyTelling, deleteAsk, pressingAs, morphPanel, keepingFocus, failedHtml, fileCall, pressing, type Press, itemKind, itemPath, keptOf, readsText, writeSince } from '/lib/view.js'
 import { readViewer, seenOf } from '/lib/viewer.js'
 import { runAdded, offeredIds, layoutKey, type Layout } from '/lib/layout.js'
 import { cardSubject, linesSubject, shownSubject, subjectAt, type Lines, type Subject } from '/lib/board.js'
 import type { MenuPick } from '/lib/palette.js'
 import { esc } from '/lib/words.js'
+import { menuHtml } from '/lib/elements.js'
 import { shelfFiles, shelfText, shelfUrl, type Board, type Brief, type Card, type Floor, type ShelfSelf, type Tower } from './api.ts'
-import { pictureOf, rendererUrl, showServerCall, renderersHtml, shelfKind, shelfPage, tidiedLine, heededWaits, current, findCard, gistLine, wordsOf, sendTarget, shownHref, workerIn, callOf, noLongerOffered, offeredCall, landedRow, letGoneLine, resumeStranded, shellWhere, strandedOf, WORKTREE_DONE, discardedLine, keptLine, landingHtml } from './cards.ts'
+import { pictureOf, rendererUrl, showServerCall, renderersHtml, shelfKind, shelfPage, tidiedLine, heededWaits, current, findCard, gistLine, wordsOf, sendTarget, shownHref, workerIn, callOf, noLongerOffered, offeredCall, landedRow, letGoneLine, stoppedTurnLine, resumeStranded, shellWhere, strandedOf, WORKTREE_DONE, discardedLine, keptLine, landingHtml, snoozeCall, snoozeSaid, wakeCall, WAKE, type SnoozeChoice } from './cards.ts'
 import { heldIn, threadSubjectKey, type AppEvent, type GamePanel, type Panel, type TabTo, type Threads } from './app.ts'
 import { loop, timers, type Executors, type Handlers, type Loop, type StateEffect, type TimerEffect } from '/lib/machine.js'
 import { hueOf } from './avatar.ts'
@@ -660,6 +661,11 @@ export function startPanels(started: PanelsDeps) {
     if (await tried(() => tower.run(offeredCall(c, 'let-go', c.callsign)))) toast(letGoneLine(c))
   }
 
+  /** A working worker's turn stopped, said once its log shows the turn ended. */
+  async function stopTurn(c: Card) {
+    if (await tried(() => tower.run(offeredCall(c, 'interrupt', c.callsign)))) toast(stoppedTurnLine(c))
+  }
+
   /** Every stranded worker of a floor resumed, one after another. */
   const resumeAll = async (f: Floor) => toast(await resumeStranded(strandedOf(f), tower.run))
 
@@ -684,6 +690,7 @@ export function startPanels(started: PanelsDeps) {
     if (verb === 'goto') return goDesk(current(c)!.resumedBy!.id)
     if (verb === 'kill') return sendWorkerHome(c, async () => true)
     if (verb === 'let-go') return letWorkerGo(c)
+    if (verb === 'interrupt') return stopTurn(c)
     if (verb === 'review') {
       const review = reviewAction(boardNow()!, c)
       return review ? runAction(c, review) : toast(noLongerOffered(c.callsign, 'review'))
@@ -755,7 +762,6 @@ export function startPanels(started: PanelsDeps) {
     },
   })
 
-  /** What a verb does to each kind of thing; `use` is the thing's own action. `run` takes the building's verbs first. */
   /** To a floor's panel. */
   const toFloor = (id: string): AppEvent => ({ type: 'go', to: { kind: 'floor', id, tray: undefined } })
 
@@ -1000,6 +1006,17 @@ export function startPanels(started: PanelsDeps) {
     true,
   )
 
+  /** Each markdown frame drawn, a showing's, a shelf file's or a kept item's, has the links extensions claim in it named and badged once it loads. */
+  document.addEventListener(
+    'load',
+    (e) => {
+      const frame = e.target
+      const doc = frame instanceof HTMLIFrameElement && frame.classList.contains('doc-frame') && frame.hasAttribute('srcdoc') ? frame.contentDocument : null
+      if (doc) void claimDrawnLinks(tower, doc.body).catch((err: Error) => toast(err.message))
+    },
+    true,
+  )
+
   $('hud').addEventListener('click', (e) => {
     const el = e.target as HTMLElement
     if (el.closest('[data-next]')) nextWaiting()
@@ -1064,11 +1081,19 @@ export function startPanels(started: PanelsDeps) {
 
   const toolRead = (key: string) => toolsRead.get(key)
 
-  /** What the viewer opened in a drawn logbook, and how they read its words. */
-  /** A logbook's lines are counted as drawn: a width change counts them again. */
-  const briefWidths = new ResizeObserver((seen) => seen.forEach((s) => measureFolds(s.target)))
+  /** A logbook's lines are counted as drawn: a width change counts them again, a logbook growing taller none. */
+  const briefWidthsSeen = new WeakMap<Element, number>()
+  const briefWidths = new ResizeObserver((seen) => seen.forEach((s) => {
+    const width = s.contentBoxSize[0]!.inlineSize
+    const was = briefWidthsSeen.get(s.target)
+    if (was !== undefined && was !== width) measureFolds(s.target)
+    briefWidthsSeen.set(s.target, width)
+  }))
+  // Lines counted before the web fonts arrived were counted in the fallback's metrics.
+  void document.fonts.ready.then(() => { for (const el of document.querySelectorAll('#logbook-text')) measureFolds(el) })
   /** The words whose actions a touch opened in a logbook (`data-said-more`). */
   let saidMore: string | undefined
+  /** What the viewer opened in a drawn logbook, and how they read its words. */
   const briefLook = (el: HTMLElement) => ({ open: openFolds(el), expanded: expandedSaid(el), openTools: openTools(el), tools: toolRead, markdown: port.state().viewer.briefMarkdown, more: saidMore })
   /** A set of folds as one string, to tell whether it changed. */
   const foldsKey = (open: ReadonlySet<string>) => [...open].sort().join(' ')
@@ -1084,7 +1109,8 @@ export function startPanels(started: PanelsDeps) {
     const look = briefLook(el)
     foldsDrawn.set(el, foldsKey(look.open))
     morphPanel(el, logbookBriefHtml(board, c, threads, look, 'logbook'))
-    measureFolds(el)
+    measureNewFolds(el)
+    settleEntries(el)
     readerFollow?.follow.dispatch({ type: 'drawn', said: saidKeys(threads ?? []) })
     for (const details of el.querySelectorAll<HTMLDetailsElement>('details[data-tool][open]')) readTool(details.dataset.tool!)
   }
@@ -1153,8 +1179,26 @@ export function startPanels(started: PanelsDeps) {
     const unshown = target.closest<HTMLElement>('[data-unshow]')?.dataset.unshow
     if (unshown) return (started.views.unshown.add(unshown), desk.update(boardNow()!))
     const dismissed = target.closest<HTMLElement>('[data-dismiss]')?.dataset.dismiss
-    if (dismissed) dismissWait(dismissed)
+    if (dismissed) return dismissWait(dismissed)
+    const snoozing = target.closest<HTMLElement>('[data-snooze]')
+    if (snoozing) return void snoozeFrom(snoozing.dataset.snooze!, snoozing)
+    const waking = target.closest<HTMLElement>('[data-wake]')?.dataset.wake
+    if (waking) void call('marks/wake', wakeCall({ id: waking })[1])
   })
+
+  document.body.insertAdjacentHTML('beforeend', menuHtml('snooze-menu'))
+  const snoozeMenu = document.getElementById('snooze-menu') as SnoozeMenu
+
+  /** Opens the menu of how long to snooze the worker `id` under `anchor`, and snoozes or wakes it as chosen, on every device. */
+  const snoozeFrom = async (id: string, anchor: HTMLElement) => {
+    const board = boardNow()
+    const chosen = board && (await chooseSnooze(snoozeMenu, board, id, anchor, started.clock.now()))
+    const card = chosen === undefined ? undefined : findCard(boardNow()!, id)
+    if (!card || chosen === undefined) return
+    if (chosen === WAKE) return void call('marks/wake', wakeCall(card)[1])
+    const [route, body] = snoozeCall(card, chosen as SnoozeChoice, started.clock.now())
+    if (await call(route, body)) toast(`${card.callsign} snoozed ${snoozeSaid(body, started.clock.now())}`, { label: 'Wake', run: () => void call('marks/wake', wakeCall(card)[1]) })
+  }
 
   /** The worker's own controls Tower 3D gave it: "tower" opens the worker in the tower's own view. */
   $('desk-card').addEventListener('act', (e) => {

@@ -33,10 +33,11 @@ import { CLI_REGIONS, landing, landingLine } from './shared/regions.ts'
 import { shelfSource } from './shared/shelf-words.ts'
 import { hireBlocked, modelNote, runtimeRefusal, spawnCall, spawnForm, type SpawnForm } from './shared/spawn-form.ts'
 import { GIST_MARK, gistLine, statusName, UNRESUMABLE_TITLE } from './shared/status-words.ts'
+import { gistRepeatsHead, type Head } from './shared/head.ts'
 import { itemKey } from './shared/subjects.ts'
 import { hirerName } from './shared/worker-details.ts'
 import { stateName, extensionLine, onDiskLine, problemLine } from './shared/extension-words.ts'
-import { RUNTIMES, TOWER_WIDE, towerUrl, type Renderer, type ShelfEntry } from './shared/model.ts'
+import { RUNTIMES, TOWER_WIDE, towerUrl, type Renderer, type Runtime, type ShelfEntry } from './shared/model.ts'
 import { tagOf } from './shared/tags.ts'
 import { titled, titleIn } from './shared/titles.ts'
 import { briefParts, sessionLabel, type BriefPart } from './shared/brief.ts'
@@ -48,6 +49,8 @@ import { isMidTurn } from './bridge/status.ts'
 import { CliError } from './cli-error.ts'
 import { checkFolder, freezeFolder } from './extension-check.ts'
 import { plural, when, ago, sizeOf, base, modelName, sliceWhole } from './shared/format.ts'
+import type { LaunchPart, LaunchText } from './shared/launch.ts'
+import type { MachineRead } from './shared/api.ts'
 import { jobsLeftWords } from './shared/duty.ts'
 import { workerKeyOf, exemptionWords, findCard, hiresOf, sentHome, holdersOf, workerAt } from './shared/crews.ts'
 import type { MessagingReads } from './messaging/reads.ts'
@@ -147,13 +150,16 @@ const cardFacts = (card: Contact, status: string, runtimes: Board['runtimes'], n
 const cardLines = (card: Member, runtimes: Board['runtimes'], me: string | undefined, now: number, depth = 0): string[] => {
   const indent = '    '.repeat(depth)
   const facts = cardFacts(card, statusName(card), runtimes, now)
-  const gist = gistLine(card).replace(/\s+/g, ' ')
+  const gist = gistRepeatsHead(card, card.head) ? '' : gistLine(card).replace(/\s+/g, ' ')
   return [
-    `${indent}  ${depth ? '└ ' : ''}${card.callsign}${card.id === me ? ' (you)' : ''}  ·  ${facts.join('  ·  ')}${depth || hiredOff(card) ? `  ·  ${reportLine(card)}` : ''}`,
+    `${indent}  ${depth ? '└ ' : ''}${card.callsign}${titleAfter(card.head)}${card.id === me ? ' (you)' : ''}  ·  ${facts.join('  ·  ')}${depth || hiredOff(card) ? `  ·  ${reportLine(card)}` : ''}`,
     `${indent}    in ${card.cwd}`,
     ...(gist ? [`${indent}    ${gist}`] : []),
   ]
 }
+
+/** A worker's title after its callsign, whole and quoted; nothing without one. */
+const titleAfter = (head: Head | undefined) => (head ? ` "${head.title}"` : '')
 
 const reportLine = (card: Member) =>
   card.crew ? `in ${card.crew.callsign}'s crew, by ${card.crew.by}` : `hired by ${hirerName(card.hiredBy!, card.project)}`
@@ -198,11 +204,11 @@ const peerLine = (runtime: Board['runtimes'][string], card: WorkerContext['card'
 const whoami = (board: WorkerContext): string[] => {
   const { card, floor } = board
   return [
-    `You are ${card.callsign}, session ${card.id}, a worker on ${floorTitle(floor)}.`,
+    `You are ${card.callsign}${titleAfter(card.head)}, session ${card.id}, a worker on ${floorTitle(floor)}.`,
     peerLine(board.runtime, card),
     ...(card.context === undefined ? [] : [`You've used ${card.context}% of your context window, as last measured, which may trail your latest steps.`]),
     ...(card.hiredBy ? [`${hirerWords(card)} hired you: \`tower agent ${card.hiredBy.callsign}\` says how to reach it.`] : []),
-    ...(card.crew ? [`You are in ${card.crew.callsign}'s crew, by ${card.crew.by}: \`tower agent ${card.crew.callsign}\` says how to reach it.`] : []),
+    ...(card.crew ? [crewLine(card.crew, card.hiredBy)] : []),
     ...(card.exempt ?? []).map((e) => `You are ${exemptionWords(e)}.`),
     ...board.lines,
     ...(card.worktree ? worktreeLines(board.paths, card.worktree) : [`You work in ${card.cwd}.`]),
@@ -214,6 +220,14 @@ const whoami = (board: WorkerContext): string[] => {
     ...guidanceLines(board.guidance),
     `The tower's config is ${board.config}: \`tower config get|add|append|set|remove\` reads and edits it through the tower, and \`tower config check\` checks it.`,
   ]
+}
+
+/** A worker's crew, its lead said as whom it reports to (`withReports`) when that lead isn't its hirer. */
+const crewLine = (crew: NonNullable<Card['crew']>, hiredBy: Card['hiredBy']): string => {
+  const reach = `\`tower agent ${crew.callsign}\` says how to reach it.`
+  return crew.callsign === hiredBy?.callsign
+    ? `You are in ${crew.callsign}'s crew, by ${crew.by}: ${reach}`
+    : `You report to ${crew.callsign}${hiredBy ? ' now' : ''}: you are in its crew, by ${crew.by}. ${reach}`
 }
 
 /** A worker's hirer, with its floor when it hired from another: `PEDRINHO-33 (floor tower)`. */
@@ -489,6 +503,89 @@ const withStdin = async (at: string, word: Word, input: Record<string, unknown>)
   }
   return { ...input, [word.stdin]: text }
 }
+
+/** The floor of the worker running the command. */
+const callerFloor = async (): Promise<string> => {
+  const session = ownSession(me)
+  const summary: Reads['board/summary'] | Failure = await (await towerGet('/board/summary')).json()
+  if (isFailure(summary)) throw new CliError(`The tower can't build the board: ${summary.message}`)
+  const floor = summary.floors.find((f) => f.cards.some((c) => c.id === session))
+  if (!floor) throw new CliError(`The tower has no session "${session}"`, '--floor <project> names the floor')
+  return floor.id
+}
+
+/** `tower launch`'s arguments: `--runtime <runtime>`, `--floor <project>`, `--hire` and `--x <json>`, each at most once. */
+const launchArgs = (args: string[]): { runtime?: Runtime; floor?: string; hire: boolean; x?: string } => {
+  const read: { runtime?: Runtime; floor?: string; hire: boolean; x?: string } = { hire: false }
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]
+    if (arg === '--hire' && !read.hire) read.hire = true
+    else if (arg === '--runtime' && read.runtime === undefined && (RUNTIMES as readonly string[]).includes(args[i + 1]!)) read.runtime = args[++i] as Runtime
+    else if (arg === '--floor' && read.floor === undefined && args[i + 1]) read.floor = args[++i]
+    else if (arg === '--x' && read.x === undefined && args[i + 1]) read.x = args[++i]
+    else throw new CliError(usageLine('launch'))
+  }
+  return read
+}
+
+/** How each runtime's worker is named, and where it reads each place of its launch text. */
+const LAUNCH_WORDS: Record<Runtime, { worker: string; places: Record<LaunchPart['in'], string> }> = {
+  claude: {
+    worker: 'Claude',
+    places: { system: 'the appended system prompt', prompt: 'after the first prompt', skill: 'skill descriptions, listed in every request' },
+  },
+  codex: {
+    worker: 'Codex',
+    places: { system: 'the developer instructions, read in every request', prompt: 'after the first prompt', skill: "skill entries, in the instructions' skills part above" },
+  },
+  opencode: {
+    worker: 'opencode',
+    places: { system: "what the tower plugin adds to every request's system prompt", prompt: 'after the first prompt', skill: 'skill descriptions, listed by opencode in every request' },
+  },
+}
+
+/** What `tower launch` prints: the total of each place, then each part in it, largest first, with who adds it. */
+export const launchLines = (runtime: Runtime, floor: string, hire: boolean, x: string | undefined, { system, parts, dropped }: LaunchText): string[] => {
+  const { worker, places } = LAUNCH_WORDS[runtime]
+  const width = Math.max(...parts.map((p) => p.name.length))
+  const place = (where: LaunchPart['in']) => {
+    const these = parts.filter((p) => p.in === where).sort((a, b) => b.bytes - a.bytes)
+    if (!these.length) return []
+    const total = where === 'system' ? system.bytes : these.reduce((n, p) => n + p.bytes, 0)
+    return [`${places[where]}: ${total} bytes`, ...these.map((p) => `  ${String(p.bytes).padStart(6)}  ${p.name.padEnd(width)}  ${p.by === 'tower' ? 'the tower' : `extension ${p.by}`}`)]
+  }
+  const read = `runtimes/${runtime}/launch`
+  return [
+    `A new ${worker} worker on ${floor}, ${hire ? 'hired' : 'spawned by the user'} in its main checkout with ${x === undefined ? 'no fields' : `the fields ${x}`}, is launched with this text (a worker in a worktree is also told its worktree):`,
+    ...place('system'),
+    ...place('prompt'),
+    ...place('skill'),
+    ...dropped.map((d) => `dropped: extension ${d.by}'s launch contributor ${d.message}`),
+    `Each part's text: GET /${read}?project=${floor}${hire ? '&hire=true' : ''}${x === undefined ? '' : '&x=<the fields>'} (\`tower api ${read}\`).`,
+  ]
+}
+
+/** Bytes as `2.1 GB`, a tenth under ten gigabytes, as `sizeOf` says them under one. */
+const bytesWords = (bytes: number): string => (bytes < 1e9 ? sizeOf(bytes) : `${bytes < 1e10 ? (bytes / 1e9).toFixed(1) : Math.round(bytes / 1e9)} GB`)
+
+const OWNER_WORDS: Record<Exclude<MachineRead['owners'][number]['t'], 'session'>, string> = { jobs: 'jobs', shells: 'shells', tower: 'the tower', rest: 'the rest of the machine' }
+
+const ownerWords = (owner: MachineRead['owners'][number]): string =>
+  owner.t !== 'session' ? OWNER_WORDS[owner.t] : (owner.callsign ?? `session ${owner.session}, which this tower doesn't hold`)
+
+/** What `tower machine` prints: memory, each volume, then each owner heaviest first. */
+const pressureWords = (pressure: MachineRead['pressure']): string =>
+  pressure === null
+    ? 'pressure: none, the machine has room'
+    : `pressure: ${pressure.level}, ${pressure.why === 'disk' ? `${pressure.disk!.freeGb} GB free on the volume of ${pressure.disk!.dir}` : 'memory'}, since ${when(pressure.since)}`
+
+export const machineLines = ({ memory, volumes, owners, processes, pressure }: MachineRead): string[] => [
+  pressureWords(pressure),
+  `memory: ${bytesWords(memory.used)} of ${bytesWords(memory.total)} in use, ${bytesWords(memory.swap)} of swap; the kernel's pressure: ${memory.level}`,
+  ...volumes.map(({ dirs, free, size }) => `disk: ${bytesWords(free)} free of ${bytesWords(size)} on the volume of ${dirs[0]}${dirs.length > 1 ? ` and ${plural(dirs.length - 1, 'dir')}` : ''}`),
+  `${processes} processes by owner, resident memory (a page shared by several counts in each, so the sum is no measure of memory in use) and CPU in cores:`,
+  ...owners.map((o) => `  ${bytesWords(o.rss).padStart(7)}  ${(o.cpu / 100).toFixed(1).padStart(5)}  ${String(o.procs).padStart(4)}  ${ownerWords(o)}`),
+]
 
 /** `input` with the floor of the worker running the command as its `project`, where a project-scoped word takes one and nothing named it. */
 const withCallerFloor = async (word: Word, input: unknown): Promise<unknown> => {
@@ -897,6 +994,12 @@ const showFact =
   }
 
 export const WORKER_RUNS: Record<VerbOf<'worker'>, Run> = {
+  machine: async (args) => {
+    if (args.length) throw new CliError(usageLine('machine'))
+    const read: Reads['machine'] | Failure = await (await towerGet('/machine')).json()
+    if (isFailure(read)) throw new CliError(read.message)
+    console.log(machineLines(read).join('\n'))
+  },
   api: async ([name]) => {
     const schema: ApiSchema = await (await towerGet('/schema')).json()
     if (!name) {
@@ -906,6 +1009,14 @@ export const WORKER_RUNS: Record<VerbOf<'worker'>, Run> = {
     const one = schema.verbs[name] ?? schema.streams[name] ?? schema.reads[name]
     if (!one) throw new CliError(`The API has no verb, read or stream "${name}"`, '`tower api` lists them')
     console.log(JSON.stringify(one, null, 2))
+  },
+  launch: async (args) => {
+    const { runtime = 'claude', floor: named, x, hire } = launchArgs(args)
+    const floor = named ?? (await callerFloor())
+    const query = new URLSearchParams({ project: floor, ...(hire && { hire: 'true' }), ...(x !== undefined && { x }) })
+    const text: Reads[`runtimes/${Runtime}/launch`] | Failure = await (await towerGet(`/runtimes/${runtime}/launch?${query}`)).json()
+    if (isFailure(text)) throw new CliError(text.message)
+    console.log(launchLines(runtime, floor, hire, x, text).join('\n'))
   },
   flows: async (args) => {
     const at = args.indexOf('--floor')

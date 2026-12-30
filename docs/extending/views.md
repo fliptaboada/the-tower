@@ -47,11 +47,13 @@ needs one keeps it in the script or command its settings name.
 (`update` on each board, `close`, and optionally `show`, `visible`, `tab`, `options`, `kept`). A view without `options`
 is mounted afresh when its options change. `ctx` is a `ViewCtx`, `kit` a `Kit`: their JSDoc says what each member is
 for, and [renderers.md](renderers.md#your-own-renderer) lists the kit members a renderer lends. A view uses the
-optional members (`href`, `showing`, `location`, `spawn`, `now`, `displays`, `menuArea`, `menuButton`) as `kit.x?.(…)`, so a
+optional members (`href`, `showing`, `location`, `spawn`, `now`, `displays`, `menuArea`, `menuButton`, `close`) as `kit.x?.(…)`, so a
 renderer without them still hosts it. `menuArea(place, key, html)` makes a row's markup the place its subject's menu
 opens (a right-click, the context-menu key, a long press): the core's tray and collection views draw each kept item's
 row through it (since 2.188). `menuButton(place, key, label)` is the ⋯ that opens the same menu on a press or the
-keyboard: Messages' document dialog draws one in its bar (since 2.190). A view that can be
+keyboard: Messages' document dialog draws one in its bar (since 2.190). `close()` closes the region over the page that
+holds the view, `board.dialog`, for a view that finishes what it was opened for: the titles extension's form closes as
+it saves (since 2.193). Only a view that region holds is lent it. A view that can be
 mounted twice at once (a worker in the main pane and in a grid cell) puts `ctx.scope` first in every id it spells,
 `domId(scope + '/row', key)`.
 
@@ -66,7 +68,7 @@ location leaves or its subject leaves the board. The rules a view keeps:
   pane's top takes `--fit-outer`: the view host gives every view the class `.tower-fit` that declares them (`PANE_FIT`).
   A renderer that mounts views without the view host gives their elements the class itself.
 - It never imports another view, keeps its state in `ctx.state`, wires its own presses and calls verbs only on a press
-  inside it. What it keeps in the viewer's record (a dismissal) goes through `tower.store.set`.
+  inside it. What it keeps in the viewer's record (a ring setting) goes through `tower.store.set`; a dismissal is the user's mark, `marks/dismiss`, which the board's `dismissed` reads back on every device (since 2.194).
 
 A view whose module doesn't load, lacks its export, throws or hasn't mounted in 10 s is one line where it would draw,
 of class `view-failed`, whose look is the renderer's, and the page goes on. What it threw is reported to the page (`reportError`, since 2.88), so the console has its stack:
@@ -230,7 +232,10 @@ on behind it. Declare `"scales": ["dialog", "pane"]`: a renderer that draws no d
 main region, and one with `dialog` alone is offered nowhere there. It opens by display with the view named,
 `kit.display('board', { view: 'guides/center' })`, from a command, the view's chord or "Open <label>"; the main pane and
 the location stay as they are, so a reload closes it, and so do Escape, a press outside and display of anything else.
-A view there reads `ctx.scale === 'dialog'` to leave out a title and close of its own.
+A view there reads `ctx.scale === 'dialog'` to leave out a title and close of its own. A short form declares
+`"size": "fit"` on its view: the region draws it as tall as what it holds, a column wide on the page and Tower 3D and a
+sheet fitted to it on the phone, where it is otherwise the tall dialog (since 2.193). The kit's `close` ends it
+when its work is done. [`extensions/titles`](../../extensions/titles/) is a short one.
 [`extensions/guides`](../../extensions/guides/) is one to copy.
 
 **The sidebar's sections.** `board.sections` is a region of arity `all` at `list` scale: every view on the board it
@@ -345,7 +350,9 @@ The viewer subjects, each made by its function in `/lib/board.js`:
   in and what is picked (a `Picked`: `quote`, and `from`/`to` where the view knows them), or none for a range across
   two. Markdown drawn by `markdownLined` or `markdownMentionsLined` (`/lib/markdown.js`) carries source-line marks,
   which `sourceLinesIn(el, range)` reads back as `from`/`to`; call the result's `visible`, `update` and `close` from the view's own. Messages does so for each message, a
-  passage of `message:<n>`, and Note on one replies in its thread.
+  passage of `message:<n>`, and Note on one replies in its thread. Since 2.196 the Brief does so for each prompt and
+  answer, a passage of `said:<key>` carrying the worker's `card`, and Note on one quotes it into the worker's chat box
+  (the `chat:quote` event, [chat](../../extensions/chat/README.md#taking-a-quote)).
 
 **Documents.** Since 2.162 the page offers `document.head` before Copy in the Markdown toolbar, and since
 2.190 in a row above an html page with a source, hidden while nothing is drawn in it. Row views on the
@@ -548,12 +555,17 @@ extensions` (header of `scripts/sandbox.ts`).
 "role": { "schema": {"type": "string"}, "words": {"label": "Role"}, "options": { "from": "floor.x.roles.options" } }
 }`): each value is logged in the new session's log as `tower.x.<cap>.<field>` before its PTY starts, so a card fold
 reads it from `own.facts`. Every renderer's spawn form draws a field unless its `form` is `false`, its choices read from
-the path `options.from` names in the extension's own floor part, which its floor fold's `x` declares as an array. A
+the path `options.from` names in the extension's own floor part, which its floor fold's `x` declares as an array. The
+form draws each field as a chip beside the others: `words.icon` (since 2.193), a core icon's name or an SVG of
+the client folder as a command's, is drawn on the chip, alone while the field is empty, its label and hint the tip. A
 capability nobody provides, off on the floor, or a field it doesn't declare is `invalid`. A worker sets one with `tower
 hire … x.<cap>.<field> <value>`; a command line's value is a string, so a field set there takes a string schema.
 
 `spawn.launch: true` means `start` returns `launch(request, ctx)`, called for every spawn, resume and fork on a floor
-where the extension is on, in dependency order. `LaunchRequest` and `LaunchParts` in `/lib/extension.js` say what it
+where the extension is on, in dependency order, and for `runtimes/claude/launch` (since 2.196),
+`runtimes/codex/launch` and `runtimes/opencode/launch` (since 2.198), which show the text a new worker of
+that runtime would be launched with by asking it as for a spawn in the main checkout, the user's or a hire,
+with the fields the read gives, and starts and logs nothing (`tower launch` prints it, each part with its size). `LaunchRequest` and `LaunchParts` in `/lib/extension.js` say what it
 is asked and what it may return; its `ctx` reads only the floor's `settings`, `read`, and its collections' `list` and
 `read`. A contributed `fields` value is logged as a spawn's field
 is, so its folds, its gate answer and every later launch of the lineage read it as a fact; a field the spawn set keeps

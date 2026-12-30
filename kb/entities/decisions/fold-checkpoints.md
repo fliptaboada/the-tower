@@ -9,11 +9,13 @@
   "date": "2026-10-07",
   "refs": [
     "hub/src/checkpoints.ts#foldLog",
+    "hub/src/checkpoints.ts#foldLogAsync",
     "hub/src/checkpoints.ts#FOLD",
     "hub/src/checkpoints.ts#sourceHash",
     "hub/src/checkpoints.ts#writeCheckpoint",
     "hub/src/tail.ts#readHeader",
     "hub/src/tail.ts#readEvents",
+    "hub/src/tail.ts#readEventsAsync",
     "hub/src/tail.ts#factEvents",
     "hub/src/system.ts#watchSystem",
     "hub/src/cli.ts",
@@ -49,7 +51,8 @@ to the new offset when it read anything. A checkpoint is `{fold, header, offset,
   code runs and is not followed, so a type reaching the board and `API_VERSION` doesn't retire every checkpoint at
   nearly every landing. An import mixing types and values (`import { type A, b }`) is followed.
 - **Resuming on a line boundary**: the fold continues with [`readEvents`](ref:hub/src/tail.ts#readEvents) from the
-  offset, its filter ([`factEvents`](ref:hub/src/tail.ts#factEvents)) seeded with the checkpoint's state and
+  offset, reading the log a chunk at a time (an archive inflated whole; [`foldLogAsync`](ref:hub/src/checkpoints.ts#foldLogAsync)
+  inflates it a chunk at a time too, for the start's threads), its filter ([`factEvents`](ref:hub/src/tail.ts#factEvents)) seeded with the checkpoint's state and
   `escape`, the unfinished [[codex]] state escape from the last output line or the empty string. The live tail
   takes both from the fold too. Losing the opening across either boundary can hide a failed turn or a dialog change.
 - **Format**: `node:v8` serialization, which round-trips the facts exactly (a key holding `undefined`, `NaN`), written
@@ -59,8 +62,11 @@ to the new offset when it read anything. A checkpoint is `{fold, header, offset,
   only a `tower.letGo` ([[let-go]]).
 - **Failures**: a write the file system refuses (`ENOSPC`, `EDQUOT`, `EACCES`, `EPERM`, `EROFS`) is said once per
   reader thread and the fold goes on without it; any other error is thrown.
-- **Archived logs**: [`archiveLog`](ref:hub/src/archive.ts#archiveLog) folds a log to its end before gzipping it, and
-  that checkpoint holds without inflating the archive ([[log-retention]]).
+- **Archived logs**: [`archiveLog`](ref:hub/src/archive.ts#archiveLog) folds a log to its end before archiving it.
+  Split in two, the archive is its facts part, shorter than the log: the whole log's checkpoint lies past its end and
+  no longer holds, so `archiveLog` writes the facts part's own once the plain log is gone, and that checkpoint holds
+  without inflating the archive ([[log-retention]]). Written only after, a facts part's checkpoint never meets the
+  whole log, where its offset would fall mid-line.
 - **Readers**: [`watchSystem`](ref:hub/src/system.ts#watchSystem), `tower ls` and `tower kill`
   ([`readSessions`](ref:hub/src/cli.ts#readSessions)), bare `tower down` checking for a session mid-turn
   ([`refuseCuttingOff`](ref:hub/src/cli.ts#refuseCuttingOff)), and `archiveLog`. Screens and single-log reads (`tower resume`, a brief)

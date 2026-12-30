@@ -114,22 +114,37 @@ const FILE_SERVED = z.strictObject({ file: z.string().refine((file) => path.isAb
 /** What a read that serves bytes answers: `ReadBytes`, a media type and the bytes it made. */
 const BYTES_SERVED = z.strictObject({ t: z.literal('bytes'), type: z.string().regex(/^[\w.+-]+\/[\w.+-]+$/, 'a media type, such as application/zip'), bytes: z.instanceof(Uint8Array) })
 
-/** A fold a manifest declares: the zod of the `x` it makes, what it adds, and the fold itself when the manifest projects it. */
+/**
+ * A fold a manifest declares: the zod of the `x` it makes (a projection's, the facts it projects), what it adds, and the
+ * fold itself when the manifest projects it.
+ */
 export type CompiledFold = { x?: z.ZodType; adds: Add[]; projected?: Fold }
 
 /**
  * A card's fold that the manifest projects: each kind the newest value of its fact over the card's lineage, none when
- * that is blank (empty or only whitespace), null or never written.
+ * that is blank (empty or only whitespace), null or never written; its x those values by their facts' names that `x`
+ * (`projectedX`) takes, none when none is. A value logged under an older, wider schema still shows, and stays out of x.
  */
 const projectedFold =
-  (project: Projected): Fold =>
-  (_card, { own }) =>
-    Object.fromEntries(
-      Object.entries(project).flatMap(([kind, { from }]) => {
-        const value = own.facts?.findLast((f) => f.name === from.slice('fact:'.length))?.value
-        return value === undefined || value === null || (typeof value === 'string' && !value.trim()) ? [] : [[kind, [value]]]
-      }),
-    )
+  (project: Projected, x: z.ZodType | undefined): Fold =>
+  (_card, { own }) => {
+    const shown = Object.entries(project).flatMap(([kind, spec]) => {
+      const name = spec!.from.slice('fact:'.length)
+      const fact = own.facts?.findLast((f) => f.name === name)
+      const value = fact?.value
+      return value === undefined || value === null || (typeof value === 'string' && !value.trim()) ? [] : [{ kind, name, value, by: fact!.by }]
+    })
+    if (!shown.length) return {}
+    const published = shown.filter(({ name, value }) => x?.safeParse({ [name]: value }).success)
+    const contributed = shown.map(({ kind, value, by }) => [kind, kind === 'title' ? { text: value, ...(by !== undefined && { by }) } : [value]])
+    return { ...Object.fromEntries(contributed), ...(published.length && { x: Object.fromEntries(published.map(({ name, value }) => [name, value])) }) }
+  }
+
+/** The x a projection publishes: each fact it projects, optional, by its fact's schema. */
+const projectedX = (manifest: Manifest, project: Projected): z.ZodType | string => {
+  const facts = [...new Set(Object.values(project).map((spec) => spec!.from.slice('fact:'.length)))]
+  return zodOf({ type: 'object', additionalProperties: false, properties: Object.fromEntries(facts.map((name) => [name, manifest.facts![name]!.schema])) })
+}
 
 type Projected = NonNullable<NonNullable<Manifest['folds']>[string]['project']>
 /** A hook of a manifest, its payload and answer schemas as zod. */
@@ -192,8 +207,8 @@ export type Outcome = { at: number; error?: { code: 'failed' | 'mismatch'; messa
  * What the board and `GET /extensions` show of every extension, the stores of those the tower accepted, and of those
  * that started: the chain around each verb or hook they wrap, its capabilities outermost first, and each hook's
  * answerers in fold order.
+ * `launchers`: the capabilities whose launch contributors run, in resolved order.
  */
-/** `launchers`: the capabilities whose launch contributors run, in resolved order. */
 export type Registry = { extensions: ExtensionView[]; stores: ExtensionStores[]; chains: Record<string, string[]>; answers: Record<string, string[]>; launchers: string[] }
 
 export const NO_EXTENSIONS: Registry = { extensions: [], stores: [], chains: {}, answers: {}, launchers: [] }
@@ -303,6 +318,7 @@ const CORE_READS: string[] = Object.keys({
   'board/workers/<id>': true,
   'board/summary': true,
   perf: true,
+  machine: true,
   jobs: true,
   'changes/<id>': true,
   stats: true,
@@ -322,6 +338,9 @@ const CORE_READS: string[] = Object.keys({
   'titles/shown/<id>': true,
   extensions: true,
   'extensions/preview': true,
+  'runtimes/claude/launch': true,
+  'runtimes/codex/launch': true,
+  'runtimes/opencode/launch': true,
   'messaging/pending': true,
   'messaging/activity': true,
   'messaging/reach': true,
@@ -329,6 +348,7 @@ const CORE_READS: string[] = Object.keys({
   'document/<project>/<repo>/<path>': true,
   'messaging/participants': true,
   'messaging/documents': true,
+  'messaging/subjects': true,
   'messaging/locations': true,
   'messaging/threads': true,
   'messaging/thread/<m>': true,
@@ -561,6 +581,8 @@ export const compileFolds = (manifest: Manifest, provides: string): { folds: Map
     const adds = spec.adds ?? []
     if (adds.includes('tidy') && kind !== 'floor') problems.push(error('invalid', 'tidy entries are a floor\'s', `${at}.adds`))
     if (adds.includes('lines') && kind !== 'card') problems.push(error('invalid', 'lines are a card\'s: tower whoami prints them', `${at}.adds`))
+    if (adds.includes('title') && kind !== 'card') problems.push(error('invalid', "a title is a card's: what its worker is for", `${at}.adds`))
+    if (adds.includes('hue') && kind !== 'card') problems.push(error('invalid', "a hue is a card's: its worker's identity colour", `${at}.adds`))
     if (adds.includes('marks') && kind !== 'card') problems.push(error('invalid', "marks are a card's: they sit on the lines its worker changed", `${at}.adds`))
     if (adds.includes('slots') && kind !== 'floor' && kind !== 'board') problems.push(error('invalid', "slots are a floor's or the board's: the slot loop fires them through slots['*']", `${at}.adds`))
     if (spec.x && !holdsX(kind, manifest.collections)) {
@@ -569,8 +591,12 @@ export const compileFolds = (manifest: Manifest, provides: string): { folds: Map
       )
     }
     if (spec.project) {
-      problems.push(...projectionProblems(manifest, kind, spec))
-      folds.set(kind, { adds: Object.keys(spec.project) as Add[], projected: projectedFold(spec.project) })
+      const wrong = projectionProblems(manifest, kind, spec)
+      problems.push(...wrong)
+      const x = wrong.length ? undefined : projectedX(manifest, spec.project)
+      if (typeof x === 'string') problems.push(error('invalid', `no JSON Schema the tower reads: ${x}`, `${at}.project`))
+      const zod = x && typeof x !== 'string' ? x : undefined
+      folds.set(kind, { ...(zod && { x: zod }), adds: Object.keys(spec.project) as Add[], projected: projectedFold(spec.project, zod) })
       continue
     }
     const x = spec.x && zodOf(spec.x)
@@ -578,7 +604,7 @@ export const compileFolds = (manifest: Manifest, provides: string): { folds: Map
     else folds.set(kind, { ...(x && { x }), adds })
   }
   for (const [kind, subject] of Object.entries(manifest.subjects ?? {})) {
-    if (!listsKeyed(manifest.folds?.[subject.in]?.x, subject.list)) {
+    if (subject.list !== undefined && !listsKeyed(manifest.folds?.[subject.in]?.x, subject.list)) {
       problems.push(error('invalid', `folds.${subject.in}.x holds no array ${subject.list} whose entries require key: where ${provides}.${kind}'s subjects sit`, `subjects.${kind}.list`))
     }
   }
@@ -610,22 +636,27 @@ const unguidedWords = (manifest: Manifest, guided: Guided | undefined): LoadProb
   return typed && !guided ? [warn('cli', 'it declares words and no guidance, so no worker learns they exist: add guidance, its brief saying when to use them', 'guidance')] : []
 }
 
-/** The commands and views whose icon names an SVG its client folder doesn't hold. */
+/** The commands, views and verbs whose icon names an SVG its client folder doesn't hold. */
 const iconProblems = (manifest: Manifest, client: ClientRead | undefined): LoadProblem[] =>
-  [...Object.entries(manifest.commands ?? {}).map(([name, c]) => [`commands.${name}`, c.words.icon] as const), ...Object.entries(manifest.views ?? {}).map(([name, v]) => [`views.${name}`, v.words.icon] as const)].flatMap(([at, icon]) => {
+  [
+    ...Object.entries(manifest.commands ?? {}).map(([name, c]) => [`commands.${name}`, c.words.icon] as const),
+    ...Object.entries(manifest.views ?? {}).map(([name, v]) => [`views.${name}`, v.words.icon] as const),
+    ...Object.entries(manifest.verbs ?? {}).map(([name, v]) => [`verbs.${name}`, v.words?.icon] as const),
+  ].flatMap(([at, icon]) => {
     if (!icon || !SVG_PATH.test(icon) || client?.svgs.includes(icon)) return []
     return [error('invalid', `${icon} is no SVG of its client folder: add the file, or name one of the core's icons`, `${at}.words.icon`)]
   })
 
 /**
  * Why a projected fold can't be read: it is a card's, alone on its kind (no x, no adds), and each kind it projects
- * names one of the manifest's facts, a string for `lines`.
+ * names one of the manifest's facts, a string for `lines` and `title`.
  */
 const projectionProblems = (manifest: Manifest, kind: string, spec: NonNullable<Manifest['folds']>[string]): LoadProblem[] => {
   const at = `folds.${kind}.project`
   if (kind !== 'card') return [error('invalid', "a projection reads facts over a card's lineage: only folds.card projects", at)]
-  if (spec.x || spec.adds) return [error('invalid', 'a projected kind holds no x or adds: its fold is the projection, and start returns none for it', at)]
-  return Object.entries(spec.project!).flatMap(([add, { from }]) => {
+  if (spec.x || spec.adds) return [error('invalid', 'a projected kind declares no x or adds: its fold is the projection, its x the facts it projects, and start returns none for it', at)]
+  return Object.entries(spec.project!).flatMap(([add, projection]) => {
+    const { from } = projection!
     const name = from.slice('fact:'.length)
     const fact = manifest.facts?.[name]
     if (!fact) return [error('invalid', `${from} names no fact of its manifest: declare facts.${name}`, `${at}.${add}.from`)]

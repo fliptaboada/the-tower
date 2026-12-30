@@ -7,7 +7,10 @@
 import { z } from 'zod'
 import type { LaunchParts } from '../shared/extensions.ts'
 import { withoutParentSession } from '../shared/env.ts'
-import { flagName, type Contributed, type Launch, type ResumeLaunch, type SpawnLaunch } from '../shared/launch.ts'
+import { codexBrief, codexInstructions, codexSkillEntry, codexSkillsBlock } from '../shared/launch-codex.ts'
+import { opencodeBrief, opencodeInstructions } from '../shared/launch-opencode.ts'
+import { claudeBrief, claudeInstructions, flagName, utf8Bytes, worktreeLine, type Contributed, type Launch, type LaunchPart, type LaunchText, type ResumeLaunch, type SpawnLaunch, type WorktreeBrief } from '../shared/launch.ts'
+import { skillId, type Skill } from '../shared/skills.ts'
 import { CORE_FLAGS } from '../shared/launches.ts'
 import { RUNTIMES, type ModEvent, type Runtime } from '../shared/model.ts'
 import { ASKED, EXEMPT, PROMPTED_BY, REPORTS_TO, RESTRICTED, STARTED_FROM, type Session, type StartedFrom } from './facts.ts'
@@ -128,6 +131,9 @@ const twice = (seen: Map<string, string>, cap: string, names: string[]): [string
   return undefined
 }
 
+/** A contributor's system prompt as the runtime places it: its parts as one text, none when it gives none. */
+const systemPromptOf = (parts: LaunchParts): string | undefined => (parts.systemPrompt?.length ? parts.systemPrompt.join('\n\n') : undefined)
+
 /** Contributions merged in fold order for a launch of `kind` on `runtime`, or the first conflict among them. */
 export const mergeParts = (kind: SpawnLaunch['kind'] | ResumeLaunch['kind'], runtime: Runtime, contributions: Contribution[], taken: TakenParts): Merged | Conflict => {
   const merged: Merged = { t: 'merged', contributed: { systemPrompt: [], prompt: [], env: {}, args: [] }, defaults: {}, exempt: [], fields: new Map(), restricted: [] }
@@ -152,7 +158,8 @@ export const mergeParts = (kind: SpawnLaunch['kind'] | ResumeLaunch['kind'], run
     const edge = twice(reports, cap, parts.reportsTo === undefined ? [] : ['reportsTo'])
     if (edge) return { t: 'conflict', message: `${edge[0]} and ${cap} both give reportsTo`, caps: [edge[0], cap] }
     const { contributed } = merged
-    if (parts.systemPrompt?.length) contributed.systemPrompt.push(parts.systemPrompt.join('\n\n'))
+    const systemPrompt = systemPromptOf(parts)
+    if (systemPrompt !== undefined) contributed.systemPrompt.push(systemPrompt)
     contributed.prompt.push(...(parts.prompt ?? []))
     contributed.args.push(...args)
     Object.assign(contributed.env, env)
@@ -202,9 +209,9 @@ export const askedFact = ({ model, effort }: Launch): ModEvent => towerFact(ASKE
 /** The fact of a spawn whose prompt came from a subject. */
 export const startedFromFacts = (from: StartedFrom | undefined): ModEvent[] => (from ? [towerFact(STARTED_FROM, from)] : [])
 
-/** A spawn's field values, by capability, as the facts the host logs: `tower.x.<cap>.<field>`. */
-export const fieldFacts = (x: Record<string, Record<string, unknown>>): ModEvent[] =>
-  Object.entries(x).flatMap(([cap, fields]) => Object.entries(fields).map(([name, value]) => towerFact(extensionFactName(cap, name), { value })))
+/** A spawn's field values, by capability, as the facts the host logs: `tower.x.<cap>.<field>`, each with who gave it when known. */
+export const fieldFacts = (x: Record<string, Record<string, unknown>>, by: string | undefined): ModEvent[] =>
+  Object.entries(x).flatMap(([cap, fields]) => Object.entries(fields).map(([name, value]) => towerFact(extensionFactName(cap, name), { value, ...(by !== undefined && { by }) })))
 
 /**
  * What a fork carries of the lineage it forks (oldest first): a copy of every extension's session fact, each session's
@@ -212,5 +219,79 @@ export const fieldFacts = (x: Record<string, Record<string, unknown>>): ModEvent
  */
 export const forkFacts = (lineage: Session[]): ModEvent[] =>
   [...new Map(lineage.map((s) => [s.header.id, s])).values()].flatMap((s) =>
-    s.facts.extensionFacts.map(([, cap, name, value]) => towerFact(extensionFactName(cap, name), { value })),
+    s.facts.extensionFacts.map(([, cap, name, value, by]) => towerFact(extensionFactName(cap, name), { value, ...(by !== undefined && { by }) })),
   )
+
+const part = (where: LaunchPart['in'], by: string, name: string, text: string): LaunchPart => ({ in: where, by, name, bytes: utf8Bytes(text), text })
+
+/** The tower's brief and worktree line as parts of the system prompt. */
+const coreParts = (brief: string, worktree: WorktreeBrief | undefined): LaunchPart[] => [
+  part('system', 'tower', 'brief', brief),
+  ...(worktree ? [part('system', 'tower', 'worktree', worktreeLine(worktree))] : []),
+]
+
+/** What each contributor adds to the system prompt, as a part named by its capability. */
+const addedParts = (contributions: Contribution[]): LaunchPart[] =>
+  contributions.flatMap(({ cap, parts }) => {
+    const text = systemPromptOf(parts)
+    return text === undefined ? [] : [part('system', cap, cap, text)]
+  })
+
+/** What each contributor adds after the first prompt. */
+const promptParts = (contributions: Contribution[]): LaunchPart[] =>
+  contributions.flatMap(({ cap, parts }) => (parts.prompt?.length ? [part('prompt', cap, cap, parts.prompt.join('\n\n'))] : []))
+
+/** Each skill's description, as a runtime that lists skills itself gives it to the model. */
+const descriptionParts = (skills: Skill[]): LaunchPart[] => skills.map((s) => part('skill', s.cap, skillId(s), s.description))
+
+const launchTextOf = (system: string, parts: LaunchPart[], dropped: LaunchText['dropped']): LaunchText => ({ system: { bytes: utf8Bytes(system), text: system }, parts, dropped })
+
+/**
+ * The text a Claude worker is launched with, by part (`LaunchText`): what `claudeSpawn` composes from the same brief,
+ * worktree line and `contributions` of a spawn, merged without conflict, and the `skills` it is given, whose
+ * descriptions Claude lists itself.
+ */
+export const claudeLaunchText = (user: string | undefined, worktree: WorktreeBrief | undefined, contributions: Contribution[], skills: Skill[], dropped: LaunchText['dropped']): LaunchText => {
+  const added = addedParts(contributions)
+  return launchTextOf(
+    claudeInstructions(user, worktree, added.map((p) => p.text)),
+    [...coreParts(claudeBrief(user), worktree), ...added, ...promptParts(contributions), ...descriptionParts(skills)],
+    dropped,
+  )
+}
+
+/**
+ * The text an opencode worker is launched with, by part (`LaunchText`): `system` is what `opencodeSpawn` gives the tower
+ * plugin to add to every request's system prompt, and opencode lists each skill's description itself.
+ */
+export const opencodeLaunchText = (user: string | undefined, worktree: WorktreeBrief | undefined, contributions: Contribution[], skills: Skill[], dropped: LaunchText['dropped']): LaunchText => {
+  const added = addedParts(contributions)
+  return launchTextOf(
+    opencodeInstructions(user, worktree, added.map((p) => p.text)),
+    [...coreParts(opencodeBrief(user), worktree), ...added, ...promptParts(contributions), ...descriptionParts(skills)],
+    dropped,
+  )
+}
+
+/**
+ * The text a Codex worker is launched with, by part (`LaunchText`): `system` is the developer instructions `codexSpawn`
+ * composes, which end with the tower's list of the skills (the `skills` part). Codex lists none of them itself, so each
+ * `skill` part is a skill's entry in that list, its file included, and counts in `system` too.
+ */
+export const codexLaunchText = (user: string | undefined, worktree: WorktreeBrief | undefined, contributions: Contribution[], skills: Skill[], dropped: LaunchText['dropped']): LaunchText => {
+  const added = addedParts(contributions)
+  return launchTextOf(
+    codexInstructions(user, worktree, added.map((p) => p.text), skills),
+    [
+      ...coreParts(codexBrief(user), worktree),
+      ...added,
+      part('system', 'tower', 'skills', codexSkillsBlock(skills)),
+      ...promptParts(contributions),
+      ...skills.map((s) => part('skill', s.cap, skillId(s), codexSkillEntry(s))),
+    ],
+    dropped,
+  )
+}
+
+/** Each runtime's composer of the text its new worker is launched with. */
+export const LAUNCH_TEXTS: Record<Runtime, typeof claudeLaunchText> = { claude: claudeLaunchText, codex: codexLaunchText, opencode: opencodeLaunchText }

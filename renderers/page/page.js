@@ -3,7 +3,7 @@ import { attending, attendNext, watchedIn } from '/lib/attend.js'
 import { boardSubject, callOf, can, cardSubject, limitsSubject, rendererSubject, noLongerOffered, offeredCall, parentOf, projectOfKey, shownSubject, subjectAt } from '/lib/board.js'
 import { briefCss } from '/lib/brief.js'
 import { CAPABILITIES } from '/lib/capabilities.js'
-import { addedTidyOf, ATTENTION_MEANS, ATTENTION_NAME, attentionOrder, boardErrorHtml, untestedHtml, discardAsk, discardedLine, DISMISS_TITLE, heededAsks, heededWaits, HOST_ATTENTION, HOST_MEANS, HOST_NAME, hostState, isAsk, keptLine, killShellAsk, letGoAsk, letGoneLine, loudest, neighboursIn, nextAttended, offDutyVerb, ON_DUTY_MEANS, reapAsk, rendererUrl, resumeAllAsk, resumeStranded, shownKey, SOUNDS, strandedOf, tidiedLine, tidyAllAsk, verbLabel, WAITING_MEANS, WAITING_NAME, WORKTREE_ASK, WORKTREE_DONE, WORKTREE_VERB_NAME } from '/lib/cards.js'
+import { addedTidyOf, ATTENTION_MEANS, ATTENTION_NAME, attentionOrder, boardErrorHtml, pluginUnloadedHtml, untestedHtml, discardAsk, discardedLine, DISMISS_TITLE, heededAsks, heededWaits, HOST_ATTENTION, HOST_MEANS, HOST_NAME, hostState, isAsk, keptLine, killShellAsk, letGoAsk, letGoneLine, loudest, needsCount, stoppedTurnLine, neighboursIn, nextAttended, offDutyVerb, ON_DUTY_MEANS, reapAsk, rendererUrl, resumeAllAsk, resumeStranded, shownKey, snoozeCall, snoozeHeadHtml, snoozeSaid, SOUNDS, strandedOf, tidiedLine, tidyAllAsk, verbLabel, WAKE, wakeCall, WAITING_MEANS, WAITING_NAME, waitsOnYouOf, washing, WORKTREE_ASK, WORKTREE_DONE, WORKTREE_VERB_NAME } from '/lib/cards.js'
 import { ask, asking, closePopoversOnFramePress, toastsCss, watchTips } from '/lib/chrome.js'
 import { addedCommandOf, commandOf, COMMANDS, DEFAULT_KEYS, frameCommandOf, isAddedId, MOVE_COMMAND, PANES, panesOf, typedInto } from '/lib/keys.js'
 import { busOf, railCurrent, railEntries, declaredLayout, displayed, offeredIn, isOnScreen, fill, layoutKey, layoutOf, offeredIds, openable, rankedLines, regionsOf, replacingView, runAdded as runExtension, runCommandWith, usableConfigLayout, viewOn, viewsOf, withFolded, withOnScreen } from '/lib/layout.js'
@@ -20,11 +20,11 @@ import '/lib-ui/choice.js'
 import '/lib-ui/rail.js'
 import { followViewport } from '/lib-ui/viewport.js'
 import { loadTerminalFont } from '/lib/terminal.js'
-import { sendHome as sendWorkerHome, contributionRegions, contributionsCss, tabRegionsCss, pinsForLines, FIT_MARGIN, gapBeside, isDrawn, lineWidth, ICON, passageKey, pressOf, componentsLayer, rendererLayer, copyTelling, deleteAsk, fileButtonsHtml, fileCall, itemPath, itemsCss, keptTitles, morphPanel, panelsCss, pressing, pressingAs, traysInOrder, writeSince } from '/lib/view.js'
+import { chooseSnooze, sendHome as sendWorkerHome, contributionRegions, contributionsCss, tabRegionsCss, pinsForLines, FIT_MARGIN, gapBeside, isDrawn, lineWidth, ICON, passageKey, pressOf, componentsLayer, rendererLayer, copyTelling, deleteAsk, fileButtonsHtml, fileCall, itemPath, itemsCss, keptTitles, morphPanel, panelsCss, pressing, pressingAs, traysInOrder, writeSince } from '/lib/view.js'
 import { readViewer, seenMarker, seenOf, VIEWER_KEYS } from '/lib/viewer.js'
 import { esc, plural } from '/lib/words.js'
 import { domId } from '/lib/morph.js'
-import { SUBJECT_MENU, subjectAreaHtml, subjectButtonHtml, subjectMenuHtml } from '/lib/elements.js'
+import { menuHtml, SUBJECT_MENU, subjectAreaHtml, subjectButtonHtml, subjectMenuHtml } from '/lib/elements.js'
 import { subjectMenus, menuPins } from '/lib/palette.js'
 import { HOME, SKYLINE, cardIdOf, floorOfView, hashOf, isHome, located, mainClass, mainViewOf, sameRoom, viewOf } from './view.js'
 import { regions } from './regions.js'
@@ -125,11 +125,14 @@ function render() {
   const duty = all.filter(onDuty)
   /** @param {Attention} a */
   const count = (a) => duty.filter((c) => c.attention === a).length
-  const waiting = heededWaits(board(), heed()).length
-  const offered = heededAsks(board(), heed()).length
-  document.title = waiting + offered ? `(${waiting + offered}) The Tower` : 'The Tower'
+  const onYou = waitsOnYouOf(board())
+  const needs = needsCount(onYou)
+  const offered = onYou.asks.length
+  const waiting = needs - offered
+  document.title = needs ? `(${needs}) The Tower` : 'The Tower'
+  const holding = [...onYou.waits, ...onYou.stranded].map((w) => /** @type {Card} */ (findCard(w.id)))
   morphPanel($('tally'), [
-    tallyChipHtml(`waits ${loudest(waitsOnYou()) ?? 'quiet'} some`, 'waits', waiting, WAITING_NAME, `${waiting} ${WAITING_NAME}: ${WAITING_MEANS}`),
+    tallyChipHtml(`waits ${loudest(holding) ?? (onYou.mail.length ? 'needs' : 'quiet')} some`, 'waits', waiting, WAITING_NAME, `${waiting} ${WAITING_NAME}: ${WAITING_MEANS}`),
     tallyChipHtml('offered some', 'offered', offered, 'Requests', withKeys('Requests to review. Visit workers waiting on you first, with questions at the front, then requests.', 'next-waiting')),
     .../** @type {Attention[]} */ (['needs', 'ready', 'working', 'quiet', 'broken'])
       .map((a) => tallyChipHtml(a, a, count(a), ATTENTION_NAME[a], `${count(a)} ${ATTENTION_NAME[a]}: ${ATTENTION_MEANS[a]}\n\n${ON_DUTY_MEANS}`)),
@@ -138,12 +141,13 @@ function render() {
   morphPanel($('host'), `<span class="host-state ${HOST_ATTENTION[host]}" tabindex="0" data-tip="${esc(HOST_MEANS[host])}"><span class="lamp"></span><span class="host-word">${HOST_NAME[host]}</span></span>`)
   paintStrip()
   paintSections()
-  morphPanel($('notes'), `${untestedHtml(board()) ?? ''}${layoutNoteHtml()}${asksHtml(board(), heededAsks(board(), heed()).filter((a) => !projectOfKey(board(), a.subject)), pageNow())}`)
+  morphPanel($('notes'), `${untestedHtml(board()) ?? ''}${pluginUnloadedHtml(board()) ?? ''}${layoutNoteHtml()}${asksHtml(board(), heededAsks(board(), heed()).filter((a) => !projectOfKey(board(), a.subject)), pageNow())}`)
   paintKeys()
   morphPanel($('board-sign'), boardSignHtml())
   paintLimits()
   limitsFoot.place($('limits'), board().limits.map(limitsSubject))
   const floors = $('floors')
+  floors.classList.toggle('hue-washing', washing(board()))
   // The selected worker's row stays where a move or a click left it while in sight, so a move key's target stays in view.
   const anchor = sightAnchorOf(floors, selected())
   morphPanel(floors, floorsTopDown().map(floorHtml).join(''))
@@ -312,6 +316,8 @@ const page = loop({
     unnotify: ({ key }) => (alerts.get(key)?.close(), alerts.delete(key)),
     sound: ({ sound }) => playSound(SOUNDS[sound]),
     keep: ({ field, value }) => tower.store.set(VIEWER_KEYS[field], value),
+    mark: ({ keys }) => void tower.call('marks/dismiss', { keys }).catch((/** @type {Error & { code?: string }} */ err) => err.code === 'not_found' || toast(err.message)),
+    see: ({ session, turns }) => void tower.call('marks/seen', { session, turns }).catch((/** @type {Error} */ err) => toast(err.message)),
     'attend-to': ({ to }) => (isAsk(to) ? openAsk(to) : attendTo(/** @type {Wait} */ (to).id)),
     toast: ({ message }) => toast(message),
     leave: ({ view: v }) => {
@@ -389,7 +395,7 @@ const WORKER = 'tower/card'
 
 page.dispatch({ type: 'stored', viewer: viewer() })
 
-const { callsign, cards, paint, waitsOnYou, floorsTopDown, unresumableHtml, heldWhy, withKeys, floorOf } = boardKit({ findCard: (id) => findCard(id), board, heed, lostAt })
+const { callsign, cards, paint, floorsTopDown, unresumableHtml, heldWhy, withKeys, floorOf } = boardKit({ findCard: (id) => findCard(id), board, lostAt })
 
 /** The colour of the floor `v` is on, for the element it draws in. @param {MainView} v @returns {string} */
 const floorPaint = (v) => paint(floorOfView(v, projectOfCard))
@@ -551,6 +557,7 @@ function doPick(does, press) {
   if (verb === 'reap') return void reapAll(press, c)
   if (verb === 'let-go') return void letGo(press, c)
   if (verb === 'send-home') return void sendHome(press, c)
+  if (verb === 'interrupt') return void stopTurn(press, c)
 }
 
 /** The views open in the main pane, each on its subject: the main view, and the tab open in it. @returns {Opened[]} */
@@ -608,7 +615,9 @@ const screensOf = (ids) =>
     return label ? [{ region: id, label, on: isOnScreen(layout()[id]) }] : []
   })
 
-document.body.insertAdjacentHTML('beforeend', subjectMenuHtml())
+document.body.insertAdjacentHTML('beforeend', subjectMenuHtml() + menuHtml('snooze-menu'))
+/** The menu a worker's head snoozes it from. */
+const snoozeMenu = /** @type {import('/lib/view.js').SnoozeMenu} */ (document.getElementById('snooze-menu'))
 const subjectMenu = subjectMenus(/** @type {HTMLElement & { items: unknown }} */ (document.getElementById(SUBJECT_MENU)), {
   board, opened: openedViews, origins, display, pick: doPick, beside: menuBeside, pin: pinIn, screen: screenIn, held: (key) => bus.at(key),
   pane: (id, view) => goTo({ view: WORKER, subject: `card:${id}`, pane: { view } }),
@@ -872,10 +881,27 @@ const commandKit = {
   run: async (command, on) => (isAddedId(command) ? runAddedId(command, on ?? focusedSubject()) : command === 'spawn' ? spawnIn(on ?? focusedSubject()) : run(command, { repeat: false })),
 }
 
-/** Dismiss, beside a worker's status while it waits on you and you heed it. @param {string} key */
+/** Snooze, or until when it is snoozed, and dismiss while it waits on you and you heed it, beside a worker's status. @param {string} key */
 function dismissHtml(key) {
-  const wait = key.startsWith('card:') && heededWaits(board(), heed()).find((w) => `card:${w.id}` === key)
-  return wait ? `<button class="dismiss" data-dismiss="${esc(wait.key)}" data-tip="${DISMISS_TITLE}">dismiss</button>` : ''
+  const card = key.startsWith('card:') ? findCard(key.slice('card:'.length)) : undefined
+  if (!card) return ''
+  const wait = heededWaits(board(), heed()).find((w) => w.id === card.id)
+  return `${snoozeHeadHtml(board(), card, Date.now())}${wait ? `<button class="dismiss" data-dismiss="${esc(wait.key)}" data-tip="${DISMISS_TITLE}">dismiss</button>` : ''}`
+}
+
+/** Opens the menu of how long to snooze the worker `id` under `anchor`, and snoozes or wakes it as chosen, on every device. @param {string} id @param {HTMLElement} anchor */
+async function snoozeFrom(id, anchor) {
+  const chosen = await chooseSnooze(snoozeMenu, board(), id, anchor, Date.now())
+  const card = findCard(id)
+  if (chosen === undefined || !card) return
+  if (chosen === WAKE) return wakeWorker(id)
+  const [route, body] = snoozeCall(card, /** @type {import('/lib/cards.js').SnoozeChoice} */ (chosen), Date.now())
+  tower.call(route, body).then(() => toast(`${card.callsign} snoozed ${snoozeSaid(body, Date.now())}`, { label: 'Wake', run: () => wakeWorker(id) }), (/** @type {Error} */ err) => toast(err.message))
+}
+
+/** Wakes the worker `id` on every device. @param {string} id */
+function wakeWorker(id) {
+  tower.call(...wakeCall({ id })).catch((/** @type {Error & { code?: string }} */ err) => err.code === 'not_found' || toast(err.message))
 }
 
 /**
@@ -1416,6 +1442,11 @@ const spawning = wireSpawn(/** @type {HTMLDialogElement} */ ($('spawn')), {
     if (by?.open()) by.resolve(id)
     else (by?.resolve(undefined), goArriving(id))
   },
+  startedBehind: (id) => {
+    const by = answering()
+    page.dispatch({ type: 'started', id })
+    by?.resolve(by.open() ? id : undefined)
+  },
   dismissed: () => answering()?.resolve(undefined),
   toast,
   upload: (name, data) => tower.call('upload', { name, data }).then((r) => r.path),
@@ -1430,8 +1461,10 @@ async function resume(press, call) {
   if (reply?.t === 'spawned') selectArriving(reply.id)
 }
 
-/** Every stranded worker of a floor resumed, one after another, asked first with the list. */
-/** @param {Press} press @param {Floor} f */
+/**
+ * Every stranded worker of a floor resumed, one after another, asked first with the list.
+ * @param {Press} press @param {Floor} f
+ */
 async function resumeAll(press, f) {
   const stranded = strandedOf(f)
   if (!(await ask(resumeAllAsk(f, stranded), 'Resume all'))) return
@@ -1454,6 +1487,11 @@ const openInEditor = (press, f, dir) => told(pressingAs(press, async () => tower
 
 /** @param {Press} press @param {Card} c */
 const sendHome = (press, c) => sendWorkerHome({ board, tower, confirm: ask, toast, arriving: selectArriving }, press, c)
+
+/** Stops a working worker's turn, said once its log shows the turn ended. @param {Press} press @param {Card} c */
+async function stopTurn(press, c) {
+  if (await told(pressingAs(press, async () => tower.run(offeredCall(c, 'interrupt', c.callsign))))) toast(stoppedTurnLine(c))
+}
 
 /** @param {Press} press @param {Card} c */
 async function letGo(press, c) {
@@ -1536,6 +1574,10 @@ document.addEventListener('click', async (e) => {
   }
   const dismissed = target.closest('[data-dismiss]')?.dataset.dismiss
   if (dismissed) return dismissWait(dismissed)
+  const snoozing = target.closest('[data-snooze]')
+  if (snoozing) return void snoozeFrom(/** @type {string} */ (snoozing.dataset.snooze), snoozing)
+  const waking = target.closest('[data-wake]')?.dataset.wake
+  if (waking) return wakeWorker(waking)
   const worker = target.closest('[data-worker]')?.dataset.worker
   if (worker) return select(worker)
   const unshowKey = target.closest('[data-unshow]')?.dataset.unshow

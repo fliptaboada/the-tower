@@ -1,6 +1,6 @@
 ---
 {
-  "reviewed": "2026-12-29",
+  "reviewed": "2026-12-30",
   "type": "library",
   "name": "Live system",
   "summary": "watchSystem: every session log folded and tailed, every stream an extension folds kept current, every collection's items and review threads (the policies extension's runs and approvals among the streams), the host's live set, the terms daemon's shells, the jobs log and the jobs daemon's jobs, leftover processes, the peer names of running Claudes and every project dir's git, read as it changes, with an onChange for renderers.",
@@ -14,6 +14,7 @@
     "hub/src/tail.ts#factEvents",
     "hub/src/bridge/facts.ts#stepAfter",
     "hub/src/checkpoints.ts#foldLog",
+    "hub/src/checkpoints.ts#foldLogAsync",
     "hub/src/machine.ts#hostLive",
     "hub/src/machine.ts#scanProcesses",
     "hub/src/machine.ts#resourcesIn",
@@ -61,11 +62,12 @@
 `src/system.ts`, with its machine edges in `src/machine.ts`.
 
 **Startup.** Only gzip archives are immutable, so [`replayArchives`](ref:hub/src/replay.ts#replayArchives) can read
-them before subscribing. It takes the facts of complete [[fold-checkpoints]] directly. When cold archives of at
-most 64 MiB each total at least 128 MiB expanded, up to three [threads](ref:hub/src/replay-worker.ts) fold them
-through the same reader, write their checkpoints and send their sessions back. The thresholds amortize thread
-startup and keep the biggest whole-file inflates from overlapping. Threads share no queue and exit at the end
-of their batches. The system waits for every exit, then subscribes and scans again, in directory order. That
+them before subscribing. It takes the facts of complete [[fold-checkpoints]] directly. When cold archives total
+at least 128 MiB expanded, up to six [threads](ref:hub/src/replay-worker.ts) fold them, each inflating an archive a
+chunk at a time ([`foldLogAsync`](ref:hub/src/checkpoints.ts#foldLogAsync)), write their checkpoints and send their
+sessions back. The threshold amortizes thread startup. A thread holds a chunk of a log at a time, so threads add
+little to the peak and leave little memory behind once they exit; more of them shorten a cold start. Threads share
+no queue and exit at the end of their batches. The system waits for every exit, then subscribes and scans again, in directory order. That
 scan picks up every plain log, newly arrived file and archive a failed thread left unfinished. Its temporary
 map of sessions by archive path is then cleared. A damaged archive that cannot be read leaves its own session
 broken from the start ([[broken-logs]]).
@@ -119,7 +121,9 @@ the fold can't read keeps the last read, and the tower's log says why ([[jobs]])
 `ps` scan, are read every 5 s, and `repos()` as git changes, only while someone [`observe`s](ref:hub/src/system.ts#watchSystem);
 the first observer after none waits for a fresh read. A board client of the tower observes while it holds the board, a
 worker directory read, reap or Tidy for its request ([`openBoardStream`](ref:hub/src/tower/publisher.ts#openBoardStream),
-[`observedBoard`](ref:hub/src/tower/publisher.ts#observedBoard)). With no observer the tower runs no `ps`, `lsof` or git, and watches no repo.
+[`observedBoard`](ref:hub/src/tower/publisher.ts#observedBoard)). With no observer the tower runs no `ps`, `lsof` or git, and watches no repo. The scan's `ps` also reads each process's memory and CPU, which `GET /machine` reads fresh for its own request and
+credits to their owners; with the same scan `pressure()` reads the kernel's memory level and the volumes' free space
+and keeps the machine's pressure, which needs the one before it ([[worker-resources]]).
 
 `repos()` is every project dir's git ([`watchRepos`](ref:hub/src/repo-watch.ts#watchRepos)), read on a worker thread
 ([`repo-reader.ts`](ref:hub/src/repo-reader.ts)) so its spawns never hold the tower's event loop: worktrees, kept

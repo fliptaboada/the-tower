@@ -27,6 +27,7 @@ import { ownKindOf, type CompiledFold } from './extensions.ts'
 import { withAddedTidy } from './verbs.ts'
 import { frozen } from '../shared/frozen.ts'
 import { thrownWords } from '../shared/thrown.ts'
+import { isHue } from '../shared/design.ts'
 
 /** A build's folds of one extension over this many ms is `slow`. */
 export const SLOW_MS = 50
@@ -52,8 +53,11 @@ export type Folder = {
   own(at: OwnAt): FoldCtx['own']
 }
 
-/** Where an own kind's subjects sit: `in` its owner's part at a card, a floor or the board, `list` the array there. */
-export type SubjectDecl = { in: 'board' | 'floor' | 'card'; list: string }
+/**
+ * Where an own kind's subjects sit: `in` its owner's part at a card, a floor or the board, `list` the array there; a
+ * kind that only claims `links` has no list, and nothing of it is folded.
+ */
+export type SubjectDecl = { in: 'board' | 'floor' | 'card'; list?: string; links?: string[] }
 
 /** A problem a fold found, by the id of the extension it counts against. */
 export type FoldProblem = { id: string; problem: Omit<ExtensionProblem, 'at' | 'count'> }
@@ -68,14 +72,18 @@ const ActionShape = z.union([
   z.strictObject({ verb: z.string(), call: z.unknown(), words: WordsShape.optional() }).refine((a) => 'call' in a, { message: 'a verb action holds its call, the verb\'s input' }),
   z.strictObject({ command: z.string(), args: z.unknown().optional(), words: WordsShape.optional() }),
 ])
+/** A badge an extension contributes, on a subject's part or in what its `views` say of a claimed link. */
+export const BadgeShape = z.strictObject({ label: z.string().min(1), tone: z.enum(BADGE_TONES).optional(), hint: z.string().optional(), href: z.string().optional(), icon: IconShape.optional(), usual: z.boolean().optional() })
 const PartShape = z.strictObject({
   x: z.unknown().optional(),
   actions: z.array(ActionShape).optional(),
-  badges: z.array(z.strictObject({ label: z.string().min(1), tone: z.enum(BADGE_TONES).optional(), hint: z.string().optional(), href: z.string().optional(), icon: IconShape.optional(), usual: z.boolean().optional() })).optional(),
+  badges: z.array(BadgeShape).optional(),
   tidy: z
     .array(z.strictObject({ key: z.string().min(1), label: z.string().min(1), hint: z.string().optional(), does: z.string().min(1).optional(), kind: z.strictObject({ one: z.string().min(1), many: z.string().min(1) }).optional(), checkout: z.string().min(1).optional() }))
     .optional(),
   lines: z.array(z.string()).optional(),
+  title: z.strictObject({ text: z.string().min(1), by: z.string().min(1).optional() }).optional(),
+  hue: z.strictObject({ hue: z.string().refine(isHue, 'one of the named hues or #rrggbb'), look: z.enum(['swatch', 'wash']) }).optional(),
   asks: z
     .array(
       z.strictObject({
@@ -202,6 +210,8 @@ export const foldBoard = ({ board: built, cards: everyCard, card: oneCard, cards
     if (part.lines?.length) into.lines = [...(into.lines ?? []), ...part.lines.map((text) => ({ text, cap }))]
     if (part.slots?.length) into.slots = [...(into.slots ?? []), ...tagged(cap, part.slots)]
     if (part.marks?.length) into.marks = [...(into.marks ?? []), ...tagged(cap, part.marks)]
+    if (part.title && !into.title) into.title = { ...part.title, cap }
+    if (part.hue && !into.hue) into.hue = { ...part.hue, cap }
     if (!Object.keys(into).length) delete adds[key]
   }
 
@@ -262,7 +272,7 @@ export const foldBoard = ({ board: built, cards: everyCard, card: oneCard, cards
         } else if (kind === 'floor') foldOne(kind, floorSubject(f), floorView(f, allowed), { project: f.id })
         else if (own) {
           const decl = subjects.get(kind)
-          if (!decl || decl.in === 'board') continue
+          if (decl?.list === undefined || decl.in === 'board') continue
           const holders = decl.in === 'floor' ? [floorSubject(f)] : f.cards.map(cardSubject)
           for (const holder of holders) {
             for (const entry of entriesOf(parts.get(holder.key)?.get(own.cap), decl.list)) foldOne(kind, ownSubject(kind, entry, holder), entry, { project: f.id })
@@ -270,7 +280,7 @@ export const foldBoard = ({ board: built, cards: everyCard, card: oneCard, cards
         }
       }
       const decl = own && subjects.get(kind)
-      if (own && decl && decl.in === 'board') {
+      if (own && decl && decl.list !== undefined && decl.in === 'board') {
         for (const entry of entriesOf(parts.get('board')?.get(own.cap), decl.list)) foldOne(kind, ownSubject(kind, entry, boardSubject(core)), entry, {})
       }
     }

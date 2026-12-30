@@ -4,7 +4,7 @@
  */
 import { otherScheme } from '/lib/design.js'
 import { callOf } from '/lib/board.js'
-import { heldActions, verbLabel } from '/lib/cards.js'
+import { heldActions, snoozeItems, verbLabel, WAKE, waitsOnYouOf } from '/lib/cards.js'
 import { actionId, actionWords, addedActions, glyphHtml, glyphOf, rankedActions } from '/lib/layout.js'
 import { ICON } from '/lib/view.js'
 import { esc } from '/lib/words.js'
@@ -12,7 +12,7 @@ import { esc } from '/lib/words.js'
 /**
  * @import { Board, Card, Subject } from '/lib/board.js'
  * @import { Layout, Region } from '/lib/layout.js'
- * @typedef {'copy-id' | 'send-home' | 'scheme' | `added:${string}`} MenuAct
+ * @typedef {'copy-id' | 'copy-branch' | 'interrupt' | 'send-home' | 'scheme' | 'wake' | 'dismiss' | `snooze:${string}` | `added:${string}`} MenuAct
  * @typedef {{ act: MenuAct, icon: string, label: string, line?: string, code?: boolean, destructive?: boolean }} MenuEntry `line` is drawn as code where `code`.
  */
 
@@ -34,11 +34,33 @@ export const addedMenu = (board, region, layout, s) =>
     }
   })
 
-/** What the menu on `c` offers of its own: its id to copy, and Send home while it is offered. @param {Card} c @returns {MenuEntry[]} */
+/** What the menu on `c` offers of its own: its branch and its id to copy, Stop its turn and Send home while each is offered. @param {Card} c @returns {MenuEntry[]} */
 export const workerMenu = (c) => [
+  ...(c.worktree?.branch ? [{ act: /** @type {const} */ ('copy-branch'), icon: ICON.branch, label: 'Copy its branch', line: c.worktree.branch, code: true }] : []),
   { act: 'copy-id', icon: ICON.copy, label: 'Copy its id', line: c.id, code: true },
+  ...(callOf(c, 'interrupt') ? [{ act: /** @type {const} */ ('interrupt'), icon: ICON.stop, label: verbLabel('card', 'interrupt') }] : []),
   ...(callOf(c, 'send-home') ? [{ act: /** @type {const} */ ('send-home'), icon: ICON.sendHome, label: verbLabel('card', 'send-home'), destructive: true }] : []),
 ]
+
+/**
+ * What the menu on `c` offers about what waits on the user at `now`: waking it, while snoozed; each snooze of how long,
+ * with the time it wakes; and Dismiss for what it holds you on, or Done for an answer you haven't seen. Only on a worker
+ * a snooze means something for: on duty, or with an answer waiting.
+ * @param {Board} board @param {Card} c @param {number} now @returns {MenuEntry[]}
+ */
+export const waitMenu = (board, c, now) => {
+  const onYou = waitsOnYouOf(board)
+  const held = [...onYou.waits, ...onYou.stranded].find((w) => w.id === c.id)
+  const answer = onYou.finished.find((w) => w.id === c.id)
+  const snoozed = board.snoozed.some((s) => s.id === c.id)
+  if (!c.onDuty && !answer && !snoozed) return []
+  return [
+    ...snoozeItems(board, c.id, now).map((i) =>
+      i.value === WAKE ? { act: /** @type {const} */ ('wake'), icon: ICON.light, label: i.label, line: i.hint } : { act: /** @type {MenuAct} */ (`snooze:${i.value}`), icon: ICON.snooze, label: `Snooze: ${i.label.toLowerCase()}`, line: i.hint },
+    ),
+    ...(held ? [{ act: /** @type {const} */ ('dismiss'), icon: ICON.close, label: 'Dismiss', line: 'out of your way until it waits again' }] : answer ? [{ act: /** @type {const} */ ('dismiss'), icon: ICON.check, label: 'Done', line: 'mark its answer seen' }] : []),
+  ]
+}
 
 /**
  * What the phone's own menu offers: the other colour scheme than `drawn`, kept for this browser as the tower page's

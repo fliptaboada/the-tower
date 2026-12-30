@@ -1,7 +1,7 @@
 /**
  * The board's publisher: the board derived from the config and the live system, and the clients of `GET /board`, each
- * sent the newest board whenever the system changes, once a minute and at the end of a grain a card was heard in
- * (`heardMovesAt`), since time alone moves the board. The clients of
+ * sent the newest board whenever the system changes, once a minute, at the end of a grain a card was heard in
+ * (`heardMovesAt`) and as a snooze ends (`snoozeEndsAt`), since time alone moves the board. The clients of
  * `GET /board/changes` are sent a whole board first, then each new board as a change from the one before it
  * (`board-patch.ts`), taken once for all of them. While anyone listens (`onBoard`: the extensions' board triggers), each
  * board that differs from the last is also handed to them, frozen.
@@ -12,7 +12,10 @@ import type { Writable } from 'node:stream'
 import { defineResource, type StartedResource } from 'braided'
 import type { PerfResource, Cause } from './perf.ts'
 import { logged } from '../logged.ts'
-import { allCards, archiveOf, boardOf as boardFrom, callsignLookup, cardReads, cardReadsOf, heardMovesAt, placedOn, presentBuild, presentCards, type Board, type Card, type CardReads, type PresentBuild, type SystemView, type Viewers } from '../bridge/board.ts'
+import { allCards, archiveOf, boardOf as boardFrom, withDismissed, callsignLookup, cardReads, cardReadsOf, heardMovesAt, placedOn, snoozeEndsAt, presentBuild, presentCards, type Board, type Card, type CardReads, type PresentBuild, type PendingMail, type SystemView, type Viewers } from '../bridge/board.ts'
+import { MARKS_STREAM, marksStep, NO_MARKS, seenTurns, type Marks, type Snooze, type Snoozing, type Waking } from '../bridge/marks.ts'
+import { appendFact } from '../streams.ts'
+import { systemStreamPath } from '../shared/paths.ts'
 import { foldBoard, SLOW_MS } from '../bridge/folds.ts'
 import { bucketStart } from '../bridge/stats.ts'
 import { API_VERSION, apiError, type ApiError } from '../shared/api.ts'
@@ -153,6 +156,33 @@ export const publisher = defineResource({
       changingViewers(() => (actedAt.delete(viewer), selectedBy.delete(viewer)))
     }
 
+    /** The user's marks, folded from the tower's own stream as its facts arrive. */
+    const marks = system.foldStream({ stream: MARKS_STREAM, scope: 'system', init: NO_MARKS, step: (state, fact) => marksStep(state as Marks, fact), label: 'tower/marks' })
+    /** Writes that the user dismissed `keys`: the stream's fold moves, and the board with it. */
+    const dismiss = (keys: string[]) => appendFact(systemStreamPath(paths, MARKS_STREAM), MARKS_STREAM, Date.now(), 'd', { keys })
+    /** The turns the user saw of the worker keyed `workerKey`, as the marks stand. */
+    const seenOf = (workerKey: string) => seenTurns(marks.state() as Marks, workerKey)
+    /** Writes that the user saw the worker keyed `workerKey` up to `turns`. */
+    const see = (workerKey: string, turns: number) => appendFact(systemStreamPath(paths, MARKS_STREAM), MARKS_STREAM, Date.now(), 's', { workers: { [workerKey]: turns } })
+    /** Writes that the user snoozed the worker keyed `workerKey` until `until`, or until it needs them with none. */
+    const snooze = (workerKey: string, until: number | undefined) =>
+      appendFact(systemStreamPath(paths, MARKS_STREAM), MARKS_STREAM, Date.now(), 'z', { worker: workerKey, ...(until !== undefined && { until }) } satisfies Snoozing)
+    /** The snooze of the worker keyed `workerKey` that no wake followed, standing or past, as the marks stand. */
+    const snoozeOf = (workerKey: string): Snooze | undefined => (marks.state() as Marks).snoozed[workerKey]
+    /** Writes that the user woke the worker keyed `workerKey`. */
+    const wake = (workerKey: string) => appendFact(systemStreamPath(paths, MARKS_STREAM), MARKS_STREAM, Date.now(), 'w', { worker: workerKey } satisfies Waking)
+    /**
+     * What the messages pending for the user are read from, and the change their reads follow: messaging's desk, which
+     * starts after the publisher, names them (`mailFrom`).
+     */
+    let mailOf: () => PendingMail[] = () => []
+    let unmailed = () => {}
+    const mailFrom = (read: () => PendingMail[], onChange: (listener: () => void) => () => void) => {
+      mailOf = read
+      unmailed = onChange(changed)
+      changed()
+    }
+
     const viewOf = (): SystemView => viewAt(readConfig())
     const viewAt = (config: Config): SystemView => {
       const offered = offeredThemes(extensions.accepted())
@@ -179,6 +209,9 @@ export const publisher = defineResource({
         offeredThemes: Object.fromEntries(Object.entries(offered).map(([name, themes]) => [name, themes.map(({ id, title, extension }) => ({ id, title, extension, ...(config.renderers?.[name]?.theme === id && { picked: true as const }) }))])),
         renderersAt: renderersAtOf(config),
         viewers: viewersNow(),
+        marks: marks.state() as Marks,
+        mail: mailOf(),
+        pressure: system.pressure().pressure,
         now: Date.now(),
       }
     }
@@ -200,13 +233,13 @@ export const publisher = defineResource({
       if (folding) throw new Error('ctx.board() was called inside a fold: a fold reads the board as its ctx.board')
       const view = viewOf()
       const key = keyOf(view)
-      const { core, cards, reads } = coreBuilt(view, key)
+      const { core, cards, reads, callsignOf } = coreBuilt(view, key)
       folding = true
       try {
-        const folded = foldBoard({ board: core, cards, ...reads, callsignOf: callsignLookup(view), folders: extensions.folders(), subjects: extensions.subjects(), now: view.now, clock: () => performance.now() })
+        const folded = foldBoard({ board: core, cards, ...reads, callsignOf, folders: extensions.folders(), subjects: extensions.subjects(), now: view.now, clock: () => performance.now() })
         perf.active?.folded('board', folded.spent)
-        const board = frozen({ ...folded.board, extensions: extensions.folded(folded.problems, view.now) })
-        last = { key, until: Math.min(view.now + CLOCK_PUBLISH_MS, heardMovesAt(board, view.now) ?? Infinity), board }
+        const board = frozen({ ...withDismissed(folded.board, view.marks), extensions: extensions.folded(folded.problems, view.now) })
+        last = { key, until: Math.min(view.now + CLOCK_PUBLISH_MS, movesAt(board, view.now) ?? Infinity), board }
         return board
       } finally {
         folding = false
@@ -226,7 +259,8 @@ export const publisher = defineResource({
 
     /**
      * The board as it is now, for an extension's `ctx.board()`: the last one built while nothing it depends on moved
-     * since and no publish on time alone is due (the clock's, a heard card's), so it is as new as the clients'; else a new one.
+     * since and no publish on time alone is due (the clock's, a heard card's, a snooze's end), so it is as new as the
+     * clients'; else a new one.
      * A build holds the tower for as long as it takes, and an extension may ask every few seconds.
      */
     const boardNow = (): Board => {
@@ -249,7 +283,7 @@ export const publisher = defineResource({
      * `ARCHIVE_SHARE_MS` after it fold on it while its key holds, each then served as a read at the instant it was built.
      * A cache, dropped once that time is over.
      */
-    let shared: { key: ArchiveKey; view: SystemView; cards: () => Card[]; core: Board; reads: CardReads } | undefined
+    let shared: { key: ArchiveKey; view: SystemView; cards: () => Card[]; core: Board; reads: CardReads; callsignOf: (id: string) => string | undefined } | undefined
     let sharedUntil: NodeJS.Timeout | undefined
     const keyOf = (view: SystemView): ArchiveKey => ({ changes, config: JSON.stringify(view.config), viewers: JSON.stringify(view.viewers), day: bucketStart(view.now, 'day') })
 
@@ -260,7 +294,7 @@ export const publisher = defineResource({
     const coreBuilt = (view: SystemView, key: ArchiveKey) => {
       let every: Card[] | undefined
       const built = presentBuild(view)
-      shared = { key, view, cards: () => (every ??= frozen(allCards(view))), core: boardFrom(view, frozen(built.cards)), reads: frozenReads(view, built) }
+      shared = { key, view, cards: () => (every ??= frozen(allCards(view))), core: boardFrom(view, built.indices, frozen(built.cards)), reads: frozenReads(view, built), callsignOf: callsignLookup(view, built.indices) }
       clearTimeout(sharedUntil)
       sharedUntil = setTimeout(() => (shared = undefined), ARCHIVE_SHARE_MS).unref()
       return shared
@@ -292,16 +326,16 @@ export const publisher = defineResource({
      */
     const archivedCards = (project: string, at: number): Card[] => {
       if (folding) throw new Error('an archive was read inside a fold: a fold reads the board as its ctx.board')
-      const { view, cards, core, reads } = archiveCore(at)
+      const { view, cards, core, reads, callsignOf } = archiveCore(at)
       const { now } = view
       const every = cards()
-      const archived = archiveOf(every, project, now)
+      const archived = archiveOf(every, project, now, core.finished)
       const floors = core.floors.map((f) => (f.id === project ? { ...f, cards: [...f.cards, ...archived] } : f))
       const folders = extensions.folders().map((f) => ({ ...f, folds: Object.fromEntries(Object.entries(f.folds).filter(([kind]) => kind === 'card')) }))
       const byId = new Map(every.map((c) => [c.id, c]))
       folding = true
       try {
-        const folded = foldBoard({ board: { ...core, floors }, cards, ...reads, card: (session) => byId.get(session), callsignOf: callsignLookup(view), folders, subjects: extensions.subjects(), now, clock: () => performance.now() })
+        const folded = foldBoard({ board: { ...core, floors }, cards, ...reads, card: (session) => byId.get(session), callsignOf, folders, subjects: extensions.subjects(), now, clock: () => performance.now() })
         perf.active?.folded('archive', folded.spent)
         for (const { id, problem } of folded.problems.filter((p) => p.problem.code !== 'slow')) console.error(`${id}: ${problem.message} (${problem.path}${problem.subject ? `, ${problem.subject}` : ''}), folding ${project}'s archive`)
         for (const [id, ms] of folded.spent) if (ms > SLOW_MS) console.error(`${id}: its card folds took ${Math.round(ms)} ms of one read of ${project}'s archive, over ${SLOW_MS} ms: the read waits on them`)
@@ -331,14 +365,22 @@ export const publisher = defineResource({
     }
 
     /**
-     * The one publish waiting for the end of the grain a card was last heard in (`heardMovesAt`), when its `heardAt`
-     * moves on time alone. Each publish replaces it, or clears it when no card moves; `stop` clears it. A board built
-     * across a grain's end arms it at a time already past, so it publishes again at once.
+     * The one publish waiting for the board to move on time alone: the end of the grain a card was last heard in
+     * (`heardMovesAt`), when its `heardAt` moves so, or the end of the first snooze with a time (`snoozeEndsAt`),
+     * whichever comes first. Each publish replaces it, or clears it when nothing moves; `stop` clears it. A board built
+     * across either arms it at a time already past, so it publishes again at once. It writes nothing: the snooze ends
+     * because the board is built after its time.
      */
     let heardTimer: NodeJS.Timeout | undefined
+    const earliest = (...times: (number | undefined)[]) => {
+      const set = times.filter((t) => t !== undefined)
+      return set.length ? Math.min(...set) : undefined
+    }
+    /** When time alone next moves `board`, built at `at`, apart from the clock. */
+    const movesAt = (board: Board, at: number) => earliest(heardMovesAt(board, at), snoozeEndsAt(board))
     const armHeard = (board: Board | undefined, startedAt: number) => {
       clearTimeout(heardTimer)
-      const moves = board && heardMovesAt(board, startedAt)
+      const moves = board && movesAt(board, startedAt)
       heardTimer = moves === undefined ? undefined : setTimeout(() => schedulePublish('clock'), moves - Date.now()).unref()
     }
 
@@ -476,6 +518,8 @@ export const publisher = defineResource({
     const stop = () => {
       unsubscribe()
       unheard()
+      marks.stop()
+      unmailed()
       clearInterval(clock)
       clearTimeout(publishTimer)
       clearTimeout(heardTimer)
@@ -505,7 +549,7 @@ export const publisher = defineResource({
     /** The board now and after every debounced refresh, even when only facts outside the board changed. */
     const onRefresh = subscribe(refreshListeners)
 
-    return { board: boardNow, currentBoard, observedBoard, latestBoard, everyCard, liveCards, cardsAt, archivedCards, streamBoard, streamChanges, onBoard, onRefresh, viewerActive, viewerSelected, stop }
+    return { board: boardNow, currentBoard, observedBoard, latestBoard, everyCard, liveCards, cardsAt, archivedCards, streamBoard, streamChanges, onBoard, onRefresh, viewerActive, viewerSelected, dismiss, seenOf, see, snooze, snoozeOf, wake, mailFrom, stop }
   },
   halt: ({ stop }) => stop(),
 })

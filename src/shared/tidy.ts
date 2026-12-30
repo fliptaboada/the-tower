@@ -35,7 +35,7 @@ const countedKinds = (added: AddedTidy[]) => {
  * A floor's Tidy in a line, before the press: `Tidy: 4 leftovers, 2 finished hires, 1 landed thread`. `added`: the
  * extensions' entries (`addedTidyOf`), each counted by its `kind`.
  */
-export const tidyLine = ({ worktrees, branches, prune, logs, streams }: TidyPlan, added: AddedTidy[] = []) => {
+export const tidyLine = ({ worktrees, branches, prune, logs, streams, splits, screens }: TidyPlan, added: AddedTidy[] = []) => {
   const parts = [
     ...counted(prune.filter((p) => p.t === 'reap').length, 'leftover', 'leftovers'),
     ...counted(prune.filter((p) => p.t === 'kill').length, 'finished hire', 'finished hires'),
@@ -43,6 +43,8 @@ export const tidyLine = ({ worktrees, branches, prune, logs, streams }: TidyPlan
     ...counted(branches.length, 'merged branch', 'merged branches'),
     ...counted(logs.length, 'old log', 'old logs'),
     ...counted(streams.length, 'older history file', 'older history files'),
+    ...counted(splits.length, 'archive to split', 'archives to split'),
+    ...counted(screens.length, 'old screen recording', 'old screen recordings'),
     ...countedKinds(added),
   ]
   return parts.length ? `Tidy: ${parts.join(', ')}` : 'nothing to tidy'
@@ -57,7 +59,7 @@ export const KILL_COST = 'resumable, but its next turn reads the whole conversat
  */
 export type TidyRow = { what: string; does: string; title: string; call: Call<'tidy'> }
 
-const NOTHING: TidyPlan = { worktrees: [], branches: [], prune: [], logs: [], streams: [] }
+const NOTHING: TidyPlan = { worktrees: [], branches: [], prune: [], logs: [], streams: [], splits: [], screens: [] }
 
 /** Each of the floor's Tidy rows: the core's, then each extension entry of `added` (`addedTidyOf`), applied by its extension. */
 export const tidyRows = (f: Floor, now: number, added: AddedTidy[] = []): TidyRow[] => {
@@ -76,6 +78,8 @@ export const tidyRows = (f: Floor, now: number, added: AddedTidy[] = []): TidyRo
     ...f.tidy.branches.map((name) => ({ what: `⎇ ${name}`, does: 'delete merged branch', title: 'absorbed into its base', call: only({ branches: [name] }) })),
     ...(f.tidy.logs.length ? [{ ...oldLogsRow(f.tidy.logs), call: only({ logs: f.tidy.logs }) }] : []),
     ...(f.tidy.streams.length ? [{ ...oldStreamsRow(f.tidy.streams), call: only({ streams: f.tidy.streams }) }] : []),
+    ...(f.tidy.splits.length ? [{ ...splitsRow(f.tidy.splits), call: only({ splits: f.tidy.splits }) }] : []),
+    ...(f.tidy.screens.length ? [{ ...screensRow(f.tidy.screens), call: only({ screens: f.tidy.screens }) }] : []),
     ...added.map(({ cap, key, label, hint, does }) => ({ what: label, does: does ?? `apply · ${cap}`, title: does ? (hint ?? label) : `${hint ?? label}: applied by ${cap}`, call: only({ x: { [cap]: [key] } }) })),
   ]
 }
@@ -100,6 +104,38 @@ const oldLogsRow = (logs: TidyPlan['logs']): Omit<TidyRow, 'call'> => {
   }
 }
 
+/** The archives Tidy would split in two, in one row: a floor can hold hundreds. */
+const splitsRow = (splits: TidyPlan['splits']): Omit<TidyRow, 'call'> => {
+  const n = `${splits.length} ${splits.length === 1 ? 'archive' : 'archives'}`
+  return {
+    what: `▤ ${n}`,
+    does: `split · ${sizeOf(splits.reduce((sum, l) => sum + l.bytes, 0))}`,
+    title: `Split ${n}, each into its facts and its screen recording, checked byte for byte before it is replaced: cards, briefs, screens and stats read the same, and a cold start reads the facts alone`,
+  }
+}
+
+/** The screen recordings Tidy would trim, in one row: a floor can hold hundreds. */
+const screensRow = (screens: TidyPlan['screens']): Omit<TidyRow, 'call'> => {
+  const n = `${screens.length} old screen ${screens.length === 1 ? 'recording' : 'recordings'}`
+  return {
+    what: `▤ ${n}`,
+    does: `trim · ${sizeOf(screens.reduce((sum, l) => sum + l.bytes, 0))}`,
+    title: `Trim ${n} of workers that ended more than retention.screenDays ago to the last screen of each. This can't be undone: an earlier moment can no longer be replayed. Cards, briefs, facts, stats and each last screen stay`,
+  }
+}
+
+/**
+ * The floor's archives kept whole, in a line beside Tidy's rows and not one to press: `text` counts them, `tip` names
+ * each and why its split failed its check. `undefined` when there are none. @since 2.194
+ */
+export const keptWholeLine = (f: Pick<Floor, 'keptWhole'>): { text: string; tip: string } | undefined => {
+  if (!f.keptWhole?.length) return undefined
+  const n = f.keptWhole.length
+  return {
+    text: `${n} ${n === 1 ? 'archive' : 'archives'} kept whole`,
+    tip: `The split rule doesn't read ${n === 1 ? 'it' : 'them'}, so nothing to do here: facts and screens read as before, and only a cold start reads ${n === 1 ? 'it' : 'them'} whole.\n${f.keptWhole.map((k) => `${k.id}: ${k.why}`).join('\n')}`,
+  }
+}
 
 /** What Tidy did, in a line. */
 export const tidiedLine = (r: Replies['tidy']) => {
@@ -110,6 +146,8 @@ export const tidiedLine = (r: Replies['tidy']) => {
     ...r.deleted,
     ...counted(r.archived.length, 'log archived', 'logs archived'),
     ...counted(r.streams.length, 'stream month archived', 'stream months archived'),
+    ...counted(r.split.length, 'archive split', 'archives split'),
+    ...counted(r.trimmed.length, 'screen recording trimmed', 'screen recordings trimmed'),
     ...Object.entries(r.x ?? {}).flatMap(([cap, a]) => ('done' in a ? a.done.map((key) => `${cap}'s ${key}`) : [])),
   ]
   const skipped = [
@@ -137,16 +175,16 @@ export const listedCardActions = (c: Card) => c.actions.filter((a) => !UNLISTED_
  * A server a running worker listens on is framed at the machine's `localhost`, which reaches it on IPv4 or IPv6, and
  * only from a page served on that machine's loopback too: elsewhere (the phone through the network) `localhost` is the
  * viewing device, and an https page frames no http one. Its page is never served under the tower's origin, whose
- * requests the API takes as the user's. @since 2.%NEXT:tower%
+ * requests the API takes as the user's. @since 2.192
  */
 export const serverUrl = (port: number) => `http://localhost:${port}`
 
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]'])
 
-/** Whether a page served at `hostname` (`location.hostname`) reaches a worker's servers (`serverUrl`). @since 2.%NEXT:tower% */
+/** Whether a page served at `hostname` (`location.hostname`) reaches a worker's servers (`serverUrl`). @since 2.192 */
 export const reachesServers = (hostname: string) => LOOPBACK.has(hostname)
 
-/** Why a page that doesn't reach a worker's servers offers none to open. @since 2.%NEXT:tower% */
+/** Why a page that doesn't reach a worker's servers offers none to open. @since 2.192 */
 export const SERVERS_UNREACHED = 'this page reaches the tower over the network, where localhost is this device, not the tower’s machine: open it in a browser there'
 
 /** A server's tab name: its program and first argument, each path by its last part. */
@@ -157,7 +195,7 @@ const programOf = (command: string) =>
     .map((part) => part.slice(part.lastIndexOf('/') + 1))
     .join(' ')
 
-/** The call that puts a running worker's server, at `port`, beside it: the `show` verb, named by its program. @since 2.%NEXT:tower% */
+/** The call that puts a running worker's server, at `port`, beside it: the `show` verb, named by its program. @since 2.192 */
 export const showServerCall = (c: Pick<Card, 'id'>, r: Pick<CardResource, 'command'>, port: number): Call<'show'> => [
   'show',
   { id: c.id, kind: 'url', target: serverUrl(port), title: `${programOf(r.command)} :${port}` },

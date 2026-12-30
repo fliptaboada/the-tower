@@ -1,6 +1,6 @@
 ---
 {
-  "reviewed": "2026-12-29",
+  "reviewed": "2026-12-30",
   "type": "decision",
   "name": "Extensions: a manifest that declares, code that implements, resolved before anything runs",
   "summary": "An extension is a folder holding extension.json, a strict manifest declaring one capability, and optionally a server module that implements it; the tower resolves every manifest into an acyclic, fully met graph before anything runs, so the core grows by extensions rather than by every want and one broken extension costs only itself.",
@@ -382,7 +382,9 @@ extension can't be enters the core, in the order [[renderer-is-disposable]] give
   `floor:<project>`, `board`, `conversation:<id>`, `item.<collection>:<project>/<id>`, `shown:<card>/<at>` (what a
   worker showed), `collection:<project>/<collection>` and `shelf:<project>/<n>`, or `<cap>.<kind>:<instance>/<key>`
   for an extension's own kinds, declared in `subjects` (where their keyed entries sit in its part) and keyed by the
-  subject they were found in.
+  subject they were found in. A kind that claims message links may declare no `list`: the board holds none of its
+  subjects, nothing of it is folded, `subjectAt` finds none and its `views` name them; one that declares neither is
+  refused.
   [`subjects.ts`](ref:hub/src/shared/subjects.ts) spells every key, names each subject's parent (`parentOf`) and
   resolves any key on the board (`subjectAt`, own kinds through `ExtensionView.subjects`). A subject whose content is
   text or a file says where it is, `value.text` a read path or `value.body` the text, and `value.type` its media type
@@ -584,7 +586,13 @@ extension can't be enters the core, in the order [[renderer-is-disposable]] give
   `env` sets (Claude's settings would override it in silence), and a flag, env key, `defaults` member or `reportsTo`
   two contributors give, refuse the launch naming both, a `conflict` problem on each. A contributor that throws,
   doesn't settle within 10 s, or returns what the runtime can't place refuses a spawn carrying its fields
-  (`internal`), and is otherwise dropped with a `launch` problem. Each `exempt` is logged as `tower.exempt {from, by}`
+  (`internal`), and is otherwise dropped with a `launch` problem. The reads `runtimes/<runtime>/launch` (`tower launch
+  [--runtime]`), one per runtime, each composed by the same pure function as that runtime's launch, ask
+  the contributors as for a spawn in the floor's main checkout, the user's or a hire (`hire`), with the spawn fields `x`
+  gives parsed as a spawn's are, starts and logs nothing, and gives
+  the text a worker of that runtime would be launched with by part, each with its bytes and who adds it, a failed
+  contributor named in `dropped` rather than as a problem ([`LAUNCH_TEXTS`](ref:hub/src/bridge/launch.ts#LAUNCH_TEXTS)),
+  so a user sees what each extension they turn on adds to every worker's requests. Each `exempt` is logged as `tower.exempt {from, by}`
   and a `reportsTo` as `tower.reports-to {callsign, session, by, stays?}`: core facts the core's crews and hiring limits read
   ([[crews]], [[hiring-limits]]), drawn on the card as a badge and listed per extension at `GET /extensions`
   (`exempted`). A resume logs nothing again; a fork carries copies of its lineage's `tower.x.*` facts and neither core
@@ -608,18 +616,25 @@ extension can't be enters the core, in the order [[renderer-is-disposable]] give
   the core folds from each extension's system stream beside the sessions' turns' ([[probes]]), from every manifest
   resolved, started, off or failed, but one refused as `invalid`
   ([`readingStreams`](ref:hub/src/bridge/rate-limits.ts#readingStreams)).
-- **Writable facts: a value with no server code.** A fact declaring `writable` (`user`, `self`) has a door,
+- **Writable facts: a value with no server code.** A fact declaring `writable` (`user`, `self`, `workers`) has a door,
   `POST /<cap>/facts/<name> {session?, value}`, dispatched beside the verbs by
   [`call`](ref:hub/src/tower/dispatch.ts#call) and answered by the core
   ([`extensionCalls`](ref:hub/src/tower/calls.ts#extensionCalls)'s `door`): the value checked by the fact's schema or
-  `null`, logged through the host's `fact` as `ctx.facts.append` logs it, and nothing else stored. `user` is a caller
-  with no session, naming the session; `self` a worker writing its own; both claims under the same-user trust, any
-  other caller refused, and the capability off on the session's floor refuses it. A verb's name holds no `/`, so
-  `facts/<name>` takes no verb's. No `around` link wraps a door: `around` names verbs and hooks, and a door is
-  neither, a stated limit. `folds.card.project.lines: {from: 'fact:<name>', pick: 'last'}` is the fold the manifest
-  writes ([`projectedFold`](ref:hub/src/bridge/extensions.ts#projectedFold)): the newest value of that fact over the
-  card's lineage, none when blank or `null`, as one line. It is one rule and nothing more; anything that computes is a
-  server fold. `examples/extensions/tabline` is the proof: a manifest, and a client command that asks for the line.
+  `null`, logged through the host's `fact` as `ctx.facts.append` logs it, with `by`, who wrote it (`user` or the
+  writing worker's session), and nothing else stored. Who wrote a fact is part of what happened, so the log records it,
+  and a renderer can say it. `session` names a session by its id or a worker by its callsign, the way workers know each
+  other. `user` is a caller with no session, naming the session; `self` a worker writing its own; `workers` any worker on
+  any worker's session, so a coordinator can name its crew; all claims under the same-user trust, any other caller
+  refused, and the capability off on the session's floor refuses it. A spawn's field facts carry `by` the same way. A
+  verb's name holds no `/`, so `facts/<name>` takes no verb's. No `around` link wraps a door: `around` names verbs and
+  hooks, and a door is neither, a stated limit. `folds.card.project.lines: {from: 'fact:<name>', pick: 'last'}` is the
+  fold the manifest writes ([`projectedFold`](ref:hub/src/bridge/extensions.ts#projectedFold)): the newest value of
+  that fact over the card's lineage, none when blank or `null`, as one line, and the projected values as the
+  extension's part `x`, by their facts' names and schemas. Publishing the part is what lets another extension compose
+  on a manifest-only one through `requires`/`wants`, the one way a fold sees another's data, with no copy kept and no
+  server code written; reading the provider's facts directly was rejected, since it couples the reader to how the
+  provider stores them. It is one rule and nothing more; anything that computes is a server fold.
+  `examples/extensions/tabline` is the proof: a manifest, and a client command that asks for the line.
 - **The built-ins move into bundled extensions, their old names kept until 2.0.** A bundled extension's code imports
   the core's library, never the reverse. Through 1.x an old module URL, verb, read or board field kept answering as
   what it moved to; 2.0 dropped them all. [`LEGACY`](ref:hub/src/shared/extensions.ts#LEGACY) keeps what outlives

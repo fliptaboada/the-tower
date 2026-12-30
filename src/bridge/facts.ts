@@ -78,6 +78,11 @@ export type Facts = {
   steppedAt?: number
   /** The release of the session's runtime: Claude Code's (`claude --version`), as the mod reports it on start. */
   runtimeRelease?: string
+  /**
+   * Whether the tower's plugin in the runtime started: `missing` once the runtime raised an event that comes after the
+   * plugin starts (`plugin.expected`) with none of the plugin's before it, `started` from its first event on.
+   */
+  plugin?: 'started' | 'missing'
   /** The models the runtime said it can run, for a runtime that reports them (opencode's plugin, on start). */
   models?: RuntimeModel[]
   /** Claude's conversations this session held, in order: `/clear` moves it to a new one. */
@@ -186,6 +191,8 @@ export type Facts = {
    * `hand-back` a subagent). A worker typing through the tower types in the composer: its prompt is `peer`.
    */
   prompts: [at: number, origin: string][]
+  /** Each command typed in the composer and run, such as Claude's `/clear`, at its time (epoch ms): it logs no prompt. */
+  commands: number[]
   /**
    * The prompts typed into the composer that its runtime holds in its own queue, not yet taken into the main loop's
    * turn, oldest first, each by its origin as in `prompts` (`queued.ts`).
@@ -216,8 +223,11 @@ export type Facts = {
   sent: [at: number, to: string, digest: number][]
   /** The messages it received from other Claude sessions: when (epoch ms), and the digest of the text as sent. */
   received: [at: number, digest: number][]
-  /** The extensions' session facts (`tower.x.<cap>.<name>`), oldest first: when (epoch ms), the capability, the name and the value. */
-  extensionFacts: [at: number, cap: string, name: string, value: unknown][]
+  /**
+   * The extensions' session facts (`tower.x.<cap>.<name>`), oldest first: when (epoch ms), the capability, the name, the
+   * value and, when the fact names one, who wrote it (`user` or a worker's session).
+   */
+  extensionFacts: [at: number, cap: string, name: string, value: unknown, by?: string][]
   /** What its spawn was exempted from, and by which capability's launch contributor (`tower.exempt`). */
   exempt: Exemption[]
   /** The capabilities whose launch contributors restricted a launch of it (`tower.restricted`), each once. */
@@ -243,7 +253,7 @@ export type Session = { header: SessionHeader; facts: Facts }
 
 export const initialFacts = (header: SessionHeader): Facts => ({
   state: BOOTING, turns: 0, typed: 0, says: [], conversations: [], shown: [], kept: [], hired: [],
-  spend: [], tokens: [], turnSpans: [], waits: [], prompts: [], queued: [], asks: [], failures: [], subagentRuns: [], limitReadings: {},
+  spend: [], tokens: [], turnSpans: [], waits: [], prompts: [], commands: [], queued: [], asks: [], failures: [], subagentRuns: [], limitReadings: {},
   sent: [], received: [], extensionFacts: [], exempt: [], restricted: [],
 })
 
@@ -457,6 +467,8 @@ const happeningFacts = (facts: Facts, t: number, { startedAt, label, midTurn }: 
         ? prompted
         : { ...prompted, waits: [...facts.waits, [at, t - facts.stoppedAt]], stoppedAt: undefined }
     }
+    case 'command':
+      return happening.origin === 'composer' ? { ...facts, commands: [...facts.commands, at] } : facts
     case 'turn.started':
       return mainLoop ? { ...facts, tool: undefined, says: [], error: undefined, turnStartedAt: t, stoppedAt: undefined } : facts
     case 'compaction.started':
@@ -497,6 +509,10 @@ const happeningFacts = (facts: Facts, t: number, { startedAt, label, midTurn }: 
       return mainLoop ? { ...facts, error: clip(happening.error.trim()) } : facts
     case 'runtime.release':
       return { ...facts, runtimeRelease: happening.version }
+    case 'plugin.started':
+      return { ...facts, plugin: 'started' }
+    case 'plugin.expected':
+      return facts.plugin ? facts : { ...facts, plugin: 'missing' }
     case 'runtime.models':
       return { ...facts, models: happening.models }
     case 'events.lost':
@@ -545,7 +561,9 @@ const happeningFacts = (facts: Facts, t: number, { startedAt, label, midTurn }: 
       }
     default: {
       const fact = extensionFactOf(happening.t)
-      return fact ? { ...facts, extensionFacts: [...facts.extensionFacts, [at, fact.cap, fact.name, (happening as { value?: unknown }).value]] } : facts
+      if (!fact) return facts
+      const { value, by } = happening as { value?: unknown; by?: unknown }
+      return { ...facts, extensionFacts: [...facts.extensionFacts, by === undefined ? [at, fact.cap, fact.name, value] : [at, fact.cap, fact.name, value, String(by)]] }
     }
   }
 }

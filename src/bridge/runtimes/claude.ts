@@ -124,7 +124,9 @@ const withAgent = (hook: Hook) => {
 const ASK_KINDS: Record<string, AskKind> = { AskUserQuestion: 'question', ExitPlanMode: 'plan' }
 
 /**
- * What one hook line means. A compaction starts with the classic `PreCompact`, and outside a Team or Enterprise
+ * What one hook line means. A call that ran ends in the mod's `tower.tool.ran`, with the input it ran with when that
+ * differs from its call's. A log the mod wrote before it heard `tool.run` ends the call in Claude's classic
+ * `PostToolUse`, that input always in it, after a classic `PreToolUse` saying the call started. A compaction starts with the classic `PreCompact`, and outside a Team or Enterprise
  * organization also with the mod's `session.compact`: both carry the trigger, a trigger other than `manual` read as an
  * automatic one. It ends with `SessionStart` and `source: compact`, under the conversation it compacted.
  */
@@ -170,6 +172,8 @@ const happeningOf = (hook: Hook): Happening => {
       return { t: 'tool.checked', id: String(hook.tool_use_id), result: hook.result as Record<string, unknown> }
     case 'tower.tool.result':
       return { t: 'tool.result', ...agent, id: String(hook.tool_use_id), deny: hook.deny, isError: hook.isError }
+    case 'tower.tool.ran':
+      return { t: 'tool.done', ...agent, id: String(hook.tool_use_id), ...(hook.input !== undefined && { input: hook.input as Record<string, unknown> }), ms: hook.ms as number }
     case 'PostToolUse':
       return { t: 'tool.done', ...agent, id: String(hook.tool_use_id), input: hook.tool_input as Record<string, unknown>, ms: hook.duration_ms as number | undefined }
     case 'PostToolUseFailure':
@@ -209,14 +213,32 @@ const happeningOf = (hook: Hook): Happening => {
   }
 }
 
-/** A conversation's start is also Claude at its prompt: a compaction's ends inside the turn it ran in, or idle as it was. */
-const happeningsOf = (hook: Hook): Happening[] =>
-  hook.hook_event_name === 'SessionStart' && hook.source !== 'compact' ? [{ t: 'ready', ...withAgent(hook) }, happeningOf(hook)] : [happeningOf(hook)]
+/**
+ * A conversation's start is also Claude at its prompt: a compaction's ends inside the turn it ran in, or idle as it was.
+ * The mod posts `session.start`, then `tower.claude`, as the session starts, and `prompt.submit` before each prompt;
+ * Claude's classic `UserPromptSubmit` comes after them, so one with none of the three before it says the mod didn't
+ * load (Claude refuses a hooks module it can't read whole, as one naming an event its release lacks). Any of the three
+ * says it started, so a built-in mod keeping one of them from the tower's flags no worker.
+ */
+const happeningsOf = (hook: Hook): Happening[] => {
+  switch (hook.hook_event_name) {
+    case 'SessionStart':
+      return hook.source !== 'compact' ? [{ t: 'ready', ...withAgent(hook) }, happeningOf(hook)] : [happeningOf(hook)]
+    case 'session.start':
+      return [{ t: 'plugin.started' }]
+    case 'tower.claude':
+    case 'prompt.submit':
+      return [happeningOf(hook), { t: 'plugin.started' }]
+    case 'UserPromptSubmit':
+      return [happeningOf(hook), { t: 'plugin.expected' }]
+    default:
+      return [happeningOf(hook)]
+  }
+}
 
 const normalizeClaude = (_header: SessionHeader): Normalizer => (event: LogEvent) =>
   event[1] === 'h' ? happeningsOf(event[2]).map((happening) => [event[0], 'e', happening]) : [event]
 
-/** Claude's tool calls in words: a path in a line relative to the session's folder. */
 /** A described call's own argument in one line (`ToolFormat.arg`). */
 const argFieldOf = (tool: string, input: Record<string, unknown>) =>
   typeof input.description !== 'string' || !input.description || !ARG_FIELDS[tool] ? undefined : ARG_FIELDS[tool].find((f) => typeof input[f] === 'string' && input[f])
@@ -234,6 +256,7 @@ const clippedOf = (tool: string, input: Record<string, unknown>) => {
   return value.includes('\n') || value.length > LINE_CHARS
 }
 
+/** Claude's tool calls in words: a path in a line relative to the session's folder. */
 export const claudeTools = ({ cwd }: SessionHeader): ToolFormat => ({ line: (tool, input) => lineOf(tool, input, cwd), label: labelOf, arg: (tool, input) => argOf(tool, input, cwd), clipped: clippedOf })
 
 /** A question of `AskUserQuestion`'s input. */

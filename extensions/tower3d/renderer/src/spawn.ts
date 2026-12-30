@@ -151,6 +151,7 @@ export function startSpawn(started: SpawnDeps) {
       port.dispatch({ type: 'pend', pending: { desk: id } })
       if (note) dropIfHeld(note)
     },
+    startedBehind: (_, note) => void (note && dropIfHeld(note)),
     toast,
     upload: (name, data) => tower.call('upload', { name, data }).then((r) => r.path),
   })

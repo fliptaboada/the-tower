@@ -5,7 +5,7 @@ import path from 'node:path'
 import { test } from 'node:test'
 import { foldLog } from '../src/checkpoints.ts'
 import { factsOf } from '../src/bridge/facts.ts'
-import { allCards, board, boardOf, cardReads, heardMovesAt, homeSince, onBoard, placedOn, presentCards, unresumableAt, type Card, type Floor } from '../src/bridge/board.ts'
+import { allCards, board, boardOf, cardReads, heardMovesAt, homeSince, onBoard, placedOn, presentBuild, presentCards, unresumableAt, type Card, type Floor } from '../src/bridge/board.ts'
 import { bucketStart } from '../src/bridge/stats.ts'
 import { heldBy, resumeName } from '../src/bridge/chains.ts'
 import { CALLSIGNS, callsigns } from '../src/shared/callsign.ts'
@@ -72,6 +72,13 @@ test('a runtime the config no longer runs stays on the board for the cards that 
   assert.equal(ran.runtimes.codex.label, 'Codex')
   assert.equal(ran.runtimes.claude.unconfigured, undefined)
   assert.deepEqual(Object.keys(board(viewOf(CONFIG)).runtimes), ['claude'], 'nobody ran it: not listed')
+})
+
+test("a Claude worker whose tower mod didn't load is flagged: Claude raised its classic hooks, none of the mod's events", () => {
+  const onTower = (log: SessionLog): SessionLog => ({ ...log, header: { ...log.header, project: 'tower' } })
+  const [unloaded, loaded] = cardsOf([onTower(fixture('mod-unloaded')), onTower(fixture('tool-turn'))])
+  assert.deepEqual([unloaded.pluginUnloaded, unloaded.runtimeRelease, loaded.pluginUnloaded], [true, undefined, false])
+  assert.deepEqual([factsOf(fixture('mod-unloaded')).plugin, factsOf(fixture('tool-turn')).plugin], ['missing', 'started'])
 })
 
 test('a session card carries its prompt, context and cost', () => {
@@ -723,7 +730,7 @@ test('presentCards and cardReads: the board cut from the cards that can be on it
   for (const now of [starts[0], starts[starts.length >> 1], starts.at(-1)! + 86_400_000 * 9])
     for (const host of [undefined, hostWith(...sessions.filter((_, i) => i % 2).map((s) => s.header.id)), hostWith(...crewLive)]) {
       const view = viewOf({ ...CONFIG, retention: { days: 3 } }, { sessions, host, logFiles, repos, processes: [{ pid: 1, session: sessions[5].header.id, command: 'node', ports: [], orphan: true }], now })
-      assert.deepEqual(board(view), boardOf(view, allCards(view)))
+      assert.deepEqual(board(view), boardOf(view, presentBuild(view).indices, allCards(view)))
       const kept = onBoard(bucketStart(now, 'day'))
       const present = new Map(presentCards(view).map((c) => [c.id, c]))
       const every = allCards(view)

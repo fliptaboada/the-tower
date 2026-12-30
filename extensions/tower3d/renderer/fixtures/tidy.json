@@ -89,6 +89,10 @@
             "Meta+Enter",
             "Ctrl+Enter"
           ],
+          "start-again": [
+            "Alt+Meta+Enter",
+            "Ctrl+Alt+Enter"
+          ],
           "cancel-pick": [
             "Escape"
           ],
@@ -181,7 +185,9 @@
                 }
               ],
               "logs": [],
-              "streams": []
+              "streams": [],
+              "splits": [],
+              "screens": []
             },
             "cards": [
               {
@@ -218,6 +224,7 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [
                   {
                     "pid": 5101,
@@ -340,6 +347,7 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [
                   {
                     "pid": 5201,
@@ -449,6 +457,7 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [],
                 "shown": [],
                 "conversations": [
@@ -548,6 +557,7 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [],
                 "shown": [],
                 "conversations": [
@@ -648,6 +658,7 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [],
                 "shown": [],
                 "conversations": [
@@ -675,6 +686,15 @@
                     "verb": "follow-up",
                     "call": [
                       "submit/follow-up",
+                      {
+                        "id": "20261004-090028-opsx"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "interrupt",
+                    "call": [
+                      "interrupt",
                       {
                         "id": "20261004-090028-opsx"
                       }
@@ -729,6 +749,7 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [
                   {
                     "pid": 5301,
@@ -778,6 +799,15 @@
                     "verb": "follow-up",
                     "call": [
                       "submit/follow-up",
+                      {
+                        "id": "20261004-090035-opsx"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "interrupt",
+                    "call": [
+                      "interrupt",
                       {
                         "id": "20261004-090035-opsx"
                       }
@@ -850,6 +880,7 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [],
                 "shown": [],
                 "conversations": [
@@ -965,6 +996,7 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [],
                 "shown": [],
                 "conversations": [
@@ -1088,7 +1120,9 @@
                         }
                       ],
                       "logs": [],
-                      "streams": []
+                      "streams": [],
+                      "splits": [],
+                      "screens": []
                     }
                   }
                 ]
@@ -1098,6 +1132,11 @@
           }
         ],
         "waiting": [],
+        "finished": [],
+        "snoozed": [],
+        "finishedDays": 3,
+        "dismissed": [],
+        "mail": [],
         "archiveAt": 0,
         "limits": [
           {
@@ -1231,7 +1270,7 @@
             "defaults": {},
             "untested": [],
             "tested": {
-              "lowest": "2.1.292",
+              "lowest": "2.1.326",
               "highest": "2.1.349"
             },
             "statuses": [

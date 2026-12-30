@@ -11,7 +11,7 @@ import { sessionIo, shellIo } from '/lib/terminal.js'
 import type { Board, Tower } from './api.ts'
 import { deskCard, limitsFoot, readerView, viewHosting, type Lends } from './hosting.ts'
 import { esc } from '/lib/words.js'
-import { DISMISS_TITLE, heededWaits } from './cards.ts'
+import { DISMISS_TITLE, heededWaits, snoozeHeadHtml } from './cards.ts'
 import { pastIo, type Term } from './term.ts'
 import type { Clock } from './clock.ts'
 import type { Port } from './port.ts'
@@ -82,16 +82,16 @@ export function startViews(started: ViewsDeps) {
     run: async (command, on) => (await runActionOn(board(), command, on, kit)) || toPaneOf(command),
     display(target, options) {
       const key = typeof target === 'string' ? target : target.key
-      const id = desk.at()
-      if (options?.view && id && key === `card:${id}`) return desk.toPane(id, options.view)
       if (!options?.view) return port.dispatch({ type: 'display', subject: target })
       const subject = typeof target === 'string' ? subjectOf(target) : target
       if (!subject) return toast('That is no longer on the board')
       const renderer = declared()!
       const region = renderer.regions!.find((r) => r.id === 'board.dialog')!
       const view = offeredIn(viewsOf(board()), region, layout(), renderer.kit ?? [], subject).find((v) => v.id === options.view)
-      if (!view) return toast(`Nothing here shows ${options.view}`)
-      dialog.open(view, subject, options.options)
+      if (view) return dialog.open(view, subject, options.options)
+      const id = desk.at()
+      if (id && key === `card:${id}`) return desk.toPane(id, options.view)
+      toast(`Nothing here shows ${options.view}`)
     },
   }
 
@@ -132,8 +132,10 @@ export function startViews(started: ViewsDeps) {
     seenAmong: (offered) => seenOf(port.state().viewer.seen, offered),
     markSeen,
     dismissHtml: (key) => {
-      const wait = key.startsWith('card:') && heededWaits(board(), heed()).find((w) => `card:${w.id}` === key)
-      return wait ? `<button class="dismiss" data-dismiss="${esc(wait.key)}" data-tip="${DISMISS_TITLE}">dismiss</button>` : ''
+      const card = key.startsWith('card:') ? findCard(board(), key.slice('card:'.length)) : undefined
+      if (!card) return ''
+      const wait = heededWaits(board(), heed()).find((w) => w.id === card.id)
+      return `${snoozeHeadHtml(board(), card, started.clock.now())}${wait ? `<button class="dismiss" data-dismiss="${esc(wait.key)}" data-tip="${DISMISS_TITLE}">dismiss</button>` : ''}`
     },
     runAddedAt: (el, added) => runAddedAt(el, added),
     unshown: () => unshown,

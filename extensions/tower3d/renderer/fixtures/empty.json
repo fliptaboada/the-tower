@@ -89,6 +89,10 @@
             "Meta+Enter",
             "Ctrl+Enter"
           ],
+          "start-again": [
+            "Alt+Meta+Enter",
+            "Ctrl+Alt+Enter"
+          ],
           "cancel-pick": [
             "Escape"
           ],
@@ -135,7 +139,9 @@
               "branches": [],
               "prune": [],
               "logs": [],
-              "streams": []
+              "streams": [],
+              "splits": [],
+              "screens": []
             },
             "cards": [],
             "runtimes": {
@@ -192,7 +198,9 @@
               "branches": [],
               "prune": [],
               "logs": [],
-              "streams": []
+              "streams": [],
+              "splits": [],
+              "screens": []
             },
             "cards": [],
             "runtimes": {
@@ -229,6 +237,11 @@
           }
         ],
         "waiting": [],
+        "finished": [],
+        "snoozed": [],
+        "finishedDays": 3,
+        "dismissed": [],
+        "mail": [],
         "archiveAt": 0,
         "limits": [
           {
@@ -362,7 +375,7 @@
             "defaults": {},
             "untested": [],
             "tested": {
-              "lowest": "2.1.292",
+              "lowest": "2.1.326",
               "highest": "2.1.349"
             },
             "statuses": [

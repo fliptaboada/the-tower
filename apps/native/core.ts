@@ -14,7 +14,7 @@ import { nativeKeys, nativeReader, windowKeys } from './keys.ts'
 import { actionId, actionWords, addedActions, badgeGlyphOf, drawnEntry, exemptionsOf, glyphOf, hashOf, headRanked, isCommand, lineId, offeredIn, ordered as layoutOrdered, pickView, rankedActions, rankedBadges, rankedLines, shownTabHref, viewsOf, type Layout } from '/lib/layout.js'
 import { loop } from '/lib/machine.js'
 import { changesHandlers, changesPath, noChanges, type ChangesEvent } from '/lib/changes.js'
-import { branchPlaceholder, callsignRefusal, cutNameOf, cutWhy, defaultWhere, effortsOn, formFields, joinable, modelNote, promptPlaceholder, spawnCall, spawnDefaults, spawnSource, spawnSummaryHtml, type SpawnForm, type SpawnSource } from '/lib/spawn.js'
+import { branchPlaceholder, callsignRefusal, chipsOf, cutNameOf, cutWhy, defaultWhere, effortsOn, formFields, joinable, modelNote, promptPlaceholder, spawnCall, spawnDefaults, spawnSource, type SpawnForm, type SpawnSource } from '/lib/spawn.js'
 import { SHELL_SCROLLBACK, terminalBytes, termHandlers, termOpening, type TermEffect, type TermEvent } from '/lib/terminal.js'
 import { BRIEF_CHOICES, PREF_GROUPS, PREF_SECTIONS, settingUnset, settingWrite, type OfferedSetting } from '/lib/settings.js'
 import { GENERIC_FACES, PREFS_DEFAULT } from '/lib/viewer.js'
@@ -346,15 +346,6 @@ export function keyReader(keys: Keys) {
 export const keyLabels = (keys: Keys) =>
   ({ json: JSON.stringify(Object.fromEntries(Object.keys(keys).map(id => [id, keysLabel(keys, id)]).filter(([, label]) => label))) })
 
-/** A fact of the form's summary as text runs, the names the page sets in bold marked so. */
-const factRuns = (html: string) =>
-  html.replace(/^<span>|<\/span>$/g, '').split(/(<b>.*?<\/b>)/).filter(Boolean).map(part => {
-    const bold = part.startsWith('<b>')
-    const text = (bold ? part.slice(3, -4) : part)
-      .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&')
-    return { text, bold }
-  })
-
 /** A worktree's name: what the cut verb takes, as the page's field checks it. */
 const WORKTREE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 
@@ -447,7 +438,7 @@ function spawnSheet(board: Board, project: string, given: SpawnForm | undefined,
       prompt: promptPlaceholder(label),
     },
     fields: fields.map(field => ({ id: `${field.cap}.${field.name}`, cap: field.cap, name: field.name, label: field.words.label, hint: field.words.hint, options: field.options })),
-    summary: spawnSummaryHtml(f, v, declared, fields).match(/<span>.*?<\/span>/g)?.map(factRuns) ?? [],
+    summary: chipsOf(board, f, v, '', fields).filter(c => c.id !== 'floor').map(c => [{ text: c.words, bold: false }]),
     sources: sources(f),
     on: from && { subject: from.subject, title: from.title, ...(from.collection && { collection: from.collection.label, description: from.collection.description }) },
     callsignWhy: callsign,

@@ -1,6 +1,6 @@
-import { closeSync, existsSync, fstatSync, openSync, readFileSync, readSync, watch } from 'node:fs'
+import { closeSync, createReadStream, existsSync, fstatSync, openSync, readFileSync, readSync, watch } from 'node:fs'
 import path from 'node:path'
-import { constants, gunzipSync } from 'node:zlib'
+import { constants, createGunzip, gunzipSync } from 'node:zlib'
 import { nextState, readsOutput, type SessionState } from './bridge/status.ts'
 import { towerFactBytes } from './bridge/events.ts'
 import { normalizerOf } from './bridge/normalize.ts'
@@ -15,13 +15,15 @@ import { sessionLogPath } from './shared/paths.ts'
 import type { SystemPaths } from './shared/model.ts'
 import { logged, watchedLoudly } from './logged.ts'
 
+/** How much of a log a read holds at once: its lines are split from one chunk at a time. */
 const READ_CHUNK = 64 * 1024
 
 /**
  * Reads one of a log's event lines as the event a reader needs, or `undefined` for a line it ignores, told from the
- * line's bytes without decoding or parsing it: output and tool responses are most of a log's bytes.
+ * line's bytes without decoding or parsing it: output and tool responses are most of a log's bytes. The line's bytes
+ * are the filter's only during the call, as the buffer they lie in is read into again.
  */
-type EventFilter<E = LogEvent> = (line: Buffer) => E | undefined
+export type EventFilter<E = LogEvent> = (line: Buffer) => E | undefined
 
 const PREFIX_BYTES = 32
 
@@ -62,7 +64,7 @@ const parseWhole = (line: Buffer): LogEvent | undefined => {
 }
 
 /** The host writes each event as `[t,"code",data]`, with no spaces. */
-const codeOf = (line: Buffer): string => String.fromCharCode(line[line.indexOf(0x2c) + 2])
+export const codeOf = (line: Buffer): string => String.fromCharCode(line[line.indexOf(0x2c) + 2])
 
 export const everyEvent: EventFilter = parseWhole
 
@@ -79,6 +81,9 @@ const skimOf = (header: SessionHeader): EventFilter => SKIMS[runtimeOf(header)] 
  * turn: a runtime with none reads no more output.
  */
 const SAID_IN_OUTPUT: Record<string, (carry: { escape: string }) => (line: Buffer) => StatedLine> = { codex: statedLines }
+
+/** How the session's runtime reads its output lines once it has started (`SAID_IN_OUTPUT`), when it reads any. */
+export const saidInOutputOf = (header: SessionHeader) => SAID_IN_OUTPUT[runtimeOf(header)]
 
 /** An output event as its runtime's facts read it (`StatedLine`). */
 const readAs = <E extends FoldEvent>(event: E, { output }: StatedLine): E =>
@@ -141,14 +146,48 @@ export const factEvents = (header: SessionHeader, from: SessionState, carry: { e
   return (line) => (state ? follow(line) : afterBreak(line))
 }
 
-/** The events `filter` keeps of `buf`'s complete lines from byte `start` (a line's start) on, each line let go once read. */
-const eventsFrom = <E>(buf: Buffer, start: number, filter: EventFilter<E>): E[] => {
-  const events: E[] = []
-  for (let end = buf.indexOf(0x0a, start); end !== -1; start = end + 1, end = buf.indexOf(0x0a, start)) {
-    const event = filter(buf.subarray(start, end))
-    if (event) events.push(event)
+/**
+ * Splits bytes pushed in turn into lines, handing `onLine` each complete one while the call lasts, and counts the bytes
+ * of the complete lines; the unfinished last line is kept, copied, for the next push.
+ */
+const lineSplitter = (onLine: (line: Buffer) => void) => {
+  let partial: Buffer[] = []
+  let complete = 0
+  const push = (chunk: Buffer) => {
+    let start = 0
+    let end = chunk.indexOf(0x0a)
+    if (end !== -1 && partial.length > 0) {
+      const line = Buffer.concat([...partial, chunk.subarray(0, end)])
+      partial = []
+      complete += line.length + 1
+      onLine(line)
+      start = end + 1
+      end = chunk.indexOf(0x0a, start)
+    }
+    for (; end !== -1; start = end + 1, end = chunk.indexOf(0x0a, start)) {
+      complete += end - start + 1
+      onLine(chunk.subarray(start, end))
+    }
+    if (start < chunk.length) partial.push(Buffer.from(chunk.subarray(start)))
   }
-  return events
+  return { push, complete: () => complete }
+}
+
+/** The events `filter` keeps of a log's complete lines in `bytes`, and the bytes those lines span. */
+export const eventsIn = <E>(bytes: Buffer, filter: EventFilter<E>): { events: E[]; read: number } => {
+  const reader = eventReader(filter)
+  reader.push(bytes)
+  return { events: reader.events, read: reader.read() }
+}
+
+/** The events `filter` keeps of the complete lines of the bytes pushed in turn, and the bytes those lines span (`read`). */
+const eventReader = <E>(filter: EventFilter<E>) => {
+  const events: E[] = []
+  const lines = lineSplitter((line) => {
+    const event = filter(line)
+    if (event) events.push(event)
+  })
+  return { push: lines.push, events, read: lines.complete }
 }
 
 /**
@@ -158,6 +197,15 @@ const eventsFrom = <E>(buf: Buffer, start: number, filter: EventFilter<E>): E[] 
 export const ARCHIVED = '.gz'
 
 export const isArchived = (logPath: string) => logPath.endsWith(ARCHIVED)
+
+/**
+ * The screen part Tidy splits off an archived log, `<id>.screen.gz` beside `<id>.jsonl.gz` (decision `log-retention`):
+ * no reader of logs matches the name, a tower older than the split's included, so only the screen readers open it.
+ */
+export const SCREEN_PART = '.screen.gz'
+
+/** Where the screen part of an archived log is. */
+export const screenPartOf = (archive: string): string => `${archive.slice(0, -`.jsonl${ARCHIVED}`.length)}${SCREEN_PART}`
 
 /** The id of the session a log file is of. */
 export const logIdOf = (file: string) => file.slice(0, file.lastIndexOf('.jsonl'))
@@ -197,21 +245,30 @@ export const logSize = (logPath: string): number => {
 /** The whole log's plain bytes. */
 export const logBytes = (logPath: string): Buffer => (isArchived(logPath) ? gunzipSync(readFileSync(logPath)) : readFileSync(logPath))
 
-/** The bytes of the file from `offset` to its end. */
-const readFrom = (logPath: string, offset: number): Buffer => {
-  if (isArchived(logPath)) return logBytes(logPath).subarray(offset)
+/** Pushes a plain log's bytes from `offset` to its end, one chunk at a time, each read into the same buffer. */
+const readChunks = (logPath: string, offset: number, push: (chunk: Buffer) => void) => {
   const fd = openSync(logPath, 'r')
   try {
-    const buf = Buffer.allocUnsafe(Math.max(0, fstatSync(fd).size - offset))
-    let read = 0
-    while (read < buf.length) {
-      const n = readSync(fd, buf, read, buf.length - read, offset + read)
-      if (n === 0) break
-      read += n
-    }
-    return buf.subarray(0, read)
+    const buf = Buffer.allocUnsafe(READ_CHUNK)
+    for (let at = offset, n = readSync(fd, buf, 0, READ_CHUNK, at); n > 0; at += n, n = readSync(fd, buf, 0, READ_CHUNK, at)) push(buf.subarray(0, n))
   } finally {
     closeSync(fd)
+  }
+}
+
+/** A log's plain bytes from `offset` to its end, in chunks: an archived log inflated as it is read. */
+async function* plainChunks(logPath: string, offset: number): AsyncGenerator<Buffer> {
+  if (!isArchived(logPath)) {
+    yield* createReadStream(logPath, { start: offset, highWaterMark: READ_CHUNK })
+    return
+  }
+  let skip = offset
+  for await (const chunk of createReadStream(logPath, { highWaterMark: READ_CHUNK }).pipe(createGunzip({ chunkSize: READ_CHUNK })) as AsyncIterable<Buffer>) {
+    if (skip >= chunk.length) skip -= chunk.length
+    else {
+      yield chunk.subarray(skip)
+      skip = 0
+    }
   }
 }
 
@@ -255,21 +312,23 @@ const headOf = (logPath: string, line: Buffer): Head => {
 
 /** The log's first line as read; `undefined` while the host hasn't written a whole line. */
 export const readHeader = (logPath: string): Head | undefined => {
-  if (isArchived(logPath)) return archivedHeader(logPath)
-  const line = firstLine(logPath)
+  const line = isArchived(logPath) ? gzippedFirstLine(logPath) : firstLine(logPath)
   return line && headOf(logPath, line)
 }
 
-/** Inflates the archive's first bytes, twice as many each time, until they hold the header's whole line. */
-const archivedHeader = (logPath: string): Head | undefined => {
-  const fd = openSync(logPath, 'r')
+/**
+ * A gzipped file's first line, its newline left out, inflating its first bytes, twice as many each time, until they
+ * hold it; `undefined` when the file holds no whole line.
+ */
+export const gzippedFirstLine = (file: string): Buffer | undefined => {
+  const fd = openSync(file, 'r')
   try {
     for (let want = READ_CHUNK; ; want *= 2) {
       const buf = Buffer.alloc(want)
       const n = readSync(fd, buf, 0, want, 0)
       const plain = gunzipSync(buf.subarray(0, n), { finishFlush: constants.Z_SYNC_FLUSH })
       const end = plain.indexOf(0x0a)
-      if (end !== -1) return headOf(logPath, plain.subarray(0, end))
+      if (end !== -1) return plain.subarray(0, end)
       if (n < want) return undefined
     }
   } finally {
@@ -279,19 +338,30 @@ const archivedHeader = (logPath: string): Head | undefined => {
 
 /**
  * The events `filter` keeps of the log's complete lines from byte `offset` (a line's start) on, and the byte offset
- * where the next line starts.
+ * where the next line starts. A plain log is read a chunk at a time; an archived one is inflated whole.
  */
 export const readEvents = <E>(logPath: string, offset: number, filter: EventFilter<E>): { events: E[]; offset: number } => {
   if (offset === logSize(logPath)) return { events: [], offset }
-  const buf = readFrom(logPath, offset)
-  return { events: eventsFrom(buf, 0, filter), offset: offset + buf.lastIndexOf(0x0a) + 1 }
+  const reader = eventReader(filter)
+  if (isArchived(logPath)) reader.push(logBytes(logPath).subarray(offset))
+  else readChunks(logPath, offset, reader.push)
+  return { events: reader.events, offset: offset + reader.read() }
+}
+
+/** `readEvents`, holding a chunk of the log at a time whether archived or plain. */
+export const readEventsAsync = async <E>(logPath: string, offset: number, filter: EventFilter<E>): Promise<{ events: E[]; offset: number }> => {
+  if (offset === logSize(logPath)) return { events: [], offset }
+  const reader = eventReader(filter)
+  for await (const chunk of plainChunks(logPath, offset)) reader.push(chunk)
+  return { events: reader.events, offset: offset + reader.read() }
 }
 
 /** The log's header and the events `filter` keeps of its complete lines, and the byte offset where the next line starts. */
 export const readLog = <E>(logPath: string, filter: EventFilter<E>): { log: { header: SessionHeader; events: E[] }; offset: number } => {
-  const buf = logBytes(logPath)
-  const headerEnd = buf.indexOf(0x0a)
-  return { log: { header: (headerEnd === -1 ? undefined : headOf(logPath, buf.subarray(0, headerEnd)).header)!, events: eventsFrom(buf, headerEnd + 1, filter) }, offset: buf.lastIndexOf(0x0a) + 1 }
+  const head = readHeader(logPath)
+  if (!head) return { log: { header: undefined!, events: [] }, offset: 0 }
+  const { events, offset } = readEvents(logPath, head.offset, filter)
+  return { log: { header: head.header, events }, offset }
 }
 
 /**
@@ -322,21 +392,18 @@ export const keptReads = <E>(limit: number) => {
  */
 export const tailLog = <E>(logPath: string, offset: number, filter: EventFilter<E>, onEvent: (event: E) => void): (() => void) => {
   const fd = openSync(logPath, 'r')
+  const reader = eventReader(filter)
   let position = offset
-  let partial: Buffer = Buffer.alloc(0)
   let closed = false
 
   const drain = logged(`tail of ${logPath}`, () => {
     if (closed) return
-    const chunks: Buffer[] = [partial]
     const buf = Buffer.alloc(READ_CHUNK)
     for (let n = readSync(fd, buf, 0, READ_CHUNK, position); n > 0; n = readSync(fd, buf, 0, READ_CHUNK, position)) {
-      chunks.push(Buffer.from(buf.subarray(0, n)))
+      reader.push(buf.subarray(0, n))
       position += n
     }
-    const read = Buffer.concat(chunks)
-    partial = read.subarray(read.lastIndexOf(0x0a) + 1)
-    for (const event of eventsFrom(read, 0, filter)) if (!closed) onEvent(event)
+    for (const event of reader.events.splice(0)) if (!closed) onEvent(event)
   })
 
   /**

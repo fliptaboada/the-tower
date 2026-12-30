@@ -71,9 +71,31 @@ on that floor with `tower hire … floor <id>`: the hire works there and still r
 `+` on a floor starts a worker, and a kept draft can start one too. Send home on a worker (⌥W for the selected one,
 asked first) ends it and everyone under it that runs; each can be resumed.
 
-A worker's callsign is drawn at random unless you type one as it starts (the New worker dialog's Callsign,
+The New worker form is a prompt box with a row of chips under it, one per choice of how the worker starts: Floor,
+Where (its own worktree, one the floor has, or a main checkout), Model, Callsign, and one for each extension's field,
+such as Role. Each chip says its value and opens its fields. **⌘↩** starts the worker and goes to it; a prompt left
+empty starts it idle. **⌥⌘↩** starts it and keeps the form open on the same choices with the prompt emptied, for
+starting several in a row. A field that refuses what you typed (a callsign on duty, say) opens its chip when you
+start, and the chip says why.
+
+A worker's callsign is drawn at random unless you type one as it starts (the New worker form's Callsign,
 `tower hire … callsign ZECA`), and it is kept for good, across resumes. More in the guide
 [Hire workers, and crews](../extensions/guides/guides/hire.md).
+
+A worker's **title** says what it is for ("PR lander"), drawn above its callsign on the page, the phone, Tower 3D,
+the worker card and `tower agents`. Give one as it starts (the New worker dialog's Title, `tower hire x.titles.title
+'PR lander' …`), or set it later with Set title… in its menu or `tower x titles facts/title --session <CALLSIGN>
+--value '<title>'`, which any worker may run. Until one is set, the first line of its first prompt stands in. The
+palette and the pickers find a worker by its title. The bundled Titles extension adds them
+([extensions/titles](../extensions/titles/README.md)).
+
+Every worker starts with the same text beside your prompt: the tower's brief, what each extension on its floor adds
+to it, and the description of each skill it is given, all read in every request it makes. `tower launch` prints it for
+a new worker on the floor (`--floor <id>` for another), each part with its size and who adds it, so you can see what an
+extension you turn on costs every worker. `--hire` reads it as a hire's, and `--x '{"roles":{"role":"reviewer"}}'`
+with a spawn's fields, so a role's prompt shows as its own part. It reads a Claude worker's unless `--runtime codex`
+or `--runtime opencode` names another: Codex is told the skills in its instructions, each with its file, so its total
+is the largest. `GET /runtimes/<runtime>/launch?project=<id>` (with `hire` and `x`) gives each part's text.
 
 ## Checking on a worker
 
@@ -85,6 +107,20 @@ turns out, and `tower agent <CALLSIGN> <conversation>` prints every turn, oldest
 worker is off duty: `tower callsign <CALLSIGN>` lists every worker that carried it, each with the session id that
 `tower agent <session>` reads it by, and `tower kept` names the conversation each item was kept in. It messages a
 worker by the name `tower agents` gives. You see the same in the brief (a worker's last turns) on the tower page.
+
+When the machine feels slow, `tower machine` says what holds it: memory in use and swap, the kernel's own level of
+memory pressure, the free space on the volumes of the system root and your floors, and whose memory and CPU every
+process is, heaviest first. Each worker counts its own Claude, what it started and its sandbox; jobs, shells, the
+tower's own daemons and the rest of the machine (a browser, your other apps) count apart, so a worker is never blamed
+for what the tower or a browser holds. Memory is resident memory, which counts a page shared by several processes in
+each: it ranks owners, and the sum is no measure of memory in use. `GET /machine` gives the same as data, read fresh on
+each request. While the machine is short of memory (the kernel says so) or a volume the tower writes to runs under
+20 GB free, `tower machine` says so first, and the board carries it as `machine` with the three heaviest workers, for
+extensions to tell you. The bundled Machine pressure extension does: while memory is the cause, tight or severe, the cards of the
+workers using the most carry what each uses ("2.1 GB"), and while memory or disk is severe one ask rings beside the
+waits, naming the heaviest worker or the volume that is nearly full. Dismissed, it stays away until the machine has had
+room again. A busy CPU never counts: busy is not pressure. Nothing is ever ended for you
+([extensions/machine](../extensions/machine/README.md); `extensions.machine.off` turns it off).
 
 A worker's terminal is Claude Code's own screen, so its keys are Claude's: drag to select and Ctrl+C copies (⌘C
 doesn't; Claude also copies as you select unless its `copyOnSelect` setting is off), and Ctrl+V pastes text and images.
@@ -100,8 +136,8 @@ and its reviewers discuss the work before it lands.
   reviews once against the worker's goal and leaves notes on the thread.
 - A worker can ask for one itself: "when you're done, get yourself reviewed" makes it run
   `tower x reviews review <its callsign> --tell`, then answer each note.
-- A hired worker reports to whoever hired it once it has answered the notes, and its reviewer tells that hirer
-  the verdict, so a coordinator hears the review loop close without you relaying it.
+- A worker reports to its lead (whoever it reports to now: its crew lead, otherwise whoever hired it) once it has
+  answered the notes, and its reviewer tells that lead the verdict, so a coordinator hears the review loop close without you relaying it.
 - A note that is dealt with can be **resolved**, from the Reviews tab or `tower x reviews resolve`; the thread stays
   append-only. `tower x reviews` lists the rest of its words, and [extensions/reviews](../extensions/reviews/README.md)
   says how it works.
@@ -154,6 +190,19 @@ A worker that asks a question, holds a permission dialog, is stuck on a screen, 
 is **waiting on you**. The tower page lists them in order, notifies you and rings (settings, the gear); `N` or ⌥J
 goes to the next one, and `?` shows every key. Click a floor’s name in the sidebar to collapse it. You can still see whether a worker needs you. A floor where a worker needs you starts open. `tower app` puts the same tower in a Mac window of its own, with who
 waits on you on its Dock icon and in the menu bar.
+
+A worker's answer you haven't seen is listed apart, under **Finished**, on every device. Opening the worker anywhere
+(its card, its Brief, its desk in Tower 3D, its screen on the phone) or typing into it ends it there and everywhere
+else; its ✓ marks it seen. A row's ✓ or × shows while the pointer is over the row or focus is in it, and always on a
+touch screen. A worker you started that went home keeps its last answer there for `retention.finishedDays`
+(3 days), so its final report isn't missed; a hire's answer goes to whoever hired it.
+
+To look at a worker later, **snooze** it: from its row in Waiting on you or beside its status (the clock), from its ⋯ on
+the phone, or `tower x inbox snooze <worker> --for 3h`. Its answers stay out of the lists, counts, rings and
+notifications on every device for an hour, three hours, until tomorrow morning or until it needs you; a question, a
+screen or a failure that comes after still reaches you, and a question you snoozed for a while asks again when the
+time is up. The snoozed workers are listed last, folded, each with when it
+wakes; Wake brings one back early.
 
 A worker that asks you something (a permission, a question, a plan, or Claude's trust screen on a new folder) is
 answered in its **Brief**, beside what led to it, or in its terminal, where the same answer card lies over the top of
@@ -217,6 +266,10 @@ what its button runs, asking first for what can't be taken back. More in the gui
 [The command palette](../extensions/guides/guides/palette.md).
 
 ## A worker's brief
+
+A worker opens on its terminal while it runs, and on its Brief once it stops. **Settings › Layout › Workers open on**
+changes that for this browser: **Brief** opens every worker on its Brief, and **Last used** on the tab you last picked
+on any worker (a terminal only while the worker runs).
 
 A worker's **Brief** tab (⌃⇧2) reads its turns as one stream, in the rows Messages draws: your prompts, its hirer's
 brief, other workers' messages, its words, its tool calls folded to a line that says what failed, what it showed, and

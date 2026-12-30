@@ -15,6 +15,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
 button, select, textarea { font: inherit; color: var(--ink); background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--radius); padding: var(--sp-xs) var(--sp-l); }
 button { cursor: pointer; font-weight: 700; font-size: var(--fs-s); transition: border-color .15s ease-out, background .15s ease-out; }
 button:hover { border-color: var(--deco); }
+#spawn .spawn-chip:hover { border-color: transparent; }
 button:disabled { opacity: .5; cursor: default; }
 button.primary { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
 button.danger:hover { border-color: var(--broken); color: var(--broken-text); }
@@ -80,6 +81,8 @@ kbd { display: inline-grid; place-items: center; min-width: 1.7em; padding: var(
 #prompt { position: fixed; right: 14px; bottom: 14px; width: 320px; padding: var(--sp-l); pointer-events: none; display: grid; gap: var(--sp-xs); }
 #prompt .head { display: flex; align-items: center; gap: var(--sp-m); }
 #prompt .head .meta { margin-left: var(--sp-2xs); }
+#prompt .title { font: 600 var(--fs-m)/1.25 var(--ui); color: var(--ink); overflow-wrap: anywhere; }
+#prompt .head.titled .call { font: 600 var(--fs-s)/1 var(--display); color: var(--muted); }
 .state { display: inline-flex; align-items: center; gap: var(--sp-s); font-size: var(--fs-s); color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .state .word { font-weight: 600; }
 .state:is(.needs, .broken, .working, .ready) .word { color: var(--c-text); }

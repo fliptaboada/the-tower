@@ -14,6 +14,16 @@ The box clears once the prompt is sent, and the turn then shows in the Brief abo
 | --- | --- |
 | ![A worker's Brief with the chat box at its foot](shots/brief-light.png) | ![A worker's Brief with the chat box at its foot](shots/brief-dark.png) |
 
+**Recall a prompt.** ↑ in the empty box brings back the last prompt you gave the worker, read from its log, and
+each ↑ from the start of a prompt brought back steps to the one before; ↓ from its end steps forward, past the latest
+to the empty box. Prompts other workers sent it, and the tower's notices, are left out. Anywhere else the arrows move
+the caret as a text box does: through words you typed, through the lines of a prompt brought back, and in a prompt
+you edited, which is then your draft. They never act while you compose text with an input method.
+
+**Quote from the Brief.** Pick words in a prompt or an answer above and press Note (the quote mark): the passage
+comes into the box at the caret, each line under `>`, and the caret waits under it. It is the `quote` extension's
+Note, below.
+
 **Mentions.** Type `@` and part of a callsign or of a word on the worker's badges (its role: `@reviewer`), or `#` and
 part of a channel's name, and the box suggests them as
 Messages' box does: picking one writes `@CALLSIGN` or `#channel` into the prompt, plain text the worker reads as
@@ -44,6 +54,10 @@ terminal and sends yours, or a link to the terminal, where you can send that tex
 deleted again, or one a screen of Claude's took, holds nothing: the tower reads the terminal's screen before it
 refuses, and sends. While the worker works, only the link to the terminal is offered: clearing what it holds waits
 until it sits at its prompt.
+
+While the worker works, the line under the box offers **Stop its turn**: the tower presses the worker's interrupt key
+(Esc, or twice on opencode) and says so once its log shows the turn ended. It is the card's `interrupt`, which a
+card whose log the tower can't read to its end doesn't offer.
 
 | Light | Dark |
 | --- | --- |
@@ -82,7 +96,17 @@ calls the verb's own call, `submit/at-prompt`. Each refusal comes back with a co
 `composer_holds`, `composer_unseen`, `moved`) and a message, and the view shows the message. After a `composer_holds`, it offers the card's
 `clear-and-prompt` verb, whose call, `submit/after-clear`, clears the terminal's composer and sends the same prompt. The shared `tower-composer` handles the send shortcut, and
 `/lib/mentions.js`'s `offerMentions` fills its `@` and `#` suggestions, ranked from the worker's floor. What you type is kept per worker in the view's state
-(`tower.store`), so it survives a reload.
+(`tower.store`), so it survives a reload. The prompts ↑ recalls are read from the worker's conversations
+(`tower.conversations`) when a recall starts, never kept.
+
+## Taking a quote
+
+The box takes a passage another view quotes to its worker, through a `CustomEvent` dispatched on the page's
+`document`, named `chat:quote`, with `detail` `{ card, text }`: `card` is the worker's id, `text` the markdown to put
+at the caret. The box drawn for that worker puts `text` there on lines of its own, focuses itself, and answers by
+setting `detail.taken` to `true` while the event is dispatched. No answer means no box took it. The `quote`
+extension's Note sends a passage of the Brief so. A box of your own with `provides: "chat"` takes quotes by answering
+the same event.
 
 ## Make it yours
 

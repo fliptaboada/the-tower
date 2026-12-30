@@ -1,6 +1,6 @@
 ---
 {
-  "reviewed": "2026-12-29",
+  "reviewed": "2026-12-30",
   "type": "decision",
   "name": "The brief: a worker's last turns across its lineage, each with Claude's steps, read from the logs when asked, drawn as a stream",
   "summary": "A worker's brief lists the saved conversations of every session it ran as, each with its session and its turns, every one unless the deprecated brief.pairs cuts them to the last that many (a user prompt or another worker's message, what Claude did on the way: its words between tool calls, each tool call in one line, the messages it sent, what it showed the user, and its latest answer, with when each was given); they are derived from the session logs when /conversations/<id> is read, never kept in facts or on the board, and a conversation reads whole, or one tool call in full, on demand. One shared view draws it inline in every renderer as a stream in time order, in Messages' rows: runs of one author under its avatar, tool calls folded to a line that says what failed, words others said to it past ten rendered lines folded (its own never), the earlier sessions as separators folded until opened, what the worker does now at its end, markdown rendered or raw by the viewer's choice.",
@@ -69,6 +69,8 @@
     "hub/src/shared/brief-stream.ts#stoppedWords",
     "hub/src/shared/brief-stream.ts#promptedOf",
     "hub/src/shared/brief.ts#measureFolds",
+    "hub/src/shared/brief.ts#measureNewFolds",
+    "hub/src/shared/brief.ts#settleEntries",
     "hub/src/shared/brief.ts#tickSince",
     "hub/src/shared/brief.ts#boardFaces",
     "hub/src/shared/brief.ts#briefMarkdownHtml",
@@ -123,7 +125,8 @@ renderer can draw the brief alike, inline.
   tool calls (`turn.step`'s `answer`), each main-loop tool call in one line
   ([`lineOf`](ref:hub/src/bridge/runtimes/claude.ts#lineOf): its telling field, a path relative to the session's folder)
   with how it ended (`tower.tool.result`, `tower.tool.abandoned`, or abandoned when its turn ended aborted with it still
-  running, for a runtime whose interrupt names no call) and how long it ran (`PostToolUse`), and each message
+  running, for a runtime whose interrupt names no call) and how long it ran (the mod's `tower.tool.ran`, an older log's
+  `PostToolUse`), and each message
   it sent another worker (`session.send`, its recipient named through
   [`deliveries`](ref:hub/src/bridge/messages.ts#deliveries); its `SendMessage` call is not drawn again). Since 2.68, each
   file or address it showed the user (`tower.show`, [[agent-show]]) is a `shown` step, after the calls of the message
@@ -142,10 +145,12 @@ renderer can draw the brief alike, inline.
   [`toolCall`](ref:hub/src/tower/http-reads.ts#toolCall)): its input as logged, its permission check, how it ended, its
   error. The tool's output is not in the log (the host leaves it out), so it is not served. A question dialog
   (`AskUserQuestion`) is the exception that carries its answer in the input: Claude logs `answers` (question to label
-  chosen) and `annotations` only in `PostToolUse`'s `tool_input`, so its line reads each question, led by its header, with the
+  chosen) and `annotations` only in the input the call ran with (`tower.tool.ran`'s `input`, an older log's
+  `PostToolUse` `tool_input`), so its line reads each question, led by its header, with the
   answer and the user's note on one line and never clipped, `unanswered` while none is logged, a call whose `questions`
-  is no array taking the generic line, and the full read prefers `PostToolUse`'s input once it
-  arrived. `tower agent` prints a turn's dialog lines between its prompt and its answer, so a reviewer sees decisions
+  is no array taking the generic line, and the full read prefers the input the call ran with once it
+  arrived: `tower.tool.ran` carries one only when Claude changed the call's (its defaults filled in, a dialog's
+  answers added). `tower agent` prints a turn's dialog lines between its prompt and its answer, so a reviewer sees decisions
   made in a dialog.
 - *Workers' messages are turns.* A prompt of peer origin whose text is a delivery from another Claude session
   ([`delivered`](ref:hub/src/bridge/messages.ts#delivered)) opens a turn carrying `from`
@@ -229,9 +234,23 @@ renderer can draw the brief alike, inline.
   extensions offer on it) show on hover and focus, and behind one ⋯ per row on a touch screen: what is the same for
   every row (the runtime, Export) is said once, in the head. Words others said to the worker (the user's prompts, a
   hirer's brief, another worker's message) past ten rendered lines fold to their start with
-  "Show all · N lines", counted as drawn ([`measureFolds`](ref:hub/src/shared/brief.ts#measureFolds), which a renderer
-  runs after each draw and when the width changes) rather than by characters, since a line's length depends on the
-  width. Attachment previews contribute no lines of prose. The worker's own words (its words between calls, its answers, the messages it sends) never fold, at any
+  "Show all · N lines", counted as drawn rather than by characters, since a line's length depends on the width:
+  after each draw a renderer counts only the words the draw brought or changed
+  ([`measureNewFolds`](ref:hub/src/shared/brief.ts#measureNewFolds)), and all of them again when the width changes or
+  a picture in them loads ([`measureFolds`](ref:hub/src/shared/brief.ts#measureFolds)), a brief growing taller counting
+  none, and all of them again once the web fonts load, since lines counted before were counted in the fallback's
+  metrics. Counting lays out the words counted, and a long brief lays out only what is in view: once an entry of the
+  stream has been laid out at its real size, the renderer settles it
+  ([`settleEntries`](ref:hub/src/shared/brief.ts#settleEntries)), and a settled entry but the latest is
+  `content-visibility: auto` at the size the browser remembered for it, so the browser styles and lays out the entries
+  in view, and a turn arriving on a 200-turn brief costs what its latest entries cost, where the whole stream laid out
+  again cost seconds of the main thread per turn, paid by whatever read layout next. Opening a brief still lays it out
+  whole once: an entry skipped before it was ever laid out would come into view at a guessed size, and scrolling up
+  would move what is read by the difference. The entries stay in the document, so find in page, selection, copy and
+  assistive technology reach every one. Hovering an entry leaves it contained: a row's actions sit inside its entry, and
+  WebKit, which Tower.app runs on, was seen leaving an entry's head unpainted on a long-lived Brief while hover flipped
+  its containment (the likely cause, not reproduced off the screen it was seen on). Only an entry whose actions are opened on a touch screen, or that holds keyboard focus, is drawn
+  whole, so the menu below its row and its focus ring aren't clipped. Attachment previews contribute no lines of prose. The worker's own words (its words between calls, its answers, the messages it sends) never fold, at any
   length: they are why the brief is read, and a fold keyed to them broke under the reader, since a worker's last words
   in a turn are a step while it works and its answer once it ends, under another key, so an expanded summary folded
   again and the page shrank under the reader as the turn ended. A fold the viewer opened stays open across draws

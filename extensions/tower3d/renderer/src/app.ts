@@ -13,7 +13,7 @@ import { attendNext, type AttendEvent, type AttendOut, type Attending } from '/l
 import type { Handlers, StateEffect, TimerEffect } from '/lib/machine.js'
 import { shownSubject, subjectAt, type Lines, type Subject } from '/lib/board.js'
 import { STATS_ALL, type Stats } from '/lib/stats.js'
-import { askTransitions, cardsOf, findCard, pictureOf, shownKey, transitions } from './cards.ts'
+import { askTransitions, cardsOf, dismissedOn, findCard, pictureOf, shownKey, transitions } from './cards.ts'
 import { gameItem } from './games.ts'
 import { cabinetOf, deskOf, kioskOf, type Plan } from './layout.ts'
 import type { Board, Brief, Card, Floor, ShelfSelf, Tower } from './api.ts'
@@ -460,7 +460,6 @@ function stored(db: Db, read: Extract<AppEvent, { type: 'stored' }>['viewer']): 
     ...told,
     ...fire(viewer.statsRange === was.statsRange ? undefined : { type: 'stats/range' }),
     ...(viewer.briefMarkdown === was.briefMarkdown ? [] : [{ type: 'brief/redraw' } as const]),
-    ...(String(viewer.dismissed) === String(was.dismissed) ? [] : [{ type: 'waits/redraw' } as const]),
   ]
 }
 
@@ -734,7 +733,8 @@ function replanAt(building: Building, plan: Plan, reads: AppReads): AppEffect[] 
 const limitsDue = (reads: AppReads): AppEffect[] => (reads.clockMoves ? [{ type: 'timer/start', id: 'limits', ms: 60_000, fire: { type: 'limits-due' } }] : [])
 
 export const appHandlers = (reads: AppReads): Handlers<Db, AppEvent, AppEffect> => ({
-  board: attend,
+  /** A board on which what is out of the user's way moved, by a dismissal or a snooze on any device, draws what counts the waits again. */
+  board: (db, e) => [...attend(db, e), ...(db.building && String(db.attending.board && [...dismissedOn(db.attending.board)]) !== String([...dismissedOn(e.board)]) ? [{ type: 'waits/redraw' } as const] : [])],
   lost: attend,
   stored: (db, { viewer }) => stored(db, viewer),
   'viewer/kept': (db, kept) => [into({ ...db, viewer: { ...db.viewer, [kept.field]: kept.value } }), { ...kept, type: 'keep' }],

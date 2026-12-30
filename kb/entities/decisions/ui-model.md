@@ -1,6 +1,6 @@
 ---
 {
-  "reviewed": "2026-12-29",
+  "reviewed": "2026-12-30",
   "type": "decision",
   "name": "The UI model: regions, views, the layout, locations and display",
   "summary": "A renderer is made of regions, places it declares for one subject kind, which hold contributions extensions fold or views: modules that draw one subject into an element the region gives them, the core's and extensions' alike, given the board, the subject and the renderer's kit, never importing one another. The layout (the renderer's own, the config's, the viewer's) picks which view fills a region; where a renderer is, its location, is written in the URL by one grammar; display is the one navigation, placing a subject by walking its chain to the view that shows it. Extensions' commands and views take default chords on the subject in focus.",
@@ -221,7 +221,8 @@ and a framed document's section are the same thing.
   read-only, told again through `update` as it changes), `menuArea` (a row's markup made the place its subject's menu
   opens, lent where the renderer draws subject menus: the page lends it, so a kept item's row in a tray or a collection
   opens that item's menu on a right-click), `menuButton` (the ⋯ that opens a subject's menu on a press, lent with
-  `menuArea`: Messages' document dialog draws one), `spawn` and `now` (the renderer's clock, which a view stamps
+  `menuArea`: Messages' document dialog draws one), `close` (lent only to the view a region over the page holds, which
+  it closes: the titles form closes as it saves), `spawn` and `now` (the renderer's clock, which a view stamps
   what it reads with and ages what it draws by, so a renderer with a pinned clock, Tower 3D on a fixture or under `?at`,
   shows an age the same on every load: the Changes stamp their read with it, a collection's items and the Policies
   panel's slots are aged by it), named in its `renderer.json`; a view is offered
@@ -387,7 +388,9 @@ and a framed document's section are the same thing.
   (the view's label, and on a worker its callsign after it), the main pane and the location
   left as they are, so a reload closes it; display of anything else closes it. The region mounts the one view as it
   opens, hands it each board and closes it with the dialog, however that closes
-  ([`viewDialog`](ref:hub/src/shared/view-dialog.ts#viewDialog), also used by [[tower3d]]); while it is open the page behind is inert and the page's
+  ([`viewDialog`](ref:hub/src/shared/view-dialog.ts#viewDialog), also used by [[tower3d]]), and lends that view the
+  kit's `close`, so a form closes it as it saves. A view whose manifest says `"size": "fit"` is drawn as tall as what
+  it holds, the `<tower-dialog size="fit">` a confirm uses, for a short form (the titles extension's Set title); while it is open the page behind is inert and the page's
   shortcuts don't run. A renderer without the region offers the view at `pane` in its main region, so a dialog view
   lists `pane` too: the learning center (`guides/center`) is `["dialog", "pane"]`; one that has no place in a main
   pane, the exports picker, is `["dialog"]` alone. The phone draws the region as a tall sheet from the screen's foot

@@ -12,11 +12,13 @@ import { buildTopology, defineResource, reconcileSystem, toMermaid, topologicalS
 import { createHash } from 'node:crypto'
 import path from 'node:path'
 import { contributedRenderers, mismatchOf, NO_EXTENSIONS, PROBLEMS_SHOWN, registry, resolve, settingsOn, withProblem, withRendererLayouts, type Accepted, type CompiledField, type Found, type Outcome, type Refusal, type Registry, type Resolved } from '../bridge/extensions.ts'
-import type { Folder, FoldProblem, OwnAt, SubjectDecl } from '../bridge/folds.ts'
+import { BadgeShape, type Folder, type FoldProblem, type OwnAt, type SubjectDecl } from '../bridge/folds.ts'
+import { z } from 'zod'
 import { discover, folderStamp } from '../extensions.ts'
 import { skillsIn } from '../skills.ts'
 import { escapesIn, escapeWords, type OutsideError } from '../inside.ts'
 import type { Skill } from '../shared/skills.ts'
+import { claimOf, type Claim } from '../messaging/subjects.ts'
 import { importFresh } from '../fresh-imports.ts'
 import { rendererRegions } from '../renderers.ts'
 import '../lent-modules.ts'
@@ -40,6 +42,7 @@ import {
   type Slot,
   type Start,
   type Started,
+  type SubjectViews,
   type StartCtx,
   type StreamFact,
 } from '../shared/extensions.ts'
@@ -77,9 +80,11 @@ export type Instance = {
   read(name: string, req: { params: Record<string, string>; query: unknown }, caller: Caller): unknown
   /** Its folds by subject kind, and what each gets as `own` at a subject. */
   folds: Record<string, Fold>
+  /** Per own subject kind claiming links, what a read of messages says of its keys. */
+  views: Record<string, SubjectViews>
   foldOwn(at: OwnAt): FoldCtx['own']
-  /** Logs one of its facts on a session through the host, its value already checked: what a writable fact's door does. */
-  writeFact(session: string, name: string, value: unknown): Promise<void>
+  /** Logs one of its facts on a session through the host, its value already checked, `by` who wrote it: what a writable fact's door does. */
+  writeFact(session: string, name: string, value: unknown, by: string): Promise<void>
   /** Each of its stream folds stopped before a fact its step threw on, and why. */
   threw(): { stream: string; project?: string; message: string }[]
   /** Its link around `target`, a qualified verb or hook. */
@@ -99,8 +104,10 @@ export type Launcher = { id: string; cap: string; fields: Map<string, CompiledFi
 /** A capability as a call finds it: provided by nobody, provided and not running, being started or restarted, or running. */
 export type Live = { t: 'none' } | { t: 'down'; why: string } | { t: 'moving'; why: 'starting' | 'restarting' } | { t: 'up'; a: Accepted; instance: Instance }
 
-/** What the registry is computed over, and what runs: the latest resolve, how each start went (`at`, when), the resources and their instances. */
-/** `read`: the folder of each extension that has run and its stamp (`folderStamp`) when the tower last read it, by id. */
+/**
+ * What the registry is computed over, and what runs: the latest resolve, how each start went (`at`, when), the resources and their instances.
+ * `read`: the folder of each extension that has run and its stamp (`folderStamp`) when the tower last read it, by id.
+ */
 type Held = { resolved: Resolved; outcomes: Map<string, Outcome>; at: number; resources: SystemConfig; system: Record<string, unknown>; read: Map<string, { dir: string; stamp: string }> }
 
 const NO_RESOLVED: Resolved = { order: [], accepted: new Map(), refused: new Map() }
@@ -258,6 +265,33 @@ export const extensions = defineResource({
           for (const message of lacks) if (!a.problems.some((p) => p.message === message)) record(a.id, { lane: 'launch', level: 'warn', code: 'invalid', message, at: Date.now(), path: 'skills' })
           return skills.map((s) => ({ cap: a.provides, ...s }))
         }),
+      /** The URLs the running extensions' own subject kinds claim, in resolved order. */
+      claims: (): Claim[] =>
+        running().flatMap(({ a }) =>
+          Object.entries(a.manifest.subjects ?? {}).flatMap(([kind, decl]) => (decl.links ?? []).map((link) => claimOf(`${a.provides}.${kind}`, decl.in, link))),
+        ),
+      /**
+       * What the running extension owning `kind` says of these keys through its `views`: none when it runs no view for the
+       * kind, or its view throws, which costs only the badges of that read and is recorded as its problem.
+       */
+      views: (kind: string, keys: string[]): ReturnType<SubjectViews> | undefined => {
+        const cap = kind.slice(0, kind.indexOf('.'))
+        const found = running().find(({ a }) => a.provides === cap)
+        const view = found?.instance.views[kind.slice(cap.length + 1)]
+        if (!found || !view) return undefined
+        const path = `subjects.${kind.slice(cap.length + 1)}`
+        let said: unknown
+        try {
+          said = view(keys)
+        } catch (err) {
+          record(found.a.id, { lane: 'fold', level: 'error', code: 'threw', message: (err as Error).message, path, at: Date.now() })
+          return undefined
+        }
+        const shaped = ViewsShape.safeParse(said)
+        if (shaped.success) return shaped.data
+        record(found.a.id, { lane: 'fold', level: 'error', code: 'invalid', message: `its views answered off their shape: ${z.prettifyError(shaped.error)}`, path, at: Date.now() })
+        return undefined
+      },
       /** Where each running extension's own subject kinds sit, by kind, `<cap>.<kind>`. */
       subjects: (): Map<string, SubjectDecl> =>
         new Map(running().flatMap(({ a }) => Object.entries(a.manifest.subjects ?? {}).map(([kind, decl]) => [`${a.provides}.${kind}`, decl] as const))),
@@ -353,6 +387,9 @@ export const extensions = defineResource({
 })
 export type ExtensionsResource = StartedResource<typeof extensions>
 
+/** What an extension's `views` may answer: per key, its name and its badges, as a fold's part shapes badges. */
+const ViewsShape = z.record(z.string(), z.strictObject({ name: z.string().min(1).optional(), badges: z.array(BadgeShape).optional() }))
+
 /** How long a command `ctx.run` runs may take when it names no timeout. */
 const RUN_MS = 60_000
 
@@ -375,14 +412,14 @@ export class UnsettledError extends Error {
   }
 }
 
-/**
- * The extension's `start`: its server module's default export, imported afresh for each hash with every module it
- * imports inside its folder; none without a server.
- */
 /** The folds its manifest projects, by kind. */
 const projectedFolds = (a: Accepted): Record<string, Fold> =>
   Object.fromEntries([...a.folds].flatMap(([kind, compiled]) => (compiled.projected ? [[kind, compiled.projected]] : [])))
 
+/**
+ * The extension's `start`: its server module's default export, imported afresh for each hash with every module it
+ * imports inside its folder; none without a server.
+ */
 const startOf = async (a: Accepted, hash: string): Promise<Start> => {
   if (!a.manifest.server) return () => ({})
   const module = await importFresh(a.dir, a.manifest.server, hash)
@@ -591,6 +628,7 @@ async function startExtension(a: Accepted, hash: string, deps: Deps): Promise<In
       manifest: a.manifest,
       halting: false,
       folds: { ...projectedFolds(a), ...started.folds },
+      views: started.views ?? {},
       foldOwn: stores.foldOwn,
       writeFact: stores.writeFact,
       threw: stores.threw,

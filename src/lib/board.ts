@@ -1,4 +1,4 @@
-/** The library's `/lib/board.js`: the board's types and pure readings of it: subjects, what is offered and its calls, crews, checkouts, a change applied. */
+/** The library's `/lib/board.js`: the board's types and pure readings of it: subjects and their keys, what is offered and its calls, crews, checkouts, a change applied. */
 export {
   checkoutLanded,
   checkoutsOn,
@@ -88,9 +88,12 @@ export {
 } from '../shared/subjects.ts'
 export type {
   Board,
+  BoardMail,
   CommandLimits,
   Card,
   CardShown,
+  FinishedWait,
+  SnoozedWorker,
   Floor,
   FloorCollection,
   FloorItem,
@@ -156,3 +159,16 @@ export type {
   Subject,
   /** @provisional */ WebPage,
 } from '../shared/subjects.ts'
+export {
+  inlineRef,
+  isBadKey,
+  keyOf,
+  keyOfHref,
+  placeWords,
+  REF_SCHEME,
+  subjectKey,
+} from '../shared/subject-keys.ts'
+export type {
+  BadKey,
+  SubjectKey,
+} from '../shared/subject-keys.ts'

@@ -157,13 +157,81 @@ function rebase(base: string) {
   }
 }
 
-// A merge or empty commit has no patch ID. Require a one-to-one match in commit order.
+const reviewedLine = /^ {2}"reviewed": "\d{4}-\d{2}-\d{2}",?$/
+const stampLine = /^export const API_STAMP = '(\d+)\.[^']*'$/
+
+/**
+ * The lines of a file that record bookkeeping rather than change, each test given a line and its number on its side:
+ * a kb entity's `reviewed` date, which the kb lays out as the third line, the first key of its front matter, and the
+ * API's `API_STAMP`, which every pull request that adds to the API stamps pending and a release numbers, while its
+ * major is a decision a reviewer reads: stamp lines count as bookkeeping only when every one the file changes keeps
+ * the same major.
+ */
+const bookkeeping: [RegExp, (file: string[]) => (line: string, at: number) => boolean][] = [
+  [/^diff --git a\/kb\/entities\/\S+\.md b\/kb\/entities\/\S+\.md$/, () => (line, at) => at === 3 && reviewedLine.test(line)],
+  [/^diff --git a\/src\/shared\/api\.ts b\/src\/shared\/api\.ts$/, file => {
+    const majors = new Set(file.flatMap(line => /^[+-]/.test(line) ? stampLine.exec(line.slice(1))?.[1] ?? [] : []))
+    return line => majors.size === 1 && stampLine.test(line)
+  }],
+]
+
+// Context around a bookkeeping line differs once main holds it, so such a file's changed lines are compared alone, as
+// one hunk.
+function fileWithoutBookkeeping(file: string[]) {
+  const skips = bookkeeping.find(([header]) => header.test(file[0]))?.[1](file)
+  if (!skips) return file
+  const start = file.findIndex(line => line.startsWith('@@ '))
+  if (start < 0) return file
+  const changed: string[] = []
+  let oldLine = 0
+  let newLine = 0
+  let kept = false
+  for (const line of file.slice(start)) {
+    const sign = line[0]
+    if (sign === '@') {
+      const [, oldStart, newStart] = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(line)!
+      oldLine = Number(oldStart)
+      newLine = Number(newStart)
+      kept = false
+    } else if (sign === '\\') {
+      if (kept) changed.push(line)
+    } else {
+      const skipped = skips(line.slice(1), sign === '+' ? newLine : oldLine)
+      kept = (sign === '+' || sign === '-') && !skipped
+      if (kept) changed.push(line)
+      if (sign !== '+') oldLine++
+      if (sign !== '-') newLine++
+    }
+  }
+  if (!changed.length) return []
+  const count = (side: string) => changed.filter(line => line[0] === side).length
+  return [...file.slice(0, start), `@@ -1,${count('-')} +1,${count('+')} @@`, ...changed]
+}
+
+/**
+ * A commit's patch as `git log -p` prints it, without the changes to bookkeeping lines (kb entities' `reviewed` dates,
+ * `API_STAMP`). A rebase drops those main already holds, or rewrites the side main moved (a release numbering the
+ * stamp), and they say only when an entity was last checked or that the API grows, which `tool:stamps` checks, so they
+ * never make a change of their own. A patch left with nothing else is empty.
+ */
+export function withoutBookkeeping(patch: string) {
+  const files: string[][] = [[]]
+  for (const line of patch.replace(/\n$/, '').split('\n')) line.startsWith('diff --git ') ? files.push([line]) : files.at(-1)!.push(line)
+  return files.flatMap((file, i) => i ? fileWithoutBookkeeping(file) : file).join('\n') + (patch.endsWith('\n') ? '\n' : '')
+}
+
+// A merge or empty commit has no patch ID. Require a one-to-one match in commit order, leaving out a commit whose
+// only change is to bookkeeping lines.
 function patchIds(commits: string[]) {
   if (!commits.length) return []
   const options = { env, timeout: 60_000, maxBuffer: 64 << 20 }
-  const input = execFileSync('git', ['log', '--no-walk=unsorted', '--format=commit %H', '--no-color', '--binary', '--no-ext-diff', '--no-textconv', '--no-renames', '--diff-merges=off', '-p', ...commits], options)
+  const log = execFileSync('git', ['log', '--no-walk=unsorted', '--format=commit %H', '--no-color', '--binary', '--no-ext-diff', '--no-textconv', '--no-renames', '--diff-merges=off', '-p', ...commits], options).toString('latin1')
+  const sections = log.split(/^(?=commit [0-9a-f]{40}$)/m).map(text => ({ commit: text.slice('commit '.length, text.indexOf('\n')), text, patch: withoutBookkeeping(text) }))
+  const kept = sections.filter(s => !/^diff --git /m.test(s.text) || /^diff --git /m.test(s.patch))
+  const input = Buffer.from(kept.map(s => s.patch).join(''), 'latin1')
   const patches = execFileSync('git', ['patch-id', '--verbatim'], { ...options, input, encoding: 'utf8' }).trim().split('\n').filter(Boolean).map(line => line.split(' '))
-  if (patches.length !== commits.length || patches.some(([, commit], i) => commit !== commits[i])) return undefined
+  const ids = kept.map(s => s.commit)
+  if (sections.length !== commits.length || patches.length !== ids.length || patches.some(([, commit], i) => commit !== ids[i])) return undefined
   return patches.map(([id]) => id)
 }
 
@@ -171,7 +239,8 @@ function patchIds(commits: string[]) {
  * This project's notion of one change: the same ordered patches of the commit's own, those since its merge-base with
  * `base` that `base` doesn't already hold (as a rebase onto it drops them). A verdict on one head carries to every head
  * holding the same patches of its own, whoever rebased it, so a pull request stacked on another keeps its verdict once
- * the one below lands.
+ * the one below lands. Patches are compared without bookkeeping lines (`withoutBookkeeping`), so a rebase onto a
+ * main that already holds some of them keeps the verdict.
  */
 export function carriesTo(base: string, head: string): Carries {
   const series = (commit: string) => patchIds(git('rev-list', '--cherry-pick', '--right-only', `${base}...${commit}`).split('\n').filter(Boolean))?.join(' ')

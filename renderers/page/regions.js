@@ -152,7 +152,7 @@ export function regions(deps) {
 
   const rowsOfTabs = tabRegions({
     board, views, layout, declared, kit: deps.kit, unshown, runLine: deps.runLine,
-    hosting: () => hosting, onPrefs: (remeasure) => tower.prefs.on(remeasure), given: pagesOf,
+    hosting: () => hosting, store: tower.store, onPrefs: (remeasure) => tower.prefs.on(remeasure), given: pagesOf,
   })
   addEventListener('tower-browser', rowsOfTabs.arrived)
   const hosting = viewHost({

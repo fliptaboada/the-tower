@@ -8,7 +8,7 @@
 import { existsSync, realpathSync } from 'node:fs'
 import path from 'node:path'
 import { defineResource, type StartedResource } from 'braided'
-import { placedOn } from '../bridge/board.ts'
+import { placedOn, type Card } from '../bridge/board.ts'
 import { KILLED_BY, leavesNow, LET_GO, REPORTS_TO } from '../bridge/facts.ts'
 import { towerFact } from '../bridge/events.ts'
 import type { Resource } from '../bridge/resources.ts'
@@ -16,8 +16,10 @@ import { editConfig, keyName, type ConfigEdit } from '../config-edit.ts'
 import { logged } from '../logged.ts'
 import { hostRequest, jobsRequest, reap, termsRequest } from '../machine.ts'
 import { apiError, isApiError, refusal, ROUTES, VERBS, type ApiError, type Replies, type Route, type RouteInput } from '../shared/api.ts'
+import { attentionKeys } from '../shared/waits.ts'
 import { callOf, can } from '../shared/offered.ts'
-import { crewOf } from '../shared/crews.ts'
+import { crewOf, findCard, workerKeyOf, workerNamed } from '../shared/crews.ts'
+import { snoozeStands } from '../bridge/marks.ts'
 import { FACT_DOOR, nestedIn, qualifiedOf, tooDeep, type Caller } from '../shared/extensions.ts'
 import { worktreesConfig, type Config, type Project } from '../shared/model.ts'
 import { HOST_PROTOCOL, type FromHost, type ToHost } from '../shared/protocol.ts'
@@ -30,7 +32,7 @@ import { fileHandlers } from './files.ts'
 import { spawnHandlers } from './spawning.ts'
 import { keyHandlers } from './keys.ts'
 import { promptHandlers } from './prompting.ts'
-import { extensionCalls } from './calls.ts'
+import { extensionCalls, type SessionAt } from './calls.ts'
 import { chainCalls, hookDeadline } from './chains.ts'
 import type { ExtensionsResource } from './extensions.ts'
 import { PUBLISH_DEBOUNCE_MS, type PublisherResource } from './publisher.ts'
@@ -77,7 +79,7 @@ const isVerb = (name: string): name is Verb => Object.hasOwn(VERBS, name)
 
 export const dispatch = defineResource({
   dependencies: ['core:config', 'core:system', 'core:publisher', 'core:extensions', 'core:screens', 'core:messaging'],
-  start: ({ 'core:config': { paths, read: readConfig }, 'core:system': system, 'core:publisher': { board: boardOf, everyCard, viewerActive, viewerSelected }, 'core:extensions': holder, 'core:screens': screens, 'core:messaging': messaging }: Deps) => {
+  start: ({ 'core:config': { paths, read: readConfig }, 'core:system': system, 'core:publisher': { board: boardOf, everyCard, cardsAt, viewerActive, viewerSelected, dismiss, seenOf, see, snooze, snoozeOf, wake }, 'core:extensions': holder, 'core:screens': screens, 'core:messaging': messaging }: Deps) => {
 
     /** The branches a verb kept, each with why, when it kept any. */
     const keptOf = (kept: string[]) => (kept.length ? { kept } : {})
@@ -263,7 +265,7 @@ export const dispatch = defineResource({
     const spawning = spawnHandlers({
       paths, readConfig, system, holder, chains, boardOf, everyCard, host, hostRefused, withSession, fromWorker, withProject, worktreeVerb, TRACK_TIMEOUT_MS,
     })
-    const { occupants } = spawning
+    const { occupants, launchText } = spawning
 
     const onWorktrees = (projectId: string, act: (project: Project, config: Config) => Promise<Answer>) =>
       withProject(projectId, (project, config) => worktreeVerb(() => act(project, config)))
@@ -317,6 +319,13 @@ export const dispatch = defineResource({
         return { t: 'discarded', tips: tips.map(({ dir, branch, tip }) => ({ dir, branch, tip })), ...keptOf(kept), x, ...(doneAnswers.length && { done }) }
       })
 
+    /** The latest card of the worker that ran as `session`, the one no session carries on. */
+    const latestCard = (session: string): Card | undefined => {
+      const reads = cardsAt(Date.now())
+      const latest = (c: Card | undefined): Card | undefined => (c?.continuedBy ? latest(reads.card(c.continuedBy.id)) : c)
+      return latest(reads.card(session))
+    }
+
     const HANDLERS: Handlers = {
       ...messaging.verbs,
       ...spawning.verbs,
@@ -332,6 +341,41 @@ export const dispatch = defineResource({
       kill: ({ id, by }) => kill(id, by),
       'crew/move': ({ id, to, stays, by }) => moveToCrew(id, to, stays, by),
       'let-go': ({ id }) => letGo(id),
+      'marks/dismiss': ({ keys }) => {
+        const board = boardOf()
+        const standing = new Set(attentionKeys(board))
+        const gone = keys.filter((k) => !standing.has(k))
+        if (gone.length) return apiError('not_found', `Nothing waits on the user as ${gone.join(', ')} now: the board's waits, asks and stranded workers give the keys (\`tower x inbox list\`)`)
+        dismiss(keys)
+        for (const w of board.finished.filter((w) => keys.includes(w.key))) {
+          const card = findCard(board, w.id)!
+          see(workerKeyOf(card), card.turns)
+        }
+        return { t: 'ok' as const }
+      },
+      'marks/seen': ({ session, turns }) => {
+        const card = latestCard(session)
+        if (!card) return apiError('not_found', `No worker ran as the session ${session}: \`tower agents --all\` lists them`)
+        if (turns > card.turns) return apiError('invalid', `${card.callsign} has run ${card.turns} turns, fewer than ${turns}: mark it seen up to the turns the board gave`)
+        const key = workerKeyOf(card)
+        if (turns > seenOf(key)) see(key, turns)
+        return { t: 'ok' as const }
+      },
+      'marks/snooze': ({ session, until }) => {
+        const card = latestCard(session)
+        if (!card) return apiError('not_found', `No worker ran as the session ${session}: \`tower agents --all\` lists them`)
+        if (until !== undefined && until <= Date.now()) return apiError('invalid', `${card.callsign} would wake at ${new Date(until).toISOString()}, which has passed: snooze it until a time to come`)
+        snooze(workerKeyOf(card), until)
+        return { t: 'ok' as const }
+      },
+      'marks/wake': ({ session }) => {
+        const card = latestCard(session)
+        if (!card) return apiError('not_found', `No worker ran as the session ${session}: \`tower agents --all\` lists them`)
+        const standing = snoozeOf(workerKeyOf(card))
+        if (!standing || !snoozeStands(standing, Date.now())) return apiError('not_found', `${card.callsign} isn't snoozed: the board's \`snoozed\` lists who is`)
+        wake(workerKeyOf(card))
+        return { t: 'ok' as const }
+      },
       'viewer/active': ({ viewer }) => viewerActive(viewer),
       'viewer/selected': ({ viewer, id }) => viewerSelected(viewer, id),
       fact: logFact,
@@ -373,10 +417,13 @@ export const dispatch = defineResource({
       return answer.t === 'error' ? answer : ROUTES[verb].reply.parse(answer)
     }
 
-    const extension = extensionCalls(holder, readConfig, (id) => {
-      const session = system.session(id)
-      return session && placedOn(readConfig())(session).header.project
-    })
+    /** A door's session by its id, else by its worker's callsign: a worker on duty wins over past ones (`workerNamed`). */
+    const sessionAt: SessionAt = (key) => {
+      const id = system.session(key) ? key : workerNamed(everyCard(Date.now()).filter((c) => !c.continuedBy), key)?.id
+      const session = id === undefined ? undefined : system.session(id)
+      return session && { session: id!, project: placedOn(readConfig())(session).header.project }
+    }
+    const extension = extensionCalls(holder, readConfig, sessionAt)
 
     /** A verb by its qualified name, through the chain around it: the core's, or a running extension's; a writable fact's door, which no link wraps. */
     const wrapped = async (name: string, q: { cap: string; name: string }, input: unknown, caller: Caller): Promise<Answer> => {
@@ -456,7 +503,7 @@ export const dispatch = defineResource({
       clearTimeout(leaveTimer)
     }
 
-    return { call, read, raise: chains.raise, readAt, deprecationOf: extension.deprecationOf, stop }
+    return { call, read, raise: chains.raise, readAt, deprecationOf: extension.deprecationOf, launchText, stop }
   },
   halt: ({ stop }) => stop(),
 })

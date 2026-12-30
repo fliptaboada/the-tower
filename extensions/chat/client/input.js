@@ -1,4 +1,5 @@
 import { callOf, cardSubject } from '/lib/board.js'
+import { stoppedTurnLine, verbLabel } from '/lib/cards.js'
 import { mediaTypeOf } from '/lib/files.js'
 import { offerMentions } from '/lib/mentions.js'
 import '/lib-ui/composer.js'
@@ -61,7 +62,22 @@ const SLASH = 'Plain text only: run slash and shell commands in its terminal.'
 
 const TERMINAL = '<button data-chat-terminal>Open its terminal</button>'
 const CLEAR = '<button data-chat-clear>Clear it and send</button>'
+const STOP = `<button data-chat-stop>${verbLabel('card', 'interrupt')}</button>`
 const TO_TERMINAL = { view: 'tower/terminal' }
+
+/**
+ * The prompts the user gave the worker, newest first, read from its conversations: those another worker sent (`from`)
+ * or something else prompted (`origin`) left out, a prompt given twice in a row once.
+ */
+const ownPrompts = (briefs) => briefs
+  .flatMap((b) => b.turns)
+  .filter((t) => !t.from && !t.origin && t.prompt.trim())
+  .sort((a, b) => b.startedAt - a.startedAt)
+  .map((t) => t.prompt)
+  .filter((prompt, i, all) => prompt !== all[i - 1])
+
+/** An arrow key pressed alone, outside a text composition. */
+const bare = (e) => !e.isComposing && e.keyCode !== 229 && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey && !e.defaultPrevented
 
 /** Keep an attachment where it was placed, even when the words on either side change. */
 const promptOf = (text, items) => items.reduce((value, item) => value.replaceAll(item.marker, () => item.path), text)
@@ -70,11 +86,13 @@ export function mount(host, { tower, board: first, subject, kit, state }) {
   let board = first
   let card = subject.value
   /**
-   * What the line under the box says: a refusal until the text changes or is sent again, or `sent` while the worker
-   * stays in the status it was sent in.
+   * What the line under the box says: a refusal until the text changes or is sent again, `sent` while the worker
+   * stays in the status it was sent in, or `stopped` once its turn was stopped from here, through the status it moved to
+   * (`at`, taken once the card moves past `from`, the status it was working in).
    */
   let said = { t: 'none' }
   let sending = false
+  let stopping = false
   let keepTimer
   /** The line under the box as last drawn: drawn again only when it changes, so its link survives a click. */
   let drawn = ''
@@ -98,6 +116,13 @@ export function mount(host, { tower, board: first, subject, kit, state }) {
     failed: (err) => kit.toast(err.message),
   })
   let uploading = 0
+  /**
+   * The past prompt the box shows, while ↑ and ↓ step through them: the prompts as read when ↑ started, which one,
+   * and its text, which an edit departs from, leaving the words as a draft.
+   */
+  let recalled
+  /** How many times ↑ started a recall: a read answered after a newer one began, or after typing, is let go. */
+  let recalls = 0
 
   const draftKey = () => `draft.${card.id}`
   const save = () => {
@@ -143,6 +168,9 @@ export function mount(host, { tower, board: first, subject, kit, state }) {
     const terminal = (kit.displays?.(cardSubject(card), TO_TERMINAL) ?? true) ? TERMINAL : ''
     const clear = said.t === 'refused' && said.code === 'composer_holds' && callOf(card, 'clear-and-prompt') ? CLEAR : ''
     const sent = said.t === 'sent' && card.status === said.status && card.enteredAt === said.enteredAt
+    if (said.t === 'stopped' && said.at === undefined && card.enteredAt !== said.from) said.at = card.enteredAt
+    const stopped = said.t === 'stopped' && (said.at ?? card.enteredAt) === card.enteredAt
+    const stop = callOf(card, 'interrupt') && !stopping ? STOP : ''
     const start = firstText(promptOf(text.value, composer.items))
     const slash = NOT_PLAIN.test(start)
     const file = slash && composer.items.find(item => start.startsWith(item.path))
@@ -152,14 +180,16 @@ export function mount(host, { tower, board: first, subject, kit, state }) {
     composer.toggleAttribute('disabled', sending || uploading > 0 || !!not || slash || !text.value.trim())
     say.className = `say${said.t === 'refused' ? ' refused' : ''}`
     const html =
-      said.t === 'refused' ? `${esc(said.message)}${clear}${terminal}`
+      said.t === 'refused' ? `${esc(said.message)}${clear}${terminal}${stop}`
       : uploading ? `Uploading ${uploading === 1 ? 'a file' : uploading + ' files'}…`
       : file ? `Type a few words before ${file.marker}. Its file path starts with /.`
       : slash ? `${SLASH}${terminal}`
+      : stopping ? 'stopping its turn…'
+      : stopped ? esc(stoppedTurnLine(card))
       : sending ? 'sending…'
-      : sent ? (said.follow?.sent ?? 'sent')
-      : not ? `${esc(card.callsign)} is ${esc(not.why)}.${not.there ? terminal : ''}`
-      : ''
+      : sent ? `${said.follow?.sent ?? 'sent'}${stop}`
+      : not ? `${esc(card.callsign)} is ${esc(not.why)}.${not.there ? terminal : ''}${stop}`
+      : stop
     if (html !== drawn) say.innerHTML = drawn = html
   }
 
@@ -185,6 +215,20 @@ export function mount(host, { tower, board: first, subject, kit, state }) {
       }
       save()
     }
+    draw()
+  }
+
+  /** Stops the worker's running turn through the card's `interrupt`, said once its log shows the turn ended. */
+  async function stopTurn() {
+    const call = callOf(card, 'interrupt')
+    if (stopping || !call) return
+    const from = card.enteredAt
+    stopping = true
+    said = { t: 'none' }
+    draw()
+    const reply = await tower.call(...call).catch((err) => ({ t: 'error', message: err.message, code: err.code }))
+    stopping = false
+    said = reply?.t === 'error' ? { t: 'refused', message: reply.message, code: reply.code } : { t: 'stopped', from }
     draw()
   }
 
@@ -220,7 +264,65 @@ export function mount(host, { tower, board: first, subject, kit, state }) {
     draw()
   }
 
-  text.addEventListener('input', changed)
+  /** Shows past prompt `at` of those `recalled` holds, the caret at its start (`up`) or its end. */
+  function recall(prompts, at, up) {
+    recalled = { prompts, at, shown: prompts[at] }
+    text.value = recalled.shown
+    const caret = up ? 0 : text.value.length
+    text.setSelectionRange(caret, caret)
+    changed()
+  }
+
+  /**
+   * ↑ in an empty box shows the latest prompt the user gave the worker, read from its log; ↑ with the caret at the start
+   * of a prompt shown so steps back to the one before, and ↓ with the caret at its end forward, past the latest to the
+   * empty box. Anywhere else, in words typed or a shown prompt edited, the keys move the caret as the box does.
+   */
+  function step(e) {
+    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return
+    if (!bare(e) || text.selectionStart !== text.selectionEnd) return
+    const showing = recalled !== undefined && text.value === recalled.shown
+    if (e.key === 'ArrowUp' && !text.value && !composer.items.length) {
+      e.preventDefault()
+      const asked = ++recalls
+      void tower.conversations(card.id).then((briefs) => {
+        const prompts = ownPrompts(briefs)
+        if (asked === recalls && !text.value && prompts.length) recall(prompts, 0, true)
+      }, (err) => kit.toast(err.message))
+    } else if (e.key === 'ArrowUp' && showing && text.selectionStart === 0) {
+      e.preventDefault()
+      if (recalled.at + 1 < recalled.prompts.length) recall(recalled.prompts, recalled.at + 1, true)
+    } else if (e.key === 'ArrowDown' && showing && text.selectionStart === text.value.length) {
+      e.preventDefault()
+      if (recalled.at > 0) return recall(recalled.prompts, recalled.at - 1, false)
+      recalled = undefined
+      text.value = ''
+      changed()
+    }
+  }
+
+  /**
+   * A passage quoted to this worker (`chat:quote`, from the Brief's passage toolbar): put at the caret as a block of its
+   * own, the caret under it for the words about it, and the box focused. Answered in the event, for the box that took it.
+   */
+  function quoted(e) {
+    if (e.detail.card !== card.id || e.detail.taken) return
+    e.detail.taken = true
+    const { selectionStart: at, selectionEnd: end, value } = text
+    const before = value.slice(0, at)
+    const lead = !before || before.endsWith('\n\n') ? '' : before.endsWith('\n') ? '\n' : '\n\n'
+    text.focus()
+    text.setRangeText(`${lead}${e.detail.text}\n\n`, at, end, 'end')
+    changed()
+  }
+
+  text.addEventListener('keydown', step)
+  document.addEventListener('chat:quote', quoted)
+  text.addEventListener('input', () => {
+    if (recalled && text.value !== recalled.shown) recalled = undefined
+    recalls++
+    changed()
+  })
   composer.addEventListener('attach', e => void attach(e.detail))
   composer.addEventListener('send', e => void submit(e.detail, via()))
   row.addEventListener('click', e => {
@@ -233,6 +335,7 @@ export function mount(host, { tower, board: first, subject, kit, state }) {
   })
   host.addEventListener('click', (e) => {
     if (e.target.closest('[data-chat-terminal]')) kit.display(cardSubject(card), TO_TERMINAL)
+    if (e.target.closest('[data-chat-stop]')) void stopTurn()
     if (e.target.closest('[data-chat-clear]')) void submit({ text: text.value, items: composer.items }, 'clear-and-prompt')
   })
 
@@ -254,6 +357,7 @@ export function mount(host, { tower, board: first, subject, kit, state }) {
       draw()
     },
     close() {
+      document.removeEventListener('chat:quote', quoted)
       if (keepTimer !== undefined) save()
     },
   }

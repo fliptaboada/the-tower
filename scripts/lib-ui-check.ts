@@ -12,7 +12,7 @@
  * a `<tower-menu>` inside a `<tower-dialog>`, one Escape closing the menu alone though its `openchange` bubbles
  * through the dialog, a second the dialog; and `<tower-popover>` beside a button redrawn the same way, opened by Enter and by a click, closed by Escape, its button
  * again, a press into a frame with no script, of another origin or of its own, and a press outside; `<tower-worker-card>`
- * opened on a name by keyboard focus and by the pointer resting on it, saying what its worker runs, Tab into it and Escape out, its Allow answering the
+ * opened on a name by keyboard focus and by the pointer resting on it, saying its worker's title and what it runs, Tab into it and Escape out, its Allow answering the
  * permission waited on and its action fired; `<tower-toolbar>` redrawn the same way, one tab stop
  * whose arrows move and wrap, its buttons' tips standing on the side its `data-tip-side` names, Tab leaving it and Shift+Tab coming back to the button focused last, Enter pressing it;
  * `<tower-collapsible>` redrawn the same way, folded
@@ -30,7 +30,9 @@
  * fold drawn as it opens and let go as it closes, following its end
  * through a tool call opened, let go by a wheel up, counting the messages that arrive on its "N new" button, and
  * following again when it is pressed; a coordinator's brief with its messages, those it only acknowledged on a line
- * each, one opened drawn as a whole row, Messages naming four participants and "N more", a long name cut; a page that imports `/lib/settings.js` alone drawing a working ring choice, the
+ * each, one opened drawn as a whole row, Messages naming four participants and "N more", a long name cut; a coordinator's brief of 300 turns following its end
+ * with only the entries in view rendered, a turn arriving counting the lines of its own words alone, a turn far above found
+ * by a search and copied with a selection, its first long prompt folded with its count of lines after the draws since; a page that imports `/lib/settings.js` alone drawing a working ring choice, the
  * library defining it; `<tower-markdown-editor>` redrawn through the morph, giving back its text byte for byte, what
  * is typed landing at the caret and firing `input`, one undo taking it back, the markers hidden off the caret's lines,
  * `value` set replacing the text with no event, `change` as the focus leaves, `readonly` keeping keys out, N, ? (Chrome
@@ -394,6 +396,38 @@ const POPOVER = (shots: (name: string) => Step[]): Step[] => {
   ]
 }
 
+const POPOVER_SHEET = (shots: (name: string) => Step[]): Step[] => {
+  const p = (step: string, ...args: unknown[]) => act('popover-sheet', step, ...args)
+  return [
+    READY,
+    p('openOuter'),
+    { wait: 500 },
+    p('focusChip', 'callsign'),
+    { key: 'Enter' },
+    { wait: 500 },
+    p('presents', 'callsign', 'popover'),
+    { key: 'n' },
+    { key: 'o' },
+    { key: 'Escape' },
+    { wait: 500 },
+    p('closedTo', 'callsign'),
+    p('focusChip', 'where'),
+    { key: 'Enter' },
+    { wait: 700 },
+    p('presents', 'where', 'sheet'),
+    ...shots('popover-sheet'),
+    { key: 'x' },
+    { key: 'Escape' },
+    { wait: 700 },
+    p('closedTo', 'where'),
+    p('values', { callsign: 'no', name: 'x' }),
+    p('said', ['where opened', 'where closed']),
+    { key: 'Escape' },
+    { wait: 700 },
+    p('outerClosed'),
+  ]
+}
+
 const COLLAPSIBLE = (shots: (name: string) => Step[]): Step[] => {
   const f = (step: string, ...args: unknown[]) => act('collapsible', step, ...args)
   return [
@@ -706,6 +740,11 @@ const BRIEF = (shots: (name: string) => Step[]): Step[] => {
 const BRIEF_MESSAGES = (shots: (name: string) => Step[]): Step[] => {
   const b = (step: string, ...args: unknown[]) => act('brief-messages', step, ...args)
   return [READY, b('everything'), b('openAcked'), ...shots('brief-messages-everything'), b('choose', 'messages'), b('messages'), ...shots('brief-messages-messages'), b('more'), b('choose', 'everything'), b('everything')]
+}
+
+const BRIEF_LONG = (shots: (name: string) => Step[]): Step[] => {
+  const b = (step: string, ...args: unknown[]) => act('brief-long', step, ...args)
+  return [READY, b('following'), b('add'), b('add'), b('following'), ...shots('brief-long'), b('findAndCopy'), b('topFolded'), b('add'), b('jump'), b('following'), b('steadyUp'), b('hiddenDraw'), b('steadyUp')]
 }
 
 /** In the markdown editor's scene: the first task's box, and the toolbar's Bold over the paragraph's first word selected. */
@@ -1102,16 +1141,19 @@ const WORKER_CARD = (shots: (name: string) => Step[]): Step[] => {
     w('focusName', 'mention'),
     { wait: 1000 },
     w('opened', 'HUGIN-02', 'trigger-focus', false),
+    w('titled', 'Worker card look'),
     w('relations', ['reviewer', 'reviews ODIN-07'], 'hired by ODIN-07'),
     w('runs', 'Codex · gpt-5.5 · medium'),
     w('focusName', 'author'),
     { wait: 1000 },
     w('opened', 'ODIN-07', 'trigger-focus', true),
+    w('titled', 'Run the checks before pushing.'),
     w('runs', 'Claude Code · opus 4.7 · high'),
     ...shots('worker-card'),
     w('focusName', 'gone'),
     { wait: 1000 },
     w('wentHome', 'TYR-12'),
+    w('titled', null),
     ...shots('worker-card-gone'),
     w('focusName', 'lost'),
     { wait: 1000 },
@@ -1193,6 +1235,9 @@ const COMPOSER = (): Step[] => [
   { key: 'Enter' },
   { key: 'Meta+Enter' },
   act('composer', 'check'),
+  act('composer', 'focusStart'),
+  { key: 'Meta+Enter' },
+  act('composer', 'checkStart'),
 ]
 
 const PICKER = (): Step[] => [
@@ -1215,7 +1260,7 @@ const VIEWPORT = (shots: (name: string) => Step[]): Step[] => {
   return [READY, v('follows'), v('fills'), ...shots('viewport'), v('stop'), v('follows'), v('fills'), v('errors')]
 }
 
-const RUNS = { viewport: VIEWPORT, picker: PICKER, composer: COMPOSER, combobox: COMBOBOX, 'trigger-menu': TRIGGER_MENU, menu: MENU, split: SPLIT, 'escape-out': ESCAPE_OUT, 'menu-in-dialog': MENU_IN_DIALOG, popover: POPOVER, 'worker-card': WORKER_CARD, toolbar: TOOLBAR, collapsible: COLLAPSIBLE, toasts: TOASTS, choice: CHOICE, listbox: LISTBOX, tabs: TABS, 'markdown-editor': MARKDOWN_EDITOR, settings: SETTINGS, document: DOCUMENT, defined: DEFINED, brief: BRIEF, 'brief-messages': BRIEF_MESSAGES, zoom: ZOOM }
+const RUNS = { viewport: VIEWPORT, picker: PICKER, composer: COMPOSER, combobox: COMBOBOX, 'trigger-menu': TRIGGER_MENU, menu: MENU, split: SPLIT, 'escape-out': ESCAPE_OUT, 'menu-in-dialog': MENU_IN_DIALOG, popover: POPOVER, 'popover-sheet': POPOVER_SHEET, 'worker-card': WORKER_CARD, toolbar: TOOLBAR, collapsible: COLLAPSIBLE, toasts: TOASTS, choice: CHOICE, listbox: LISTBOX, tabs: TABS, 'markdown-editor': MARKDOWN_EDITOR, settings: SETTINGS, document: DOCUMENT, defined: DEFINED, brief: BRIEF, 'brief-messages': BRIEF_MESSAGES, 'brief-long': BRIEF_LONG, zoom: ZOOM }
 
 /** Serves the playground, the design and every module it reaches. */
 async function serve() {

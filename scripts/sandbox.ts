@@ -22,11 +22,15 @@
  *   npm run -s sandbox -- run <cmd…>     run a command against the sandbox: TOWER_CONFIG names its config, so `tower`
  *                                        reads it; TOWER_URL is its URL; this checkout's `tower` is first on PATH; and
  *                                        TOWER_SESSION_ID and TOWER_HOOKS_SOCKET are unset, so a worker's own session
- *                                        doesn't reach the real tower. When the sandbox can't be named, nothing runs;
+ *                                        doesn't reach the real tower: they pass on as TOWER_SANDBOX_CALLER_SESSION
+ *                                        and _HOOKS, for the tools that act on its own things (tool:ios's device). When the sandbox can't be named, nothing runs;
  *                                        nor when this checkout has no node_modules of its own (`npm ci`), which its
  *                                        `tower` runs from; nor when the `tower` floor's clone is broken or isn't
  *                                        its hub: `up` mends both
  *   npm run -s sandbox -- env            the same environment as `export` lines, for a shell of your own to `eval`
+ *
+ * Run by a worker, the sandbox's daemons and everything they start carry TOWER_FOR_SESSION, the worker's session id,
+ * which the parent-session scrub keeps: the real tower's `tower machine` counts the sandbox toward the worker.
  *
  * Outside `run`, `tower` reads the real system: the sandbox's root names it only to these scripts and to `tool:frames`
  * and `tool:tour`, which find it as `up` does.
@@ -90,17 +94,21 @@ import { isatty } from 'node:tty'
 import { parseArgs } from 'node:util'
 import { initialConfig } from '../src/init.ts'
 import { bringAllDown, bringAllUp, bringDown, bringUp, daemons, RESTART_ENDS, staleCode, staleWords, type Daemon } from '../src/machine.ts'
+import { CREDIT } from '../src/bridge/resources.ts'
 import { towerPort } from '../src/shared/model.ts'
 import { systemPaths } from '../src/shared/paths.ts'
 import { readConfig } from '../src/system.ts'
 import { freePort } from '../src/headless.ts'
 import { SESSION } from './sandbox-session.ts'
+import { SANDBOX_CALLER_HOOKS, SANDBOX_CALLER_SESSION, worker } from './caller.ts'
 import { SANDBOX_CONFIG as CONFIG, SANDBOX_ROOT as ROOT, SHARED_SANDBOX, sandboxUrl } from './sandbox-root.ts'
 
 const REPO = path.join(import.meta.dirname, '..')
 const BIN = path.join(REPO, 'src', 'mod', 'bin')
 
 process.env.TOWER_CONFIG = CONFIG
+/** The sandbox's daemons and all they start count toward the worker's memory and CPU, and are none of its leftovers. */
+if (process.env.TOWER_SESSION_ID !== undefined) process.env[CREDIT] ??= process.env.TOWER_SESSION_ID
 /** Claude appends the mod's bin to PATH, behind any global `tower`: a sandbox's sessions run this checkout's first. */
 process.env.PATH = `${BIN}${path.delimiter}${process.env.PATH}`
 
@@ -238,7 +246,8 @@ function checkFloorClone() {
 
 /**
  * What a command run against the sandbox has in its environment: the sandbox's config for `tower`, this checkout's
- * `tower` first, the sandbox's URL as TOWER_URL, and no worker's session, so nothing it runs reaches the real tower.
+ * `tower` first, the sandbox's URL as TOWER_URL, and no worker's session, so nothing it runs reaches the real tower:
+ * the worker's session only under other names, for the tools that look up what is its own (`caller.ts`).
  */
 const sandboxEnv = (): NodeJS.ProcessEnv => {
   /** The tower runs the checkout's own packages, which node's lookup up the tree would quietly take from another checkout. */
@@ -246,7 +255,8 @@ const sandboxEnv = (): NodeJS.ProcessEnv => {
   const TOWER_URL = sandboxUrl()
   checkFloorClone()
   const { TOWER_SESSION_ID, TOWER_HOOKS_SOCKET, ...env } = process.env
-  return { ...env, TOWER_SANDBOX: ROOT, TOWER_CONFIG: CONFIG, TOWER_URL }
+  const caller = worker && { [SANDBOX_CALLER_SESSION]: worker.session, [SANDBOX_CALLER_HOOKS]: worker.hooks }
+  return { ...env, TOWER_SANDBOX: ROOT, TOWER_CONFIG: CONFIG, TOWER_URL, ...caller }
 }
 
 /**
@@ -279,7 +289,7 @@ if (command === 'run') {
 } else if (command === 'env') {
   const env = sandboxEnv()
   const quote = (value: string) => `'${value.replaceAll("'", `'\\''`)}'`
-  for (const key of ['TOWER_SANDBOX', 'TOWER_CONFIG', 'TOWER_URL']) console.log(`export ${key}=${quote(env[key]!)}`)
+  for (const key of ['TOWER_SANDBOX', 'TOWER_CONFIG', 'TOWER_URL', CREDIT, SANDBOX_CALLER_SESSION, SANDBOX_CALLER_HOOKS]) if (env[key] !== undefined) console.log(`export ${key}=${quote(env[key]!)}`)
   console.log(`export PATH=${quote(BIN)}:"$PATH"`)
   console.log('unset TOWER_SESSION_ID TOWER_HOOKS_SOCKET')
 } else if (command === 'up') {

@@ -72,7 +72,7 @@ export const RESERVED = [
  * policy that tidies, a fold that kills), arrives at an API major. A view that draws, and sends only on the user's
  * press, doesn't act: it arrives at a minor.
  */
-export const BUNDLED = ['reviews', 'policies', 'quota', 'drafts', 'autotidy', 'floors', 'guides', 'pins', 'themes', 'chat', 'inbox', 'phone', 'tower3d', 'exports', 'comms', 'registries', 'perf', 'quote'] as const
+export const BUNDLED = ['reviews', 'policies', 'quota', 'drafts', 'autotidy', 'floors', 'guides', 'pins', 'themes', 'chat', 'inbox', 'phone', 'tower3d', 'exports', 'comms', 'registries', 'perf', 'quote', 'titles', 'machine'] as const
 
 /**
  * The bundled extensions that ship off: each stays off until the config's `extensions.<id>.off` is `false`. One that
@@ -126,6 +126,9 @@ export type Words = { label: string; hint?: string; destructive?: true }
  */
 export type CommandWords = Words & { icon?: string }
 
+/** A verb's words: `icon` as a command's, where a renderer draws the verb as a glyph alone, its label and hint the tip. @since 2.197 */
+export type VerbWords = Words & { icon?: string }
+
 /** A view's words: `icon` as a command's, where a renderer draws the view as a button that opens it (a region of arity `toolbar`). @since 2.49 */
 export type ViewWords = Words & { icon?: string }
 
@@ -133,7 +136,7 @@ export type ViewWords = Words & { icon?: string }
 export type Deprecated = { since: string; use?: string; why?: string }
 
 /** One of an extension's verbs as the board shows it: its qualified name, scope and words. */
-export type ExtensionVerb = { name: string; scope: Scope; description?: string; words?: Words; deprecated?: Deprecated }
+export type ExtensionVerb = { name: string; scope: Scope; description?: string; words?: VerbWords; deprecated?: Deprecated }
 
 /** One of an extension's reads as the board shows it: its path below the capability, `GET /<capability>/<path>`. */
 export type ExtensionRead = { path: string; scope: Scope; description?: string; deprecated?: Deprecated }
@@ -143,9 +146,10 @@ export type ExtensionFact = { name: string; description?: string; writable?: Wri
 
 /**
  * One of an extension's own subject kinds as the board shows it: `kind`, qualified (`reviews.thread`), its entries the
- * keyed ones at `list` in its own part of each subject of kind `in`.
+ * keyed ones at `list` in its own part of each subject of kind `in`. A kind that only claims links has no `list`
+ * (@since 2.198): the board holds none of its subjects.
  */
-export type ExtensionSubject = { kind: string; in: 'board' | 'floor' | 'card'; list: string }
+export type ExtensionSubject = { kind: string; in: 'board' | 'floor' | 'card'; list?: string }
 
 /** One of an extension's slots as the board shows it: `slots.ts` says its rule in words and finds its next slot. */
 export type ExtensionSlot = { name: string; scope: Scope; when: When }
@@ -252,9 +256,13 @@ export const floorSettingsOf = (board: { extensions: readonly ExtensionView[] },
 /**
  * A spawn field the form draws, by name: its value goes in a spawn's `x.<cap>.<name>`. `options`: where its choices
  * are, a path into the extension's own floor part (`floor.x.roles.options`), each `{value, label, hint?}`; without one,
- * it is typed.
+ * it is typed. `words.icon`: its glyph, as a command's (@since 2.193), drawn on its chip alone while it is
+ * empty, its label the tip.
  */
-export type SpawnFieldView = { name: string; words: Words; options?: string }
+export type SpawnFieldView = { name: string; words: SpawnFieldWords; options?: string }
+
+/** A spawn field's words: `icon` as a command's. @since 2.193 */
+export type SpawnFieldWords = Words & { icon?: string }
 
 /** A spawn field's choice, as an extension's floor part lists it. */
 export type SpawnOption = { value: string; label: string; hint?: string }
@@ -292,10 +300,12 @@ export type ExtensionViewEntry = {
   optsOut?: string[]
   /** The core view it stands in for: a renderer offering that view as a place to go opens this one in its place (`replacingView`). @since 2.144 */
   replaces?: string
+  /** How the region over the page draws it: `fit`, as tall as what it holds, for a short form. Absent, the tall dialog. @since 2.193 */
+  size?: 'fit'
 }
 
 /** What a fold may contribute beside its own part: the `adds` a manifest's fold declares. */
-export const ADDS = ['actions', 'badges', 'tidy', 'lines', 'asks', 'slots', 'marks'] as const
+export const ADDS = ['actions', 'badges', 'tidy', 'lines', 'asks', 'slots', 'marks', 'title', 'hue'] as const
 export type Add = (typeof ADDS)[number]
 
 /** How a badge reads, as a card's attention does. */
@@ -352,8 +362,21 @@ export type Ask = { key: string; subject: string; title: string; hint?: string; 
 /** A slot a fold gives its subject: `key`, which of the extension's subjects it is for, and its rule. */
 export type FoldedSlot = { key: string; when: When }
 
+/**
+ * What a worker is for, drawn as its card's first line above its callsign: `text`, and `by` who set it (`user` or a
+ * worker's session) when that is known. A card's only, one per card. @since 2.193
+ */
+export type Title = { text: string; by?: string }
+
+/**
+ * A worker's identity colour on its card: `hue`, one of the design's named hues or `#rrggbb`, which each renderer fits to
+ * its theme (`hueOn`); `look`, a small square before its title (`swatch`) or that square and a pastel wash over the card
+ * (`wash`), which a card that needs the user never draws. A card's only, one per card. @since 2.193
+ */
+export type Hue = { hue: string; look: 'swatch' | 'wash' }
+
 /** What one fold returns for one subject: its own part `x`, and what it adds to the subject and the board. */
-export type Part = { x?: unknown; actions?: Action[]; badges?: Badge[]; tidy?: TidyEntry[]; lines?: string[]; asks?: Ask[]; slots?: FoldedSlot[]; marks?: Mark[] }
+export type Part = { x?: unknown; actions?: Action[]; badges?: Badge[]; tidy?: TidyEntry[]; lines?: string[]; asks?: Ask[]; slots?: FoldedSlot[]; marks?: Mark[]; title?: Title; hue?: Hue }
 
 /** A contribution as the board carries it: tagged with the capability that made it. */
 export type Added<T> = T & { cap: string }
@@ -366,13 +389,18 @@ export type AddedTidy = TidyEntry & { cap: string }
 export type AddedLine = { text: string; cap: string }
 export type AddedSlot = FoldedSlot & { cap: string }
 export type AddedMark = Mark & { cap: string }
+/** A card's title, with the capability that adds it. @since 2.193 */
+export type AddedTitle = Title & { cap: string }
+/** A card's hue, with the capability that adds it. @since 2.193 */
+export type AddedHue = Hue & { cap: string }
 
 /**
  * What extensions added to one subject, in fold order. `lines`: what `tower whoami` prints for a card's worker.
  * `slots`: a floor's or the board's, which the tower's slot loop fires through each one's `slots['*']`. `marks`: a
- * card's, on the lines its worker changed (@since 1.116).
+ * card's, on the lines its worker changed (@since 1.116). `title`: a card's, the first extension's in fold order to add one
+ * (@since 2.193). `hue`: a card's, the first extension's in fold order to add one (@since 2.193).
  */
-export type Adds = { actions?: AddedAction[]; badges?: AddedBadge[]; tidy?: AddedTidy[]; lines?: AddedLine[]; slots?: AddedSlot[]; marks?: AddedMark[] }
+export type Adds = { actions?: AddedAction[]; badges?: AddedBadge[]; tidy?: AddedTidy[]; lines?: AddedLine[]; slots?: AddedSlot[]; marks?: AddedMark[]; title?: AddedTitle; hue?: AddedHue }
 
 /** An ask as the board carries it: its `key` qualified by its capability, `<cap>:<key>`, and its actions tagged. */
 export type BoardAsk = Omit<Ask, 'actions'> & { cap: string; actions: AddedAction[] }
@@ -412,6 +440,9 @@ export type FoldCtx = {
  * (a `card` fold takes a `Card`, a `board` fold the `Board`), where a command's `target` is a `Subject` holding it.
  */
 export type Fold = (value: any, ctx: FoldCtx) => Part
+
+/** What a subject of an extension's own kind is, by key, as a read of messages names it: its name, and its badges. A key left out is drawn as its link. */
+export type SubjectViews = (keys: string[]) => Record<string, { name?: string; badges?: Badge[] }>
 
 /** An item of a collection, as `ctx.collections` lists it. `modifiedAt`: its version, epoch ms. */
 export type Item = { id: string; tag: string; size: number; modifiedAt: number }
@@ -559,9 +590,10 @@ export type Client = { read: Record<string, (params?: Record<string, string>, qu
 
 /**
  * A session fact `tower.x.<cap>.<name>` as an extension reads it: `name`, the part after `tower.x.<cap>.`; `at`, epoch
- * ms; `session`, the session that logged it.
+ * ms; `session`, the session that logged it. `by`: who wrote it, `user` or a worker's session, on a fact written through
+ * its door or given on a spawn's field (@since 2.193); none on one the extension logged itself.
  */
-export type SessionFact = { name: string; value: unknown; at: number; session: string }
+export type SessionFact = { name: string; value: unknown; at: number; session: string; by?: string }
 
 /**
  * One answer to a hook, by the capability that gave it: its answer, checked against the hook's `answer` schema, or why
@@ -780,6 +812,12 @@ export type Started = {
   reduce?: Record<string, Reduce>
   /** Per subject kind its manifest folds, its fold. @since 1.84 */
   folds?: Record<string, Fold>
+  /**
+   * Per subject kind of its own whose manifest claims `links`, what a read of messages says of each key named:
+   * synchronous, answered from what it already holds, never a call out. Being called is how it learns that someone
+   * reads those subjects now. @since 2.196
+   */
+  views?: Record<string, SubjectViews>
   /** A link per verb or hook its manifest's `around` names. @since 1.85 */
   around?: Record<string, AroundHandler>
   /** An answer per hook its manifest's `answers` names. @since 1.85 */
@@ -848,7 +886,7 @@ export const CTX_SINCE: {
 }
 
 /** The keys `start` may return. */
-export const STARTED_KEYS = ['halt', 'verbs', 'reads', 'parse', 'reduce', 'folds', 'around', 'answers', 'slots', 'board', 'launch'] as const
+export const STARTED_KEYS = ['halt', 'verbs', 'reads', 'parse', 'reduce', 'folds', 'views', 'around', 'answers', 'slots', 'board', 'launch'] as const
 
 const sinceAt =
   (version: string) =>
@@ -861,6 +899,7 @@ const since282 = sinceAt('2.82')
 const since285 = sinceAt('2.85')
 const since287 = sinceAt('2.87')
 const since295 = sinceAt('2.95')
+const sinceNext = sinceAt('2.193')
 
 const Name = z
   .string()
@@ -944,7 +983,7 @@ const Verb = z.strictObject({
   reply: since(Schema),
   scope: since(Scope.describe("`project`: refused on a floor where the capability is off, the floor its input's `project`.")),
   description: since(z.string().optional()),
-  words: since(Words.optional()),
+  words: since(Words.extend({ icon: sinceAt('2.197')(IconShape.optional().describe('Its glyph, where a renderer draws the verb as an icon alone, its label and hint the tip.')) }).optional()),
   deprecated: since(Deprecated.optional()),
   cli: since(Cli.optional().describe('How it is typed under `tower x <capability>`, beyond the flags its input gives it with no declaration.')),
 })
@@ -1009,19 +1048,24 @@ const Stream = z.strictObject({
 /** What a writable fact's door is named by below its capability, before the fact's name: `tabline/facts/line`. A verb's name holds no `/`, so none takes it. */
 export const FACT_DOOR = 'facts/'
 
-/** Who may write a fact through its door: `user`, a caller with no session; `self`, a worker writing its own. */
-export const WRITERS = ['user', 'self'] as const
+/**
+ * Who may write a fact through its door: `user`, a caller with no session; `self`, a worker writing its own; `workers`,
+ * any worker on any worker's session, its own included (@since 2.193).
+ */
+export const WRITERS = ['user', 'self', 'workers'] as const
 export type Writer = (typeof WRITERS)[number]
 const Fact = z.strictObject({
   schema: since(Schema),
   description: since(z.string().optional()),
   writable: since(
     z
-      .array(z.enum(WRITERS))
+      .array(z.union([since(z.enum(['user', 'self'])), sinceNext(z.literal('workers'))]))
       .min(1)
       .refine((by) => new Set(by).size === by.length, { message: 'each writer once' })
       .optional()
-      .describe('Who writes it through its door, POST /<capability>/facts/<name>: user, a caller with no session; self, a worker writing its own.'),
+      .describe(
+        'Who writes it through its door, POST /<capability>/facts/<name>: user, a caller with no session; self, a worker writing its own; workers, any worker on any worker\'s session, its own included.',
+      ),
   ),
 })
 const Hook = z.strictObject({
@@ -1081,8 +1125,23 @@ export type Check = z.infer<typeof Check>
 const SubjectDecl = z.strictObject({
   description: since(z.string().optional()),
   in: since(z.enum(['board', 'floor', 'card']).describe('Where its subjects sit: in its own part of the board, a floor or a card.')),
-  list: since(z.string().min(1).describe('The array in its own x at `in` whose entries are the subjects; each has a `key`.')),
+  list: since(
+    z
+      .string()
+      .min(1)
+      .optional()
+      .describe('The array in its own x at `in` whose entries are the subjects; each has a `key`. A kind that claims `links` may leave it out (since 2.198): the board then holds none of its subjects, and its `views` name them.'),
+  ),
+  links: sinceAt('2.196')(
+    z
+      .array(z.string().regex(/^https:\/\/[a-z0-9.-]+(\/(:[a-z]+|[A-Za-z0-9._~-]+))+$/, 'https://<host>/<segment or :name>/…'))
+      .min(1)
+      .optional()
+      .describe('URLs it claims as its subjects, wherever a message links one: `https://github.com/:owner/:repo/pull/:n` reads as `<cap>.<kind>:<in>/github.com/<owner>/<repo>/<n>`.'),
+  ),
 })
+  .refine((s) => s.list !== undefined || s.links !== undefined, { message: 'a subject kind declares the list its subjects sit in, the links it claims, or both' })
+  .meta({ anyOf: [{ required: ['list'] }, { required: ['links'] }] })
 const Projection = z.strictObject({
   from: since(z.string().regex(/^fact:[a-z][a-z0-9.-]{0,47}$/, 'fact:<name>, one of its facts').describe('The fact it shows: fact:<name>.')),
   pick: since(z.literal('last').describe('Its newest value over the card\'s lineage: a blank string or null shows none.')),
@@ -1090,9 +1149,12 @@ const Projection = z.strictObject({
 const FoldSpec = z.strictObject({
   project: since(
     z
-      .strictObject({ lines: since(Projection) })
+      .strictObject({ lines: since(Projection).optional(), title: sinceNext(Projection).optional() })
+      .refine((p) => Object.keys(p).length > 0, { message: 'project at least one kind' })
       .optional()
-      .describe("A card's fold with no code: each contribution kind the newest value of one of its facts. A kind it projects holds no x or adds, and start returns no fold for it."),
+      .describe(
+        "A card's fold with no code: each contribution kind the newest value of one of its facts, and its x those values by their facts' names, each by its fact's schema, for the extensions that require or want it to read. A kind it projects declares no x or adds, and start returns no fold for it.",
+      ),
   ),
   x: since(Schema.optional().describe("Its own part's JSON Schema, at subject.x.<capability>: on a card, a floor, the board, or an item of a collection it declares.")),
   adds: since(z.array(z.enum(ADDS)).refine((adds) => new Set(adds).size === adds.length, { message: 'each add once' }).optional().describe('What it contributes beside its part.')),
@@ -1116,7 +1178,7 @@ const Command = z.strictObject({
 
 const SpawnField = z.strictObject({
   schema: since(Schema.describe("Its value's JSON Schema: a spawn's value is parsed by it, then logged as `tower.x.<provides>.<field>`.")),
-  words: since(Words),
+  words: since(Words.extend({ icon: sinceNext(IconShape.optional().describe("Its glyph, drawn on its chip in the new-worker form: alone while the field is empty, its label and hint the tip, beside the value once one is chosen.")) })),
   form: since(z.boolean().optional().describe('Drawn on every spawn form (the default), or set only by calls.')),
   options: since(
     z
@@ -1164,6 +1226,7 @@ const View = z.strictObject({
       .optional()
       .describe("A core view this view stands in for, by id (`tower/extensions`), on a view's entry alone: where a renderer offers that view as a place to go, it opens this one in its place, handed the same subject and args, and the core view stays reachable by its own id. Two started extensions replacing one view are both a problem on the board, and neither replaces it."),
   ),
+  size: sinceNext(z.enum(['fit']).optional().describe('How the region over the page (board.dialog) draws it: fit, as tall as what it holds and a column wide, for a short form; absent, the tall dialog. The same word the dialog element of the tower takes for its size.')),
 })
 const RegionDecl = z.strictObject({
   subject: since(z.union([SubjectKind, ViewerKind])),

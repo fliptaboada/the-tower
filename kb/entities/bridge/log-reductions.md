@@ -1,6 +1,6 @@
 ---
 {
-  "reviewed": "2026-12-29",
+  "reviewed": "2026-12-30",
   "type": "library",
   "name": "Log reductions",
   "summary": "Pure functions over session logs and streams: status, facts, screens, conversations, briefs, resume chains, messages, leftovers and peer names, rate-limit readings, stats, and the board that gathers them for every renderer.",
@@ -20,6 +20,7 @@
     "hub/src/bridge/messages.ts#delivered",
     "hub/src/bridge/messages.ts#receipts",
     "hub/test/stats.test.ts",
+    "hub/test/frozen-fixtures.test.ts",
     "hub/src/bridge/screen.ts#snapshot",
     "hub/src/bridge/screen.ts#lastFrame",
     "hub/src/bridge/status.ts#withLiveness",
@@ -77,7 +78,7 @@ never a runtime's raw fields ([[runtime-normalizers]]):
   one ask alike. opencode's asks name their call and their request (`permission.asked`,
   `form.created`), and its replies name the request. An ask ends with its request's reply, its dialog closing (the
   oldest of its loop's asks that shows one: Codex's terminal state, [[codex]]), its call's result (Claude's
-  `tower.tool.result`: the tail skims `PostToolUse` to its name), or the end of the turn of the loop that raised it.
+  `tower.tool.result`; the tail skims an older log's `PostToolUse` to its name), or the end of the turn of the loop that raised it.
   A `queued` ask (Codex's queued questions, [[codex]]) doesn't stop its loop, so those that do come before it, and neither a dialog closing nor its
   call's result ends it: its call stays in flight until its reply or the turn's end.
   A call in flight keeps the tool and input it was called with and the loop that called it. A subagent's turn end
@@ -164,10 +165,15 @@ never a runtime's raw fields ([[runtime-normalizers]]):
   [`runtimeDefaults`](ref:hub/src/bridge/defaults.ts#runtimeDefaults); one value for the machine, Claude's per-project
   precedence not modelled), each card's `runtime` (its header's, Claude's for a log from before runtimes were logged),
   whether the host is outdated, the rate limits per `runtimes.claude.argv` command
-  ([`accountLimits`](ref:hub/src/bridge/rate-limits.ts#accountLimits), [[probes]]), `today` ([[stats]]) and shells.
+  ([`accountLimits`](ref:hub/src/bridge/rate-limits.ts#accountLimits), [[probes]]), `today` ([[stats]]), shells, and
+  `machine` while the machine is short of memory or disk, absent otherwise
+  ([`stepPressure`](ref:hub/src/bridge/pressure.ts#stepPressure), [[worker-resources]]).
   The core's board is built first; then each running extension's folds put its part at a subject's `x`, its
   contributions at `board.adds` and its asks at `board.asks` ([`foldBoard`](ref:hub/src/bridge/folds.ts#foldBoard),
   [[extensions]]): the core's never reads them. Its shape, field by field, is the board schema
   (`src/shared/board.schema.json`, served at `GET /schema`).
 
-`npm test` replays the recorded sessions in `test/fixtures/*.jsonl` against hand-written expectations.
+`npm test` replays the recorded sessions in `test/fixtures/*.jsonl` against hand-written expectations. Since a log
+is never migrated ([[logs-are-facts]]), five of them recorded by the first releases are frozen
+([`frozen-fixtures.test.ts`](ref:hub/test/frozen-fixtures.test.ts)): held to their bytes and replayed to the facts
+they show, they prove today's folds still read the shapes those releases wrote, and are never regenerated.

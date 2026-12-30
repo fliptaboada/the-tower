@@ -2,11 +2,13 @@ import { scene as cardHead } from './scenes/card-head.js'
 import { scene as picker } from './scenes/picker.js'
 import { scene as composer } from './scenes/composer.js'
 import { scene as discussions } from './scenes/discussions.js'
+import { scene as references } from './scenes/references.js'
 import { scene as ask } from './scenes/ask.js'
 import { scene as answer } from './scenes/answer.js'
 import { scene as attach } from './scenes/attach.js'
 import { scene as brief } from './scenes/brief.js'
 import { scene as briefMessages } from './scenes/brief-messages.js'
+import { scene as briefLong } from './scenes/brief-long.js'
 import { scene as collapsible } from './scenes/collapsible.js'
 import { scene as zoom } from './scenes/zoom.js'
 import { scene as choice } from './scenes/choice.js'
@@ -33,6 +35,7 @@ import { scene as slots } from './scenes/slots.js'
 import { scene as split } from './scenes/split.js'
 import { scene as rail } from './scenes/rail.js'
 import { scene as popover } from './scenes/popover.js'
+import { scene as popoverSheet } from './scenes/popover-sheet.js'
 import { scene as workerCard } from './scenes/worker-card.js'
 import { scene as toolbar } from './scenes/toolbar.js'
 import { scene as tips } from './scenes/tips.js'
@@ -54,4 +57,4 @@ import { scene as viewport } from './scenes/viewport.js'
  */
 
 /** Every scene, in the playground's order: the elements, then the behaviors. @type {Scene[]} */
-export const SCENES = [menu, combobox, triggerMenu, picker, composer, dialog, drawer, split, rail, popover, workerCard, cardHead, toolbar, collapsible, choice, listbox, tabs, zoom, markdownEditor, settings, documentView, marks, discussions, shelf, shown, slots, defined, tips, toasts, floorPicker, attach, ask, answer, writes, brief, briefMessages, fit, framePress, escapeOut, menuInDialog, viewport]
+export const SCENES = [menu, combobox, triggerMenu, picker, composer, dialog, drawer, split, rail, popover, popoverSheet, workerCard, cardHead, toolbar, collapsible, choice, listbox, tabs, zoom, markdownEditor, settings, documentView, marks, discussions, references, shelf, shown, slots, defined, tips, toasts, floorPicker, attach, ask, answer, writes, brief, briefMessages, briefLong, fit, framePress, escapeOut, menuInDialog, viewport]

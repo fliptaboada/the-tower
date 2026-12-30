@@ -6,6 +6,12 @@ export {
   copyWithStatus,
 } from '../shared/clipboard.ts'
 export {
+  chooseSnooze,
+} from '../shared/snooze-menu.ts'
+export type {
+  SnoozeMenu,
+} from '../shared/snooze-menu.ts'
+export {
   fileButtonsHtml,
   fileCall,
   fileSpansHtml,
@@ -14,6 +20,12 @@ export {
   /** @provisional */ highlightCss,
   highlightLines,
 } from '../shared/highlight.ts'
+export {
+  drawnHue,
+  hueProperties,
+  hueStyle,
+  swatchHtml,
+} from '../shared/hue-drawn.ts'
 export {
   GIST_ICON,
   ICON,
@@ -156,10 +168,14 @@ export type {
   /** @provisional */ ViewCtx,
 } from '../shared/views.ts'
 export {
+  /** @provisional */ claimDrawnLinks,
   /** @provisional */ copyLabel,
   /** @provisional */ linkReferences,
+  /** @provisional */ linkSubjects,
   /** @provisional */ messageReferences,
   /** @provisional */ referenceCss,
+  /** @provisional */ sourcesHtml,
+  /** @provisional */ subjectBadgeHtml,
   /** @provisional */ threadHome,
 } from '../shared/references.ts'
 export type { DocumentLink, RefLinks } from '../shared/references.ts'

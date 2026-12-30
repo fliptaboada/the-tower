@@ -323,7 +323,7 @@ export const landingProblemText = (p: LandingProblem, checkout: string): string 
   switch (p.t) {
     case 'no-ship':
       return [
-        `No **ship** on ${p.head} or on a head with the same patches${p.last ? ` (the last, n${p.last.n} by ${p.last.author}, is on ${p.last.head})` : ''}: it needs one by someone other than ${p.by}, who checks that commit and posts \`**ship** ${p.head}\` alone on the first line.${p.last ? ` If n${p.last.n} read an earlier head of this change and ${p.last.author} is still on duty, \`tower x reviews send ${p.last.author}\` has it re-check the commits since; otherwise hire a fresh review.` : ''}`,
+        `No **ship** on ${p.head} or on a head with the same patches${p.last ? ` (the thread's latest ship, n${p.last.n} by ${p.last.author}, names ${p.last.head}: another pull request of this checkout, or an earlier head of this one)` : ''}: it needs one by someone other than ${p.by}, who checks that commit and posts \`**ship** ${p.head}\` alone on the first line.${p.last ? ` If n${p.last.n} read an earlier head of this change and ${p.last.author} is still on duty, \`tower x reviews send ${p.last.author}\` has it re-check the commits since; otherwise hire a fresh review.` : ''}`,
         ...p.missing.map((m) => `n${m.n} names ${m.head}, which this repository does not hold: fetch it, or ask for a ship of ${p.head}.`),
       ].join('\n')
     case 'held':
@@ -390,8 +390,9 @@ export const givesVerdict = (thread: ReviewThread, notes: number[], author: stri
 
 /**
  * The pointer that sends a worker to a thread, the text of the mail `reviews/send` posts: who sent it (a callsign, or `THE_USER`), which
- * notes are new to it, how to read and answer them, and, to a hired worker, that it reports to its `hirer` once it has (the card's `hiredBy`).
+ * notes are new to it, how to read and answer them, and, to a worker that reports to another, that it reports to its `lead` once it has (the
+ * callsign of the card's `reportsTo`: its crew lead, otherwise its hirer).
  */
-export const sendText = (sender: string, checkout: string, notes: number[], hirer: string | undefined): string =>
+export const sendText = (sender: string, checkout: string, notes: number[], lead: string | undefined): string =>
   `Review notes from ${sender}${notes.length ? ` (${notes.map((n) => `n${n}`).join(', ')})` : ''} on checkout ${checkout}: read the thread with \`tower x reviews thread ${checkout}\`, act on them, and answer each with \`tower x reviews note --on ${checkout} --re <k>\` (the reply on stdin).` +
-  (hirer ? ` Once you have answered them, report to ${hirer}, who hired you: what changed and whether the work is ready.` : '')
+  (lead ? ` Once you have answered them, report to ${lead}, your lead: what changed and whether the work is ready.` : '')

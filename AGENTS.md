@@ -77,12 +77,15 @@ re-renders (`kb.mjs render`). `/kb verify` for a full check; `/kb build` to docu
 - Tests replay recorded session logs (`test/fixtures/*.jsonl`) through the bridge, check Tower 3D's models against
   their contract, and drive the tower's API over HTTP once (`test/server.test.ts`): `npm test`. Fixtures are real
   sessions recorded in a throwaway system, expectations written by hand from what was observed live. Add a fixture
-  when Claude shows a behavior the bridge must handle. `test/budgets.test.ts` holds what the tower sends for them to
+  when Claude shows a behavior the bridge must handle. The frozen ones (`test/frozen-fixtures.test.ts`), recorded by the
+  first releases, are held to their bytes and never regenerated or edited: a new recording is a new fixture. `test/budgets.test.ts` holds what the tower sends for them to
   byte budgets, and the page boot its requests: a deliberate growth raises the budget in its PR. No other tests unless asked. One file:
   `npm run test:one -- test/<name>.test.ts` (plain `node --test` fails on the served `/lib/…` imports). The runner
   prints `ℹ pass`/`ℹ fail` and `✖`, not `# pass`.
 - Agent tools are npm scripts named `tool:<name>`, documented in their script's header. `tool:tells` (in CI) fails on a side stripe in any CSS, the
-  first of the design rules in `examples/extensions/tower-design`. Run `tool:contrast` after any
+  first of the design rules in `examples/extensions/tower-design`, and on a doc block stacked right under another, a slip
+  reviews kept catching (decision `review-slips-as-checks`: a slip review catches twice that a machine finds without
+  false positives becomes a tell there). Run `tool:contrast` after any
   change to `design.ts`'s palettes or a new use of a token as text.
 
 ## Checking a renderer
@@ -134,6 +137,9 @@ CI (`.github/workflows/ci.yml`) runs these; run the same before pushing, and lea
 - A PR body has a **Surfaces** section: where else the content it changes appears (the page, the phone, Tower 3D,
   shown documents, messages, the shelf, workers through verbs), one line each, saying it got the change or which
   exception of decision `surface-parity` keeps it out.
+- A PR body ends with a **Built by** line: the callsign, runtime and model of each worker that wrote it (`Built by
+  ICARUS-23 · Claude Code · opus 5.5`), as `tower agent <CALLSIGN>` shows them. The lander repeats it in the landing
+  reply.
 - One concern per commit. A UI change carries screenshots and says what was and wasn't run. A host change says it
   kills running sessions when the host restarts.
 - A pull request's screenshots go on `main` of `RegiByte/the-tower-assets` under `pr-<n>/`, never in this repository,

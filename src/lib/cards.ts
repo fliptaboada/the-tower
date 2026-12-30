@@ -6,6 +6,23 @@ export {
   /** @provisional */ nameIn,
 } from '../shared/callsign.ts'
 export {
+  gistRepeatsHead,
+  headName,
+  headOf,
+  headSource,
+  headTip,
+  openingLine,
+} from '../shared/head.ts'
+export type {
+  Head,
+} from '../shared/head.ts'
+export {
+  HUE_CSS,
+  hueOf,
+  washes,
+  washing,
+} from '../shared/hue.ts'
+export {
   LET_GO_MEANS,
   letGoAsk,
   letGoneLine,
@@ -15,6 +32,7 @@ export {
   resumeStranded,
   sendHomeAsk,
   strandedOf,
+  stoppedTurnLine,
 } from '../shared/duty.ts'
 export {
   /** @provisional */ EXTENSION_ATTENTION,
@@ -30,6 +48,10 @@ export {
   HOST_MEANS,
   HOST_NAME,
   hostState,
+  /** @provisional */ pluginUnloadedFlagHtml,
+  pluginUnloadedHtml,
+  pluginUnloadedLine,
+  pluginUnloadedTitle,
   /** @provisional */ untestedFlagHtml,
   untestedHtml,
   whyNot,
@@ -115,6 +137,7 @@ export {
   SERVERS_UNREACHED,
   serverUrl,
   showServerCall,
+  keptWholeLine,
   tidiedLine,
   tidyAllAsk,
   tidyLine,
@@ -128,20 +151,40 @@ export {
 } from '../shared/verb-words.ts'
 export {
   /** @provisional */ askTransitions,
+  attentionKeys,
+  waitsOnYouOf,
   attentionOrder,
   /** @provisional */ DISMISS_ASK_TITLE,
   DISMISS_OFFER_TITLE,
   DISMISS_TITLE,
+  dismissedOn,
   dismissing,
+  finishedTransitions,
   heededAsks,
   heededWaits,
+  holds,
   isAsk,
+  needsCount,
   neighboursIn,
   nextAttended,
+  seenCall,
+  snoozedKeys,
+  snoozeOf,
+  strandedKey,
   transitions,
   WAIT_SAID,
   /** @provisional */ waitingCards,
 } from '../shared/waits.ts'
+export {
+  SNOOZE_CHOICES,
+  snoozeCall,
+  snoozeHeadHtml,
+  snoozeItems,
+  snoozeSaid,
+  snoozeUntil,
+  WAKE,
+  wakeCall,
+} from '../shared/snooze.ts'
 export {
   branchLine,
   detailsOf,
@@ -192,12 +235,17 @@ export type {
   Sound,
 } from '../shared/rings.ts'
 export type {
+  SnoozeChoice,
+} from '../shared/snooze.ts'
+export type {
   TidyRow,
 } from '../shared/tidy.ts'
 export type {
   /** @provisional */ Attended,
+  WaitsOnYou,
   Heed,
   Move,
+  Stranded,
 } from '../shared/waits.ts'
 export type {
   EditedRow,

@@ -14,13 +14,14 @@ import type { LandingRead } from '../bridge/worktrees.ts'
 import type { Brief, ToolCall } from '../bridge/turns.ts'
 import type { SessionTimeline } from '../bridge/timeline.ts'
 import type { RepoChanges } from './repo-changes.ts'
-import type { API_VERSION, BoardSummary, ServerTimings, Call, ErrorCode, Replies, Verb, Verbs } from './api.ts'
+import type { API_VERSION, BoardSummary, MachineRead, ServerTimings, Call, ErrorCode, Replies, Verb, Verbs } from './api.ts'
 import type { Scheme } from './design.ts'
 import type { ExtensionPreview, ExtensionView } from './extensions.ts'
 import type { Word } from './cli-words.ts'
 import type { Headline } from './titles.ts'
 import type { Pattern } from './capabilities.ts'
 import type { Config, Renderer } from './model.ts'
+import type { LaunchText } from './launch.ts'
 import type { Prefs } from './prefs.ts'
 import type { ShellStream } from './terms.ts'
 import type { Job } from '../bridge/jobs.ts'
@@ -60,6 +61,8 @@ export type Reads = MessagingReads & {
   'board/workers/<id>': WorkerContext
   /** Recent server timings in memory. @since 2.183 */
   perf: ServerTimings
+  /** The machine's memory and volumes, and every owner's memory and CPU, read fresh (`MachineRead`). @since 2.198 */
+  machine: MachineRead
   /** Every job the jobs log holds, newest first, each in its state: `board.jobs` keeps only the recent ones. @since 1.149 */
   jobs: Job[]
   /** What changed in each of the session's repos, as git reads it now, `changes/<id>?scope` (`Queries['changes/<id>']`): all since the base, uncommitted, or one commit. */
@@ -68,6 +71,12 @@ export type Reads = MessagingReads & {
   stats: Stats
   /** What landing changed on a carried branch, `landing?project&branch` (`Queries['landing']`): each commit landed edited, its copy and `git range-diff`. */
   landing: LandingRead
+  /** The text a Claude worker spawned now on the floor would be launched with, by part, `runtimes/claude/launch?project` (`Queries['runtimes/claude/launch']`). @since 2.196 */
+  'runtimes/claude/launch': LaunchText
+  /** The text a Codex worker spawned now on the floor would be launched with, by part, `runtimes/codex/launch?project` (`Queries['runtimes/codex/launch']`). @since 2.198 */
+  'runtimes/codex/launch': LaunchText
+  /** The text an opencode worker spawned now on the floor would be launched with, by part, `runtimes/opencode/launch?project` (`Queries['runtimes/opencode/launch']`). @since 2.198 */
+  'runtimes/opencode/launch': LaunchText
   /** A candidate extension resolved with the config as it is now, nothing started, `extensions/preview?id&path&entry` (`Queries['extensions/preview']`). @since 2.137 */
   'extensions/preview': ExtensionPreview
   /** Every renderer the tower serves at `/r/<name>/`, built-ins first, and `default`, the name of the one `/` opens, which is none of them while nothing serves it. */

@@ -123,6 +123,38 @@
           },
           "description": "Who waits on you, in the order to go to them: workers of the floors the board has, a floor taken out of the config taking its workers with it."
         },
+        "dismissed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The keys of what the user dismissed that still stands on the board: waits, asks, stranded workers (`attentionKeys`), from the user's marks (`marks/dismiss`), so every renderer on every device leaves out the same. `attentionOf` of `/lib/cards.js` reads it."
+        },
+        "mail": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/BoardMail"
+          },
+          "description": "The messages pending for the user in the tower's messaging, oldest first: they need the user."
+        },
+        "finished": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/FinishedWait"
+          },
+          "description": "The workers with an answer the user hasn't seen (`marks/seen`), nothing stuck: each in a standing `done` wait, keyed as that wait, or gone home within `finishedDays`, nobody's hire, with what it said after the user's first mark, keyed `<id>@<turns>` (`finishedOf`). Each a `done` wait, its `unseen` the turns the user hasn't seen; its card is on the board while it stands. What the user dismissed is left out. `waitsOnYouOf` of `/lib/cards.js` reads it."
+        },
+        "snoozed": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/SnoozedWorker"
+          },
+          "description": "The workers the user snoozed (`marks/snooze`) whose snooze stands as the board is built, in the board's order: their answers stay out of what waits on the user until `until`, or for good without one; with `until`, so do a question, a screen, a failure or a stranding of theirs that began by `at`. What holds them after `at` is heeded as ever (`snoozedKeys` of `/lib/cards.js`). `marks/wake` ends one early."
+        },
+        "finishedDays": {
+          "type": "number",
+          "description": "How many days after a worker went home its unseen answer stays finished: the config's `retention.finishedDays`, `FINISHED_DAYS` when left out."
+        },
         "archiveAt": {
           "type": "number",
           "description": "The latest change to any archived card (epoch ms; 0 with none archived): a renderer holding a floor's archive reads it again when this or the floor's `archived` moves."
@@ -182,6 +214,10 @@
             "$ref": "#/definitions/BoardAsk"
           },
           "description": "What extensions' folds ask of the user, oldest first: in the attention order beside `waiting`."
+        },
+        "machine": {
+          "$ref": "#/definitions/Pressure",
+          "description": "The machine while it is short of memory or disk, absent while it isn't, so an ordinary day costs no bytes: `tight` or `severe`, `why` (the kernel's memory pressure level, or a volume the tower writes to running out of room, `disk` naming it), `since` the episode's start (a notice dismissed for it stays dismissed until the next), and `heaviest`, the three sessions using the most memory, their megabytes rounded to 100. It changes when the level does, or when the heaviest, their rounded megabytes or a short volume's free gigabytes change; CPU never raises it. The numbers are `GET /machine`'s."
         },
         "x": {
           "type": "object",
@@ -276,6 +312,11 @@
         "floors",
         "collections",
         "waiting",
+        "dismissed",
+        "mail",
+        "finished",
+        "snoozed",
+        "finishedDays",
         "archiveAt",
         "limits",
         "extensions",
@@ -439,6 +480,13 @@
         "tidy": {
           "$ref": "#/definitions/TidyPlan",
           "description": "What its Tidy would do now, as its call applies it."
+        },
+        "keptWhole": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/KeptWhole"
+          },
+          "description": "Its archives whose split failed its check and that were kept whole (`keptWholeLogs`), each with why: nothing to press, a sign that the split rule met a log it doesn't read. Absent when there are none."
         },
         "actions": {
           "type": "array",
@@ -709,6 +757,10 @@
           "$ref": "#/definitions/StartedFrom",
           "description": "The subject its first prompt came from, by its key, with the version its text was read at: what the spawn said (`startedFrom`), kept through resumes. The subject may have changed since, or be gone."
         },
+        "opening": {
+          "type": "string",
+          "description": "The opening line of its first prompt (`openingLine`): its launch prompt's, else the first the user gave its first session. What its head says it is for while no extension titles it (`headOf`)."
+        },
         "reportsTo": {
           "type": "string",
           "description": "The card of the worker this one reports to, as it runs now (carried on through resumes): the worker of its `crew` edge, else its hirer. Only a worker's current card reports; nobody's when it reports to none."
@@ -900,6 +952,10 @@
           "type": "boolean",
           "description": "Its runtime's release is outside the range the tower is tested on (`board.runtimes[runtime].tested`)."
         },
+        "pluginUnloaded": {
+          "type": "boolean",
+          "description": "The tower's plugin in its runtime (the Claude mod) didn't load: the runtime raised its own events but none of the plugin's, so the plugin's events (tool calls, turns, its release) are not logged and the card reads little of what the worker does. A runtime refuses a plugin it can't read, as Claude refuses the mod below the tested range."
+        },
         "resources": {
           "type": "array",
           "items": {
@@ -985,6 +1041,7 @@
         "turns",
         "lineage",
         "runtimeUntested",
+        "pluginUnloaded",
         "resources",
         "shown",
         "stranded",
@@ -1644,6 +1701,35 @@
           "properties": {
             "verb": {
               "type": "string",
+              "const": "interrupt"
+            },
+            "call": {
+              "type": "array",
+              "minItems": 2,
+              "items": [
+                {
+                  "type": "string",
+                  "const": "interrupt"
+                },
+                {
+                  "type": "object",
+                  "description": "The verb's input, the fields the board knows: `tower api <verb>` describes it."
+                }
+              ],
+              "maxItems": 2
+            }
+          },
+          "required": [
+            "verb",
+            "call"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "verb": {
+              "type": "string",
               "const": "resume"
             },
             "call": {
@@ -1918,7 +2004,7 @@
         "items"
       ],
       "additionalProperties": false,
-      "description": "A floor's collection. `by`: the capability of the extension that declares it, on a floor where that extension is on; none when only the config declares it there (decision `extensions`). `owner`: the capability that alone writes it, an extension's: the generic writes are refused there. `doors`: how others list, read, create, edit and delete its items, as its extension declares them, each a verb or read, or why the domain has none."
+      "description": "One of a floor's collections, every project's and its own, with the files it holds in id order. `dir`: where they are on disk, an item's file being `<dir>/<id>`. `description`: what it is for, as the config says. `by`: the capability of the extension that declares it, on a floor where that extension is on; none when only the config declares it there (decision `extensions`). `owner`: the capability that alone writes it, an extension's: the generic writes are refused there. `doors`: how others list, read, create, edit and delete its items, as its extension declares them, each a verb or read, or why the domain has none."
     },
     "Doors": {
       "type": "object",
@@ -2583,6 +2669,20 @@
           "items": {
             "$ref": "#/definitions/OldStream"
           }
+        },
+        "splits": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/OldLog"
+          },
+          "description": "The floor's archives to split in two (`unsplitLogs`), each with its size on disk."
+        },
+        "screens": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/OldLog"
+          },
+          "description": "The floor's archives whose screen recording to trim to its last frame (`oldScreens`, `retention.screenDays`), each with its screen part's size on disk."
         }
       },
       "required": [
@@ -2590,10 +2690,12 @@
         "branches",
         "prune",
         "logs",
-        "streams"
+        "streams",
+        "splits",
+        "screens"
       ],
       "additionalProperties": false,
-      "description": "A floor's Tidy, as listed: the removable worktrees and absorbed kept branches by name, the processes and workers to end (`prunable`), and the logs to archive (`oldLogs`): the floor's sessions', and the closed months (`oldStreams`) of the floor's own streams and of the system's, which every floor's Tidy lists. What extensions would tidy is in `board.adds['floor:<project>'].tidy`."
+      "description": "A floor's Tidy, as listed: the removable worktrees and absorbed kept branches by name, the processes and workers to end (`prunable`), and the logs to archive (`oldLogs`): the floor's sessions', and the closed months (`oldStreams`) of the floor's own streams and of the system's, which every floor's Tidy lists, and the archives to split in two (`unsplitLogs`) and whose screen recording to trim to its last frame (`oldScreens`). What extensions would tidy is in `board.adds['floor:<project>'].tidy`."
     },
     "Prune": {
       "anyOf": [
@@ -2675,6 +2777,23 @@
       ],
       "additionalProperties": false,
       "description": "A plain month file Tidy would archive."
+    },
+    "KeptWhole": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "why": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "why"
+      ],
+      "additionalProperties": false,
+      "description": "An archive kept whole, its split having failed its check, and why."
     },
     "FloorAction": {
       "anyOf": [
@@ -2852,6 +2971,9 @@
         },
         "asked": {
           "$ref": "#/definitions/BoardAskCall"
+        },
+        "unseen": {
+          "type": "number"
         }
       },
       "required": [
@@ -2861,7 +2983,7 @@
         "since"
       ],
       "additionalProperties": false,
-      "description": "One wait of one worker. `key` (`id@since`) names this wait alone: the worker's next wait has another, so a renderer keys what it does about a wait (a notification, a dismissal, a visit) on it. `since`: epoch ms, the card's `enteredAt`. `detail`: the screen that blocks it, or the tool it asks to run, when known. On an `asks` wait (@since 2.63), `ask`: what it asks, and `call`: the tool call it asks about, read with `GET /conversations/<id>/tool/<call>`, absent when the runtime named none; when it asks several at once, the first, which its screen shows. `asked` (@since 2.69): that call as the ask about it, what the read's `ask` holds but what a permission writes, said by its lines; absent with `call`, and for a question or plan tool whose input holds none."
+      "description": "One wait of one worker. `key` (`id@since`) names this wait alone: the worker's next wait has another, so a renderer keys what it does about a wait (a notification, a dismissal, a visit) on it. `since`: epoch ms, the card's `enteredAt`. `detail`: the screen that blocks it, or the tool it asks to run, when known. On an `asks` wait (@since 2.63), `ask`: what it asks, and `call`: the tool call it asks about, read with `GET /conversations/<id>/tool/<call>`, absent when the runtime named none; when it asks several at once, the first, which its screen shows. `asked` (@since 2.69): that call as the ask about it, what the read's `ask` holds but what a permission writes, said by its lines; absent with `call`, and for a question or plan tool whose input holds none. On a finished worker's (`Board.finished`), `unseen`: the turns of it the user hasn't seen (@since 2.194)."
     },
     "WaitReason": {
       "type": "string",
@@ -3068,6 +3190,96 @@
       ],
       "additionalProperties": false,
       "description": "An option of a question: its label, and its description where it says more than the label."
+    },
+    "BoardMail": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "m": {
+          "type": "number"
+        },
+        "at": {
+          "type": "number"
+        },
+        "author": {
+          "type": "object",
+          "properties": {
+            "w": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "w",
+            "name"
+          ],
+          "additionalProperties": false
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "m",
+        "at",
+        "author",
+        "text"
+      ],
+      "additionalProperties": false,
+      "description": "A message pending for the user: `id`, `m<n>`, and `m` its number; `at`, when it was written (epoch ms); `author`, its author's worker key (`w`, the user's or an extension's when none is a worker) and name; `text`, its first line, cut at `MAIL_PREVIEW` characters: `messaging/thread` reads the whole."
+    },
+    "FinishedWait": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "key": {
+          "type": "string"
+        },
+        "reason": {
+          "$ref": "#/definitions/WaitReason"
+        },
+        "since": {
+          "type": "number"
+        },
+        "unseen": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "id",
+        "key",
+        "reason",
+        "since"
+      ],
+      "additionalProperties": false,
+      "description": "A finished worker's entry of `Board.finished`: a `done` wait, and the turns of it the user hasn't seen."
+    },
+    "SnoozedWorker": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "at": {
+          "type": "number"
+        },
+        "until": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "id",
+        "at"
+      ],
+      "additionalProperties": false,
+      "description": "A worker the user snoozed, as `Board.snoozed` holds it: `id`, its latest card; `at`, when it was snoozed (epoch ms); `until`, when it wakes, none while it waits to need the user."
     },
     "CommandLimits": {
       "type": "object",
@@ -3617,7 +3829,7 @@
           "type": "string"
         },
         "words": {
-          "$ref": "#/definitions/Words"
+          "$ref": "#/definitions/VerbWords"
         },
         "deprecated": {
           "$ref": "#/definitions/Deprecated"
@@ -3638,9 +3850,13 @@
       ],
       "description": "`system`: a verb or read of the whole system; `project`: one floor's, refused on a floor where its capability is off."
     },
-    "Words": {
+    "VerbWords": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
+        "icon": {
+          "type": "string"
+        },
         "label": {
           "type": "string"
         },
@@ -3655,8 +3871,7 @@
       "required": [
         "label"
       ],
-      "additionalProperties": false,
-      "description": "A name in words, as a menu or the CLI offers it."
+      "description": "A verb's words: `icon` as a command's, where a renderer draws the verb as a glyph alone, its label and hint the tip."
     },
     "Deprecated": {
       "type": "object",
@@ -3726,7 +3941,8 @@
       "type": "string",
       "enum": [
         "user",
-        "self"
+        "self",
+        "workers"
       ]
     },
     "ExtensionCommand": {
@@ -3888,11 +4104,10 @@
       },
       "required": [
         "kind",
-        "in",
-        "list"
+        "in"
       ],
       "additionalProperties": false,
-      "description": "One of an extension's own subject kinds as the board shows it: `kind`, qualified (`reviews.thread`), its entries the keyed ones at `list` in its own part of each subject of kind `in`."
+      "description": "One of an extension's own subject kinds as the board shows it: `kind`, qualified (`reviews.thread`), its entries the keyed ones at `list` in its own part of each subject of kind `in`. A kind that only claims links has no `list` (@since 2.198): the board holds none of its subjects."
     },
     "ExtensionViewEntry": {
       "type": "object",
@@ -3975,6 +4190,11 @@
         "replaces": {
           "type": "string",
           "description": "The core view it stands in for: a renderer offering that view as a place to go opens this one in its place (`replacingView`)."
+        },
+        "size": {
+          "type": "string",
+          "const": "fit",
+          "description": "How the region over the page draws it: `fit`, as tall as what it holds, for a short form. Absent, the tall dialog."
         }
       },
       "required": [
@@ -4101,7 +4321,9 @@
         "marks",
         "tidy",
         "asks",
-        "views"
+        "views",
+        "title",
+        "hue"
       ],
       "description": "What a region can hold."
     },
@@ -4162,7 +4384,7 @@
           "type": "string"
         },
         "words": {
-          "$ref": "#/definitions/Words"
+          "$ref": "#/definitions/SpawnFieldWords"
         },
         "options": {
           "type": "string"
@@ -4173,7 +4395,30 @@
         "words"
       ],
       "additionalProperties": false,
-      "description": "A spawn field the form draws, by name: its value goes in a spawn's `x.<cap>.<name>`. `options`: where its choices are, a path into the extension's own floor part (`floor.x.roles.options`), each `{value, label, hint?}`; without one, it is typed."
+      "description": "A spawn field the form draws, by name: its value goes in a spawn's `x.<cap>.<name>`. `options`: where its choices are, a path into the extension's own floor part (`floor.x.roles.options`), each `{value, label, hint?}`; without one, it is typed. `words.icon`: its glyph, as a command's (@since 2.193), drawn on its chip alone while it is empty, its label the tip."
+    },
+    "SpawnFieldWords": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "icon": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "hint": {
+          "type": "string"
+        },
+        "destructive": {
+          "type": "boolean",
+          "const": true
+        }
+      },
+      "required": [
+        "label"
+      ],
+      "description": "A spawn field's words: `icon` as a command's."
     },
     "Guided": {
       "type": "object",
@@ -4200,7 +4445,9 @@
         "lines",
         "asks",
         "slots",
-        "marks"
+        "marks",
+        "title",
+        "hue"
       ]
     },
     "Viewers": {
@@ -4288,10 +4535,16 @@
           "items": {
             "$ref": "#/definitions/AddedMark"
           }
+        },
+        "title": {
+          "$ref": "#/definitions/AddedTitle"
+        },
+        "hue": {
+          "$ref": "#/definitions/AddedHue"
         }
       },
       "additionalProperties": false,
-      "description": "What extensions added to one subject, in fold order. `lines`: what `tower whoami` prints for a card's worker. `slots`: a floor's or the board's, which the tower's slot loop fires through each one's `slots['*']`. `marks`: a card's, on the lines its worker changed (@since 1.116)."
+      "description": "What extensions added to one subject, in fold order. `lines`: what `tower whoami` prints for a card's worker. `slots`: a floor's or the board's, which the tower's slot loop fires through each one's `slots['*']`. `marks`: a card's, on the lines its worker changed (@since 1.116). `title`: a card's, the first extension's in fold order to add one (@since 2.193). `hue`: a card's, the first extension's in fold order to add one (@since 2.193)."
     },
     "AddedAction": {
       "anyOf": [
@@ -4337,6 +4590,26 @@
           ]
         }
       ]
+    },
+    "Words": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "type": "string"
+        },
+        "hint": {
+          "type": "string"
+        },
+        "destructive": {
+          "type": "boolean",
+          "const": true
+        }
+      },
+      "required": [
+        "label"
+      ],
+      "additionalProperties": false,
+      "description": "A name in words, as a menu or the CLI offers it."
     },
     "AddedBadge": {
       "type": "object",
@@ -4503,6 +4776,51 @@
         "repo"
       ]
     },
+    "AddedTitle": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cap": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "by": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "cap",
+        "text"
+      ],
+      "description": "A card's title, with the capability that adds it."
+    },
+    "AddedHue": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cap": {
+          "type": "string"
+        },
+        "hue": {
+          "type": "string"
+        },
+        "look": {
+          "type": "string",
+          "enum": [
+            "swatch",
+            "wash"
+          ]
+        }
+      },
+      "required": [
+        "cap",
+        "hue",
+        "look"
+      ],
+      "description": "A card's hue, with the capability that adds it."
+    },
     "BoardAsk": {
       "type": "object",
       "additionalProperties": false,
@@ -4571,6 +4889,75 @@
       ],
       "additionalProperties": false,
       "description": "Where going to an ask leads, when that is a view and not the ask's subject: a view by its id, and the core subject's key to open it on, the board with none. A viewer already there is at the ask, so the next one waiting moves past it."
+    },
+    "Pressure": {
+      "type": "object",
+      "properties": {
+        "level": {
+          "$ref": "#/definitions/PressureLevel"
+        },
+        "why": {
+          "type": "string",
+          "enum": [
+            "memory",
+            "disk"
+          ]
+        },
+        "disk": {
+          "type": "object",
+          "properties": {
+            "dir": {
+              "type": "string"
+            },
+            "freeGb": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "dir",
+            "freeGb"
+          ],
+          "additionalProperties": false,
+          "description": "The volume that is short, when `why` is disk."
+        },
+        "since": {
+          "type": "number"
+        },
+        "heaviest": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "session": {
+                "type": "string"
+              },
+              "mb": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "session",
+              "mb"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "level",
+        "why",
+        "since",
+        "heaviest"
+      ],
+      "additionalProperties": false,
+      "description": "The machine while it is under pressure, absent while it isn't. `since`: when this episode began, kept while the level stays above normal, so a notice dismissed for it stays dismissed until the next. `heaviest`: the sessions using the most memory, their megabytes rounded to 100 so the board doesn't move with each scan's small change."
+    },
+    "PressureLevel": {
+      "type": "string",
+      "enum": [
+        "tight",
+        "severe"
+      ]
     },
     "Today": {
       "type": "object",

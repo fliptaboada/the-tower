@@ -223,7 +223,7 @@ export const wasRead = (repo: FloorWorktreeRepo): repo is ReadRepo => !isUnread(
 /** A worktree of a floor: its repos as git read them, who works in it, and what can be done to it. */
 export type FloorWorktree = {
   name: string
-  /** Its `name`, by which a floor's worktrees are diffed one by one in the board's changes. @since 2.%NEXT:tower% */
+  /** Its `name`, by which a floor's worktrees are diffed one by one in the board's changes. @since 2.192 */
   id: string
   repos: FloorWorktreeRepo[]
   /** The workers on duty and the shells whose cwd is inside any of its paths. */
@@ -235,7 +235,7 @@ export type FloorWorktree = {
 /** A branch kept with no worktree, as its floor lists it. */
 export type FloorBranch = {
   name: string
-  /** Its `name`, by which a floor's kept branches are diffed one by one in the board's changes. @since 2.%NEXT:tower% */
+  /** Its `name`, by which a floor's kept branches are diffed one by one in the board's changes. @since 2.192 */
   id: string
   repos: (Omit<BranchRead, 'branch'> & { dir: string })[]
   /** Absorbed in every repo that has it: deleting it loses nothing. */
@@ -392,9 +392,9 @@ const treesOf = ({ trees }: { trees: TreeRead[] }): Map<string, TreeRead> => {
 }
 
 /**
- * What a discarded worktree held in one repo: its branch, its `head`, and its `tip`, the head itself or a commit of its
- * `dirty` uncommitted files on top of it; `unpushed` names the commits of it on no remote.
+ * Where a checkout stands in one repo: its branch, its commits and what they leave unpushed. `tip` is its `head` itself
+ * or a commit of its `dirty` uncommitted files on top of it; `unpushed` names the commits of it on no remote. `base`:
+ * recorded when the tower cut `branch`; a branch it didn't cut is kept.
  */
-/** Where a checkout stands: its branch, its commits and what they leave unpushed. `base`: recorded when the tower cut `branch`; a branch it didn't cut is kept. */
 export type CheckoutTip = { dir: string; branch?: string; base?: string; tip: string; head: string; dirty: number; unpushed: string[] }
 

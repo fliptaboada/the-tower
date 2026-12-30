@@ -6,11 +6,8 @@
 import type { BlockedKind } from '../src/bridge/blocked.ts'
 import type { Ignore, On, Scenario as AnyScenario, Step } from './runtime-check.scenario.ts'
 
-/**
- * Claude's flags beyond the tower's own, and its environment: `tools` are allowed without asking, `argv` follows them,
- * `{root}` is the run's root.
- */
-export type ClaudeLaunch = { name: string; tools: string[]; argv?: string[]; env?: Record<string, string> }
+/** Claude's flags beyond the tower's own, and its environment: `tools` are allowed without asking, `{root}` is the run's root. */
+export type ClaudeLaunch = { name: string; tools: string[]; env?: Record<string, string> }
 
 type Scenario = AnyScenario<ClaudeLaunch>
 type Launch = ClaudeLaunch
@@ -31,13 +28,12 @@ const TOOLS = ['Bash', 'Monitor', 'CronCreate', 'CronDelete', 'CronList', 'Sched
 export const LAUNCHES = {
   plain: { name: 'plain', tools: TOOLS },
   /**
-   * Automatic compaction on a short window: 54% of 100k is just above Haiku's first-call prefix. `--debug-file` names
-   * each event Claude's built-in `sec-default` mod keeps from the tower's.
+   * Automatic compaction on a short window: 54% of 100k is just above Haiku's first-call prefix. `tower whoami` is the
+   * one command allowed, as the tower's brief asks every worker to run it as it starts: asked, it would hold the turn.
    */
   compaction: {
     name: 'compaction',
-    tools: ['Read'],
-    argv: ['--debug-file', '{root}/debug.log'],
+    tools: ['Read', 'Bash(tower whoami)'],
     env: { CLAUDE_CODE_AUTO_COMPACT_WINDOW: '100k', CLAUDE_AUTOCOMPACT_PCT_OVERRIDE: '54' },
   },
   /** Plain, with Read asking outside the folder. */

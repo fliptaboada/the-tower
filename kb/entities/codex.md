@@ -16,7 +16,8 @@
     "hub/src/shared/paths.ts#codexSocketPath",
     "hub/src/shared/launch-codex.ts#codexHookHash",
     "hub/src/codex.ts#codexModelsFact",
-    "hub/src/shared/launch-codex.ts#skillsBlock",
+    "hub/src/shared/launch-codex.ts#codexSkillsBlock",
+    "hub/src/shared/launch-codex.ts#codexInstructions",
     "hub/src/bridge/runtimes/codex.ts#normalizeCodex",
     "hub/src/bridge/runtimes/codex.ts#STATE",
     "hub/src/bridge/runtimes/codex-lines.ts#statedLines",
@@ -70,10 +71,12 @@ conversation too. The overrides:
   startup warning silenced: without it the model asks in prose and no question is an ask.
 - **The brief and the skills**, as `developer_instructions`: the tower's brief, the worktree line, what contributors
   add, and the session's skills, the tower's and its floor's extensions', listed by file in Codex's own
-  `<skills_instructions>` form ([`skillsBlock`](ref:hub/src/shared/launch-codex.ts#skillsBlock)), which the model reads
+  `<skills_instructions>` form ([`codexSkillsBlock`](ref:hub/src/shared/launch-codex.ts#codexSkillsBlock)), which the model reads
   when one matches or a prompt names it ([[extension-skills]]). Codex
   loads skills only from folders it scans and plugins installed in its home, so they are not in its `/skills` list.
-  The key replaces any `developer_instructions` of the user's own.
+  The key replaces any `developer_instructions` of the user's own. One function composes them
+  ([`codexInstructions`](ref:hub/src/shared/launch-codex.ts#codexInstructions)), for the launch and for the read
+  `runtimes/codex/launch` (`tower launch --runtime codex`), which shows them by part with their sizes.
 - **The model**, `--model`, and its effort, `model_reasoning_effort`; the first prompt is the positional argument,
   after `--`. A resume runs `codex resume <thread>` with the same overrides.
 

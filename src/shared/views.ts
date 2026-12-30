@@ -189,9 +189,11 @@ export const busOf = (): Bus => {
  * worker's terminal: a phone has none) (@since 2.67); `menuArea`, a subject's markup made the place its menu opens (a
  * right-click, the context-menu key on what is focused in it, a long press), `place` naming where it is drawn, lent by a
  * renderer that draws subject menus (@since 2.188); `menuButton`, the ⋯ that opens the subject menu for `key` on a press or
- * the keyboard, named `label`, `place` naming where it is drawn, lent by the same renderers (@since 2.190). A
- * renderer lends what its `renderer.json` kit names; a view uses `href`, `showing`, `location`, `spawn`, `now`,
- * `displays`, `menuArea` and `menuButton` when they are lent, so a renderer without
+ * the keyboard, named `label`, `place` naming where it is drawn, lent by the same renderers (@since 2.190); `close`, closing
+ * the region over the page that holds the view (`board.dialog`), for a view that finishes what it was opened for (a form
+ * saved), lent only to a view that region holds (@since 2.193). A renderer lends what its `renderer.json` kit
+ * names; a view uses `href`, `showing`, `location`, `spawn`, `now`, `displays`, `menuArea`, `menuButton` and `close`
+ * when they are lent, so a renderer without
  * them still hosts the views that do.
  */
 export type Kit = {
@@ -213,6 +215,7 @@ export type Kit = {
   now?(): number
   menuArea?(place: string, key: string, html: string): string
   menuButton?(place: string, key: string, label: string): string
+  close?(): void
 }
 
 /**
@@ -294,6 +297,7 @@ const SETTINGS_SECTIONS: View[] = [
   setting('tips', 'alerts', { label: 'Tips', hint: 'what the tower can do, one at a time' }),
   setting('sections', 'layout', { label: 'Sections', hint: 'choose which sections to open, collapse or hide' }),
   setting('screen', 'layout', { label: 'Buttons on screen', hint: "the rest stay in each ⋯ and ⌘K" }),
+  setting('workers', 'layout', { label: 'Workers open on', hint: 'the tab a worker opens on when you go to it' }),
   setting('brief', 'layout', { label: 'Brief', hint: 'prompts and answers rendered, or as written' }),
   setting('changes', 'layout', { label: 'Changes', hint: 'files beside the diffs' }),
   setting('documents', 'layout', { label: 'Documents', hint: "the sides of a document's contents and section actions" }),
@@ -315,7 +319,7 @@ export const CORE_VIEWS: readonly View[] = [
   { ...served(core('tower/skyline', ['board'], ['pane'], { label: 'Skyline', hint: 'every floor and who works on it' }), ['region', 'display', 'run']), regions: ['board.skyline'] },
   served({ ...core('tower/card', ['card'], ['pane', 'cell'], { label: 'Worker', hint: "the worker's head and its tabs" }), regions: ['card.panes'] }, ['region', 'run', 'display', 'toast', 'confirm']),
   pane('terminal', [], { label: 'Terminal', hint: 'the session in its terminal' }, ['terminal']),
-  { ...pane('brief', ['conversation', 'said'], { label: 'Brief', hint: 'the last prompts and answers of each conversation, in full' }, ['region', 'bus', 'toast']), regions: ['card.composer'], tab: 'tab' },
+  { ...pane('brief', ['conversation', 'said'], { label: 'Brief', hint: 'the last prompts and answers of each conversation, in full' }, ['region', 'bus', 'toast']), regions: ['card.composer', 'passage.acts'], tab: 'tab' },
   { ...pane('shown', [], { label: 'Shown', hint: 'everything the worker showed, each once, as a list or a grid' }, ['display']), tab: 'tab' },
   { ...pane('changes', ['lines'], { label: 'Changes', hint: "what changed in the worker's repos, as git reads it" }, ['region', 'toast']), regions: ['lines.acts'], tab: 'tab' },
   served(core('tower/archive', ['floor'], ['pane'], { label: 'Past workers', hint: "the floor's past workers" }), ['display', 'toast']),

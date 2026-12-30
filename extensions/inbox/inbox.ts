@@ -2,14 +2,14 @@
  * The Inbox: what wants the viewer and what is new to them, derived from the board and their marks (`marks.ts`), nothing
  * stored of its own. What needs them comes first, in the board's order: a worker's ask or failure (`board.waiting`), an
  * extension's ask (`board.asks`, added by the client's `inboxOf`), a worker stranded on duty. What is new follows, newest
- * first: a worker's answers past their mark, a document a worker showed after they last read it, a review note someone
- * else left. What they are done with is left out, and so is what workers long gone home left but a pinned document
- * (`retention.ts`). Pure.
+ * first: a worker's answers they haven't seen (the core's finished, `waitsOnYouOf`), a document a worker showed after
+ * they last read it, a review note someone else left. What they are done with is left out, and so is what workers long
+ * gone home showed but a pinned document, and their review notes (`retention.ts`). Pure.
  */
-import type { Board, Card, CardShown, Floor } from '/lib/board.js'
+import type { Board, Card, CardShown, FinishedWait, Floor } from '/lib/board.js'
 import { cardsOf, workerKeyOf } from '/lib/board.js'
-import { shownKey } from '/lib/cards.js'
-import { isNews, readSince, unreadOf, type Marks, type Read } from './marks.ts'
+import { shownKey, waitsOnYouOf } from '/lib/cards.js'
+import { isNews, readSince, type Marks, type Read } from './marks.ts'
 import { latestOf, workerCard, type Forgotten } from './retention.ts'
 
 /**
@@ -18,8 +18,8 @@ import { latestOf, workerCard, type Forgotten } from './retention.ts'
  * ms); and `subject`, the key of the subject opening it shows (`card:<id>`, `shown:<card>/<at>`,
  * `reviews.thread:floor:<project>/<thread>`, an extension ask's). `ask`: a worker waits on an answer or a screen, `key`
  * its wait's. `failed`: its turn failed. `offer`: an extension asks, `key` the ask's (`<cap>:<key>`). `stranded`: a
- * worker on duty stopped while nobody meant it to. `answer`: turns of a worker the viewer hasn't read, `unread` of them,
- * up to `turns`. `shown`: a document a worker showed after the viewer last read it. `note`: the newest note `n` on a live
+ * worker on duty stopped while nobody meant it to. `answer`: a finished worker (`board.finished`), `unread` its turns
+ * the viewer hasn't seen, up to `turns`. `shown`: a document a worker showed after the viewer last read it. `note`: the newest note `n` on a live
  * review thread, by `author`, someone other than the user. `mail`: a message `m` still pending for the user in the tower's
  * messaging, by `author` (a callsign, the user's name or an extension's), its `text`; `subject` its author's card, or
  * the message's own key where its author has none.
@@ -96,23 +96,22 @@ const noteAt = (at: string) => Date.parse(at.replace(' ', 'T'))
 const cardKey = (c: Card) => `card:${c.id}`
 const shownItemKey = (s: CardShown) => `shown:${shownKey(s)}`
 
-const waitItems = (board: Board, byId: Map<string, Card>): InboxItem[] =>
-  board.waiting.flatMap((w): InboxItem[] => {
-    const card = byId.get(w.id)
-    return !card || w.reason === 'done' ? [] : [{ t: w.reason === 'failed' ? 'failed' : 'ask', ...keyed(w.key), at: w.since, subject: cardKey(card) }]
-  })
-
-const strandedItems = (cards: Card[], waiting: Set<string>): InboxItem[] =>
-  cards.filter((c) => c.stranded && c.onDuty && !waiting.has(c.id)).map((c) => ({ t: 'stranded', ...keyed(`stranded:${c.id}`), at: c.enteredAt, subject: cardKey(c) }))
+/** What needs the viewer of the workers, as every renderer counts it (`waitsOnYouOf`): their asks and failures, then those stranded on duty. */
+const needItems = (board: Board): InboxItem[] => {
+  const { waits, stranded } = waitsOnYouOf(board)
+  return [
+    ...waits.map((w): InboxItem => ({ t: w.reason === 'failed' ? 'failed' : 'ask', ...keyed(w.key), at: w.since, subject: `card:${w.id}` })),
+    ...stranded.map((s): InboxItem => ({ t: 'stranded', ...keyed(s.key), at: s.since, subject: `card:${s.id}` })),
+  ]
+}
 
 /**
- * The news of `c` past the viewer's mark: its unread answers, left out while it waits on them, and what it showed since;
- * of a worker `forgotten`, only the showings it keeps.
+ * The news of `c`: its answer while it is `finished` (the core's, what the user dismissed left out), and what it showed
+ * past the viewer's mark; of a worker `forgotten`, only the showings it keeps.
  */
-const newsOf = (c: Card, marks: Marks, waits: boolean, forgotten: Forgotten): InboxItem[] => {
+const newsOf = (c: Card, marks: Marks, finished: FinishedWait | undefined, forgotten: Forgotten): InboxItem[] => {
   const gone = forgotten.workers.has(workerKeyOf(c))
-  const unread = gone ? 0 : unreadOf(marks, c)
-  const answer: InboxItem[] = unread && !waits ? [{ t: 'answer', ...keyed(answerKey(workerKeyOf(c), c.turns)), at: c.heardAt ?? c.enteredAt, subject: cardKey(c), unread, turns: c.turns }] : []
+  const answer: InboxItem[] = finished ? [{ t: 'answer', ...keyed(answerKey(workerKeyOf(c), c.turns)), at: finished.since, subject: cardKey(c), unread: finished.unseen ?? 0, turns: c.turns }] : []
   const shown = c.shown.filter((s) => (!gone || forgotten.kept.has(shownKey(s))) && !readSince(marks, c, s.at)).map((s): InboxItem => ({ t: 'shown', ...keyed(shownItemKey(s)), at: s.at, subject: `shown:${c.id}/${s.at}` }))
   return [...answer, ...shown]
 }
@@ -129,16 +128,18 @@ const noteItems = (board: Board, user: string, held: (t: Thread) => boolean): In
 
 /**
  * The Inbox on `board` but the extensions' asks, which a board fold doesn't see: needs first in the board's order, then
- * news newest first, what the viewer is done with left out, and the news of the workers and checkouts `forgotten`. Review
+ * news newest first, what the viewer is done with left out, the news of the workers snoozed (`board.snoozed`) until
+ * they wake, and the news of the workers and checkouts `forgotten`. Review
  * notes come from the reviews extension's floor part, none while it doesn't run.
  */
 export const itemsOf = (board: Board, marks: Marks, forgotten: Forgotten): InboxItem[] => {
   const cards = cardsOf(board)
-  const waits = waitItems(board, new Map(cards.map((c) => [c.id, c])))
-  const waiting = new Set(waits.map((i) => i.subject.slice('card:'.length)))
+  const needs = needItems(board)
+  const finished = new Map(waitsOnYouOf(board).finished.map((w) => [w.id, w]))
   const notes = noteItems(board, board.user.name, (t) => !forgotten.checkouts.has(t.key))
-  const news = [...cards.flatMap((c) => newsOf(c, marks, waiting.has(c.id), forgotten)), ...notes].sort((a, b) => b.at - a.at)
-  return [...waits, ...strandedItems(cards, waiting), ...news].filter((i) => !(i.key in marks.done))
+  const snoozed = new Set(board.snoozed.map((s) => s.id))
+  const news = [...cards.filter((c) => !snoozed.has(c.id)).flatMap((c) => newsOf(c, marks, finished.get(c.id), forgotten)), ...notes].sort((a, b) => b.at - a.at)
+  return [...needs, ...news.filter((i) => !(i.key in marks.done))]
 }
 
 /** What clearing takes: the workers to see, each by its key up to the turns the viewer saw, and the review notes to mark done. */
