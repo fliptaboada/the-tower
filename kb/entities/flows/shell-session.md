@@ -1,6 +1,6 @@
 ---
 {
-  "reviewed": "2026-12-29",
+  "reviewed": "2026-12-30",
   "type": "flow",
   "name": "Shell session",
   "summary": "A shell opened from the tower in a project directory, watched as a docked tab and kept running across tower restarts.",
