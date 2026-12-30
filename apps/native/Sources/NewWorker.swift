@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 
 /**
  * The new-worker sheet as the shared form (`spawn-form.ts`) draws it on a floor: every choice the page's form offers,
- * the line saying what Start does, why it can't yet, and the exact call it sends. Swift only lays it out.
+ * the line saying how the worker starts, why it can't yet, and the exact call it sends. Swift only lays it out.
  */
 struct SpawnSheet: Decodable, Equatable {
   let form: Form
@@ -17,7 +17,8 @@ struct SpawnSheet: Decodable, Equatable {
   let runtimes: [Choice]
   let runtime: Runtime
   let fields: [Field]
-  let summary: [[Run]]
+  /** How the worker starts, a fact each, in the words of the page's chips. */
+  let summary: [String]
   /** What the floor's collections offer to open the sheet on: one group per collection that asks for the palette. */
   let sources: [Sources]
   /** What the sheet is open on, which the spawn names as its `startedFrom`. */
@@ -60,7 +61,6 @@ struct SpawnSheet: Decodable, Equatable {
     let options: [Option]?
   }
   struct Option: Decodable, Equatable { let value, label: String; let hint: String? }
-  struct Run: Decodable, Equatable { let text: String; let bold: Bool }
   struct Request: Decodable, Equatable { let route, body: String }
 
   /** A collection's markdown and text items, newest first. */
@@ -417,8 +417,9 @@ struct NewWorker: View {
   private var footer: some View {
     VStack(alignment: .leading, spacing: 8) {
       if let sheet {
-        summary(sheet).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-          .accessibilityLabel("Start will: " + sheet.summary.map { $0.map(\.text).joined() }.joined(separator: ", "))
+        Text(sheet.summary.joined(separator: "  ·  "))
+          .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+          .accessibilityLabel("How it starts: " + sheet.summary.joined(separator: "; "))
       }
       if let message = failure ?? sheet?.problems.first(where: { $0 != sheet?.callsignWhy && $0 != sheet?.nameWhy }) {
         Label(message, systemImage: "exclamationmark.triangle.fill")
@@ -441,13 +442,6 @@ struct NewWorker: View {
       }
     }
     .padding(.horizontal, 20).padding(.vertical, 14)
-  }
-
-  private func summary(_ sheet: SpawnSheet) -> Text {
-    sheet.summary.enumerated().reduce(Text("")) { line, fact in
-      let runs = fact.element.reduce(Text("")) { $0 + ($1.bold ? Text($1.text).bold().foregroundColor(.primary) : Text($1.text)) }
-      return fact.offset == 0 ? runs : line + Text("  ·  ") + runs
-    }
   }
 
   // MARK: Actions

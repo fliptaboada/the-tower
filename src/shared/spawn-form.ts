@@ -209,7 +209,7 @@ const formCallsign = (v: SpawnForm) => {
 /** What a worktree name may be: a letter or digit, then letters, digits, `.`, `_` or `-`, as git and the tower take it. */
 const WORKTREE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 
-/** Why the form's worktree name can't be had, in words that say what to type; empty when it can, or none is typed. */
+/** Why the form's worktree name can't be had, in words that say what to type; empty when it can, or none is typed. @since 2.%NEXT:tower% */
 export const nameRefusal = (v: SpawnForm): string =>
   v.where === 'new' && v.name.trim() && !WORKTREE_NAME.test(v.name.trim()) ? 'A worktree name starts with a letter or digit, then letters, digits, dots, dashes or underscores.' : ''
 

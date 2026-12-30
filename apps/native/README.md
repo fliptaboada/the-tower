@@ -60,7 +60,7 @@ if needed. Closing the app leaves workers running.
   It offers what the Tower page’s form does: the first prompt (drop files or **Attach…** to add their
   paths), a new worktree with its name, branch and base, an existing worktree or a main checkout, the
   callsign, runtime, command, model, effort and any extension’s fields. The line above **Start Worker**
-  says what starting will do, and a taken callsign or bad worktree name is named before you press it.
+  says how the worker starts, in the words of the page’s chips, and a taken callsign or bad worktree name is named before you press it.
   **⌘↩** starts; **Esc** cancels and hands a typed prompt to whatever keeps unsent words (drafts keeps
   it as a draft), saying what each did; when nothing could keep it the sheet stays open saying why, and a
   second **Esc** lets it go. **Drafts** beside the floor (or **Kept**, when several collections ask for the

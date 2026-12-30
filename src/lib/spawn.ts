@@ -12,6 +12,7 @@ export {
   /** @provisional */ hireBlocked,
   /** @provisional */ joinable,
   /** @provisional */ modelNote,
+  /** @provisional */ nameRefusal,
   /** @provisional */ promptPlaceholder,
   shellPlaces,
   /** @provisional */ spawnCall,

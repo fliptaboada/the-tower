@@ -14,7 +14,7 @@ import { nativeKeys, nativeReader, windowKeys } from './keys.ts'
 import { actionId, actionWords, addedActions, badgeGlyphOf, drawnEntry, exemptionsOf, glyphOf, hashOf, headRanked, isCommand, lineId, offeredIn, ordered as layoutOrdered, pickView, rankedActions, rankedBadges, rankedLines, shownTabHref, viewsOf, type Layout } from '/lib/layout.js'
 import { loop } from '/lib/machine.js'
 import { changesHandlers, changesPath, noChanges, type ChangesEvent } from '/lib/changes.js'
-import { branchPlaceholder, callsignRefusal, chipsOf, cutNameOf, cutWhy, defaultWhere, effortsOn, formFields, joinable, modelNote, promptPlaceholder, spawnCall, spawnDefaults, spawnSource, type SpawnForm, type SpawnSource } from '/lib/spawn.js'
+import { branchPlaceholder, callsignRefusal, chipsOf, cutNameOf, cutWhy, defaultWhere, effortsOn, formFields, joinable, modelNote, nameRefusal, promptPlaceholder, spawnCall, spawnDefaults, spawnSource, type SpawnForm, type SpawnSource } from '/lib/spawn.js'
 import { SHELL_SCROLLBACK, terminalBytes, termHandlers, termOpening, type TermEffect, type TermEvent } from '/lib/terminal.js'
 import { BRIEF_CHOICES, PREF_GROUPS, PREF_SECTIONS, settingUnset, settingWrite, type OfferedSetting } from '/lib/settings.js'
 import { GENERIC_FACES, PREFS_DEFAULT } from '/lib/viewer.js'
@@ -346,9 +346,6 @@ export function keyReader(keys: Keys) {
 export const keyLabels = (keys: Keys) =>
   ({ json: JSON.stringify(Object.fromEntries(Object.keys(keys).map(id => [id, keysLabel(keys, id)]).filter(([, label]) => label))) })
 
-/** A worktree's name: what the cut verb takes, as the page's field checks it. */
-const WORKTREE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
-
 /**
  * The form `given` fitted to `f`, as the page keeps what was typed when another floor is picked: text stays, a choice
  * stays while the floor still offers it. An empty `where`, sent when another floor is picked, starts at the floor's
@@ -378,6 +375,20 @@ function fitted(board: Board, f: Board['floors'][number], given: SpawnForm | und
 }
 
 /**
+ * How the worker starts, one fact per chip of the page's form in the chip's own words: where and the model as they
+ * read alone, the callsign and each extension's field after their label. The floor is the sheet's header, and a field
+ * left empty says nothing.
+ */
+const spawnSummary = (board: Board, f: Board['floors'][number], v: SpawnForm, fields: ReturnType<typeof formFields>) => {
+  const [, where, model, callsign, ...added] = chipsOf(board, f, v, '', fields)
+  const capital = (words: string) => words[0].toUpperCase() + words.slice(1)
+  return [
+    capital(where.words), capital(model.words), `${callsign.label} ${callsign.words}`,
+    ...added.filter((_, i) => v.x[fields[i].cap]?.[fields[i].name]?.trim()).map(c => `${c.label}: ${c.words}`),
+  ]
+}
+
+/**
  * The new-worker sheet on floor `project`: every choice the page's form offers there, read from the same shared form,
  * with the values `given` fitted to it, what Start would do, and why it can't yet. `request` is the exact call the
  * page would send, naming what the sheet was opened on (`from`) as the spawn's `startedFrom` once it has a prompt, as
@@ -399,7 +410,7 @@ function spawnSheet(board: Board, project: string, given: SpawnForm | undefined,
   const problems: string[] = []
   const callsign = callsignRefusal(board, v)
   if (callsign) problems.push(callsign)
-  const nameWhy = v.where === 'new' && v.name.trim() && !WORKTREE_NAME.test(v.name.trim()) ? 'A worktree name starts with a letter or digit and holds only letters, digits, dots, dashes and underscores.' : ''
+  const nameWhy = nameRefusal(v)
   if (nameWhy) problems.push(nameWhy)
   let request: { route: string; body: string } | undefined
   try {
@@ -438,7 +449,7 @@ function spawnSheet(board: Board, project: string, given: SpawnForm | undefined,
       prompt: promptPlaceholder(label),
     },
     fields: fields.map(field => ({ id: `${field.cap}.${field.name}`, cap: field.cap, name: field.name, label: field.words.label, hint: field.words.hint, options: field.options })),
-    summary: chipsOf(board, f, v, '', fields).filter(c => c.id !== 'floor').map(c => [{ text: c.words, bold: false }]),
+    summary: spawnSummary(board, f, v, fields),
     sources: sources(f),
     on: from && { subject: from.subject, title: from.title, ...(from.collection && { collection: from.collection.label, description: from.collection.description }) },
     callsignWhy: callsign,
