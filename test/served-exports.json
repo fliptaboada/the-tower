@@ -3627,6 +3627,10 @@
           "since": "2.90",
           "stability": "provisional"
         },
+        "nameRefusal": {
+          "since": "2.%NEXT:tower%",
+          "stability": "provisional"
+        },
         "promptPlaceholder": {
           "since": "2.90",
           "stability": "provisional"

@@ -70,6 +70,12 @@ struct Tower: Equatable {
     return try await answer(request)
   }
 
+  /** Takes `wait` out of the user's way on every device. One already over is refused `not_found`, which is as asked. */
+  func dismiss(_ wait: Board.Wait) async throws {
+    do { try await postJSON(wait.act.route, Data(wait.act.body.utf8)) }
+    catch let refusal as Refusal where refusal.code == "not_found" {}
+  }
+
   /** Any read of the API as text, as tower.js's `text`: a kept item's file, for one. */
   func text(_ path: String) async throws -> String {
     let url = URL(string: path, relativeTo: home)!

@@ -561,6 +561,7 @@ sentence of its JSDoc, which `tower types` writes into the declarations whole.
 | `Move` | `/lib/cards.js` | A way of moving between workers: to the one before, the one after, or the next that waits. |
 | `MOVE_COMMAND` | `/lib/keys.js` | The command each move between workers runs (`neighbours`' `prev`, `next` and `waiting`). |
 | `nameIn` | `/lib/cards.js` | A callsign's name, its number left out. |
+| `nameRefusal` | `/lib/spawn.js` | Why the form's worktree name can't be had, in words that say what to type; empty when it can, or none is typed. |
 | `needsCount` | `/lib/cards.js` | How many things need the user: the one count every renderer shows for "needs you". |
 | `neighboursIn` | `/lib/cards.js` | `neighbours`, stepping through the floors' crews in the viewer's `order` of worker keys (`dutyOrderIn`). |
 | `nextAttended` | `/lib/cards.js` | `nextWait` over `attentionOrder` from where the viewer is: the worker `here.id`, whose waits and the asks about it count as visited, and the view `here.at` open in the main pane, where each ask that opens there counts the same way. |

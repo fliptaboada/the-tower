@@ -75,7 +75,7 @@ private struct ViewActions: View {
       Button("Search Workers") { space?.sidebar = true; space?.search = true }
         .keyboardShortcut(space?.shortcut("palette"))
       Button("Next Waiting Worker") { space?.nextWait() }
-        .keyboardShortcut(space?.shortcut("next-waiting")).disabled(space?.waiting.isEmpty != false)
+        .keyboardShortcut(space?.shortcut("next-waiting")).disabled(space?.board?.waiting.isEmpty != false)
       Divider()
       Button("Terminal") { space?.tab(terminal) }.keyboardShortcut(space?.shortcut("pane-terminal")).disabled(space?.worker == nil)
       Button("Brief") { space?.tab(brief) }.keyboardShortcut(space?.shortcut("pane-brief"))

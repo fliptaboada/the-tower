@@ -2,13 +2,12 @@ import Observation
 import WebKit
 
 /** One store reader for the windows at this origin. No second board subscription.
- * An embedded renderer and the native inbox can change the same viewer preference. */
+ * An embedded renderer and the window can change the same viewer preference. */
 @MainActor @Observable
 final class ViewerStore: NSObject, WKNavigationDelegate {
   private static weak var shared: ViewerStore?
   private let home: URL
   private let page: WKWebView
-  private(set) var dismissed: Set<String>?
   private(set) var layout: String?
   private(set) var problem: String?
   private(set) var reviewRevision = 0
@@ -45,13 +44,11 @@ final class ViewerStore: NSObject, WKNavigationDelegate {
         store?.prefs = ViewerPrefs(prefs)
       } else if let json = message.body as? String {
         store?.layout = json
+        store?.problem = nil
       } else if let change = message.body as? [String: String] {
         if let layout = change["diff"] { store?.splitDiff = layout == "split" }
         if let brief = change["brief"] { store?.briefMarkdown = brief }
         if change["marks"] != nil { store?.reviewRevision += 1 }
-      } else if let keys = message.body as? [String] {
-        store?.dismissed = Set(keys)
-        store?.problem = nil
       } else {
         store?.failed()
       }
@@ -132,19 +129,6 @@ final class ViewerStore: NSObject, WKNavigationDelegate {
           window.setBrief = value => tower.store.set(VIEWER_KEYS.briefMarkdown, value)
           tower.store.on(changed => changed === VIEWER_KEYS.briefMarkdown && readBrief())
           await readBrief()
-          const { DISMISSED_KEY: key } = await import('/lib/viewer.js')
-          const { dismissing } = await import('/lib/cards.js')
-          const read = async () => (await tower.store.get(key)) ?? []
-          const refresh = async () => post(await read())
-          window.changeWait = async (item, hide, waiting, asks) => {
-            const current = new Set(await read())
-            const keyed = key => ({ key })
-            const next = hide ? dismissing({ waiting: waiting.map(keyed), asks: asks.map(keyed) }, current, item)
-                              : [...current].filter(k => k !== item)
-            tower.store.set(key, next)
-            return (await read()).includes(item) === hide
-          }
-          await refresh()
           const { layoutKey, layoutOf, usableConfigLayout } = await import('/lib/layout.js')
           const native = layoutKey('native')
           const page = (await tower.get('renderers')).renderers.find(r => r.name === 'page')
@@ -189,7 +173,6 @@ final class ViewerStore: NSObject, WKNavigationDelegate {
           tower.store.on(changed => {
             if (changed.startsWith('viewed:')) post({ marks: changed })
             if (changed === layoutKeyForDiff) readLayout()
-            if (changed === key) refresh().catch(() => post(null))
             if (changed === native) draw().catch(() => post(null))
           })
           await draw()
@@ -199,19 +182,12 @@ final class ViewerStore: NSObject, WKNavigationDelegate {
   }
 
   private func failed() {
-    problem = "Couldn’t read your waits or extension pins. Check the connection to Tower and retry."
+    problem = "Couldn’t read your appearance and layout. Check the connection to Tower and retry."
   }
 
   func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { load() }
   func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { failed() }
   func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { failed() }
-
-  func set(_ wait: Board.Wait, dismissed: Bool, on board: Board) async throws {
-    let saved = try await page.callAsyncJavaScript("return await changeWait(key, hide, waiting, asks)",
-      arguments: ["key": wait.key, "hide": dismissed, "waiting": board.waiting.map(\.key), "asks": board.askKeys],
-      in: nil, contentWorld: .page)
-    guard saved as? Bool == true else { throw Problem("Couldn’t save the change to Waiting on you. Try again.") }
-  }
 
   func marks(_ key: String) async throws -> [String: String] {
     let result = try await page.callAsyncJavaScript("return await readMarks(key)", arguments: ["key": key],
@@ -281,33 +257,5 @@ final class ViewerStore: NSObject, WKNavigationDelegate {
     let saved = try await page.callAsyncJavaScript("return await pin(region, id, on)",
       arguments: ["region": region, "id": id, "on": on], in: nil, contentWorld: .page)
     guard saved as? Bool == true else { throw Problem("Couldn’t save this pin. Try again.") }
-  }
-}
-
-extension Workspace {
-  var waiting: [Board.Wait] {
-    let hidden = store?.dismissed ?? []
-    return board?.waiting.filter { !hidden.contains($0.key) } ?? []
-  }
-
-  var inboxWorkers: [Worker] {
-    guard let board else { return [] }
-    let cards = Dictionary(uniqueKeysWithValues: board.workers.map { ($0.id, $0) })
-    return waiting.sorted { $0.since < $1.since }.compactMap { cards[$0.id] }
-  }
-
-  func nextWait() {
-    let waits = waiting
-    guard !waits.isEmpty else { return }
-    let current = waits.firstIndex { $0.id == pane?.workerID } ?? -1
-    if let next = board?.worker(waits[(current + 1) % waits.count].id) { select(next) }
-  }
-
-  func setWait(_ wait: Board.Wait, dismissed: Bool) {
-    guard let store, let board, board.waiting.contains(wait) else { return }
-    Task {
-      do { try await store.set(wait, dismissed: dismissed, on: board) }
-      catch { issue = error.localizedDescription }
-    }
   }
 }

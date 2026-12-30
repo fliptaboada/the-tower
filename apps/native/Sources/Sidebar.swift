@@ -21,6 +21,8 @@ extension ColorScheme {
   var accentWash: Color { theme.mix("accent", 0.16, over: "panel", self) ?? Color(rgb: self == .dark ? 0x1d3150 : 0xe3edfb) }
   var link: Color { theme.color("accent", self) ?? Color(rgb: self == .dark ? 0x8bbfff : 0x064ea6) }
   var danger: Color { theme.color("needsText", self) ?? Color(rgb: self == .dark ? 0xff817b : 0xb11710) }
+  /** The lamp of what needs the user. */
+  var needsLamp: Color { theme.color("needs", self) ?? Color(rgb: 0xff5a52) }
   var accent: Color { theme.color("accent", self) ?? Color(rgb: self == .dark ? 0x4c9bff : 0x0a62d0) }
   /** What marks the current choice in a control: the system's accent in native's own look. */
   var selection: Color { theme.color("accent", self) ?? .accentColor }
@@ -154,7 +156,7 @@ struct SidebarCards {
   let space: Workspace
   let byID: [String: Worker]
   let waits: [String: Board.Wait]
-  let dismissed: Set<String>
+  let quiet: Set<String>
   let selected: String?
   let adds: [String: Contributions]
 
@@ -162,17 +164,29 @@ struct SidebarCards {
     self.space = space
     let workers = (space.board?.floors ?? []).lazy.flatMap(\.cards)
     byID = Dictionary(uniqueKeysWithValues: workers.map { ($0.id, $0) })
-    waits = Dictionary(uniqueKeysWithValues: (space.board?.waiting ?? []).lazy.map { ($0.id, $0) })
-    dismissed = space.store?.dismissed ?? []
+    // A stranded worker can hold an unseen answer too: the first, what needs the user, is the card's.
+    waits = Dictionary((space.board?.waiting ?? []).lazy.filter { $0.words == nil }.compactMap { wait in wait.worker.map { ($0, wait) } },
+                       uniquingKeysWith: { first, _ in first })
+    quiet = space.board?.quiet ?? []
     selected = space.left?.workerID
     adds = space.board?.adds ?? [:]
   }
 
-  func row(_ card: Worker, compact: Bool) -> some View {
+  func row(_ card: Worker) -> some View {
     let wait = waits[card.id]
-    return WorkerRow(space: space, card: card, compact: compact, selected: selected == card.id,
-                    wait: wait, muted: wait.map { dismissed.contains($0.key) } ?? false,
-                    extras: compact ? nil : adds[card.subject], select: RowSelect(card.id) { space.select(card) })
+    return WorkerRow(space: space, card: card, compact: false, selected: selected == card.id,
+                    wait: wait, muted: wait == nil && quiet.contains(card.id),
+                    extras: adds[card.subject], select: RowSelect(card.id) { space.select(card) })
+  }
+
+  /** One row of Waiting on you: the worker's, or an ask's or a message's own words. */
+  @ViewBuilder func waiting(_ wait: Board.Wait) -> some View {
+    if let words = wait.words {
+      WordsRow(space: space, wait: wait, words: words)
+    } else if let card = wait.worker.flatMap({ byID[$0] }) {
+      WorkerRow(space: space, card: card, compact: true, selected: selected == card.id,
+                wait: wait, muted: false, extras: nil, select: RowSelect(card.id) { space.select(card) })
+    }
   }
 
   /** A pinned worker's card is the floors' card: its lines, badges, returns, hires and actions, laid out
@@ -180,7 +194,7 @@ struct SidebarCards {
   func pinned(_ card: Worker, pin: SidebarPin, selected: Bool, open: @escaping () -> Void) -> some View {
     let wait = waits[card.id]
     return WorkerRow(space: space, card: card, compact: false, selected: selected,
-                    wait: wait, muted: wait.map { dismissed.contains($0.key) } ?? false,
+                    wait: wait, muted: wait == nil && quiet.contains(card.id),
                     extras: adds[card.subject], select: RowSelect(pin.id, open), pin: pin)
   }
 }
@@ -250,7 +264,7 @@ struct Sidebar: View {
       VStack(spacing: 0) {
         search(phrase)
         if phrase.isEmpty {
-          let waiting = space.waiting.sorted { $0.since < $1.since }.compactMap { cards.byID[$0.id] }
+          let waiting = board?.waiting ?? []
           if !waiting.isEmpty { tray(waiting, cards: cards) }
           // Fixed above the floors, as the page's sections are: the floors scroll on their own below.
           PinnedSection(space: space, cards: cards, expanded: $pinsExpanded, limit: pinsLimit(waiting.count),
@@ -275,7 +289,7 @@ struct Sidebar: View {
                     branch(entry, card, cards: cards).modifier(CrewGuides(lines: entry.guides))
                   }
                 case .match(let id):
-                  if let card = cards.byID[id] { cards.row(card, compact: false) }
+                  if let card = cards.byID[id] { cards.row(card) }
                 }
               }
             }
@@ -307,6 +321,7 @@ struct Sidebar: View {
   }
 
   private var trayLimit: Int { min(6, max(3, Int(height / 140))) }
+  private static let finishedHeight: CGFloat = 20
 
   /** Five full rows fit under the page's 12.5rem cap. In short windows give pins roughly a quarter
    * of the space left by open waits, keeping the floors reachable below both lists. */
@@ -351,15 +366,20 @@ struct Sidebar: View {
     .padding(.horizontal, 12).padding(.top, 9)
   }
 
-  private func tray(_ waiting: [Worker], cards: SidebarCards) -> some View {
-    VStack(spacing: 0) {
+  /** What needs the user, counted, then under Finished the answers they haven't seen, as the Tower page's section. */
+  private func tray(_ waiting: [Board.Wait], cards: SidebarCards) -> some View {
+    let needs = waiting.filter(\.needs)
+    let finished = waiting.filter { !$0.needs }
+    return VStack(spacing: 0) {
       Button { space.inbox.toggle() } label: {
         HStack(spacing: 7) {
           Text("Waiting on you").fontWeight(.semibold)
-          Text("\(waiting.count)").font(.system(size: 11, weight: .bold))
-            .padding(.horizontal, 5).frame(minWidth: 18, minHeight: 17)
-            .foregroundStyle(Color(rgb: 0x111113))
-            .background((waiting.first { $0.attention == "needs" } ?? waiting.first)?.lamp(scheme) ?? .clear, in: Capsule())
+          if let count = space.board?.needs, count > 0 {
+            Text("\(count)").font(.system(size: 11, weight: .bold))
+              .padding(.horizontal, 5).frame(minWidth: 18, minHeight: 17)
+              .foregroundStyle(Color(rgb: 0x111113))
+              .background(scheme.needsLamp, in: Capsule())
+          }
           if space.inbox, waiting.count > trayLimit {
             Image(systemName: "arrow.up.arrow.down").font(.caption2).foregroundStyle(.secondary)
               .help("Scroll to see all \(waiting.count) waits")
@@ -375,17 +395,21 @@ struct Sidebar: View {
         ScrollViewReader { proxy in
           ScrollView {
             LazyVStack(spacing: 0) {
-              ForEach(waiting) { card in
-                cards.row(card, compact: true)
+              ForEach(needs) { cards.waiting($0) }
+              if !finished.isEmpty {
+                Text("Finished").font(.system(size: 11)).foregroundStyle(scheme.muted)
+                  .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 8).frame(height: Self.finishedHeight)
+                  .accessibilityAddTraits(.isHeader)
+                ForEach(finished) { cards.waiting($0) }
               }
             }
           }
           .scrollIndicatorsFlash(trigger: waiting.count)
           .onChange(of: space.left?.workerID) { _, id in
-            if let id, waiting.contains(where: { $0.id == id }) { proxy.scrollTo(id) }
+            if let id, let wait = cards.waits[id] { proxy.scrollTo(wait.id) }
           }
         }
-        .frame(height: WorkerRow.inboxHeight * rows).padding(.bottom, 4)
+        .frame(height: WorkerRow.inboxHeight * rows + (finished.isEmpty ? 0 : Self.finishedHeight)).padding(.bottom, 4)
       }
     }
     .padding(.horizontal, 3)
@@ -398,7 +422,7 @@ struct Sidebar: View {
   @ViewBuilder private func branch(_ entry: CrewRow, _ card: Worker, cards: SidebarCards) -> some View {
     switch entry.kind {
     case .worker:
-      cards.row(card, compact: false)
+      cards.row(card)
     case .away:
       Button { space.select(card) } label: {
         HStack(spacing: 6) {
@@ -529,6 +553,60 @@ private struct CrewGuides: ViewModifier {
   }
 }
 
+/** A row's act in Waiting on you: dismissed, seen or acknowledged on every device. */
+private struct WaitDismiss: View {
+  let space: Workspace
+  let wait: Board.Wait
+  let about: String
+  @State private var hover = false
+  @Environment(\.colorScheme) private var scheme
+
+  var body: some View {
+    Button { space.dismiss(wait) } label: {
+      Image(systemName: wait.needs ? "xmark" : "checkmark").font(.system(size: 10, weight: .semibold))
+        .foregroundStyle(hover ? Color.primary : scheme.muted)
+        .frame(width: 19, height: 19).background(.primary.opacity(hover ? 0.14 : 0.045), in: Circle())
+        .frame(width: 28, height: WorkerRow.inboxHeight).contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .disabled(!space.online)
+    .onHover { hover = $0 }
+    .accessibilityLabel("\(wait.act.label): \(about)")
+    .help(wait.act.tip)
+  }
+}
+
+/** An extension's ask or a message pending for the user, as tall as a worker's row beside it. */
+private struct WordsRow: View {
+  let space: Workspace
+  let wait: Board.Wait
+  let words: Board.Wait.Words
+  @State private var hover = false
+  @Environment(\.colorScheme) private var scheme
+
+  var body: some View {
+    Button { space.go(worker: wait.worker, hash: wait.hash) } label: {
+      VStack(alignment: .leading, spacing: 1) {
+        HStack(spacing: 6) {
+          Circle().fill(scheme.needsLamp).frame(width: 8, height: 8).accessibilityHidden(true)
+          Text(words.title).font(.system(size: 12.5, weight: .semibold))
+          Spacer(minLength: 0)
+          Age(since: wait.since).foregroundStyle(scheme.muted)
+        }.font(.system(size: 11))
+        Text(words.detail).font(.system(size: 11.5)).foregroundStyle(scheme.muted).padding(.leading, 14)
+      }
+      .lineLimit(1).padding(.leading, 8).padding(.trailing, 33)
+      .frame(maxWidth: .infinity, alignment: .leading).frame(height: WorkerRow.inboxHeight)
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain).allowsHitTesting(wait.opens)
+    .help(words.title + "\n" + words.detail)
+    .background(.primary.opacity(hover ? (scheme == .dark ? 0.052 : 0.035) : 0), in: RoundedRectangle(cornerRadius: 6))
+    .overlay(alignment: .trailing) { WaitDismiss(space: space, wait: wait, about: words.title) }
+    .onHover { hover = $0 }
+  }
+}
+
 struct WorkerRow: View {
   let space: Workspace
   let card: Worker
@@ -544,7 +622,6 @@ struct WorkerRow: View {
   @FocusState private var focus: WorkerFocus?
   @Environment(\.colorScheme) private var scheme
 
-  @State private var dismissHover = false
   private var tinted: Bool { wait != nil && !muted }
   private var raised: Bool { !compact && card.onDuty }
   private var inset: CGFloat { compact ? 25 : 22 }
@@ -617,7 +694,7 @@ struct WorkerRow: View {
       }
       .overlay(alignment: compact ? .trailing : .topTrailing) {
         if compact, let wait {
-          dismiss(wait)
+          WaitDismiss(space: space, wait: wait, about: card.callsign)
         } else if !compact {
           WorkerMenuButton(space: space, card: card, hover: hover || float != nil)
             .focused($focus, equals: .menu)
@@ -644,20 +721,6 @@ struct WorkerRow: View {
       if hover { shape.fill(Color.primary.opacity(dark ? 0.052 : 0.035)) }
       shape.strokeBorder(border, lineWidth: selected ? 1 : 0.5)
     }
-  }
-
-  private func dismiss(_ wait: Board.Wait) -> some View {
-    Button { space.setWait(wait, dismissed: true) } label: {
-      Image(systemName: "xmark").font(.system(size: 10, weight: .semibold))
-        .foregroundStyle(dismissHover ? Color.primary : scheme.muted)
-        .frame(width: 19, height: 19).background(.primary.opacity(dismissHover ? 0.14 : 0.045), in: Circle())
-        .frame(width: 28, height: Self.inboxHeight).contentShape(Rectangle())
-    }
-    .buttonStyle(.plain)
-    .disabled(space.store?.dismissed == nil)
-    .onHover { dismissHover = $0 }
-    .accessibilityLabel("Dismiss this wait for \(card.callsign)")
-    .help("Dismiss this wait. \(card.callsign) stays on duty and its next wait will appear.")
   }
 
   @ViewBuilder private var fileButton: some View {
