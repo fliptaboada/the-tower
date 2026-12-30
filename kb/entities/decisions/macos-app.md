@@ -1,6 +1,6 @@
 ---
 {
-  "reviewed": "2026-12-29",
+  "reviewed": "2026-12-30",
   "type": "decision",
   "name": "The tower as a Mac app",
   "summary": "tower app builds apps/macos (Swift, a WKWebView) from the checkout it runs in and opens it: a window of its own over the address of a tower started apart from it (`tower up` in a terminal), and who waits on you as a Dock badge, notifications and a menu bar list, read and worded by the shared modules. Opt-in: the browser stays the default, and the app holds no capability or process of its own.",
@@ -77,6 +77,10 @@
     "hub/apps/native/Sources/PinnedSection.swift#PinnedSection",
     "hub/apps/native/Sources/Settings.swift#SettingsDialogs",
     "hub/apps/native/core.ts#menuWait",
+    "hub/apps/native/core.ts#waitingRows",
+    "hub/apps/native/Sources/Workspace.swift#markSeen",
+    "hub/src/shared/waits.ts#waitsOnYouOf",
+    "hub/src/shared/waits.ts#seenCall",
     "hub/apps/native/Sources/StatusItem.swift#StatusItem",
     "hub/apps/native/Sources/Panes.swift#WorkerPanes",
     "hub/apps/native/Sources/Panes.swift#WindowBar",
@@ -210,8 +214,9 @@ and badge into [one toggle](ref:hub/apps/native/Sources/Contributions.swift#Head
 The floor list shows the badge as a pin beside the callsign, keeping the card the same height.
 The [New Worker sheet](ref:hub/apps/native/Sources/NewWorker.swift#NewWorker) offers what the page’s
 form does, read from [the shared form](ref:hub/apps/native/core.ts#spawnSheet) over the held board:
-where it starts, the callsign, runtime, command, model, effort and extensions’ fields, the summary,
-the refusals and the exact call it sends. Swift lays the sheet out and sends that call. It knows no
+where it starts, the callsign, runtime, command, model, effort and extensions’ fields, a line of how it
+starts in the words of the page's chips (`chipsOf`), the refusals (`callsignRefusal`, `nameRefusal`) and the exact
+call it sends. Swift lays the sheet out and sends that call. It knows no
 extension: [its sources](ref:hub/apps/native/core.ts#sheetSources) list the markdown and text items of the
 collections that ask for the palette, open one through `spawnSource` as the page's form does, name it in
 the spawn as `startedFrom`, and hand an unsent prompt to `spawn/unsent`, saying what each keeper did and
@@ -244,10 +249,18 @@ of them, read from the board's offered settings and written by [the shared edit]
 (`settingWrite`, `settingUnset`) against the config as read just before, so the config's own check refuses
 a value its schema doesn't take. Any other extension's details open in the page.
 
-The inbox lists the board’s waits by age above the floors. The [viewer’s dismissals](ref:hub/apps/native/Sources/ViewerStore.swift#ViewerStore)
-apply to individual wait keys, including when stepping to the next wait. One WebKit reader for
-the app’s windows at that origin listens to `tower.store` without another board connection. The same
-dismissals reach the renderers inside the app ([[viewer-prefs]]). A worker’s next wait has a new key.
+What waits on the user ([[waiting-on-you]]) is [read by the core](ref:hub/apps/native/core.ts#waitingRows) from
+[`waitsOnYouOf`](ref:hub/src/shared/waits.ts#waitsOnYouOf), so the list above the floors, the window's waiting menu and the
+menu bar agree with the page on every device: what needs the user, counted by `needsCount`, then the workers that
+finished, listed apart and uncounted. An ask or a message is a row of its own words, which opens the ask's view in the
+page or the message's author. Each row carries the exact call that takes it out of the way (`marks/dismiss`, or
+`messaging/ack` for a message); nothing is kept in the viewer's store, and no verb takes a dismissal back. The
+next-wait key steps through `attentionOrder` with `nextAttended`, as the page's does, its round kept per window.
+[The worker in view](ref:hub/apps/native/Sources/Workspace.swift#markSeen) in the key window is marked seen through
+[`seenCall`](ref:hub/src/shared/waits.ts#seenCall) as it is opened or answers. Snoozes are only heeded: native has no
+menu to make or end one.
+One WebKit [reader](ref:hub/apps/native/Sources/ViewerStore.swift#ViewerStore) for the app’s windows at that origin
+keeps the viewer's own record ([[viewer-prefs]]) through `/tower.js`, without another board connection.
 One [menu bar inbox](ref:hub/apps/native/Sources/StatusItem.swift#StatusItem) follows the front
 window’s board and reads its own stream only while no workspace is open. It can restore a worker
 in a minimized or new window. Its [inline replies](ref:hub/apps/native/core.ts#menuWait) cover a

@@ -99,6 +99,20 @@ actor BoardReader {
     try JSONDecoder().decode(SpawnSheet.Handed.self, from: await awaiting("keepUnsent", [floor, text]))
   }
 
+  /** Where the next-wait key goes from the worker `here`, by the round this window is on. */
+  func next(from here: String?) throws -> Board.Step {
+    guard let value = read.invokeMethod("next", withArguments: [here ?? NSNull()]), read.context.exception == nil,
+          let json = value.toString() else { throw Core.failure(read.context) }
+    return try JSONDecoder().decode(Board.Step.self, from: Data(json.utf8))
+  }
+
+  /** The call marking the worker `id` seen; nil when it holds no answer the user hasn't seen. */
+  func seen(_ id: String) throws -> Board.Call? {
+    guard let value = read.invokeMethod("seen", withArguments: [id]), read.context.exception == nil else { throw Core.failure(read.context) }
+    guard !value.isNull, let json = value.toString() else { return nil }
+    return try JSONDecoder().decode(Board.Call.self, from: Data(json.utf8))
+  }
+
   func follow(_ stream: Events) async throws {
     defer { stream.close() }
     for try await line in stream.lines {
@@ -296,6 +310,7 @@ final class Workspace: NSObject {
           }
           if next.active == nil && keyWindow { acted() }
           reportSelection()
+          markSeen()
         }
         await feed.serve(address, titled: { [weak self] in self?.itemTitles += 1 })
         reader = feed
@@ -381,7 +396,45 @@ final class Workspace: NSObject {
 
   func activate(_ active: Bool) {
     keyWindow = active
-    if active { acted() }
+    if active { acted(); markSeen() }
+  }
+
+  /** Marks the worker in view seen on every device while the board holds an answer of it the user hasn't seen, as the
+   * Tower page does: opening it, or having it open in the window being used as its answer comes. */
+  private func markSeen() {
+    guard showingWorkers, keyWindow, online, let tower, let reader, let id = pane?.workerID else { return }
+    Task {
+      do {
+        if let call = try await reader.seen(id) { try await tower.postJSON(call.route, Data(call.body.utf8)) }
+      } catch { if online { toast(error.localizedDescription) } }
+    }
+  }
+
+  func nextWait() {
+    guard let reader, online else { return }
+    Task {
+      do {
+        let step = try await reader.next(from: pane?.workerID)
+        if let none = step.none { toast(none) } else { go(worker: step.worker, hash: step.hash) }
+      } catch { issue = error.localizedDescription }
+    }
+  }
+
+  /** Goes to what waits: its worker, or the page an ask opens. */
+  func go(worker id: String?, hash: String?) {
+    if let hash { return openPage(hash) }
+    guard let id else { return }
+    guard let card = board?.worker(id) else { return toast("This worker has left the board.") }
+    if !showingWorkers { backToWorkers() }
+    select(card)
+  }
+
+  func dismiss(_ wait: Board.Wait) {
+    guard let tower, online else { return }
+    Task {
+      do { try await tower.dismiss(wait) }
+      catch { issue = error.localizedDescription }
+    }
   }
 
   func acted() {
@@ -414,6 +467,7 @@ final class Workspace: NSObject {
     side = next
     acted()
     reportSelection()
+    markSeen()
   }
 
   func focusOtherPane() {

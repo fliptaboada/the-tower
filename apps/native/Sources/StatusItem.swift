@@ -12,7 +12,7 @@ struct WaitPrompt: Decodable, Equatable {
   }
 }
 
-/** One inbox per app. Borrow the front workspace’s board and dismissal store. Only when
+/** One inbox per app. Borrow the front workspace’s board. Only when
  * the last window closes does the menu need its own stream, with no viewer or terminal. */
 @MainActor @Observable
 final class StatusItem: NSObject, NSPopoverDelegate {
@@ -23,7 +23,7 @@ final class StatusItem: NSObject, NSPopoverDelegate {
   @ObservationIgnored private var openWindow: OpenWindowAction?
   @ObservationIgnored private var pending: (destination: Destination, viewer: String?)?
   @ObservationIgnored private var observer: Task<Void, Never>?
-  private var standby: (tower: Tower, board: Board, store: ViewerStore?)?
+  private var standby: (tower: Tower, board: Board)?
   private var disconnected: String?
   private var failures: [String: (wait: Board.Wait, message: String)] = [:]
   private(set) var sending: String?
@@ -31,27 +31,24 @@ final class StatusItem: NSObject, NSPopoverDelegate {
   private var terminalOnly: [String: Board.Wait] = [:]
 
   private var board: Board? { windows.first?.board ?? standby?.board }
-  private var store: ViewerStore? { windows.first?.store ?? standby?.store }
   private var tower: Tower? { windows.first?.tower ?? standby?.tower }
-  var problem: String? { windows.first?.disconnected ?? disconnected ?? store?.problem ?? board?.problem }
-  var ready: Bool { board != nil && (board?.waiting.isEmpty == true || store?.dismissed != nil) }
-  var waits: [Board.Wait] {
-    guard let dismissed = store?.dismissed else { return [] }
-    return board?.waiting.filter { !dismissed.contains($0.key) } ?? []
-  }
+  var problem: String? { windows.first?.disconnected ?? disconnected ?? board?.problem }
+  var ready: Bool { board != nil }
+  var waits: [Board.Wait] { board?.waiting ?? [] }
+  /** The count every renderer shows: a worker that finished is listed, never counted. */
+  var needs: Int { board?.needs ?? 0 }
 
   struct Entry: Identifiable {
     let wait: Board.Wait
-    let card: Worker
+    /** The worker that waits, none on an ask or a message, which `wait.words` say. */
+    let card: Worker?
     var id: String { wait.key }
   }
 
   var entries: [Entry] {
     guard let board else { return [] }
     let cards = Dictionary(uniqueKeysWithValues: board.workers.map { ($0.id, $0) })
-    return waits.sorted { $0.since < $1.since }.compactMap { wait in
-      cards[wait.id].map { Entry(wait: wait, card: $0) }
-    }
+    return waits.map { wait in Entry(wait: wait, card: wait.words == nil ? wait.worker.flatMap { cards[$0] } : nil) }
   }
 
   private override init() {
@@ -68,7 +65,7 @@ final class StatusItem: NSObject, NSPopoverDelegate {
 
   private func updateCount() {
     withObservationTracking {
-      let count = waits.count
+      let count = needs
       let title = problem != nil ? "!" : !ready ? "…" : String(count)
       if item.button?.title != title { item.button?.title = title }
       let hint = problem ?? (ready ? "Tower · \(count) waiting on you" : "Connecting to Tower…")
@@ -116,7 +113,7 @@ final class StatusItem: NSObject, NSPopoverDelegate {
     windows.removeAll { $0 === space }
     guard windows.isEmpty, observer == nil else { return }
     if let tower = space.tower, let board = space.board {
-      standby = (tower, board, space.store)
+      standby = (tower, board)
     }
     observer = Task { [weak self] in
       while !Task.isCancelled {
@@ -125,8 +122,7 @@ final class StatusItem: NSObject, NSPopoverDelegate {
           let reader = try BoardReader(viewer: "") { [weak self] board in
             guard let self, !Task.isCancelled else { return }
             disconnected = nil
-            let store = board.waiting.isEmpty ? nil : ViewerStore.at(address.home)
-            standby = (address, board, store)
+            standby = (address, board)
           }
           try await reader.follow(Events(address.home.appending(path: "board/changes")))
         } catch {
@@ -138,7 +134,12 @@ final class StatusItem: NSObject, NSPopoverDelegate {
     }
   }
 
-  enum Destination: Equatable { case tower, inbox, worker(String) }
+  enum Destination: Equatable { case tower, inbox, worker(String), page(String) }
+
+  /** Goes to what waits: the page an ask opens, else its worker. */
+  func open(_ wait: Board.Wait) {
+    if let hash = wait.hash { show(.page(hash)) } else if let id = wait.worker { show(.worker(id)) }
+  }
 
   func show(_ destination: Destination) {
     close()
@@ -166,6 +167,7 @@ final class StatusItem: NSObject, NSPopoverDelegate {
     self.pending = nil
     switch pending.destination {
     case .tower: break
+    case .page(let hash): space.openPage(hash)
     case .inbox:
       space.backToWorkers()
       space.sidebar = true
@@ -195,7 +197,7 @@ final class StatusItem: NSObject, NSPopoverDelegate {
   }
 
   func canAnswer(_ entry: Entry) -> Bool {
-    entry.wait.call != nil && entry.wait.asked != nil && entry.card.askAnswers
+    entry.wait.call != nil && entry.wait.asked != nil && entry.card?.askAnswers == true
       && terminalOnly[entry.wait.key] != entry.wait
   }
 
@@ -203,7 +205,7 @@ final class StatusItem: NSObject, NSPopoverDelegate {
    * the live dialog again as it answers. Never synthesize terminal input here. */
   func send(_ reply: Reply, on entry: Entry) {
     let wait = entry.wait
-    guard sending == nil, problem == nil, let tower, let store, let board else { return }
+    guard sending == nil, problem == nil, let tower else { return }
     guard waits.contains(wait) else {
       fail("This request changed. Open the worker to see what it needs now.", on: wait)
       return
@@ -214,11 +216,11 @@ final class StatusItem: NSObject, NSPopoverDelegate {
       defer { sending = nil }
       do {
         if case .dismiss = reply {
-          try await store.set(wait, dismissed: true, on: board)
+          try await tower.dismiss(wait)
           return
         }
         guard let current = entries.first(where: { $0.wait == wait }), canAnswer(current),
-              let call = wait.call, let prompt = wait.asked else {
+              let id = wait.worker, let call = wait.call, let prompt = wait.asked else {
           fail("Answer this request in the worker’s terminal.", on: wait)
           return
         }
@@ -232,7 +234,7 @@ final class StatusItem: NSObject, NSPopoverDelegate {
           fail("This answer is no longer offered. Open the worker to respond.", on: wait)
           return
         }
-        try await tower.post("ask/answer", ["id": wait.id, "call": call, "answer": answer])
+        try await tower.post("ask/answer", ["id": id, "call": call, "answer": answer])
       } catch {
         if let refusal = error as? Refusal,
            ["moved", "not_shown", "no_option", "not_offered", "mismatch", "refused"].contains(refusal.code) {
@@ -256,7 +258,7 @@ struct StatusInbox: View {
         Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 26, height: 26)
         Text("Tower").font(.headline)
         Spacer()
-        if status.ready { Text("\(entries.count) waiting").foregroundStyle(.secondary) }
+        if status.ready { Text("\(status.needs) waiting").foregroundStyle(.secondary) }
         SymbolButton(name: "xmark", title: "Close menu", action: status.close)
       }.padding(.leading, 14).padding(.trailing, 9).frame(height: 49)
       Divider()
@@ -289,9 +291,13 @@ struct StatusInbox: View {
     }.frame(width: 367).background(scheme.sidebarBackdrop)
   }
 
-  private func cards(_ entries: [StatusItem.Entry]) -> some View {
-    ForEach(entries) { entry in
-      StatusCard(status: status, entry: entry)
+  @ViewBuilder private func cards(_ entries: [StatusItem.Entry]) -> some View {
+    let finished = entries.filter { !$0.wait.needs }
+    ForEach(entries.filter(\.wait.needs)) { StatusCard(status: status, entry: $0) }
+    if !finished.isEmpty {
+      Text("Finished").font(.callout).foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader)
+      ForEach(finished) { StatusCard(status: status, entry: $0) }
     }
   }
 }
@@ -304,18 +310,25 @@ private struct StatusCard: View {
   var body: some View {
     let card = entry.card
     let wait = entry.wait
+    let name = card?.callsign ?? wait.words?.title ?? ""
+    let body = wait.words?.detail ?? card?.gist?.text ?? card?.title ?? ""
     VStack(alignment: .leading, spacing: 9) {
       // Keep the jump reachable above a long command, separate from the decision buttons.
-      Button { status.show(.worker(card.id)) } label: {
+      Button { status.open(wait) } label: {
         HStack(spacing: 7) {
-          Lamp(card: card)
-          Text(card.callsign).fontWeight(.semibold).fixedSize()
-          Text(card.floor).foregroundStyle(.secondary).lineLimit(1)
+          if let card {
+            Lamp(card: card)
+            Text(card.callsign).fontWeight(.semibold).fixedSize()
+            Text(card.floor).foregroundStyle(.secondary).lineLimit(1)
+          } else if let words = wait.words {
+            Circle().fill(scheme.needsLamp).frame(width: 8, height: 8).accessibilityHidden(true)
+            Text(words.title).fontWeight(.semibold).lineLimit(2).multilineTextAlignment(.leading)
+          }
           Spacer(minLength: 2)
           Age(since: wait.since).foregroundStyle(.secondary)
         }.font(.callout).contentShape(Rectangle())
-      }.buttonStyle(.plain).help("Open \(card.callsign) in Tower")
-        .accessibilityLabel("Open \(card.callsign) on \(card.floor)")
+      }.buttonStyle(.plain).allowsHitTesting(wait.opens).help("Open \(name) in Tower")
+        .accessibilityLabel(card.map { "Open \($0.callsign) on \($0.floor)" } ?? name)
       if let prompt = wait.asked {
         Text(prompt.text).fixedSize(horizontal: false, vertical: true)
         if let detail = prompt.detail { Text(detail).foregroundStyle(.secondary) }
@@ -336,7 +349,7 @@ private struct StatusCard: View {
           }
         }
       } else {
-        Text(card.gist?.text ?? card.title).lineLimit(4).help(card.gist?.text ?? card.title)
+        Text(body).lineLimit(4).help(body)
       }
       if let message = status.failure(on: entry) {
         Text(message).font(.callout).foregroundStyle(.secondary)
@@ -345,14 +358,15 @@ private struct StatusCard: View {
         Text("Respond in the worker’s terminal.").font(.callout).foregroundStyle(.secondary)
       }
       HStack(spacing: 7) {
-        Button { status.show(.worker(card.id)) } label: {
-          HStack(spacing: 4) { Text("Open"); Image(systemName: "arrow.up.right") }.fixedSize()
-        }.buttonStyle(.link).help("Open \(card.callsign) in Tower")
+        if wait.opens {
+          Button { status.open(wait) } label: {
+            HStack(spacing: 4) { Text("Open"); Image(systemName: "arrow.up.right") }.fixedSize()
+          }.buttonStyle(.link).help("Open \(name) in Tower")
+        }
         Spacer()
         if status.sending == wait.key { ProgressView().controlSize(.small) }
         Group {
-          Button("Dismiss") { status.send(.dismiss, on: entry) }
-            .help("Dismiss this wait and keep the worker running")
+          Button(wait.act.label) { status.send(.dismiss, on: entry) }.help(wait.act.tip)
           if wait.asked?.command != nil, status.canAnswer(entry) {
             Button("Deny") { status.send(.deny, on: entry) }
             Button("Allow Once") { status.send(.allow, on: entry) }.buttonStyle(.borderedProminent)

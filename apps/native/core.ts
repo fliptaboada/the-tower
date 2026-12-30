@@ -2,9 +2,9 @@
  * Runs in JavaScriptCore. Reuse the same reducers as Tower's other renderers without a DOM.
  * Only the fields painted by the native window cross into Swift, never whole board snapshots or patches.
  */
-import { callOf, can, cardSubject, cardsOf, changedBoard, crewFoldsOf, crewTreeIn, floorSubject, goneHome, goneHomeLine, hiresBy, itemKey, sentHome, shownSubject, subjectAt, type Board, type Card, type Subject } from '/lib/board.js'
+import { callOf, can, cardSubject, cardsOf, changedBoard, crewFoldsOf, crewTreeIn, floorSubject, goneHome, goneHomeLine, hiresBy, findCard, itemKey, sentHome, shownSubject, subjectAt, workerKeyOf, type Board, type Card, type Subject } from '/lib/board.js'
 import { shownFrom } from '/lib/brief.js'
-import { addedTidyOf, branchLine, current, extensionTitle, gistOf, letGoAsk, offDutyVerb, pastCount, resumeAllAsk, sendHomeAsk, shownTitle, statusName, statusWord, strandedOf, tidiedLine, tidyRows, verbHint, verbLabel, worktreeBranch, WORKTREE_STATE_NAME } from '/lib/cards.js'
+import { addedTidyOf, attentionOrder, branchLine, current, dismissedOn, DISMISS_ASK_TITLE, DISMISS_OFFER_TITLE, DISMISS_TITLE, extensionTitle, gistOf, isAsk, letGoAsk, needsCount, nextAttended, offDutyVerb, pastCount, resumeAllAsk, seenCall, sendHomeAsk, shownTitle, waitsOnYouOf, statusName, statusWord, strandedOf, tidiedLine, tidyRows, verbHint, verbLabel, worktreeBranch, WORKTREE_STATE_NAME } from '/lib/cards.js'
 import { extensionsInOrder } from '/lib/extensions-panel.js'
 import type { BoardMsg, ChangeMsg } from '/lib/client.js'
 import { terminalTheme } from '/lib/design.js'
@@ -23,9 +23,10 @@ import { modelName, plain } from '/lib/words.js'
 import type { Pin, ShownPin } from '../../extensions/pins/pins.ts'
 import type { Replies, Verbs } from '/lib/extension.js'
 
-// The terminal machine ships in the bundle. The server only needs the existing board and routes: `spawn/unsent` and a
-// spawn's `startedFrom` came in 2.85.
-const REQUIRED_API = '2.85'
+// The terminal machine ships in the bundle. The server only needs the existing board and routes: `marks/dismiss`,
+// `marks/seen` and the board's `dismissed`, `mail` and `finished` came in 2.194, and its `snoozed`, which
+// `waitsOnYouOf` reads, in 2.195.
+const REQUIRED_API = '2.195'
 
 type CrewRow = {
   kind: 'worker' | 'away' | 'fold'
@@ -195,8 +196,8 @@ export const tidyReport = (reply: string) => ({ text: tidiedLine(JSON.parse(repl
 
 /** The menu bar can answer one choice by label or a command whose full text it shows.
  * Plans, writes, multi-part questions and screens without a call belong in the terminal. */
-function menuWait({ id, key, since, call, asked }: Board['waiting'][number]) {
-  const wait = { id, key, since, call }
+function menuWait({ call, asked }: Board['waiting'][number]) {
+  const wait = { call }
   if (!call || !asked) return wait
   if (asked.t === 'permission' && asked.touches.t === 'command' && !asked.writes) {
     return { ...wait, asked: { text: 'Run ' + asked.tool + '?', detail: asked.description, command: asked.touches.value } }
@@ -206,6 +207,45 @@ function menuWait({ id, key, since, call, asked }: Board['waiting'][number]) {
     if (!question.many) return { ...wait, asked: { text: question.text, options: question.options } }
   }
   return wait
+}
+
+/** Where going to an ask leads: the view it opens, else its worker, else the Tower page, which lists it. */
+const askPlace = ({ opens, subject }: Board['asks'][number]) =>
+  opens ? { hash: hashOf({ view: opens.view, subject: opens.subject ?? 'board' }) }
+    : subject.startsWith('card:') ? { worker: subject.slice('card:'.length) } : { hash: '#' }
+
+/** A row's act as its button says it and the exact call it posts. */
+const markAct = (label: string, tip: string, route: keyof Verbs, body: object) => ({ label, tip, route, body: JSON.stringify(body) })
+const dismissAct = (key: string, tip: string) => markAct('Dismiss', tip, 'marks/dismiss', { keys: [key] })
+
+/**
+ * What waits on the user, as every renderer lists it (`waitsOnYouOf`), in the order to go to them: what needs them,
+ * then the workers that finished (`needs` false), uncounted. `worker`: whom going to it selects; `hash`: the page it
+ * opens instead. `words` on what isn't a worker's wait, an ask or a message. What the user dismissed or snoozed on any
+ * device is already left out.
+ */
+function waitingRows(board: Board) {
+  const { waits, asks, stranded, mail, finished } = waitsOnYouOf(board)
+  const authorOf = (w: string) => cardsOf(board).find(c => !c.continuedBy && workerKeyOf(c) === w)?.id
+  return [
+    ...waits.map(w => ({ key: w.key, worker: w.id, since: w.since, needs: true, ...menuWait(w), act: dismissAct(w.key, DISMISS_TITLE) })),
+    ...asks.map(a => ({
+      key: a.key, since: a.since, needs: true, ...askPlace(a), words: { title: a.title, detail: a.hint ?? `${a.cap} asks` },
+      act: dismissAct(a.key, a.sound === 'offer' ? DISMISS_OFFER_TITLE : DISMISS_ASK_TITLE),
+    })),
+    ...stranded.map(s => ({ key: s.key, worker: s.id, since: s.since, needs: true, act: dismissAct(s.key, 'dismiss this: out of your way while the worker stays stranded') })),
+    ...mail.map(m => ({
+      key: `mail:${m.m}`, worker: authorOf(m.author.w), since: m.at, needs: true, words: { title: `${m.author.name} wrote you`, detail: m.text },
+      act: markAct('Acknowledge', 'acknowledge this message: it leaves your pending', 'messaging/ack', { ids: [m.m] }),
+    })),
+    ...finished.map(w => ({ key: w.key, worker: w.id, since: w.since, needs: false, act: markAct('Mark Seen', 'mark this answer seen on every device', 'marks/dismiss', { keys: [w.key] }) })),
+  ]
+}
+
+/** The workers whose wait the user has put out of their way or seen, on any device: their cards draw it quiet. */
+const quietOn = (board: Board, rows: ReturnType<typeof waitingRows>) => {
+  const listed = new Set(rows.map(r => r.key))
+  return board.waiting.filter(w => !listed.has(w.key)).map(w => w.id)
 }
 
 /** The region of a worker's tabs, as the Tower page declares it. */
@@ -264,10 +304,10 @@ function windowOf(board: Board, viewer: string, layout: Layout, local: { keys: K
     return { id: f.id, number: board.floors.length - index, name: f.name, color: f.color, spawn: can(f, 'spawn'),
       shell: shell && { route: shell[0], body: shell[1] }, menu: floorMenu(board, f), cards, rows }
   })
+  const waiting = waitingRows(board)
   return {
-    floors, adds, keys: windowKeys(board.keys, local.keys), waiting: board.waiting.map(menuWait),
+    floors, adds, keys: windowKeys(board.keys, local.keys), waiting, needs: needsCount(waitsOnYouOf(board)), quiet: quietOn(board, waiting),
     shells: board.shells.map(({ id, cwd }) => ({ id, cwd })), shellHistory: SHELL_SCROLLBACK,
-    askKeys: board.asks.map(a => a.key),
     pins: sidebarPins(board, available),
     active: board.viewers.active, selected: board.viewers.selected?.[viewer],
     // The Tower page's themes, which native draws as the page does: JSON the store page takes as it is, so a change to
@@ -566,6 +606,28 @@ export function boardReader(viewer: string) {
   /** The new-worker sheet reads the snapshot this connection holds: `form` is JSON, or null as it opens. */
   const spawn = (project: string, form: string | null) =>
     JSON.stringify(held ? spawnSheet(held, project, form === null ? undefined : JSON.parse(form), sources.from(), sources.of) : { gone: 'Waiting for the board.' })
+  /** What `next` went to this round, and the key of the answer last marked seen here, so a board that doesn't carry the
+   * mark yet asks no other. */
+  let visited: ReadonlySet<string> = new Set()
+  let saw: string | undefined
+  /** Where the next-wait key goes from the worker `here`, as the page's does: each wait and ask heeded once a round. */
+  const next = (here: string | null) => {
+    if (!held) return JSON.stringify({ none: 'Waiting for the board.' })
+    const attended = attentionOrder(held, { dismissed: dismissedOn(held) })
+    const step = nextAttended(attended, visited, { id: here ?? undefined })
+    visited = step.visited
+    if (!step.to) return JSON.stringify({ none: attended.length ? 'No more workers or requests in the queue' : 'No workers or requests in the queue' })
+    return JSON.stringify(isAsk(step.to) ? askPlace(step.to) : { worker: step.to.id })
+  }
+  /** The call marking the worker `id`, which the user is looking at, seen (`seenCall`), once per answer; null when nothing of it is unseen. */
+  const seen = (id: string) => {
+    const card = held && findCard(held, id)
+    const call = card && seenCall(held!, card)
+    const answer = held?.finished.find(w => w.id === id)
+    if (!call || !answer || answer.key === saw) return null
+    saw = answer.key
+    return JSON.stringify({ route: call[0], body: JSON.stringify(call[1]) })
+  }
   return Object.assign((line: string | null, settings: string) => {
     if (line === null) {
       const config = JSON.parse(settings)
@@ -585,7 +647,7 @@ export function boardReader(viewer: string) {
     held = 'board' in msg ? msg.board : changedBoard(held!, msg.change)
     sources.prune(held)
     return JSON.stringify(windowOf(held, viewer, layout, local))
-  }, { spawn, serve: sources.serve, forgetSource: sources.forget, openSource: sources.open, keepUnsent: sources.keep })
+  }, { next, seen, spawn, serve: sources.serve, forgetSource: sources.forget, openSource: sources.open, keepUnsent: sources.keep })
 }
 
 /** SwiftTerm executes the same ownership, resize, handoff and input effects as the web terminal. */

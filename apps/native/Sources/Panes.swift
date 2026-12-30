@@ -250,7 +250,7 @@ private struct WorkerControls: View {
           Toggle("Use Web Changes for Reviews", isOn: Bindable(space).webChanges)
         }
         Button("New Worker…") { space.creating = true }.disabled(!space.online)
-        Button("Next Waiting Worker") { space.nextWait() }.disabled(space.waiting.isEmpty)
+        Button("Next Waiting Worker") { space.nextWait() }.disabled(space.board?.waiting.isEmpty != false)
         Divider()
         if let tower = space.tower {
           Button("Open in Browser") {
@@ -276,37 +276,48 @@ private struct WorkerControls: View {
   }
 }
 
-/** Available without expanding the sidebar. The same oldest-first list lives above the floors. */
+/** Available without expanding the sidebar. The same list lives above the floors. */
 private struct WorkerSummary: View {
   let space: Workspace
   let board: Board
   let compact: Bool
 
   var body: some View {
-    let waiting = space.inboxWorkers
+    let waiting = board.waiting
+    let cards = Dictionary(uniqueKeysWithValues: board.workers.map { ($0.id, $0) })
     let duty = board.workers.filter(\.onDuty).count
     Menu {
       Button("Search Workers…") { space.sidebar = true; space.search = true }
       Button("Next Waiting Worker", action: space.nextWait).disabled(waiting.isEmpty)
       if !waiting.isEmpty {
         Divider()
-        ForEach(waiting) { card in
-          Button("\(card.callsign) · \(card.floor) · \(card.word)") { space.select(card) }
+        ForEach(waiting.filter(\.needs)) { item($0, cards) }
+        let finished = waiting.filter { !$0.needs }
+        if !finished.isEmpty {
+          Section("Finished") { ForEach(finished) { item($0, cards) } }
         }
       }
     } label: {
       HStack(spacing: 6) {
-        if !compact || waiting.isEmpty { Text("\(duty) on duty").foregroundStyle(.secondary) }
-        if !waiting.isEmpty {
+        if !compact || board.needs == 0 { Text("\(duty) on duty").foregroundStyle(.secondary) }
+        if board.needs > 0 {
           if !compact { Divider().frame(height: 12) }
-          if let urgent = waiting.first(where: { $0.attention == "needs" }) ?? waiting.first { Lamp(card: urgent) }
-          Text("\(waiting.count) waiting").fontWeight(.medium)
+          if let urgent = waiting.lazy.filter(\.needs).compactMap({ $0.worker.flatMap { cards[$0] } }).first { Lamp(card: urgent) }
+          Text("\(board.needs) waiting").fontWeight(.medium)
         }
         Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
       }.font(.system(size: 11.5)).lineLimit(1).padding(.horizontal, 3).frame(height: 26).contentShape(Rectangle())
     }
     .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
     .help("Search workers or jump to a waiting worker")
+  }
+
+  @ViewBuilder private func item(_ wait: Board.Wait, _ cards: [String: Worker]) -> some View {
+    if let words = wait.words {
+      Button(words.title) { space.go(worker: wait.worker, hash: wait.hash) }.disabled(!wait.opens)
+    } else if let card = wait.worker.flatMap({ cards[$0] }) {
+      Button("\(card.callsign) · \(card.floor) · \(card.word)") { space.select(card) }
+    }
   }
 }
 
