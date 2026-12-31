@@ -14,7 +14,7 @@ import type { LandingRead } from '../bridge/worktrees.ts'
 import type { Brief, ToolCall } from '../bridge/turns.ts'
 import type { SessionTimeline } from '../bridge/timeline.ts'
 import type { RepoChanges } from './repo-changes.ts'
-import type { API_VERSION, BoardSummary, MachineRead, ServerTimings, Call, ErrorCode, Replies, Verb, Verbs } from './api.ts'
+import type { API_VERSION, BoardSummary, MachineRead, ServerTimings, StreamOpens, Call, ErrorCode, Replies, Verb, Verbs } from './api.ts'
 import type { Scheme } from './design.ts'
 import type { ExtensionPreview, ExtensionView } from './extensions.ts'
 import type { Word } from './cli-words.ts'
@@ -61,6 +61,8 @@ export type Reads = MessagingReads & {
   'board/workers/<id>': WorkerContext
   /** Recent server timings in memory. @since 2.183 */
   perf: ServerTimings
+  /** The board streams opened since the tower started (`StreamOpens`). @since 2.199 */
+  'perf/streams': StreamOpens
   /** The machine's memory and volumes, and every owner's memory and CPU, read fresh (`MachineRead`). @since 2.198 */
   machine: MachineRead
   /** Every job the jobs log holds, newest first, each in its state: `board.jobs` keeps only the recent ones. @since 1.149 */
@@ -266,6 +268,11 @@ export type FromPage =
    * of the column it is in. The page's word: it decides only where the marks' labels are drawn. @since 2.180
    */
   | { t: 'marked'; asked: number; found: Record<string, { times: number }>; spots: { key: string; top: number; bottom: number; left: number }[] }
+  /**
+   * The answer to `ground`, and again whenever the colour scheme changes: `colour`, the page's own background as computed
+   * (the first opaque one of its body or root), null when neither paints one. The page's word: it decides only the colour of the band under it. @since 2.203
+   */
+  | { t: 'ground'; colour: string | null }
 
 export type ToPage =
   /**
@@ -312,6 +319,8 @@ export type ToPage =
   | { t: 'marks'; asked: number; css: { light: string; dark: string }; marks: { key: string; quote: string; hot: boolean }[] }
   /** Scroll a marked passage into sight. Heard by `/frame-picks.js`. @since 2.180 */
   | { t: 'reveal'; key: string }
+  /** Ask the page its own background, so the band under it can take it. Heard by `/frame-picks.js`, which answers `ground`. @since 2.203 */
+  | { t: 'ground' }
 
 /** The verbs a framed page moves its framing page's own view with; `go` and `display` (since 1.104) where the framing renderer hosts views. */
 export type RelayedUi = { [V in 'select' | 'home' | 'shelf']: (fields: Extract<TowerVerb, { verb: V }>) => void } & {
@@ -357,6 +366,10 @@ export type Tower = {
   stale(): Served | null
   /** Called whenever `stale()` changes to code of another id, or to null, with what it is now; returns unsubscribe. @since 1.144 */
   onStale(fn: (served: Served | null) => void): () => void
+  /**
+   * Called with the board held, before `subscribe` returns, or with the first once the tower answers, then on every
+   * change, once for the changes that arrive together (a resumed stream's). Returns unsubscribe.
+   */
   subscribe(fn: (board: Board, self: ShelfSelf | undefined) => void): () => void
   /**
    * Called on each change to the board, before `subscribe`'s callbacks, with what moved (`board-patch.ts`), the new board

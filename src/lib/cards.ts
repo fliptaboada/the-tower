@@ -6,17 +6,22 @@ export {
   /** @provisional */ nameIn,
 } from '../shared/callsign.ts'
 export {
+  cutWhole,
+  drawnTitle,
   gistRepeatsHead,
   headName,
   headOf,
   headSource,
   headTip,
   openingLine,
+  TITLE_CHARS,
+  titleChars,
 } from '../shared/head.ts'
 export type {
   Head,
 } from '../shared/head.ts'
 export {
+  headHueOf,
   HUE_CSS,
   hueOf,
   washes,
@@ -147,6 +152,7 @@ export {
 } from '../shared/tidy.ts'
 export {
   verbHint,
+  verbIcon,
   verbLabel,
 } from '../shared/verb-words.ts'
 export {
@@ -194,6 +200,7 @@ export {
   shownHref,
   shownKey,
   shownTitle,
+  shownTitles,
   whereLineOf,
   whereParts,
 } from '../shared/worker-details.ts'

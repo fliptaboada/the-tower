@@ -504,6 +504,64 @@ test('server: /board/changes sends the whole board, then a change that turns it 
   }
 })
 
+/** A `/board/changes` stream's events as they come, each with its id, until closed. */
+const changeStream = (pathname: string) => {
+  const events: { id: string | undefined; msg: BoardMsg | ChangeMsg }[] = []
+  let heard = () => {}
+  const req = http.get(`${base}${pathname}`, { agent: false }, (res) => {
+    let text = ''
+    res.setEncoding('utf8').on('data', (chunk) => {
+      text += chunk
+      for (let end = text.indexOf('\n\n'); end >= 0; end = text.indexOf('\n\n')) {
+        const block = text.slice(0, end)
+        text = text.slice(end + 2)
+        const data = messageData(block)
+        if (data === undefined) continue
+        events.push({ id: /^id: (.*)$/m.exec(block)?.[1], msg: JSON.parse(data) })
+        heard()
+      }
+    })
+  })
+  const until = (done: () => boolean) => new Promise<void>((resolve) => (heard = () => done() && resolve(), heard()))
+  return { events, until, close: () => req.destroy() }
+}
+
+test('server: /board/changes reopened with the id of a board it held is sent the changes since, which make the board a fresh stream starts with', async () => {
+  const viewer = 'resume-viewer-01'
+  const live = changeStream(`/board/changes?viewer=${viewer}`)
+  const streams = [live]
+  try {
+    await live.until(() => live.events.length > 0)
+    const [{ id: heldId, msg: held }] = live.events
+    assert.ok(heldId && 'board' in held, JSON.stringify(held).slice(0, 400))
+    await command('viewer/active', { viewer })
+    await live.until(() => live.events.length > 1)
+
+    const resumed = changeStream(`/board/changes?since=${heldId}`)
+    const fresh = changeStream('/board/changes')
+    streams.push(resumed, fresh)
+    await fresh.until(() => fresh.events.length > 0)
+    const [{ id: freshId, msg: whole }] = fresh.events
+    assert.ok('board' in whole)
+    await resumed.until(() => resumed.events.some((e) => e.id === freshId))
+    const upTo = resumed.events.slice(0, resumed.events.findIndex((e) => e.id === freshId) + 1)
+    assert.ok(upTo.every((e) => 'change' in e.msg), 'a resume sends changes only')
+    const board = upTo.reduce((b, e) => changedBoard(b, (e.msg as ChangeMsg).change), held.board)
+    assert.deepEqual(board, whole.board)
+
+    const now = changeStream(`/board/changes?since=${freshId}`)
+    const elsewhere = changeStream(`/board/changes?since=${heldId.replace(/^\w+/, 'ffffffff')}`)
+    streams.push(now, elsewhere)
+    await now.until(() => now.events.length > 0)
+    await elsewhere.until(() => elsewhere.events.length > 0)
+    assert.ok('change' in now.events[0]!.msg, 'a stream that holds a board the tower kept changes since is never sent the whole board')
+    if (now.events[0]!.id === freshId) assert.deepEqual(now.events[0]!.msg, { v: whole.v, served: whole.served, change: { keys: {} } }, 'a stream that holds the board now is sent an empty change')
+    assert.ok('board' in elsewhere.events[0]!.msg, 'an id from another run gets the whole board')
+  } finally {
+    for (const s of streams) s.close()
+  }
+})
+
 test('server: every read answers', async () => {
   const json = (body: string) => JSON.parse(body) as unknown
   const isArray = (body: string) => Array.isArray(json(body))
@@ -1529,10 +1587,11 @@ test("server: a spawn's extension field is logged as a fact before the worker's 
   assert.equal((await get('/collection/lab/roles.notes/note.md')).body, '# A note\n', 'a collection named <provides>.<name> reads its items')
 
   const { id } = await command('spawn', { project: 'lab', x: { roles: { role: 'builder.md' } } })
-  const [header, named, first, ...rest] = (await settled(async () => readFileSync(path.join(ROOT, 'sessions', `${id}.jsonl`), 'utf8'), (log) => log.includes('"x"'))).trim().split('\n').map((line) => JSON.parse(line))
+  // The host writes a spawn's facts after its header in the tick it spawns the PTY, before it answers: anything the
+  // worker does is appended after them, so the log is read once it holds them, however long the worker takes to start.
+  const [header, named, first] = (await settled(async () => readFileSync(path.join(ROOT, 'sessions', `${id}.jsonl`), 'utf8'), (log) => log.includes('"tower.x.roles.role"'))).trim().split('\n').map((line) => JSON.parse(line))
   assert.equal(named[2].hook_event_name, 'tower.named')
-  assert.deepEqual(first.slice(1), ['h', { hook_event_name: 'tower.x.roles.role', value: 'builder.md', by: 'user' }], 'logged with who gave it')
-  assert.ok(rest.some(([, code]) => code === 'o'))
+  assert.deepEqual(first.slice(1), ['h', { hook_event_name: 'tower.x.roles.role', value: 'builder.md', by: 'user' }], 'logged with who gave it, before any of the worker\'s events')
   const brief = header.argv[header.argv.indexOf('--append-system-prompt') + 1] as string
   assert.ok(brief.endsWith(`\n\n${BUILDER}`), brief.slice(-200))
 
@@ -1683,22 +1742,27 @@ test('server: a config short of what every read stands on, not JSON, gone or unr
 })
 
 /**
- * The first board that `holds` on one stream held open, once `act` has run, or a failure `ms` after it ran. `act` runs
- * once the stream has been quiet for a second: the boards an opening stream brings (it starts reading the machine) are
- * past, so a board that comes after `act` was published for what it did.
+ * The first board that `holds` on one stream held open, once `act` has run, or a failure `ms` after `act` answered.
+ * `act` runs once the stream has been quiet for a second: the boards an opening stream brings (it starts reading the
+ * machine) are past, so a board that comes after `act` was published for what it did. Every board is built from the
+ * config as it is then, so any later publish holds too: only the time after the answer tells the publish `act` made
+ * from one something else brought a few seconds on. The time `act` itself takes is not counted, since it grows with
+ * the machine's load.
  */
 const boardAfter = (act: () => Promise<unknown>, holds: (board: Board) => boolean, ms: number): Promise<void> =>
   new Promise((resolve, reject) => {
     let quiet: NodeJS.Timeout | undefined
     let deadline: NodeJS.Timeout | undefined
     let acted = false
-    const done = (err?: Error) => (clearTimeout(quiet), clearTimeout(deadline), req.destroy(), err ? reject(err) : resolve())
+    let settled = false
+    const done = (err?: Error) => (settled = true, clearTimeout(quiet), clearTimeout(deadline), req.destroy(), err ? reject(err) : resolve())
     const actWhenQuiet = () => {
       clearTimeout(quiet)
       quiet = setTimeout(() => {
         acted = true
-        deadline = setTimeout(() => done(new Error(`no board held it within ${ms} ms`)), ms)
-        act().catch(done)
+        act().then(() => {
+          if (!settled) deadline = setTimeout(() => done(new Error(`no board held it within ${ms} ms of the answer`)), ms)
+        }, done)
       }, 1000)
     }
     const req = http.get(`${base}/board`, { agent: false }, (res) => {
@@ -2095,7 +2159,8 @@ test("server: reviews/hire starts a reviewer in a fork of its author's checkout,
 
   const hired = JSON.parse((await post('reviews/hire', { project: 'lab', of: author.callsign.toLowerCase(), by: SESSION, tell: true })).body) as Replies['spawn']
   assert.equal(hired.t, 'spawned')
-  const [header, ...events] = (await settled(async () => readFileSync(path.join(ROOT, 'sessions', `${hired.id}.jsonl`), 'utf8'), (log) => log.includes('"o"'))).trim().split('\n').map((line) => JSON.parse(line))
+  // The hire's facts are logged in the tick the host spawns it, the crew's last: anything the reviewer does comes after.
+  const [header, ...events] = (await settled(async () => readFileSync(path.join(ROOT, 'sessions', `${hired.id}.jsonl`), 'utf8'), (log) => log.includes('"tower.reports-to"'))).trim().split('\n').map((line) => JSON.parse(line))
   assert.deepEqual(header.argv.slice(-2), ['--', `/reviews:review ${author.callsign} tell`])
   assert.deepEqual(events.slice(0, 4).map(([, code, fact]) => [code, fact]), [
     ['h', { hook_event_name: 'tower.named', callsign: cardIn(await boardWhen((b) => cardIn(b, hired.id) !== undefined), hired.id)!.callsign }],

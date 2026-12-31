@@ -1,6 +1,6 @@
 ---
 {
-  "reviewed": "2026-12-30",
+  "reviewed": "2026-12-31",
   "type": "decision",
   "name": "The UI model: regions, views, the layout, locations and display",
   "summary": "A renderer is made of regions, places it declares for one subject kind, which hold contributions extensions fold or views: modules that draw one subject into an element the region gives them, the core's and extensions' alike, given the board, the subject and the renderer's kit, never importing one another. The layout (the renderer's own, the config's, the viewer's) picks which view fills a region; where a renderer is, its location, is written in the URL by one grammar; display is the one navigation, placing a subject by walking its chain to the view that shows it. Extensions' commands and views take default chords on the subject in focus.",
@@ -145,7 +145,7 @@ and a framed document's section are the same thing.
 - Under each document view (markdown, text, html), `document.foot` holds one row view on the same subject, whose
   `found` says where each passage marked on the document is drawn now ([[passage-picks]]).
 - *Regions* ([[renderers-in-config]]): a renderer declares, in its `renderer.json`, places for one subject kind
-  (`board.main`, `card.panes`), each holding contributions or views at a scale (`chip`, `row`, `cell`, `pane`, `dialog`, `list`, `side`: a sidebar column, a rail surface's ([[rail]])), one at
+  (`board.main`, `card.panes`), each holding contributions or views at a scale (`chip`, `row`, `cell`, `pane`, `dialog`, `list`, `side`: a sidebar column, a rail surface's ([[rail]]), `glance`: the top of a subject as an inert picture, a block's height, as the views by type draw it ([`typeView`](ref:hub/src/shared/view-item.ts#typeView)) in `board.glance`), one at
   a time, as tabs, or all of them, each a section of its own ([[sidebar-regions]]). A view declares the regions inside it in its manifest's `regions`; one id has one meaning, and two
   extensions declaring it with other fields are both refused ([`resolve`](ref:hub/src/bridge/extensions.ts#resolve)).
 - *Views* ([`Manifest`](ref:hub/src/shared/extensions.ts#Manifest)'s `views`): a module's export `mount(host, ctx)`
@@ -297,7 +297,9 @@ and a framed document's section are the same thing.
   draws them, told through `onMark` of the key's kind; whoever puts one lifts it. The Brief publishes every prompt and
   answer it draws ([`saidOf`](ref:hub/src/shared/brief.ts#saidOf)) and fills `said.acts` beside each copy. Under its
   scroll the Brief's foot holds `card.composer`, one view on the card at `row` scale that writes to the worker
-  ([[submit-at-prompt]]); with no view offered there, or the layout hiding it, the foot takes no room.
+  ([[submit-at-prompt]]); with no view offered there, or the layout hiding it, the foot takes no room. Every composer,
+  that one among them, asks for `composer.tools` beside its Attach, a region of tools on the draft it writes
+  ([[composer-tools]]).
 - *Sections*: `tower/document`, and `tower/shelf` for an `md` entry's file, draw through
   [`drawSections`](ref:hub/src/shared/view-sections.ts#drawSections), which splits the source with
   [`sectionsOf`](ref:hub/src/shared/markdown.ts#sectionsOf) (before each heading of the shallowest level that occurs
@@ -433,9 +435,11 @@ and a framed document's section are the same thing.
   location follows in place, so a tree click replaces the history entry, a followed link pushes one, and Back returns
   to the file left. A hash naming the view in place with other `args` (a shelf entry's other file) mounts it afresh,
   since a view reads its `args` once.
-- *Focus* ([`focusedSubject`](ref:hub/renderers/page/page.js#focusedSubject)): the subject of the innermost region
-  holding the document's focus, else the main pane's, a viewer subject read from the bus; chords and `kit.run` resolve
-  there.
+- *Focus* ([`focusedSubject`](ref:hub/renderers/page/page.js#focusedSubject)): the subject of the innermost element
+  naming one (`data-subject`) that holds the document's focus, a region or a composer ([[composer-tools]]), else the
+  main pane's, a viewer subject read from the bus; chords and `kit.run` resolve there, each climbing the subject's
+  chain to what it needs ([`upTo`](ref:hub/renderers/page/page.js#upTo)): a command or a view to the nearest subject of
+  a kind it is on, the new-worker form to the nearest of a floor, the palette's "Open" to the nearest offering one.
 - *Keys* ([[keymap]]): `commands.<c>.keys` and `views.<v>.keys` give default chords, global, by `<cap>/<name>` in
   `board.keys` ([`addedKeys`](ref:hub/src/shared/keymap.ts#addedKeys)). The config's choice wins; a default colliding
   with the keymap's, a renderer's `keeps`, a configured chord or another extension's default is dropped, both in the

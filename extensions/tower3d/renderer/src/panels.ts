@@ -445,7 +445,7 @@ export function startPanels(started: PanelsDeps) {
     const doc = panelAs('doc')
     if (doc?.project !== project || doc.n !== n) return
     patchPanel({ ...doc, file: shown })
-    $('doc-body').innerHTML = docHtml({ files, file: shown, text, url: shelfUrl(project, n, shown ?? ''), hub: boardNow()!.floors.find((f) => f.id === project)!.hub }, frameLook(tower))
+    $('doc-body').innerHTML = docHtml({ files, file: shown, text, url: shelfUrl(project, n, shown ?? ''), globHub: 'md' in entry ? boardNow()!.floors.find((f) => f.id === project)!.hub : undefined }, frameLook(tower))
   }
 
   /** The shelf file open in the reader changed on disk: read and set again where it was scrolled to. */
@@ -745,7 +745,7 @@ export function startPanels(started: PanelsDeps) {
     menu: {
       display: (subject) => started.views.kit.display(subject),
       file: (does) => void tried(() => tower.run([does.verb, { path: does.path }] as never)),
-      copy: (does) => void copyTelling(does.text, 'the message as Markdown', toast),
+      copy: (does) => void copyTelling(does.text, does.what, toast),
       dir(does) {
         const f = floorOf(does.project)
         if (does.verb === 'shell') return void tried(() => spawnShell(offeredCall(f, 'shell', f.name), does.dir))

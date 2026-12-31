@@ -2,7 +2,7 @@ import type { FitAddon } from '@xterm/addon-fit'
 import type { UnicodeGraphemesAddon } from '@xterm/addon-unicode-graphemes'
 import type { WebLinksAddon } from '@xterm/addon-web-links'
 import type { ILink, Terminal } from '@xterm/xterm'
-import { computedColor } from './computed-color.ts'
+import { tokenColors } from './computed-color.ts'
 import { ansi, terminalThemeOn, type Ansi } from './design.ts'
 import type { Keys } from './keymap.ts'
 import { loop, timers, type Handlers, type StateEffect, type TimerEffect } from './loop.ts'
@@ -10,6 +10,7 @@ import type { ScreenMsg, TerminalMsg, Tower } from './shelf-page.ts'
 import { copyToClipboard, fitSize, loadTerminalFont, reportWheel, type TermFont } from './terminal.ts'
 import { SHELL_SCROLLBACK, type ShellStream } from './terms.ts'
 import { terminalKeymap } from './termkeys.ts'
+import { perTheme } from './theme-read.ts'
 import { uploadAll } from './uploads.ts'
 
 /**
@@ -320,13 +321,15 @@ const keepTextareaEmpty = (e: KeyboardEvent) => e.metaKey || (e.ctrlKey && !e.al
 
 const ansiToken = (name: string) => `--ansi-${name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`
 
-/** The terminal's theme in the colours the page computes at `el`: `--enamel` behind, `--term-fg` its text, `--ansi-*` its sixteen. */
-const themeAt = (el: HTMLElement) =>
-  terminalThemeOn({
-    enamel: computedColor(el, '--enamel'),
-    termFg: computedColor(el, '--term-fg'),
-    ansi: Object.fromEntries(Object.keys(ansi).map((name) => [name, computedColor(el, ansiToken(name))])) as Ansi,
-  })
+/**
+ * The terminal's theme in the colours a document's theme computes: `--enamel` behind, `--term-fg` its text, `--ansi-*`
+ * its sixteen, tokens of the root that every terminal in the document shares.
+ */
+const themeIn = perTheme((doc: Document) => {
+  const names = Object.keys(ansi)
+  const [enamel, termFg, ...colours] = tokenColors(doc.body, ['--enamel', '--term-fg', ...names.map(ansiToken)])
+  return terminalThemeOn({ enamel, termFg, ansi: Object.fromEntries(names.map((name, i) => [name, colours[i]])) as Ansi })
+})
 
 /**
  * Opens a view of a PTY's stream in `host`, which it fits and watches for resizes, until `close`. The terminal takes
@@ -354,8 +357,6 @@ function mountTerm(host: HTMLElement, xterm: Xterm, io: TermViewIo, opened: (ter
   let fit: FitAddon | undefined
   let fontShown = io.font()
   const openLink = linkOpener(io)
-  /** Colours asked for while the box was out of the document, where no token resolves: taken when it is back. */
-  let recolour = false
   const hasBox = () => host.clientWidth > 0 && host.clientHeight > 0
   const typed = (data: string) => document.activeElement === term?.textarea && machine.dispatch({ type: 'typed', data })
   const timing = timers<TermEvent>()
@@ -369,8 +370,7 @@ function mountTerm(host: HTMLElement, xterm: Xterm, io: TermViewIo, opened: (ter
         const held = term !== undefined && document.activeElement === term.textarea
         term?.dispose()
         const font = io.font()
-        recolour = !host.isConnected
-        term = new xterm.Terminal({ cols, rows, fontSize: fitSize(host, cols, rows, font), fontFamily: font.family, cursorBlink: false, scrollback: io.scrollback, theme: recolour ? undefined : themeAt(host), linkHandler: { activate: openLink }, allowProposedApi: true })
+        term = new xterm.Terminal({ cols, rows, fontSize: fitSize(host, cols, rows, font), fontFamily: font.family, cursorBlink: false, scrollback: io.scrollback, theme: themeIn(host.ownerDocument), linkHandler: { activate: openLink }, allowProposedApi: true })
         fit = new xterm.FitAddon()
         term.loadAddon(fit)
         if (xterm.WebLinksAddon) term.loadAddon(new xterm.WebLinksAddon(openLink))
@@ -464,14 +464,9 @@ function mountTerm(host: HTMLElement, xterm: Xterm, io: TermViewIo, opened: (ter
   host.addEventListener('drop', onDrop)
   host.addEventListener('dragover', onDragOver)
   const takeColours = () => {
-    if (!term) return
-    recolour = !host.isConnected
-    if (!recolour) term.options.theme = themeAt(host)
+    if (term) term.options.theme = themeIn(host.ownerDocument)
   }
-  const observer = new ResizeObserver(() => {
-    if (recolour) takeColours()
-    machine.dispatch({ type: 'pane' })
-  })
+  const observer = new ResizeObserver(() => machine.dispatch({ type: 'pane' }))
   observer.observe(host)
   return {
     term: () => term,

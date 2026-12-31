@@ -70,6 +70,7 @@ export const ICON = {
   columnCenter: stroke('<rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M5.5 5.5h5M5.5 8h5M5.5 10.5h5"/>'),
   columnRight: stroke('<rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M7.2 5.5h5M7.2 8h5M7.2 10.5h5"/>'),
   widthFull: stroke('<rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M4 8h8M5.6 6.4 4 8l1.6 1.6M10.4 6.4 12 8l-1.6 1.6"/>'),
+  pin: stroke('<path class="pin-head" d="M6.5 1.8h3v3.6l2.5 3v1H4v-1l2.5-3z"/><path d="M5.5 1.8h5M8 9.4v4.8"/>'),
   copy: stroke('<rect x="5.5" y="5.5" width="8" height="8" rx="1.2"/><path d="M10.5 5.5V3.7a1.2 1.2 0 0 0-1.2-1.2H3.7a1.2 1.2 0 0 0-1.2 1.2v5.6a1.2 1.2 0 0 0 1.2 1.2h1.8"/>'),
   extensions: stroke('<path d="M2.5 2.5h4.5v4.5H2.5zM9 2.5h4.5v4.5H9zM2.5 9h4.5v4.5H2.5z"/><path d="M11.25 9v4.5M9 11.25h4.5"/>', 1.4),
   tower: stroke('<path d="M4 14.5V2.5h8v12M2.5 14.5h11"/><path d="M6 5h1M9 5h1M6 8h1M9 8h1M6 11h1M9 11h1"/>', 1.4),
@@ -98,11 +99,17 @@ const RUNTIME_ICON: Record<Runtime, string> = {
 /** A worker's face by the runtime it runs (`Card.runtime`): its runtime's mark, or a shell for a runtime the tower doesn't name. @since 2.154 */
 export const runtimeIcon = (runtime: string) => (isRuntime(runtime) ? RUNTIME_ICON[runtime] : ICON.shell)
 
-/** A remote's icon: GitHub's mark for github.com, an outward arrow for any other host. */
-export const originIcon = (url: string) => (new URL(url).hostname === 'github.com' ? ICON.github : ICON.remote)
+/** The name of a remote's icon: GitHub's mark for github.com, an outward arrow for any other host. @since 2.203 */
+export const originIconName = (url: string): IconName => (new URL(url).hostname === 'github.com' ? 'github' : 'remote')
+
+/** A remote's icon (`originIconName`). */
+export const originIcon = (url: string) => ICON[originIconName(url)]
+
+/** The name of a shelf entry's icon by its kind. @since 2.203 */
+export const SHELF_ICON_NAME = { html: 'page', md: 'doc', url: 'globe', link: 'remote', renderer: 'tower' } as const satisfies Record<string, IconName>
 
 /** A shelf entry's icon by its kind. */
-export const SHELF_ICON = { html: ICON.page, md: ICON.doc, url: ICON.globe, link: ICON.remote, renderer: ICON.tower }
+export const SHELF_ICON = Object.fromEntries(Object.entries(SHELF_ICON_NAME).map(([kind, name]) => [kind, ICON[name]])) as Record<keyof typeof SHELF_ICON_NAME, string>
 
 /** The icon a gist's kind draws before its words, for `GIST_MARK`'s text marks (`/lib/cards.js`). */
 export const GIST_ICON: Record<Gist['kind'], string> = {

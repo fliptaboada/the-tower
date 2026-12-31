@@ -1,6 +1,6 @@
 ---
 {
-  "reviewed": "2026-12-30",
+  "reviewed": "2026-12-31",
   "type": "decision",
   "name": "The renderer API is declared once, as schemas",
   "summary": "Every verb of the renderer API is a zod schema of its input and reply in one module; the tower parses every request with it and answers failures as typed errors, each action the board offers carries its ready request, and the schemas are served as JSON Schema for renderers in any language. Its version is major.minor, moved once per release: pull requests stamp what they add pending, the tower reads a pending stamp as the number its release will give it, and the release writes the numbers; only a major breaks a renderer. What the tower serves for renderers to build on (/tower.js, /design.css and the shared modules) is part of the contract: removing or renaming an export is a major, adding one a minor, held by a test over a checked-in list of every served name.",
@@ -124,7 +124,9 @@ went wrong, and know which changes can break it.
   opened before stamps were pending, rebased, runs `tool:stamps -- unstamp`: its numbers above the record become
   pending stamps. A branch that missed a release reads its pending stamps as a number that release already gave out,
   until it is rebased.
-- **The board's changes are part of the contract.** `GET /board/changes` and `tower.onChange` carry a change in three
+- **The board's changes are part of the contract.** `GET /board/changes` names each board it brings by an event id,
+  `<run>.<version>`, which a reader passes back as `since` to resume; the id is opaque, and the run makes one from
+  before a restart miss. `GET /board/changes` and `tower.onChange` carry a change in three
   node shapes, `{to}`, `{keys, gone}` and `{items, order}`, with one rule for which a part takes: a list whose every
   element has a unique string `id` is diffed by id, by that key alone, forever ([`board-patch.ts`](ref:hub/src/shared/board-patch.ts#change),
   [[renderer-api]]). A reader takes `{to}` at any node, so the board growing only makes a part coarser; renaming or

@@ -9,12 +9,12 @@ import type { Capability } from './capabilities.ts'
 import { findCard } from './crews.ts'
 import { actionWords, addedActions, unboundCommands } from './adds.ts'
 import { gistLine } from './status-words.ts'
-import { gistRepeatsHead, headOf } from './head.ts'
+import { drawnTitle, gistRepeatsHead, headOf } from './head.ts'
 import { listedCardActions, reapLine } from './tidy.ts'
 import { heededWaits, type Heed } from './waits.ts'
 import type { Action, Added, Words } from './extensions.ts'
 import { type Subject, boardSubject, cardSubject, floorSubject, itemKey, itemSubject, shownSubject } from './subjects.ts'
-import { shownTitle } from './worker-details.ts'
+import { shownTitles } from './worker-details.ts'
 import { offDutyVerb } from './duty.ts'
 import { chordsOf, COMMANDS, panesOf } from './keymap.ts'
 import { earlierLabel, UNLISTED_VERBS, VERB_WORDS, verbHint, verbId } from './verb-words.ts'
@@ -193,13 +193,14 @@ const cardEntries = (board: Board, capabilities: readonly Capability[], c: Card)
 }
 
 /** What the selected worker showed, the latest first, each an entry that opens it as its tab does. */
-const shownEntries = (c: Card): Entry[] =>
-  [...c.shown].reverse().map((s) => {
+const shownEntries = (c: Card): Entry[] => {
+  const titleOf = shownTitles(c.shown)
+  return [...c.shown].reverse().map((s) => {
     const subject = shownSubject(c, s)
     return {
       id: subject.key,
       group: c.callsign,
-      label: shownTitle(s),
+      label: titleOf(s),
       hint: s.target,
       keywords: [c.callsign, s.target, 'shown'],
       card: c.id,
@@ -207,6 +208,7 @@ const shownEntries = (c: Card): Entry[] =>
       does: { t: 'go', target: { t: 'shown', subject: subject.key } },
     }
   })
+}
 
 /** What extensions offer on `subject`, each an entry in `group`, about the worker `card` and the floor `project` when it has them. */
 const addedEntries = (board: Board, subject: Subject, actions: Added<Action>[], group: string, about: { card?: string; project?: string }): Entry[] =>
@@ -274,7 +276,7 @@ const workerEntry = (board: Board, f: Floor, c: Card): Entry => {
     id: `worker:${c.id}`,
     group: 'Workers',
     label: c.callsign,
-    hint: [title, f.name, gistRepeatsHead(c, head) ? undefined : gistLine(c)].filter(Boolean).join(' · '),
+    hint: [head && drawnTitle(board, c, head), f.name, gistRepeatsHead(c, head) ? undefined : gistLine(c)].filter(Boolean).join(' · '),
     keywords: [title, gistLine(c), f.name, c.worktree?.name].filter((k): k is string => !!k),
     card: c.id,
     project: f.id,

@@ -3582,6 +3582,16 @@
           },
           "description": "Additions by subject, including projected contributions."
         },
+        "optsInto": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "description": "The opt-in regions its folds ask their contributions be drawn in, by subject kind (`Region.optIn`)."
+        },
         "triggers": {
           "type": "array",
           "items": {
@@ -4100,6 +4110,10 @@
         },
         "list": {
           "type": "string"
+        },
+        "threads": {
+          "type": "boolean",
+          "const": true
         }
       },
       "required": [
@@ -4107,7 +4121,7 @@
         "in"
       ],
       "additionalProperties": false,
-      "description": "One of an extension's own subject kinds as the board shows it: `kind`, qualified (`reviews.thread`), its entries the keyed ones at `list` in its own part of each subject of kind `in`. A kind that only claims links has no `list` (@since 2.198): the board holds none of its subjects."
+      "description": "One of an extension's own subject kinds as the board shows it: `kind`, qualified (`reviews.thread`), its entries the keyed ones at `list` in its own part of each subject of kind `in`. A kind that only claims links has no `list` (@since 2.198): the board holds none of its subjects. `threads`: its manifest declares that messaging threads open at its subjects' keys (@since 2.206)."
     },
     "ExtensionViewEntry": {
       "type": "object",
@@ -4336,7 +4350,8 @@
         "pane",
         "dialog",
         "list",
-        "side"
+        "side",
+        "glance"
       ],
       "description": "The room a view is drawn in, from a `chip` to a `pane`."
     },
@@ -4809,9 +4824,13 @@
         "look": {
           "type": "string",
           "enum": [
-            "swatch",
-            "wash"
+            "title",
+            "wash",
+            "swatch"
           ]
+        },
+        "head": {
+          "type": "boolean"
         }
       },
       "required": [

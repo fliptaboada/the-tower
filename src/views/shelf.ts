@@ -1,6 +1,6 @@
 import type { Board, Floor, ShelfEntry } from '/lib/board.js'
 import { onDisk, rendererUrl, shelfKind, shelfPage, shelfPaths, shelfSource } from '/lib/cards.js'
-import { actsHtml, closeHtml, componentsLayer, dateInName, failedHtml, fileButtonsHtml, fileCall, ICON, itemListCss, type ListRow, type Mount, mountItemList, type ViewAct, viewCss } from '/lib/view.js'
+import { actsHtml, closeHtml, dateInName, failedHtml, fileButtonsHtml, fileCall, ICON, type ListRow, type Mount, mountItemList, type ViewAct, viewCss } from '/lib/view.js'
 import { base, esc, tagOf } from '/lib/words.js'
 import type { RelayedUi, Tower } from '../shared/shelf-page.ts'
 import { decoded, type LinkTo, NO_HREF } from '../shared/view-frame.ts'
@@ -22,8 +22,7 @@ export type ShelfOptions = { acts?: ViewAct[] }
 
 const ID = 'tower/shelf'
 
-const STYLE = `${componentsLayer(itemListCss)}
-${viewCss(
+const STYLE = viewCss(
   ID,
   `&[data-view] :is(button, a):not(.item-list *) { max-width: 100%; padding: var(--sp-2xs) var(--sp-s); font-size: var(--fs-s); font-weight: 400; border-radius: var(--radius-control); background: none; color: var(--muted);
     border: 1px solid transparent; text-decoration: none; line-height: 1.45; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -42,7 +41,7 @@ ${viewCss(
     & .shelf-head .actions { flex: none; flex-wrap: nowrap; gap: var(--sp-s); }
     & .shelf-head .dim, & .shelf-head .shown-file small { display: none; }
     & .shelf-head .shown-file:not(:empty) { padding-right: 0; border-right: 0; }
-    &:has(.shelf-body[data-at="list"]) .shelf-head .shown-file, &:has(.shelf-body[data-at="doc"]) .shelf-head .entry-files { display: none; }
+    &:has(.shelf-body[data-at="list"]) .shelf-head .shown-file, &:has(.shelf-body[data-at="doc"]) .shelf-head .shown-file:not(:empty) + .entry-files { display: none; }
     & .shelf-files { flex: 1; width: auto; border-right: 0; }
     & .shelf-body[data-at="list"] .shelf-reader, & .shelf-body[data-at="doc"] .shelf-files { display: none; }
     &[data-view] .shelf-body .shelf-back { display: flex; font-size: var(--fs-s); align-items: center; gap: var(--sp-2xs); flex: none; min-height: var(--control); padding: 0 var(--sp-m); border: none; border-bottom: 1px solid var(--line);
@@ -54,7 +53,7 @@ ${viewCss(
     & .shelf-head .actions button { min-width: 44px; }
   }
   ${SECTIONS_RULES}`,
-)}`
+)
 
 /** A kept item by its tag, as every renderer calls it; any other file by its name. */
 const fileName = (entry: ShelfEntry, file: string) => ('item' in entry ? tagOf(file) : base(file).replace(/\.md$/, ''))
@@ -192,10 +191,13 @@ export const mount: Mount = (host, { tower, board, subject, kit, args, options }
       headlines.map((h): ListRow => ({ key: h.id, title: h.title, line: h.line, meta: fileName(entry, h.id), at: dateInName(h.id) })),
       shown,
     )
-  /** The file shown's own Finder and editor buttons, in the head, named, apart from the entry's folder's. */
+  /**
+   * The file shown's own Finder and editor buttons, in the head, named, apart from the glob's folder's. An item's file is
+   * the entry's own, whose buttons the head already has.
+   */
   const shownButtons = () => {
     const at = host.querySelector<HTMLElement>('.shown-file')
-    if (at) at.innerHTML = shown === undefined ? '' : `<small>${esc(base(shown))}</small>${fileButtonsHtml(onDisk(f.hub, shown))}`
+    if (at && 'md' in entry) at.innerHTML = shown === undefined ? '' : `<small>${esc(base(shown))}</small>${fileButtonsHtml(onDisk(f.hub, shown))}`
   }
 
   /** The entry's titles read again, the rows drawn anew: a heading renamed in the file shown shows in its row. */

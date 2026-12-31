@@ -1,6 +1,6 @@
 ---
 {
-  "reviewed": "2026-12-30",
+  "reviewed": "2026-12-31",
   "type": "decision",
   "name": "Inbox: what waits on the user and what is new to them, a bundled extension over a system stream of marks",
   "summary": "The bundled inbox extension derives the user's Inbox from the board: a worker's ask or failure, an extension's ask and a stranded worker first, then a finished worker's answer (the core's, ended by opening the worker anywhere), documents shown since it was seen and the newest review note someone else left, newest first. The only state it keeps is the user's marks, as facts in its own system stream (a worker seen, its answers read, an item done), so every renderer on every device reads the same; renderers write them through its verbs and read the Inbox from its board part and its client module.",
@@ -81,8 +81,10 @@ kinds of state.
   ([`baselineOf`](ref:hub/extensions/inbox/marks.ts#baselineOf)), every worker then on the board seen and every review
   note on it done, written by the server's start when the stream is empty: without it, "nothing marked" has to mean
   "read up to now", and now slides forward so nothing is ever unread.
-- **Places of messaging seen**: `h` facts mark a place (a channel, a document's or path's home, `@<worker key>` for the
-  direct messages with a worker, each as `messaging/history` takes it) seen up to a message's number; a mark never
+- **Places of messaging seen**: `h` facts mark a place (a home every reader shares, a channel, a document's or path's
+  home or a subject home, by the rule messaging's writer applies (`isSharedHome`), a home messaging holds threads at,
+  as an extension's subject keeps its threads once that extension is off, or `@<worker key>` for the direct messages
+  with a worker, each as `messaging/history` takes it) seen up to a message's number; a mark never
   moves back, and there is one per place, never one number for all of messaging. The first `h` fact is their baseline,
   holding no place, written by the server's start when the stream has none: a message written before it is no news,
   so a tower that had messaging before the mark doesn't open with every channel unread. The board part carries them
@@ -100,8 +102,9 @@ kinds of state.
   [`closeCall`](ref:hub/extensions/inbox/client/inbox.ts#closeCall)), folded into `homes.closed`, a number that never
   moves back. A list that names places leaves one out while its latest message is at or before that number
   ([`isClosed`](ref:hub/extensions/inbox/client/inbox.ts#isClosed)), so it comes back on the next message written
-  there, with no fact to reopen it. Its history and what waits there stay. Messages closes a direct conversation this
-  way; workers come and go, and a list of everyone the user ever wrote to grows without end.
+  there, with no fact to reopen it. Its history and what waits there stay. Messages closes a direct conversation or a
+  document this way; workers come and go, documents pile up, and a list of every place the user ever wrote in grows
+  without end.
 - **The derivation** ([`itemsOf`](ref:hub/extensions/inbox/inbox.ts#itemsOf)) is the board fold's: what needs the user
   is the core's ([`waitsOnYouOf`](ref:hub/src/shared/waits.ts#waitsOnYouOf), [[waiting-on-you]]), so the phone counts what
   the page counts: waits (`ask`, `failed`, key the wait's), then `stranded` workers on duty (key `stranded:<id>`), what

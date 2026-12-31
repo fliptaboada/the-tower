@@ -228,6 +228,7 @@ export const PREF_GROUPS = [
   { name: 'type', title: 'Type', tab: 'appearance', keys: ['ui', 'display', 'mono', 'termSize'] },
   { name: 'size', title: 'Text size', tab: 'appearance', keys: ['scale'] },
   { name: 'access', title: 'Motion, contrast and waits', tab: 'access', keys: ['motion', 'contrast', 'waits'] },
+  { name: 'menus', title: 'Menus', tab: 'layout', keys: ['hints'] },
 ] as const satisfies readonly { name: string; title: string; tab: SettingsTab; keys: readonly PrefSetting['key'][] }[]
 
 /**
@@ -238,7 +239,7 @@ export type PrefChoice = { value: string | number; label: string; means?: string
 
 /** A setting of `tower.prefs`, drawn by its kind: a segmented choice, a face by name, a size in px. */
 export type PrefSetting =
-  | { kind: 'choice'; key: 'scheme' | 'motion' | 'contrast' | 'waits' | 'scale'; label?: string; choices: PrefChoice[] }
+  | { kind: 'choice'; key: 'scheme' | 'motion' | 'contrast' | 'waits' | 'scale' | 'hints'; label?: string; choices: PrefChoice[] }
   | { kind: 'face'; key: 'ui' | 'display' | 'mono'; label: string; means: string; shipped: string; suggestions: string[] }
   | { kind: 'size'; key: 'termSize'; label: string; means: string; min: number; max: number }
 
@@ -284,6 +285,16 @@ export const PREF_SECTIONS: PrefSection[] = [
       ] },
       { kind: 'choice', key: 'scale', label: 'Text size', choices: PREF_CHOICES.scale.map((value) => ({ value, label: `${value}%`,
         means: `every panel’s text at ${value}% of this browser’s text size; terminals keep the Terminal size` })) },
+    ],
+  },
+  {
+    title: 'Menus', aside: 'each ⋯ and right-click',
+    settings: [
+      { kind: 'choice', key: 'hints', label: 'Hints', choices: [
+        { value: '', label: 'Beside', means: 'what the action under the pointer or the keys does, beside the menu; on a touch screen, under each action' },
+        { value: 'lines', label: 'Under each row', means: 'a line under each action saying what it does or what it is about' },
+        { value: 'hide', label: 'Hidden', means: 'each action its words alone; a screen reader still reads what it does' },
+      ] },
     ],
   },
 ]

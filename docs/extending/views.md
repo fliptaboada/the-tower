@@ -209,7 +209,7 @@ only by the page that picked them. The Changes ask the kit for `lines.acts`, a r
 a command `on: ["lines"]` runs on them, and a view `on: ["lines"]` is drawn there (`reviews/composer`). A view done with
 the lines dispatches a bubbling `done` event on its host, and the Changes let the pick go. Lines can be picked while
 the worker's checkout is live and something is offered on them. The viewer kinds (`lines`, `file`, `said`, `section`,
-`subsection`, `passage`, `message`, `settings`) are ones a view, a command or a region may be on; a fold on one is refused, since
+`subsection`, `passage`, `message`, `composer`, `settings`) are ones a view, a command or a region may be on; a fold on one is refused, since
 the board never carries the subject to fold. A command's `limits` take no fold either: the board carries them, with no
 place for an extension's part.
 
@@ -227,6 +227,39 @@ call is `submit/at-prompt`, which says why it refused ([The API](api.md#the-api)
 `tower.store`, by card. The bundled [`chat`](../../extensions/chat/) is the one to read: a text box that sends with the
 shared `tower-composer` shortcut and says each refusal under it, keeping the text.
 
+**A composer's tools.** Every composer the tower draws (a worker's chat, Messages' box and thread reply, a document's
+notes, the new-worker form's prompt, on the page, the phone and Tower 3D) asks the kit for `composer.tools` (since
+2.201), a region of arity `all` at `chip` scale beside its Attach, on a `composer` subject: a view there is a
+tool of that composer, drawn as a button (a dictation, a snippet picker). The subject (`composerSubject` in
+`/lib/board.js`) names the draft the composer writes, `value.draft`, and what it writes to, `value.to`, its parent (a
+card's, a thread's, a direct conversation's or a floor's key). A tool never touches the text box: it hands what it
+wrote to `insertText(subject, text)` of `/lib-ui/composer.js`, with the subject it was started on, captured as it
+starts, not the one an `update` hands it later. The composer owns the edit:
+
+- the text goes into the draft it was started in, never into whichever composer has the focus now;
+- a composer open on that draft takes it at its caret, set apart by a space from a word on either side, after any text
+  being composed, as the user's own edit (Undo takes it back) where it can take the focus without taking it from
+  anything else, and it tells its host through `input`, which keeps the draft;
+- its composer closed, a `kept` draft (`value.draft.t`) grows at the end of what `tower.store` keeps under its key;
+  an `open` one, which lives only while its composer does (the new-worker form, a document's notes), refuses with
+  `code` `draft_closed`, and the tool keeps the words to offer some other way.
+
+So a tool's work may end after its view closed, the user having moved on: it keeps its promise and calls `insertText`
+all the same, and its result reaches the right draft. `insertText` answers where the text went, `caret` or `kept`.
+A composer of your own takes tools with `composerTools(composer, kit, draft, to)` of `/lib-ui/composer.js`, once its
+kept draft is back in the box, and closes the handle as the composer goes; a `kept` draft's key is the `tower.store`
+key it is kept under, its value the draft's text or an object holding it as `text`, which a view's `ctx.state` keeps
+under `view.<id>.<key>`.
+
+A command declared `on: ["composer"]` runs from the composer's text box with that composer's subject (since
+2.202): while its tools stand, `composerTools` puts the subject on `kit.bus`, under `value.to`, and names it on
+the composer element as `data-subject`, so the subject in focus there is the composer (Keys, below), and its chord
+reaches the draft the focus is in without the tool tracking focus itself. A renderer of your own gets the same by
+reading the subject in focus as the tower page does: the innermost element holding the focus that carries
+`data-subject`, its key looked up on the board, then on the bus; a command or view then climbs from it with
+`parentOf` to a subject of a kind it is on. Its new-worker form's prompt takes part when it hands `spawnIn` its `bus`
+beside `region`.
+
 **The dialog region.** `board.dialog` holds one view on the board at `dialog` scale: a modal over the page, which goes
 on behind it. Declare `"scales": ["dialog", "pane"]`: a renderer that draws no dialog offers the view at `pane` in its
 main region, and one with `dialog` alone is offered nowhere there. It opens by display with the view named,
@@ -237,6 +270,15 @@ A view there reads `ctx.scale === 'dialog'` to leave out a title and close of it
 sheet fitted to it on the phone, where it is otherwise the tall dialog (since 2.193). The kit's `close` ends it
 when its work is done. [`extensions/titles`](../../extensions/titles/) is a short one.
 [`extensions/guides`](../../extensions/guides/) is one to copy.
+
+**The glance region.** `board.glance` (since 2.205) holds one view at `glance` scale: a block whose height
+the view asking for it sets, showing the top of a subject as a picture, cut at the block's foot, with nothing in it to
+press, pick or read about. Messages asks for one at the top of a document's or an image's discussion,
+`kit.region(el, 'board.glance', subject)`, so the discussion shows what it is about. The core's views by type draw it:
+a markdown document's first screen faded at the cut, a page framed with a hard edge, an image fitted whole, text as
+written, a video's first frame. A view of yours lands there by declaring `"scales": ["glance"]` and reading
+`ctx.scale === 'glance'` to draw its subject's body alone: no head, toolbar, notes or regions of its own. The block is
+inert, so nothing in it takes a press or the focus; the view asking for it gives the way to the whole subject.
 
 **The sidebar's sections.** `board.sections` is a region of arity `all` at `list` scale: every view on the board it
 offers, each a section under a heading with its label and tally, in the layout's `order` less its `hidden`
@@ -331,6 +373,8 @@ The viewer subjects, each made by its function in `/lib/board.js`:
 - `said` (`saidSubject`): a prompt, an answer, a step of a turn or what it failed with (`error`, since 2.83) in the Brief, keyed
   `said:<session>:<conversation>:<startedAt>:<side>`. The Brief asks the kit for `said.acts` beside each copy button,
   where anything is offered on `said`, and takes `show(said)`, scrolling to it.
+- `composer` (`composerSubject`, since 2.201): a composer and the draft it writes, keyed
+  `composer:<draft key>`, a child of what it writes to: what a view in its `composer.tools` is on (A composer's tools, above).
 - `message` (`messageSubject`, since 2.190): a message of the tower's messaging as Messages draws it, keyed
   `message:<n>`, its markdown as `body`, a child of its thread. Messages publishes each one it draws on the page's bus,
   and its subject menu offers the commands on `message` after Copy as Markdown.
@@ -441,8 +485,9 @@ hands the card whole (`kit.display(cardSubject)`), else looked up in the floors'
 renderer started it.
 
 **Keys.** `views.<v>.keys` and `commands.<c>.keys` give default chords, acting on the subject in focus (the innermost
-region holding the document's focus, else the main pane's): a view's displays it with that view, a command's runs it on
-the nearest subject of a kind it is on. `board.keys` holds them by `<cap>/<name>` (`addedCommandOf` in `/lib/keys.js`
+element naming one with `data-subject` that holds the document's focus, a region or a composer, else the main pane's):
+a view's displays the nearest subject up its chain of a kind the view is on with that view (since 2.202; the
+subject in focus itself before, and when none is), a command's runs it on the nearest subject of a kind it is on. `board.keys` holds them by `<cap>/<name>` (`addedCommandOf` in `/lib/keys.js`
 matches one). The config's `keys."<cap>/<name>"` replaces a default. A default that would fire with a keymap chord, a
 chord a renderer keeps, one the config set for another extension, or another extension's default is dropped (both, in
 the last case), each with a problem on its extension. From a framed page with scripts only a view's chord runs.

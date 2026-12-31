@@ -1,6 +1,6 @@
 ---
 {
-  "reviewed": "2026-12-30",
+  "reviewed": "2026-12-31",
   "type": "decision",
   "name": "The spine: the tower process as braided resources",
   "summary": "The tower process is eleven braided resources (core:config, core:system, core:extensions, core:perf, core:publisher, core:messaging, core:wakes, core:screens, core:dispatch, core:slots, core:http) and one per extension (x:<cap>), started in dependency order and halted in reverse on SIGTERM and SIGINT; each holds its own state in its closure, a core resource that fails to start fails the boot, an extension fails alone, and GET /extensions answers their topology.",
@@ -52,10 +52,11 @@ lifecycle inside a renderer; the spine covers resources with one inside the proc
   left at 1.90 for the quota extension's slot, [[probes]]), whose source is the running extensions' slots (their manifests' and those
   their folds give, the policies extension's among them), read from `core:extensions`, all called as
   `{t: 'tower', id: 'slot', of}`, `of` the slot's extension.
-- `core:perf` ([`perf`](ref:hub/src/tower/perf.ts#perf)): server timings shared by HTTP and the publisher while observed.
+- `core:perf` ([`perf`](ref:hub/src/tower/perf.ts#perf)): server timings shared by HTTP and the publisher while observed,
+  and the board-stream opens the publisher records always.
 - `core:publisher` ([`publisher`](ref:hub/src/tower/publisher.ts#publisher)): the board derived from the config and
-  the system, its SSE clients and the minute's clock, and the listeners each changed board is handed to, frozen (the
-  extensions' board triggers).
+  the system, its SSE clients and the minute's clock, the changes it sent for a reopened change stream to resume from
+  (`board-resume.ts`), and the listeners each changed board is handed to, frozen (the extensions' board triggers).
 - `core:messaging` ([`messaging`](ref:hub/src/tower/spine.ts#messaging)): the messaging log's desk, opened by
   `core:http` once it holds the port ([[messaging-desk]]), and `core:wakes` ([`wakes`](ref:hub/src/tower/wakes.ts#wakes)):
   the wake engine, run after each message written and each board ([[messaging-wakes]]).

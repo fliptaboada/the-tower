@@ -51,7 +51,10 @@ const linkHtml = ({ href, title }: Tokens.Link | Tokens.Image, inner: string, at
 /** Words drawn inside a page open their links in a tab of their own. */
 const AWAY = ' target="_blank" rel="noopener noreferrer"'
 
-const imageHtml = ({ href, title, text }: Tokens.Image) => `<img src="${esc(href)}" alt="${esc(text)}"${titled(title)}>`
+/** An image loads as it nears the view and decodes off the main thread: a long document or conversation holds many. */
+const LAZY = ' loading="lazy" decoding="async"'
+
+const imageHtml = ({ href, title, text }: Tokens.Image) => `<img src="${esc(href)}"${LAZY} alt="${esc(text)}"${titled(title)}>`
 
 const fenceHtml = ({ text, lang }: Tokens.Code) =>
   `<figure class="code"><button type="button" data-copy-code aria-label="copy the code">copy</button><pre><code>${highlightLines(text.split('\n'), fenceLang(lang)).join('\n')}</code></pre></figure>\n`
@@ -197,7 +200,7 @@ const readmeTagsHtml = (html: string, refs: ReadmeRefs, open: string[]): string 
     }
     const attrs = attrsOf(tag, raw!, refs)
     if (attrs === undefined) continue
-    out += `<${tag}${attrs}>`
+    out += `<${tag}${attrs}${tag === 'img' ? LAZY : ''}>`
     if (!VOID.has(tag)) open.push(tag)
   }
   return out + textOf(html.slice(last))
@@ -235,7 +238,7 @@ const readmeMarked = (refs: ReadmeRefs, open: string[]) =>
         const image = refs.image(token.href)
         if (!image) return esc(token.text || token.href)
         if ('href' in image) return `<a href="${esc(image.href)}"${AWAY}>${esc(token.text || token.href)}</a>`
-        return `<img src="${esc(image.src)}" alt="${esc(token.text)}"${titled(token.title)}>`
+        return `<img src="${esc(image.src)}"${LAZY} alt="${esc(token.text)}"${titled(token.title)}>`
       },
     },
   })
@@ -280,6 +283,44 @@ export function readmeRefs(text: string): { images: string[]; links: string[] } 
  * (`HERMES-43` for `@HERMES-43`) and the mention as written (`raw`), and the html it returns is put in as it is. @since 2.117
  */
 export const markdownMentions = (text: string, mention: (word: string, raw: string) => string): string => messages.parser(mentionTokens(text, mention))
+
+/** Tokens drawn as something other than words a reader links in: code, a fence, a link, an image, a mention, a break. */
+const UNPROSE = new Set(['code', 'codespan', 'link', 'image', 'mention', 'br'])
+
+/**
+ * A message's prose as `markdownMentions` draws it: each run of words a reader sees as one text, outside code spans,
+ * fences, links and mentions, each formatted span (`**m412**`) and each table cell a run of its own. What a reader links
+ * in the words (`m412`, `#releases`) is read from these runs, the page's drawing and the tower's reads alike, so the two
+ * agree. @since 2.206
+ */
+export const proseOf = (text: string): string[] => {
+  const runs: string[] = []
+  let run = ''
+  const end = () => {
+    if (run) runs.push(run)
+    run = ''
+  }
+  const walk = (tokens: readonly Token[]) => {
+    for (const t of tokens) {
+      if (t.type === 'text' || t.type === 'escape' || (t.type === 'html' && !(t as Tokens.HTML).block)) {
+        const inner = (t as Tokens.Text).tokens
+        if (inner?.length) walk(inner)
+        else run += (t as Tokens.Text).text
+        continue
+      }
+      end()
+      if (UNPROSE.has(t.type)) continue
+      if (t.type === 'html') run = (t as Tokens.HTML).text.trim()
+      else if (t.type === 'table') for (const cell of [...(t as Tokens.Table).header, ...(t as Tokens.Table).rows.flat()]) (walk(cell.tokens), end())
+      else if (t.type === 'list') for (const item of (t as Tokens.List).items) (walk(item.tokens), end())
+      else if ('tokens' in t && t.tokens) walk(t.tokens)
+      end()
+    }
+  }
+  walk(messages.lexer(text))
+  end()
+  return runs
+}
 
 /** A message's words lexed, each mention's html as `mention` draws it set on its token. */
 const mentionTokens = (text: string, mention: (word: string, raw: string) => string): TokensList => {

@@ -147,9 +147,10 @@ export type ExtensionFact = { name: string; description?: string; writable?: Wri
 /**
  * One of an extension's own subject kinds as the board shows it: `kind`, qualified (`reviews.thread`), its entries the
  * keyed ones at `list` in its own part of each subject of kind `in`. A kind that only claims links has no `list`
- * (@since 2.198): the board holds none of its subjects.
+ * (@since 2.198): the board holds none of its subjects. `threads`: its manifest declares that messaging threads open at
+its subjects' keys (@since 2.206).
  */
-export type ExtensionSubject = { kind: string; in: 'board' | 'floor' | 'card'; list?: string }
+export type ExtensionSubject = { kind: string; in: 'board' | 'floor' | 'card'; list?: string; threads?: true }
 
 /** One of an extension's slots as the board shows it: `slots.ts` says its rule in words and finds its next slot. */
 export type ExtensionSlot = { name: string; scope: Scope; when: When }
@@ -218,6 +219,8 @@ export type ExtensionView = {
   skills?: string[]
   /** Additions by subject, including projected contributions. @since 2.156 */
   adds?: Record<string, Add[]>
+  /** The opt-in regions its folds ask their contributions be drawn in, by subject kind (`Region.optIn`). @since 2.204 */
+  optsInto?: Record<string, string[]>
   /** The events it listens for. @since 2.156 */
   triggers?: string[]
   /** Collections it keeps. @since 2.156 */
@@ -370,10 +373,13 @@ export type Title = { text: string; by?: string }
 
 /**
  * A worker's identity colour on its card: `hue`, one of the design's named hues or `#rrggbb`, which each renderer fits to
- * its theme (`hueOn`); `look`, a small square before its title (`swatch`) or that square and a pastel wash over the card
- * (`wash`), which a card that needs the user never draws. A card's only, one per card. @since 2.193
+ * its theme (`hueOn`, `hueTextOn`); `look`, its title in the colour (`title`, since 2.203) or that and a pastel
+ * wash over the card (`wash`), which a card that needs the user never draws. `swatch` is deprecated until 3.0 and drawn
+ * as `title`: a dot beside a worker's name is its status. `head`, whether the worker's head (its header, the page's
+ * and the phone's) takes the colour too (since 2.203); without it the head is the theme's. A card's only, one
+ * per card. @since 2.193
  */
-export type Hue = { hue: string; look: 'swatch' | 'wash' }
+export type Hue = { hue: string; look: 'title' | 'wash' | 'swatch'; head?: boolean }
 
 /** What one fold returns for one subject: its own part `x`, and what it adds to the subject and the board. */
 export type Part = { x?: unknown; actions?: Action[]; badges?: Badge[]; tidy?: TidyEntry[]; lines?: string[]; asks?: Ask[]; slots?: FoldedSlot[]; marks?: Mark[]; title?: Title; hue?: Hue }
@@ -949,11 +955,11 @@ const MediaTypes = z.array(z.string().regex(/^[a-z]+\/([a-z0-9][a-z0-9.+-]*|\*)$
 /**
  * A viewer subject's kind, which only a renderer page holds (a file of a worker's checkout, lines picked in its
  * Changes, a brief's prompt or answer, a document's section or sub-section, text picked in a document, a tab of the settings dialog,
- * a renderer the tower serves, framed on the page's stage)
+ * a renderer the tower serves, framed on the page's stage, a composer and the draft it writes)
  * or one command's limits, which the board carries with no place for a fold's part: views, commands and regions are on
  * one, and no fold is.
  */
-const ViewerKind = z.union([since(z.literal('file')), since(z.literal('lines')), since(z.enum(['said', 'section'])), since(z.literal('passage')), sinceAt('2.47')(z.literal('settings')), sinceAt('2.73')(z.literal('subsection')), sinceAt('2.84')(z.literal('limits')), sinceAt('2.114')(z.literal('renderer')), sinceAt('2.161')(z.literal('doc')), sinceAt('2.162')(z.literal('document')), sinceAt('2.175')(z.enum(['thread', 'direct'])), sinceAt('2.190')(z.literal('message'))])
+const ViewerKind = z.union([since(z.literal('file')), since(z.literal('lines')), since(z.enum(['said', 'section'])), since(z.literal('passage')), sinceAt('2.47')(z.literal('settings')), sinceAt('2.73')(z.literal('subsection')), sinceAt('2.84')(z.literal('limits')), sinceAt('2.114')(z.literal('renderer')), sinceAt('2.161')(z.literal('doc')), sinceAt('2.162')(z.literal('document')), sinceAt('2.175')(z.enum(['thread', 'direct'])), sinceAt('2.190')(z.literal('message')), sinceAt('2.201')(z.literal('composer'))])
 /** A kind a view or a command is on: a board subject's or a viewer subject's. */
 const OnKind = z.union([SubjectKind, z.literal('item.*'), ViewerKind])
 const Kinds = z.array(OnKind).min(1)
@@ -1139,6 +1145,12 @@ const SubjectDecl = z.strictObject({
       .optional()
       .describe('URLs it claims as its subjects, wherever a message links one: `https://github.com/:owner/:repo/pull/:n` reads as `<cap>.<kind>:<in>/github.com/<owner>/<repo>/<n>`.'),
   ),
+  threads: sinceAt('2.206')(
+    z
+      .boolean()
+      .optional()
+      .describe("Whether messaging threads open at its subjects' keys, as at a channel's: `tower m send <cap>.<kind>:<key>` posts there, and anyone may follow it. A kind that leaves it out is talked about elsewhere, linked from the words."),
+  ),
 })
   .refine((s) => s.list !== undefined || s.links !== undefined, { message: 'a subject kind declares the list its subjects sit in, the links it claims, or both' })
   .meta({ anyOf: [{ required: ['list'] }, { required: ['links'] }] })
@@ -1158,6 +1170,13 @@ const FoldSpec = z.strictObject({
   ),
   x: since(Schema.optional().describe("Its own part's JSON Schema, at subject.x.<capability>: on a card, a floor, the board, or an item of a collection it declares.")),
   adds: since(z.array(z.enum(ADDS)).refine((adds) => new Set(adds).size === adds.length, { message: 'each add once' }).optional().describe('What it contributes beside its part.')),
+  optsInto: sinceAt('2.204')(
+    z
+      .array(z.string().regex(REGION_ID))
+      .min(1)
+      .optional()
+      .describe("The opt-in regions it asks its badges be drawn in, by id: a region declared opt-in draws only the contributions of the folds that name it here, as Messages' card.author, beside a worker's name where it wrote, does."),
+  ),
 })
 const Command = z.strictObject({
   module: since(Path.describe('Its module, below the client folder: served at /x/<capability>/<module>.')),
@@ -1235,7 +1254,7 @@ const RegionDecl = z.strictObject({
   arity: since(z.enum(['one', 'tabs']).optional()),
   description: since(z.string().min(1).optional()),
   label: sinceAt('2.25')(z.string().min(1).optional().describe("What the viewer calls the buttons drawn here when they choose to keep them on screen or in the menu only.")),
-  optIn: sinceAt('2.35')(z.boolean().optional().describe('Offers only the views that ask for it in their optsInto.')),
+  optIn: sinceAt('2.35')(z.boolean().optional().describe('Offers only the views that ask for it in their optsInto, and (since 2.204) draws only the badges of the folds that ask for it in theirs.')),
   layout: since(
     z
       .strictObject({

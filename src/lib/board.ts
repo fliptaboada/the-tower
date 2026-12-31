@@ -1,4 +1,4 @@
-/** The library's `/lib/board.js`: the board's types and pure readings of it: subjects and their keys, what is offered and its calls, crews, checkouts, a change applied. */
+/** The library's `/lib/board.js`: the board's types and pure readings of it: subjects and their keys, messaging's shared homes, what is offered and its calls, crews, checkouts, a change applied. */
 export {
   checkoutLanded,
   checkoutsOn,
@@ -63,6 +63,7 @@ export {
   directSubject,
   threadSubject,
   messageSubject,
+  composerSubject,
   documentSubject,
   fileSubject,
   floorSubject,
@@ -154,11 +155,20 @@ export type {
 } from '../shared/passage.ts'
 export type {
   /** @provisional */ CheckoutFile,
+  Draft,
   Lines,
   /** @provisional */ SettingsTab,
   Subject,
   /** @provisional */ WebPage,
 } from '../shared/subjects.ts'
+export {
+  isSharedHome,
+  isSubjectHome,
+  threadKinds,
+} from '../shared/homes.ts'
+export type {
+  ThreadKinds,
+} from '../shared/homes.ts'
 export {
   inlineRef,
   isBadKey,

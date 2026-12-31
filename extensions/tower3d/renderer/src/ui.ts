@@ -10,7 +10,7 @@ import { CAT_CARDS, catName, HELD, KEY, type Act, type CatNames, type Offer } fr
 import type { Board, Brief, Card, Floor, GalleryShowing, KeptBy, SessionRef, Shell, Wait } from './api.ts'
 import { verbLabel } from '/lib/cards.js'
 import { chordLabel, keysLabel, MOVE_COMMAND } from '/lib/keys.js'
-import { badgeHtml, badgesOf, reachesServers, SERVERS_UNREACHED, serverUrl, conversationSubject, type Subject, ATTENTION_MEANS, ATTENTION_NAME, HOST_ATTENTION, HOST_MEANS, HOST_NAME, ON_DUTY_MEANS, hostState, LIMITS_STALE_MS, extraUsageAmounts, extraUsageLine, limitsFromTitle, WORKTREE_STATE_NAME, WORKTREE_VERB_NAME, ago, when, shownHref, base, callOf, can, cardsOf, goneBases, pastCount, pastCrews, pastMatching, pastSize, type PastCrew, pictureOf, rendererUrl, risky, shelfKind, shelfPaths, shelfSource, onDisk, keptBranchHtml, landingButtonHtml, needsCount, type WaitsOnYou, editedRowAction, heldButtonHtml, toolHtml, fillOf, mainUnreadHtml, commandName, esc, findCard, gistLine, gistLineHtml, gistOf, gistRepeatsHead, headOf, lampOf, leftoversOf, loudest, modelName, paceLine, plain, resetLine, resetWhen, shownTitle, span, statusName, statusTitle, addedTidyOf, keptWholeLine, tidyLine, tidyRows, tidyRowHtml, landedRow, KILL_COST, type DaemonVerb, weekElapsed, worktreeBranch, worktreeRisk, UNRESUMABLE_NAME, UNRESUMABLE_TITLE, resumeAllAsk, strandedOf, killShellAsk, tidyRowAsk, tidyAllAsk, shellPlaces, type ShellPlace, WORKTREE_ASK, carriedLine, discardAsk, editedRows, type EditedRow, pairLineOf } from './cards.ts'
+import { badgeHtml, badgesOf, reachesServers, SERVERS_UNREACHED, serverUrl, conversationSubject, type Subject, ATTENTION_MEANS, ATTENTION_NAME, HOST_ATTENTION, HOST_MEANS, HOST_NAME, ON_DUTY_MEANS, hostState, LIMITS_STALE_MS, extraUsageAmounts, extraUsageLine, limitsFromTitle, WORKTREE_STATE_NAME, WORKTREE_VERB_NAME, ago, when, shownHref, base, callOf, can, cardsOf, goneBases, pastCount, pastCrews, pastMatching, pastSize, type PastCrew, pictureOf, rendererUrl, risky, shelfKind, shelfPaths, shelfSource, onDisk, keptBranchHtml, landingButtonHtml, needsCount, type WaitsOnYou, editedRowAction, heldButtonHtml, toolHtml, fillOf, mainUnreadHtml, commandName, esc, findCard, gistLine, gistLineHtml, gistOf, gistRepeatsHead, headOf, drawnTitle, lampOf, leftoversOf, loudest, modelName, paceLine, plain, resetLine, resetWhen, shownTitle, span, statusName, statusTitle, addedTidyOf, keptWholeLine, tidyLine, tidyRows, tidyRowHtml, landedRow, KILL_COST, type DaemonVerb, weekElapsed, worktreeBranch, worktreeRisk, UNRESUMABLE_NAME, UNRESUMABLE_TITLE, resumeAllAsk, strandedOf, killShellAsk, tidyRowAsk, tidyAllAsk, shellPlaces, type ShellPlace, WORKTREE_ASK, carriedLine, discardAsk, editedRows, type EditedRow, pairLineOf } from './cards.ts'
 import { waitingAt, type Level, type Plan } from './layout.ts'
 import type { Titles } from './titles.ts'
 import type { Clients } from './clients.ts'
@@ -129,7 +129,7 @@ function aimedHead(act: Act, board: Board, cats: CatNames, galleries: GallerySho
     if (!c) return ''
     const head = headOf(board, c)
     const gist = gistLine(c) && !gistRepeatsHead(c, head)
-    return `${head ? `<div class="title">${esc(head.title)}</div>` : ''}<div class="head${head ? ' titled' : ''}"><span class="call">${esc(c.callsign)}</span>${stateHtml(c, now)}</div>
+    return `${head ? `<div class="title"${drawnTitle(board, c, head) !== head.title ? ` aria-label="${esc(head.title)}"` : ''}>${esc(drawnTitle(board, c, head))}</div>` : ''}<div class="head${head ? ' titled' : ''}"><span class="call">${esc(c.callsign)}</span>${stateHtml(c, now)}</div>
       <div class="meta">${esc(metaOf(c, reviewerOf))}</div>${gist ? `<div class="gist">${gistLineHtml(c)}</div>` : ''}${leftHtml(c)}`
   }
   if (act.kind === 'binder') {
@@ -503,6 +503,10 @@ const pastHtml = (board: Board, c: Card, held: HeldWhy) =>
         : held('resume') ? heldButtonHtml(held('resume')!, 'icon-btn', 'resume this conversation', ICON.resume)
         : `<button class="icon-btn" data-resume="${esc(JSON.stringify(callOf(conv, 'resume')))}" aria-label="resume this conversation" data-tip="resume this conversation">${ICON.resume}</button>`}</div>`).join('')}</div>`
 
+/** A worker on duty heading past workers it hired: its name and the way to its desk. */
+const hirerHtml = (c: Card) =>
+  `<div class="past"><span class="call">${esc(c.callsign)}</span> · on duty <button data-desk="${esc(c.id)}" data-tip="its desk">desk</button></div>`
+
 /** Resumes every stranded worker on a floor, asked first with their names. */
 const resumeAllButton = (f: Floor, held: HeldWhy) => {
   const stranded = strandedOf(f)
@@ -574,7 +578,7 @@ export const archiveSideHtml = (f: Floor) =>
 
 /** Past workers by crew (`pastCrews`), each worker with its crew under it. */
 const pastCrewsHtml = (board: Board, crews: PastCrew[], held: HeldWhy): string =>
-  crews.map(({ card, crew }) => pastHtml(board, card, held) + (crew.length ? `<div class="crew">${pastCrewsHtml(board, crew, held)}</div>` : '')).join('')
+  crews.map(({ card, crew }) => (card.onDuty ? hirerHtml(card) : pastHtml(board, card, held)) + (crew.length ? `<div class="crew">${pastCrewsHtml(board, crew, held)}</div>` : '')).join('')
 
 /** A floor's past workers that match `words`, by crew, and how many of how many; `archive` once read. */
 export function archiveListHtml(board: Board, f: Floor, cards: Card[] | undefined, failure: string | undefined, words: string[], held: HeldWhy) {
@@ -702,8 +706,12 @@ export function pictureHeadHtml(worker: SessionRef, onDuty: boolean, sh: Shown, 
 /** An `html` entry's frame, its page loaded by `tower.relay`. */
 export const relayedFrameHtml = '<iframe class="doc-frame" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox allow-pointer-lock" allow="clipboard-write"></iframe>'
 
-/** A shelf entry's body: a page in a frame, or a markdown collection's files beside the open one, rendered without scripts. */
-export function docHtml(doc: { files: string[]; file?: string; text: string; url: string; hub: string }, look: FrameLook) {
-  const list = doc.files.map((f) => `<div class="doc-file-row"><button class="doc-file${f === doc.file ? ' on' : ''}" data-file="${esc(f)}"${f === doc.file ? ' aria-current="true"' : ''} data-tip="${esc(f)}">${esc(base(f).replace(/\.md$/, ''))}</button>${fileButtonsHtml(onDisk(doc.hub, f))}</div>`).join('')
+/**
+ * A shelf entry's body: a page in a frame, or a markdown collection's files beside the open one, rendered without
+ * scripts. Each file of a glob has its own Finder and editor buttons, its path from `globHub`; an item's one file has
+ * them in the head.
+ */
+export function docHtml(doc: { files: string[]; file?: string; text: string; url: string; globHub: string | undefined }, look: FrameLook) {
+  const list = doc.files.map((f) => `<div class="doc-file-row"><button class="doc-file${f === doc.file ? ' on' : ''}" data-file="${esc(f)}"${f === doc.file ? ' aria-current="true"' : ''} data-tip="${esc(f)}">${esc(base(f).replace(/\.md$/, ''))}</button>${doc.globHub === undefined ? '' : fileButtonsHtml(onDisk(doc.globHub, f))}</div>`).join('')
   return `<div class="doc-files">${list || '<i>no files</i>'}</div><iframe class="doc-frame" sandbox="${MD_SANDBOX}" srcdoc="${esc(mdPage(doc.text, doc.url, look))}"></iframe>`
 }

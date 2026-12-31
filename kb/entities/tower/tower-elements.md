@@ -58,6 +58,7 @@
     "hub/test/lib-ui.test.ts",
     "hub/test/library.ts#elementsOf",
     "hub/scripts/lib-ui-check.ts",
+    "hub/scripts/playground-check.ts",
     "hub/renderers/playground/scenes.js#SCENES",
     "hub/renderers/playground/playground.js",
     "hub/docs/extending/library.md",
@@ -172,10 +173,12 @@ bubble either, is fired again on the menu with the item chosen; the owner writes
   78px), so no entry's name is cut. A tally past 99 says "99+", so a badge stays the size of the mark it sits on.
 - **A split that holds pixels.** `<tower-split>` moves its two element children into the SDK's resizable group at
   connect, one of them sized. The SDK's model is percent of the space the panels share, so the element keeps px as its
-  contract: `size`, `default-size`, `min` and `max` are CSS lengths, resolved by an inline-styled probe inside it (its
-  `%` of the whole split), and on every resize of the group, before the frame is painted, it hands the SDK the bounds,
-  the arrow keys' step (24px, Shift ten) and the layout, all in percent of the space measured then: the SDK converts px
-  with the space it measured last, which can be a frame old. The layout is set in a microtask, after the SDK has taken
+  contract: `size`, `default-size`, `min` and `max` are CSS lengths, resolved together by inline-styled probes inside it, one
+  layout for all three (their `%` of the whole split), and on every resize of the group, before the frame is painted,
+  it hands the SDK the bounds, the arrow keys' step (24px, Shift ten) and the layout, all in percent of the space its
+  ResizeObserver entry reports: the SDK converts px with the space it measured last, which can be a frame old. The
+  space is kept from that entry, so the grip's ARIA, rewritten on every move of a drag, reads no layout, and the first
+  layout waits for the first entry rather than measuring at connect. The layout is set in a microtask, after the SDK has taken
   the new bounds. Only a viewer's changes (`drag`, `step-key`) fire `sizechange` and `sizecommit`; a double-click
   returns to `default-size` and commits `null`. `disabled` hides the grip and gives the sized pane its content's size
   over the SDK's inline flex, for layouts that size it themselves. The SDK makes every frame pointer-transparent while
@@ -354,6 +357,9 @@ bubble either, is fired again on the menu with the item chosen; the owner writes
   the button's `title`. Messages supplies the local object URL. The Brief reads `upload/<name>` by the basename
   of the temporary path (API 2.176), so a restored draft can preview the image without storing its bytes twice.
   The read accepts only completed image files in the user's private upload directory, excluding links.
+  Beside Attach sit its tools, the `composer.tools` region every host mounts on its draft through `composerTools`; a
+  tool hands text back with `insertText`, and the composer makes the edit in the draft the tool was started in, never
+  the one focused when it arrives ([[composer-tools]]).
 - **Suggestions at the caret.** `<tower-trigger-menu>` goes around a page's own `<textarea>` or `<input>` and moves it
   into the SDK's trigger menu as it is put in the page. Its `char` typed where a word starts opens a list at the caret,
   its `items` (each a label, a quieter hint and keywords) narrowed as the viewer types. A field with several triggers
@@ -419,6 +425,10 @@ and runs its menu, combobox, trigger-menu, split, popover, toolbar, collapsible,
 page redrawn every 100 ms while typing and while open, a check failing when it finds nothing drawn to check, in Chrome
 and WebKit, on every SDK bump, which is its own commit with the pins exact. CI runs its Chrome half on every pull
 request as the `lib-ui` job, allowed to fail so it warns without blocking a merge; WebKit needs a Mac and is run by hand.
+Every scene, those `tool:lib-ui` never opens included, must draw: [`test:playground`](ref:hub/scripts/playground-check.ts)
+opens the whole grid alone in headless Chrome, as the `boots` job's blocking step, and fails naming each scene whose
+frames `playground.ready()` names, that threw, or that show a view that couldn't draw, so a fixture that falls behind
+what its view reads fails CI.
 
 The SDK's own docs and skill ship in `node_modules` at the pinned version (AGENTS.md says where); their rules on
 tests, JSDoc and agent-readiness yield to PRINCIPLES.md. Not yet tried: a touch device's long press, VoiceOver, the

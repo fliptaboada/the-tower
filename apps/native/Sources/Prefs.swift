@@ -31,6 +31,7 @@ struct ViewerPrefs: Decodable, Equatable {
   var contrast: String
   var waits: String
   var scale: Double
+  var hints: String
 
   /** Where every viewer starts, `PREFS_DEFAULT`. */
   static var standard: ViewerPrefs { PrefsModel.shared.defaults }
@@ -50,6 +51,7 @@ struct ViewerPrefs: Decodable, Equatable {
     case "mono": .word(mono)
     case "motion": .word(motion)
     case "contrast": .word(contrast)
+    case "hints": .word(hints)
     default: .word(waits)
     }
   }

@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { act } from './acts.ts'
 import { random } from './random.ts'
 import type { Card } from './api.ts'
-import { WORLD, shownKey, branchLine, bubbleOf, gistRepeatsHead, pairLineOf, glanceOf, onStatusColor, speechLines, speechOf, statusColor, statusName, type Head } from './cards.ts'
+import { WORLD, shownKey, branchLine, cutWhole, bubbleOf, gistRepeatsHead, pairLineOf, glanceOf, onStatusColor, speechLines, speechOf, statusColor, statusName, type Head } from './cards.ts'
 import type { FlatSlot } from '../../kaykit/src/scene.ts'
 import { DESK, SEAT_OFFSET } from './layout.ts'
 import { ASLEEP, HIRING, OPEN_DESK, awayScreen, type Screens } from './screens.ts'
@@ -465,19 +465,17 @@ export function showOnMonitor(desk: Desk, map: THREE.Texture) {
 /**
  * What a desk is dressed by: the reviewer a pair's line names (`reviewerOf`) and what its monitor shows (`monitorOf`,
  * its live screen while it runs).
- * `headOf`: the worker's head on the board now (`headOf` of the library).
+ * `headOf`: the worker's head on the board now (`headOf` of the library), and `titleOf` its title as every surface draws
+ * it (`drawnTitle`).
  */
-export type DeskReads = { reviewerOf: Clients['reviewerOf']; monitorOf: Screens['monitorOf']; headOf: (card: Card) => Head | undefined }
+export type DeskReads = { reviewerOf: Clients['reviewerOf']; monitorOf: Screens['monitorOf']; headOf: (card: Card) => Head | undefined; titleOf: (card: Card, head: Head) => string }
 
-/** The most of a title a desk's plate shows: the rest is in the worker's panel. */
+/** The most of a drawn title a desk's plate has room for, cut as every surface cuts it (`cutWhole`). */
 const PLATE_TITLE_CHARS = 40
-
-/** A title cut to a desk's plate, ending in … when cut. */
-const plateTitle = (title: string) => (title.length > PLATE_TITLE_CHARS ? `${title.slice(0, PLATE_TITLE_CHARS - 1).trimEnd()}…` : title)
 
 /** Dresses the desk for its card: what changed since the last board, by `reads`. */
 export function syncDesk(desk: Desk, card: Card, reads: DeskReads) {
-  const { reviewerOf, monitorOf, headOf } = reads
+  const { reviewerOf, monitorOf, headOf, titleOf } = reads
   desk.card = card
   const color = statusColor(card)
   desk.avatar.bulb.color.set(color)
@@ -493,7 +491,7 @@ export function syncDesk(desk: Desk, card: Card, reads: DeskReads) {
     relabel(desk, 'tag', tag)
   }
   const head = headOf(card)
-  const titleText = head ? plateTitle(head.title) : ''
+  const titleText = head ? cutWhole(titleOf(card, head), PLATE_TITLE_CHARS) : ''
   if (titleText !== desk.titleText) {
     desk.titleText = titleText
     const title = titleText ? sprite(titleText, desk.marks.tagHeight, { color: WORLD.ink, bg: WORLD.panel, px: 44, face: 'ui', weight: 700 }) : undefined

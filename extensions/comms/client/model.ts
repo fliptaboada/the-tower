@@ -21,6 +21,7 @@ export type MessageView = {
   home: string
   author: Party
   documents?: DocumentLink[]
+  images?: { src: string; w: number; h: number }[]
   addressed?: Party[]
   reactions?: { emoji: string; by: Party[] }[]
   labels?: Label[]
@@ -81,9 +82,6 @@ export const documentWords = (home: string): { name: string; where: string } | u
   const [floor, , ...path] = home.slice('doc:'.length).split('/')
   return { name: path.at(-1)!, where: `${floor} · ${path.join('/')}` }
 }
-
-/** Whether the user can follow a home: a channel, a document or a path; never an inbox or the direct messages. */
-export const followable = (home: string) => /^(channel|doc|path):/.test(home)
 
 export const atOf = (m: MessageView) => Date.parse(m.at)
 
@@ -248,3 +246,42 @@ export const attachmentLine = (name: string, path: string, image: boolean): stri
 
 /** A message's text with its attachments after its words, one a line. */
 export const withAttachments = (text: string, lines: readonly string[]): string => [text, lines.join('\n')].filter(Boolean).join('\n\n')
+
+/** A fact of messaging's log as `tower.messaging` hands it on, the parts that say what it touches. */
+export type FactSeen = { t: string; w: string; home?: string; root?: number; m?: number; on?: string; reach?: Record<string, string[]> }
+
+/**
+ * What a view of Messages draws from messaging's log, as a fact can change it: the homes whose messages it lists, the
+ * threads by root whose replies it shows, the messages whose reactions and labels it shows, and whether it lists every
+ * message that reaches the user.
+ */
+export type Drawn = { homes: ReadonlySet<string>; roots: ReadonlySet<number>; messages: ReadonlySet<number>; reached: boolean }
+
+/**
+ * Whether `fact` can change what a view draws (`drawn`), so the view reads its place again: anything the user did,
+ * which clears what waits on them and changes what they follow; a message at one of its homes or in one of its
+ * threads, or reaching the user where it lists those; a reaction or label on a message it shows; a follow at one of
+ * its homes or threads; and any other kind, a channel opened or described, a worker's session retired. Another
+ * worker's ack or cooldown changes nothing a view draws.
+ */
+export const changesDrawn = (fact: FactSeen, drawn: Drawn): boolean => {
+  if (fact.w === USER) return true
+  switch (fact.t) {
+    case 'post':
+    case 'reply':
+      return drawn.homes.has(fact.home!) || drawn.roots.has(fact.root!) || (drawn.reached && USER in (fact.reach ?? {}))
+    case 'react':
+    case 'unreact':
+    case 'label':
+    case 'unlabel':
+      return drawn.messages.has(fact.m!)
+    case 'ack':
+    case 'cooldown':
+      return false
+    case 'follow':
+    case 'unfollow':
+      return drawn.homes.has(fact.on!) || [...drawn.roots].some((root) => fact.on === `thread:${root}`)
+    default:
+      return true
+  }
+}

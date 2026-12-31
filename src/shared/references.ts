@@ -1,8 +1,9 @@
 import type { Ref } from '../messaging/facts.ts'
 import type { DocumentInfo, SubjectView } from '../messaging/reads.ts'
+import type { Badge } from './extensions.ts'
 import { esc } from './format.ts'
 import { ICON } from './icons.ts'
-import { safeHref } from './markdown.ts'
+import { proseOf, safeHref } from './markdown.ts'
 import { isBadKey, placeWords, subjectKey, type SubjectKey } from './subject-keys.ts'
 import type { Tower } from './shelf-page.ts'
 
@@ -18,6 +19,34 @@ export const channelReferences = (text: string) =>
 
 /** Message numbers (`m412`) in rendered text outside links and code, with their offsets. */
 export const messageReferences = (text: string) => text.matchAll(/(?<![\p{L}\p{N}_@#./\\?&=:%-])m([1-9]\d*)(?![\p{L}\p{N}_-])/gu)
+
+/**
+ * The message numbers and channel names a message's words name where a reader links them: `m412` and `#releases` in its
+ * prose (`proseOf`), outside code, fences and links, each once in the order first written. A reader links one only when
+ * it names a message or a channel there is. One definition for the page's links and the tower's reads of what points at
+ * a message or a channel. @since 2.206
+ */
+export const referencedIn = (text: string): { messages: number[]; channels: string[] } => {
+  if (!/#|m[1-9]/.test(text)) return { messages: [], channels: [] }
+  const runs = proseOf(text)
+  return {
+    messages: [...new Set(runs.flatMap((run) => [...messageReferences(run)].map((m) => Number(m[1])).filter(Number.isSafeInteger)))],
+    channels: [...new Set(runs.flatMap((run) => [...channelReferences(run)].map((m) => m[1]!)))],
+  }
+}
+
+/**
+ * `links` for the words of one message: each opens only a message or channel `referencedIn` reads in `text`, so what a
+ * reader draws as a link is what the tower's reads count as a mention. Pass it to `linkReferences` for that text.
+ * @since 2.206
+ */
+export const linksIn = (text: string, links: RefLinks): RefLinks => {
+  const { messages, channels } = referencedIn(text)
+  return {
+    message: (n) => (messages.includes(n) ? links.message(n) : undefined),
+    channel: (name) => (channels.includes(name) ? links.channel(name) : undefined),
+  }
+}
 
 /**
  * The place a thread belongs to, by its root, as Messages names places: its home, except a direct message's, which
@@ -114,7 +143,7 @@ export const linkSubjects = (html: string, subjects: readonly SubjectView[] | un
   if (!html.includes('data-subject-ref') && !subjects?.some((s) => s.link !== undefined)) return html
   const template = document.createElement('template')
   template.innerHTML = html
-  claimLinksIn(template.content, subjects)
+  claimLinksIn(template.content, subjects, subjectLampHtml)
   for (const span of template.content.querySelectorAll<HTMLElement>('span[data-subject-ref]')) {
     const found = viewOf(span.dataset.subjectRef!, subjects)
     if (!found) {
@@ -148,25 +177,48 @@ export const subjectBadgeHtml = (view: Pick<SubjectView, 'badges'>) => {
 }
 
 /**
+ * The lamp of `subjectBadgeHtml` alone, for a link in a message, whose labels say the badge's words
+ * (`subjectLabelHtml`). @since 2.203
+ */
+export const subjectLampHtml = (view: Pick<SubjectView, 'badges'>) => {
+  const badge = view.badges?.[0]
+  return badge ? `<span class="sbadge ${esc(badge.tone ?? 'quiet')}" aria-hidden="true"></span>` : ''
+}
+
+/** The subjects a message's links were claimed as that their extension says something of: each a label of the message. @since 2.203 */
+export const labelledSubjects = (subjects: readonly SubjectView[] | undefined): (SubjectView & { link: string; badges: [Badge, ...Badge[]] })[] =>
+  (subjects ?? []).filter((s): s is SubjectView & { link: string; badges: [Badge, ...Badge[]] } => s.link !== undefined && !!s.badges?.length)
+
+/**
+ * A claimed link as a label of its message, derived as the message is drawn, so it follows the subject as it changes:
+ * its name and its first badge's words, as a worker reading the message sees them (`acme/widgets#412 merged`), in that
+ * badge's tone, opening the link; the badge's hint is its tip. @since 2.203
+ */
+export const subjectLabelHtml = (view: SubjectView & { link: string; badges: [Badge, ...Badge[]] }) => {
+  const [badge] = view.badges
+  return `<a class="badge ${esc(badge.tone ?? 'quiet')}" href="${esc(view.link)}" target="_blank" rel="noopener noreferrer" data-tip="${esc(badge.hint ?? view.link)}">${esc(view.name)} ${esc(badge.label)}</a>`
+}
+
+/**
  * A link a message's words make that an extension claimed: named as the extension names it when its words were the
  * bare URL, its first badge drawn after it, and that badge's words in its accessible name and the badge's hint in its tip.
  */
-const claimLink = (a: HTMLAnchorElement, view: SubjectView) => {
+const claimLink = (a: HTMLAnchorElement, view: SubjectView, after: (view: SubjectView) => string) => {
   if (a.textContent?.trim() === view.link) a.textContent = view.name
   const badge = view.badges?.[0]
   if (!badge) return
   a.setAttribute('aria-label', `${a.textContent}, ${badge.label}`)
   if (badge.hint) a.dataset.tip = badge.hint
-  a.insertAdjacentHTML('afterend', subjectBadgeHtml(view))
+  a.insertAdjacentHTML('afterend', after(view))
 }
 
-/** Each link drawn in `root` that a subject's `link` names, as `claimLink` draws a claimed one: those links. */
-const claimLinksIn = (root: ParentNode, subjects: readonly SubjectView[] | undefined): HTMLAnchorElement[] => {
+/** Each link drawn in `root` that a subject's `link` names, as `claimLink` draws a claimed one, `after` it: those links. */
+const claimLinksIn = (root: ParentNode, subjects: readonly SubjectView[] | undefined, after: (view: SubjectView) => string): HTMLAnchorElement[] => {
   const claimed = subjects?.filter((s) => s.link !== undefined) ?? []
   if (!claimed.length) return []
   return [...root.querySelectorAll<HTMLAnchorElement>('a[href]')].filter((a) => {
     const view = claimed.find((s) => s.link === a.getAttribute('href'))
-    if (view) claimLink(a, view)
+    if (view) claimLink(a, view, after)
     return view !== undefined
   })
 }
@@ -194,7 +246,7 @@ const batchesOf = (links: readonly string[]): string[][] =>
 export const claimDrawnLinks = async (tower: Pick<Tower, 'get'>, root: ParentNode) => {
   const links = [...new Set([...root.querySelectorAll('a[href^="https://"]')].map((a) => a.getAttribute('href')!))]
   const answers = await Promise.all(batchesOf(links).map((batch) => tower.get(`messaging/subjects?links=${encodeURIComponent(batch.join('\n'))}` as 'messaging/subjects')))
-  for (const a of claimLinksIn(root, answers.flatMap((a) => a.subjects))) {
+  for (const a of claimLinksIn(root, answers.flatMap((a) => a.subjects), subjectBadgeHtml)) {
     if (a.dataset.tip === undefined) continue
     a.title = a.dataset.tip
     delete a.dataset.tip
@@ -227,7 +279,7 @@ const sourceHtml = (ref: Ref, subjects: readonly SubjectView[] | undefined, link
     const badge = view?.badges?.[0]
     const name = esc(view?.name ?? ref.href.replace(/^https?:\/\//, ''))
     if (view && safeHref(ref.href))
-      return `<li class="src"><a class="src-open" href="${esc(ref.href)}" target="_blank" rel="noopener noreferrer" data-tip="${esc(badge?.hint ?? ref.href)}"${badge ? ` aria-label="${esc(`${view.name}, ${badge.label}`)}"` : ''}>${ICON.globe}<span>${name}</span></a>${subjectBadgeHtml(view)}</li>`
+      return `<li class="src"><a class="src-open" href="${esc(ref.href)}" target="_blank" rel="noopener noreferrer" data-tip="${esc(badge?.hint ?? ref.href)}"${badge ? ` aria-label="${esc(`${view.name}, ${badge.label}`)}"` : ''}>${ICON.globe}<span>${name}</span></a>${subjectLampHtml(view)}</li>`
     return safeHref(ref.href) ? `<li class="src"><a class="src-open" href="${esc(ref.href)}" target="_blank" rel="noopener noreferrer" data-tip="${esc(ref.href)}">${ICON.globe}<span>${name}</span></a></li>` : `<li class="src">${name}</li>`
   }
   const key = ref.t === 'message' ? `message:${ref.m}` : ref.id

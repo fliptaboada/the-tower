@@ -1,6 +1,6 @@
 ---
 {
-  "reviewed": "2026-12-30",
+  "reviewed": "2026-12-31",
   "type": "decision",
   "name": "Messaging from the command line",
   "summary": "Each tower m word maps to one call and distinguishes a refused connection from an unconfirmed send.",
@@ -26,4 +26,4 @@
   ([`MESSAGING_LINE`](ref:hub/src/shared/launch.ts#MESSAGING_LINE)) points to the
   [`tower:messaging` skill](ref:hub/src/mod/skills/messaging/SKILL.md).
 
-The [[messaging-desk|desk]] serves the [[messaging-log|log]]. See [[messaging-reach|send previews]] and [[messaging-threads|thread search]].
+The [[messaging-desk|desk]] serves the [[messaging-log|log]]. See [[messaging-reach|send previews]], [[messaging-threads|thread search]] and [[messaging-refs|what points at a key]] (`tower m refs`).

@@ -1,6 +1,6 @@
 ---
 {
-  "reviewed": "2026-12-29",
+  "reviewed": "2026-12-31",
   "type": "decision",
   "name": "Messages conversations and discussions",
   "summary": "The Messages client keeps navigation, drafts and pending echoes local while drawing conversations from the shared log.",
@@ -9,12 +9,25 @@
   "date": "2026-12-20",
   "refs": [
     "hub/src/shared/references.ts#messageReferences",
+    "hub/src/shared/references.ts#referencedIn",
     "hub/src/shared/references.ts#linkSubjects",
     "hub/src/shared/references.ts#sourcesHtml",
-    "hub/extensions/comms/extension.json"
+    "hub/extensions/comms/extension.json",
+    "hub/extensions/comms/client/model.ts#changesDrawn"
   ]
 }
 ---
+- Messages follows the log from its first read and reads its place again only for a fact that can change what it
+  draws ([`changesDrawn`](ref:hub/extensions/comms/client/model.ts#changesDrawn)): anything the user did; a message at
+  a home it lists (the home itself, a direct conversation's at the user's inbox, the open thread's, the documents its messages
+  name and count) or in a thread it shows; a reaction or label on a message it shows; a follow there; a channel
+  opened or described, or a session retired. Messages for you also reads again for every message that reaches the
+  user. Messages' column reads again the same way over every place it lists, and for a message from someone else at
+  a listed channel that reaches nothing of the user's it reads only that channel's messages past its mark, the
+  unread count it draws. Another worker's ack, its cooldown, and messages between workers elsewhere read nothing:
+  on a busy floor most facts are those, and each used to read both views whole again (a place's history of up to
+  500, the user's inbox of up to 500, every listed place's new messages). Keeping each home's history across mounts
+  was rejected: a visit reads its place once, and a cache would be state to justify and keep fresh.
 - Messages gives large worker faces a context ring while on duty with a reading. Small reply faces stay plain.
   The ring starts beside the lamp so it stays legible as it fills. Only the part past the floor's effective
   `context.budget` turns red. The lamp update in [`mount`](ref:hub/extensions/comms/client/home.ts#mount) changes
@@ -25,8 +38,9 @@
   and Quote's included ([[tower-elements]]). A channel
   mention in rendered prose links to the existing channel. Code and existing links keep their text, and channel
   mentions add nobody to the message's audience.
-- A message id in rendered prose (`m412`, [`messageReferences`](ref:hub/src/shared/references.ts#messageReferences))
-  links to that message where it lives: its home, its thread open beside it, scrolled to the message and briefly
+- A message id in rendered prose (`m412`, [`messageReferences`](ref:hub/src/shared/references.ts#messageReferences),
+  found outside code and links by [`referencedIn`](ref:hub/src/shared/references.ts#referencedIn), the definition
+  [[messaging-refs|what points at this]] counts mentions by) links to that message where it lives: its home, its thread open beside it, scrolled to the message and briefly
   tinted. Messages batches unseen ids through `messaging/locations` (API 2.158), which reads thread roots and inbox
   peers from the index without opening each thread or building worker cards. The view ignores results after navigation.
   An id that is no message stays text, as do ids in code and existing links. The target is the place's third argument (`<home>/m<root>/m<n>`), so a link, a reload and Back keep it.
@@ -36,7 +50,17 @@
   wherever the document is open: it follows the log before its first read, and the button is drawn once that read
   answers. Its button opens the discussion and shows unsent notes beside the count, from Quote’s
   per-home counts in the viewer’s store; the dialog's toggle shows the same cue. Messages lists those documents
-  and the ones the user wrote in, even without a follow or pending mail. Authorship comes from the user’s
+  and the ones the user wrote in, even without a follow or pending mail. Each cue says what waits, a quote mark and
+  `1 note`, never a bare `unsent` that reads as the composer's draft.
+- A document's or an image's discussion in the main pane shows what it is about at its top, under its head
+  ([`subjectBlock`](ref:hub/extensions/comms/client/subject-block.ts#subjectBlock)): a glance of it, the region
+  `board.glance` ([[ui-model]]), the top of it drawn by the view its type picks, cut to a third of the pane and inert,
+  which a press opens; then a foot line: Open the document (the document beside its discussion, full screen on the
+  phone), how many of its notes are not sent yet (the notes live in the document's view, where Quote's foot lists
+  them), and Fold. Fold shrinks the block to its foot, kept per document in the view's state; a pane under 520 px tall
+  shows it folded until the viewer chooses. A gone document has its foot alone, its notes still said. In that
+  discussion a thread's head leaves out its way to the document, as a channel's thread does; elsewhere it keeps it.
+  Inside the document's dialog the document is beside the discussion, so no block is drawn. Authorship comes from the user’s
   sent messages and live posts and replies. Every listed document contributes to unread counts in the
   column and on the rail, subject to the same mute and pending rules as other homes.
 - In Messages a passage in a details block with a plain summary and a single quote or code block starts
@@ -84,9 +108,14 @@
   current name and about. Saving calls `messaging/describe` with the channel number; a refusal stays in the dialog
   alongside the typed fields ([`mount`](ref:hub/extensions/comms/client/home.ts#mount)). Follow and Following say
   what following does in their tip: new posts come to the user; a channel's still count as unread without it while
-  the Inbox keeps marks, and a document stays among Documents while followed. After each worker's name and time come
-  the badges extensions give it, drawn as the page draws them, less those marked `usual` (the default role), so a
-  coordinator or a reviewer stands out among plain workers without opening a card, whose hover card says them all.
+  the Inbox keeps marks, and a document stays among Documents while followed. After each worker's name and time comes
+  `card.author`, a region comms declares opt-in: it draws only the badges of the folds whose manifest names it in
+  `optsInto` ([`optedBadges`](ref:hub/src/shared/adds.ts#optedBadges)), drawn as the page draws them, less those
+  marked `usual` (the default role), so a coordinator or a reviewer stands out among plain workers without opening a
+  card, whose hover card says them all. A badge that says what the worker is busy with (its pull requests, a pin, its
+  memory) stays on its card: beside a name it is the worker's state now, not the message's, and changes on old
+  messages as the worker moves on. roles and reviews opt in; the pull requests a message's own words link are its
+  labels.
 - Clear in the head of a channel, a document's discussion, a direct conversation or an open thread, drawn while
   more than one message there waits on the user (one has its own Clear), acknowledges them all (`messaging/ack`) and then marks the place seen, so its
   count leaves the column. A place's waiting messages are the user's pending ones placed there as the column places
@@ -101,6 +130,10 @@
   run by Messages itself, so a renderer that lends no subject menu (the phone) offers them too. Its reaction picker
   opens at the ⋯. A toolbar that waits for a hover made iOS spend the first tap on a link in the row showing it. A
   thread opened on touch leaves its box unfocused, so the keyboard doesn't rise over the thread being read.
+- A document discussion's head ends with the ⋯ of the document's own subject menu, keyed as its link is
+  (`documentKey`, from `messaging/documents`), while a copy of it is on disk: `kit.menuButton` where the renderer lends
+  one, else a `<tower-menu>` of the same lines that Messages runs itself, as it does a message's on touch, so the phone
+  offers Copy path and the rest too.
 - Each message in an open thread has Reply among its hover actions, where a channel's messages have it, so the two
   read alike. It starts the thread's box with "About m<n>" on a line of its own (in place of one an earlier Reply put
   there) and focuses it at its end, so which message a reply is about is said in its words, the shape a note on a

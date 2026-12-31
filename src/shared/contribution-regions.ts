@@ -1,5 +1,5 @@
 import type { Board, Card } from '../bridge/board.ts'
-import { actionId, actionWords, addedActions, badgeHtml, badgeHtmlWith, exemptionsOf, headRanked, heldActions, isCommand, isFresh, lineId, offeredIds, rankedActions, rankedBadges, rankedLines, type HeadItem, type Ranked } from './adds.ts'
+import { actionId, actionWords, addedActions, badgeHtml, badgeHtmlWith, exemptionsOf, headRanked, heldActions, isCommand, isFresh, lineId, offeredIds, optedBadges, rankedActions, rankedBadges, rankedLines, type HeadItem, type Ranked } from './adds.ts'
 import { addedButtonHtml, addedIconButtonHtml, heldIn } from './action-region.ts'
 import { domId } from './dom-id.ts'
 import { subjectButtonHtml } from './elements.ts'
@@ -121,7 +121,7 @@ export type ContributionsDeps = {
   seenAmong: (offered: string[]) => string[]
   markSeen: (ids: string[]) => void
   dismissHtml: (key: string) => string
-  pinChecks: (id: string, items: {pin: string; label: string}[]) => {pin: string; label: string; checked: boolean}[]
+  pinChecks: (id: string, items: {pin: string; label: string}[]) => {pin: string; label: string; checked: boolean; by?: string}[]
   screensOf: (ids: string[]) => Pinning['screens']
   runAddedAt: (el: HTMLElement, added: { subject: string; action: Added<Action> }) => void
 }
@@ -377,7 +377,7 @@ export function contributionRegions({ board, layout, declared, seenAmong, markSe
           .sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))
           .filter((c) => !listed.has((c.getAttribute('aria-label') ?? c.textContent ?? '').trim().toLowerCase()))
           .sort((a, b) => Number(a.classList.contains('danger')) - Number(b.classList.contains('danger')))
-        const actionLine = (r: Ranked): AsideLine => ({ label: actionWords(board(), r.action).label, destructive: actionWords(board(), r.action).destructive, run: () => void runAddedAt(button, { subject: at.key, action: r.action }) })
+        const actionLine = (r: Ranked): AsideLine => ({ label: actionWords(board(), r.action).label, destructive: actionWords(board(), r.action).destructive, run: () => void runAddedAt(button, { subject: at.key, action: r.action }), pin: r.id })
         const proxy = (c: HTMLElement): AsideLine => ({ label: capitalized(c.getAttribute('aria-label') ?? c.textContent ?? ''), destructive: c.classList.contains('danger'), ...(c.getAttribute('aria-disabled') !== 'true' && { run: () => c.click() }) })
         const said = [
           ...tuckedNow.flatMap((t) => (t.t === 'badge' ? [badgeLabel(t.badge)] : [])),
@@ -397,9 +397,9 @@ export function contributionRegions({ board, layout, declared, seenAmong, markSe
         }
       }
       /**
-       * What can be pinned in the region: under Actions every action drawn, one per id; under Lines each extension's
-       * lines, one per capability, named by the line's text with its extension beside it, so a line never reads as that
-       * extension's action.
+       * What can be pinned in the region: every action drawn, one per id, from a pin on its row of the menu; under Lines
+       * each extension's lines, one per capability, named by the line's text with its extension beside it, so a line
+       * never reads as that extension's action. The region's own buttons are drawn already and have no pin.
        */
       const headPinning = (): Pinning => {
         const lines = holds.includes('lines') && at.kind === 'card' ? rankedLines(board(), (at.value as Card).id, undefined) : []
@@ -409,10 +409,8 @@ export function contributionRegions({ board, layout, declared, seenAmong, markSe
         return {
           region: id,
           label: 'Pin to the head',
-          groups: [
-            ...(actionPins.length ? [{ label: 'Actions', pins: pinChecks(id, actionPins) }] : []),
-            ...(linePins.length ? [{ label: 'Lines', pins: pinChecks(id, linePins) }] : []),
-          ],
+          groups: linePins.length ? [{ label: 'Lines', pins: pinChecks(id, linePins) }] : [],
+          rows: { to: 'the head', pins: pinChecks(id, actionPins).map(({ pin, checked, by }) => ({ pin, checked, ...(by && { by }) })) },
           screens: screensOf([id, ...(id in OWN_BUTTONS ? [OWN_BUTTONS[(id as keyof typeof OWN_BUTTONS)]] : [])]),
         }
       }
@@ -535,7 +533,7 @@ export function contributionRegions({ board, layout, declared, seenAmong, markSe
       /** In the menu only, the `wrap` form draws the pins alone: the `menu` form's budgets do so already. */
       const pinsOnly = name === 'wrap' && !isOnScreen(entry)
       ranked = rankedActions(shownActions(s), entry).filter((r) => !pinsOnly || r.pinned)
-      badges = holds.includes('badges') ? rankedBadges(board(), s) : []
+      badges = !holds.includes('badges') ? [] : declaredRegion()?.optIn ? optedBadges(board(), s, id) : rankedBadges(board(), s)
       kept = holds.includes('badges') ? keptHtml(id === 'card.head' ? dismissHtml(s.key) : '', exemptionsOf(board(), s)) : ''
       const lines = holds.includes('lines') && s.kind === 'card' ? rankedLines(board(), (s.value as Card).id, entry) : []
       parts = partsNow(pinsOnly ? lines.filter((l) => entry?.pinned?.includes(lineId(l))) : lines)

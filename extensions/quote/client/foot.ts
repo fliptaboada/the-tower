@@ -1,11 +1,11 @@
-import '/lib-ui/composer.js'
+import { composerTools } from '/lib-ui/composer.js'
 import '/lib-ui/picker.js'
 import { type Board, type Card, passageSubject, type Subject } from '/lib/board.js'
 import type { PickOption, PickResults } from '/lib/elements.js'
 import { pickable } from '/lib/elements.js'
 import { mentionsIn } from '/lib/markdown.js'
 import { offerMentions } from '/lib/mentions.js'
-import { type Found, type Mount, viewCss } from '/lib/view.js'
+import { type Found, type Mount, type RegionHandle, viewCss } from '/lib/view.js'
 import { esc, plural } from '/lib/words.js'
 import { type Doc, editNote, joined, messageOf, type Note, notesOf, removeNotes, said, stateOf, touches, whereOf } from './notes.js'
 
@@ -13,7 +13,7 @@ import { type Doc, editNote, joined, messageOf, type Note, notesOf, removeNotes,
  * `quote/notes`, in a document's foot (`document.foot`): the notes waiting on the document, as a one-line bar while
  * the user reads, opened into a composer with the To on top, the notes, an optional message and who the send reaches.
  * One send posts one message in the document's discussion, mentioning every worker in the To, and a line linking to
- * it in each channel and thread there; an empty To keeps the notes in the discussion. Each note's passage is marked
+ * it in each channel and thread there; an empty To posts them in the discussion, mentioning no one. Each note's passage is marked
  * in the document (`bus.mark`), its number in the margin, and the document says back where it finds it now.
  */
 
@@ -40,6 +40,7 @@ const STYLE = viewCss(
   ID,
   `display: block; padding: 0 var(--sp-l) var(--sp-l); font: var(--fs-s)/1.4 var(--ui);
   & .bar, & .outcome { border: 1px solid var(--line-strong); border-radius: var(--radius-card); background: var(--panel); }
+  & tower-composer { background: var(--panel); }
   & .bar { display: flex; align-items: center; gap: var(--sp-s); padding: var(--sp-s) var(--sp-m); min-width: 0; }
   & .bar .what { flex: none; font-weight: 600; }
   & .bar .who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
@@ -247,7 +248,7 @@ export const mount: Mount = (host, { tower, board: first, subject, kit }) => {
     else composer.removeAttribute('held')
   }
 
-  const sendLabel = () => (workers().length || to.length ? `Send ${plural(notes.length, 'note')}` : 'Keep in discussion')
+  const sendLabel = () => (workers().length || to.length ? `Send ${plural(notes.length, 'note')}` : 'Send to discussion')
 
   const tokenHtml = (t: To, i: number) =>
     `<span class="token" title="${esc(t.kind === 'worker' && t.why ? `${t.name}, ${t.why}` : nameOfTo(t))}"><span class="name">${esc(nameOfTo(t))}</span>${
@@ -257,7 +258,7 @@ export const mount: Mount = (host, { tower, board: first, subject, kit }) => {
   const toHtml = () => {
     const shown = allTo ? to : to.slice(0, SHOWN_TO)
     const more = to.length - shown.length
-    return `<div class="to" slot="head"><span class="label">To</span>${to.length ? shown.map(tokenHtml).join('') : '<span class="empty-to">Nobody yet: keep them here</span>'}${
+    return `<div class="to" slot="head"><span class="label">To</span>${to.length ? shown.map(tokenHtml).join('') : '<span class="empty-to">Nobody yet: they go to its discussion</span>'}${
       more ? `<button type="button" data-to-more aria-label="${esc(to.slice(SHOWN_TO).map(nameOfTo).join(', '))}" title="${esc(to.slice(SHOWN_TO).map(nameOfTo).join(', '))}">+${more}</button>` : ''
     }<tower-picker data-owned="children" label="Add to To" placeholder="Add a worker, channel or thread"></tower-picker><span class="count">${plural(notes.length, 'note')} on this document</span><button type="button" class="icon-btn" data-notes-fold aria-label="Fold the notes" data-tip="Fold the notes">⌄</button></div>`
   }
@@ -280,15 +281,22 @@ export const mount: Mount = (host, { tower, board: first, subject, kit }) => {
       <button type="button" class="icon-btn x" tabindex="-1" data-note-remove="${esc(n.id)}" aria-label="Remove note ${i + 1}">✕</button></li>`
   }
 
+  /**
+   * What extensions put beside the composer's Attach (`composer.tools`), while it is drawn. Its message is kept only in
+   * the page while the composer is open, so a tool's words arriving after it folds have nowhere to go.
+   */
+  let tools: RegionHandle | undefined
+
   function draw() {
     if (closed) return
+    if (outcome || !notes.length || !open || !root.querySelector('tower-composer')) (tools?.close(), (tools = undefined))
     host.hidden = !notes.length && !outcome
     if (outcome) return drawOutcome()
     if (!notes.length) return void (root.innerHTML = '')
     if (!open) {
       root.innerHTML = `<div class="bar" role="group" aria-label="Notes on this document"><span aria-hidden="true">❝</span><span class="what">${plural(notes.length, 'note')}</span><span class="who">· ${
-        to.length ? `to ${esc(to.slice(0, SHOWN_TO).map(nameOfTo).join(', '))}${to.length > SHOWN_TO ? ` +${to.length - SHOWN_TO}` : ''}` : 'kept in its discussion'
-      }${value().gone ? ` · its file is gone: ${notes.length === 1 ? 'it can' : 'they can'} still be sent as you quoted ${notes.length === 1 ? 'it' : 'them'}` : ''}</span><button type="button" data-notes-open aria-expanded="false">⌃ Review</button><span class="grow"></span><button type="button" data-notes-send>${to.length ? `Send ${notes.length}` : 'Keep'}</button></div>`
+        to.length ? `to ${esc(to.slice(0, SHOWN_TO).map(nameOfTo).join(', '))}${to.length > SHOWN_TO ? ` +${to.length - SHOWN_TO}` : ''}` : 'for its discussion'
+      }${value().gone ? ` · its file is gone: ${notes.length === 1 ? 'it can' : 'they can'} still be sent as you quoted ${notes.length === 1 ? 'it' : 'them'}` : ''}</span><button type="button" data-notes-open aria-expanded="false">⌃ Review</button><span class="grow"></span><button type="button" data-notes-send>Send ${notes.length}</button></div>`
       return
     }
     const composer = root.querySelector<HTMLElement & { items: readonly unknown[]; box: HTMLTextAreaElement }>('tower-composer')
@@ -303,10 +311,11 @@ export const mount: Mount = (host, { tower, board: first, subject, kit }) => {
     }
     const focusedList = root.querySelector('ol.notes') === document.activeElement || root.querySelector('ol.notes')?.contains(document.activeElement)
     root.innerHTML = `<tower-composer data-owned="children" chars="@ #" label="${esc(sendLabel())}" placeholder="Add a message (optional)" aria-label="Notes on this document">${toHtml()}<ol class="notes" slot="items" role="listbox" tabindex="0" aria-label="Notes" aria-activedescendant="note-${esc(notes[active]?.id ?? '')}">${notes.map(noteHtml).join('')}</ol><div class="reach" slot="hint">${reachHtml()}</div></tower-composer>`
-    const next = root.querySelector<HTMLElement & { items: readonly unknown[]; box: HTMLTextAreaElement }>('tower-composer')!
+    const next = root.querySelector('tower-composer')!
     next.items = notes
     next.box.value = message
     next.box.addEventListener('input', () => ((message = next.box.value), void reachNow()))
+    tools = composerTools(next, kit, { t: 'open', key: `quote:${source}` }, of.key)
     offerMentions(next.querySelector('tower-trigger-menu')!, {
       tower,
       board: () => board,
@@ -393,7 +402,7 @@ export const mount: Mount = (host, { tower, board: first, subject, kit }) => {
           hint: p.reasons.map((r) => REASONS[r]).filter(Boolean).join(', '),
           state: p.onDuty ? { lamp: 'quiet', word: 'on duty' } : { lamp: 'quiet', word: 'gone home' },
         })),
-        hint: participants.length ? undefined : 'No worker has shown this file. Notes kept in its discussion wait there for whoever you mention.',
+        hint: participants.length ? undefined : 'No worker has shown this file. Notes sent go to its discussion and wait there for whoever you mention.',
       }
       return places(query, ['worker', 'channel', 'thread'], context)
     }
@@ -577,6 +586,7 @@ export const mount: Mount = (host, { tower, board: first, subject, kit }) => {
     },
     close() {
       closed = true
+      tools?.close()
       held.set(source, { open, to, toTouched, message })
       unstored()
       for (const key of published.values()) (kit.bus.mark(key, 'quote', undefined), kit.bus.clear(key))

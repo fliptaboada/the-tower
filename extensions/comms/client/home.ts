@@ -1,5 +1,6 @@
 import { attachedHtml, attachmentCss, sizeImagePairs, sizeLoadedPair } from './posted.ts'
-import { watchNotes } from './notes.ts'
+import { QUOTE, notesWords, watchNotes } from './notes.ts'
+import { SUBJECT_CSS, subjectBlock } from './subject-block.ts'
 import { retryReads } from './retry.ts'
 import '/lib-ui/dialog.js'
 import { zoomImage } from '/lib-ui/zoom.js'
@@ -7,23 +8,23 @@ import '/lib-ui/popover.js'
 import '/lib-ui/menu.js'
 import '/lib-ui/toolbar.js'
 import '/lib-ui/split.js'
-import { type Board, type Card, type Subject, cardSubject, directSubject, isBadKey, linesSubject, messageSubject, subjectKey, threadSubject, subjectAt, workerCardOf, workerKeyOf } from '/lib/board.js'
+import { type Board, type Card, type Subject, cardSubject, directSubject, isBadKey, isSharedHome, linesSubject, messageSubject, subjectKey, threadSubject, threadKinds, subjectAt, workerCardOf, workerKeyOf } from '/lib/board.js'
 import { actionId, actionWords, addedActions, glyphHtml, glyphOf } from '/lib/layout.js'
-import { type MenuLine, subjectMenu } from '/lib/palette.js'
-import { badgeHtml, rankedBadges } from '/lib/layout.js'
+import { type MenuLine, type MenuPick, menuItemOf, subjectMenu } from '/lib/palette.js'
+import { badgeHtml, optedBadges } from '/lib/layout.js'
 import { archivedWorker, lampOf, pastReadsOf, statusWord } from '/lib/cards.js'
 import { failureOf } from '/lib/machine.js'
 import { clientOf } from '/lib/client.js'
 import { reducedMotion } from '/lib/viewer.js'
 import { popoverButtonHtml, popoverHtml } from '/lib/elements.js'
-import { copyLabel, type DocumentLink, linkReferences, linkSubjects, messageReferences, referenceCss, type RefLinks, sourcesHtml, threadHome } from '/lib/view.js'
+import { copyLabel, type DocumentLink, labelledSubjects, linkReferences, linkSubjects, linksIn, referenceCss, referencedIn, type RefLinks, sourcesHtml, subjectLabelHtml, threadHome } from '/lib/view.js'
 import { markdownCss, markdownLined, markdownMentionsLined } from '/lib/markdown.js'
-import '/lib-ui/composer.js'
+import { composerTools } from '/lib-ui/composer.js'
 import type { ComposerSend } from '/lib-ui/composer.js'
 import { offerMentions } from '/lib/mentions.js'
 import '/lib-ui/worker-card.js'
 import { morph } from '/lib/morph.js'
-import { type Mount, type Picked, type ViewCtx, ICON, badgeCss, componentsLayer, copyWithStatus, pageSource, pickPassages, runtimeIcon, sourceLinesIn, viewLayer } from '/lib/view.js'
+import { type Mount, type Picked, type RegionHandle, type ViewCtx, ICON, badgeCss, componentsLayer, copyWithStatus, pageSource, pickPassages, runtimeIcon, sourceLinesIn, viewLayer } from '/lib/view.js'
 import type { WorkerActDetail } from '/lib-ui/worker-card.js'
 import { dayHeading, dayKey, esc } from '/lib/words.js'
 import {
@@ -38,7 +39,6 @@ import {
   argsOf,
   atOf,
   clockOf,
-  followable,
   mentionedIn,
   type MentionHome,
   homeOf,
@@ -57,6 +57,8 @@ import {
   documentWords,
   type Seen,
   withAttachments,
+  type Drawn,
+  changesDrawn,
 } from './model.ts'
 import { attachRefusal, DRAWN, heldInPage, keepAttachment } from './attachments.ts'
 import { RECENT, recentOf } from './emoji.ts'
@@ -87,7 +89,6 @@ const ID = 'comms/home'
 /** How many messages a home reads: its latest. */
 const PAGE = 500
 
-const QUOTE = '<svg aria-hidden="true" width="1em" height="1em" viewBox="0 0 16 16" fill="currentColor"><path d="M2.5 8.2C2.5 5.6 3.9 3.8 6.3 3.3l.4 1.1C5.4 4.9 4.8 5.8 4.7 7H7v5.5H2.5zM9 8.2c0-2.6 1.4-4.4 3.8-4.9l.4 1.1c-1.3.5-1.9 1.4-2 2.6h2.3v5.5H9z"/></svg>'
 const PERSON = '<svg class="icon" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="5.5" r="2.8"/><path d="M2.5 14c.6-2.9 2.8-4.3 5.5-4.3s4.9 1.4 5.5 4.3"/></svg>'
 
 /** A thread's head where the thread takes the whole width: its Back to the place leads, in place of its ✕ and its home link there. */
@@ -140,6 +141,7 @@ tower-dialog.image-preview {
 :where([data-view="${ID}"]) {
   display: flex; min-height: 0; font: var(--fs-l)/1.5 var(--ui); color: var(--ink);
   ${referenceCss}
+  ${SUBJECT_CSS}
   & .comms { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); background: var(--panel);
     border: var(--fit-hair) solid var(--line); border-radius: var(--fit-outer); overflow: hidden; container: comms / inline-size; }
   & .comms > :not(.head) { grid-row: 2; }
@@ -177,6 +179,7 @@ tower-dialog.image-preview {
   & .channel-editor [role="alert"]:empty { display: none; }
   & .head .about button { color: inherit; }
   & .head .about [data-discussion-home] { max-width: 100%; color: var(--accent); }
+  & .detail .head .about.here:has([data-discussion-home]) { display: none; }
   & .head .about [data-discussion-home] span { overflow: hidden; text-overflow: ellipsis; }
   & .head .about [data-discussion-home] .icon { flex: none; }
   & .act { display: inline-flex; align-items: center; gap: var(--sp-xs); min-height: 28px; padding: 0 var(--sp-m); border: 0; border-radius: var(--radius-control);
@@ -226,8 +229,10 @@ tower-dialog.image-preview {
   & .meta .badge { align-self: center; }
   & .labels { display: inline-flex; flex-wrap: wrap; gap: var(--sp-2xs) var(--sp-xs); align-self: center; min-width: 0; }
   & .labels .word { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  & .labels .badge { max-width: 100%; }
   & .msg:has(.msg-acts) .meta:has(.labels) { padding-right: calc(var(--sp-xl) + 7em); }
   & .detail .msg:has(.msg-acts) .meta:has(.labels) { padding-right: calc(var(--sp-xl) + 3.5em); }
+  @media (hover: none) { & :is(.comms, .detail) .msg:has(.msg-acts) .meta:has(.labels) { padding-right: 0; } }
   & button.badge { background: none; font-family: inherit; cursor: pointer; }
   & button.badge:hover { background: color-mix(in oklab, var(--c) 12%, transparent); }
   & .badge:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
@@ -289,6 +294,8 @@ tower-dialog.image-preview {
 
 /** What a read of the place gives, drawn as it is. */
 type Read = {
+  /** The home its list reads, as messaging's read answered it, by its key: the user's inbox for their own direct messages. */
+  home?: string
   title: string
   about?: string
   channel?: number
@@ -306,10 +313,32 @@ type Read = {
   open?: Thread & { where: string }
   mentions?: MentionHome
   threadMentions?: MentionHome
+  /** The key of the document a discussion is about, as its menu is drawn by, while one of its copies is on disk. */
+  document?: string
 }
 
 /** Every message a read shows, in its list, its open thread and what waits on the user. */
 const shownMessages = (read: Read): MessageView[] => [...read.rows.flatMap((r) => [r.root, ...r.replies]), ...(read.open ? [read.open.root, ...read.open.replies] : []), ...read.waiting.map((w) => w.m)]
+
+/**
+ * The homes a read's new messages arrive at: a direct conversation's at the user's inbox, since one at the other
+ * worker's is the user's own or a reply in a thread the read shows.
+ */
+const homesOf = (read: Read) => (read.with ? [`inbox:${USER}`] : read.home ? [read.home] : [])
+
+/**
+ * What a read draws from the log: its home, its open thread's, and those of the documents its messages name, whose
+ * counts it shows; every thread and message it shows; and, for what waits on the user, every message that reaches them.
+ */
+const drawnOf = (read: Read, feed: boolean): Drawn => {
+  const shown = shownMessages(read)
+  return {
+    homes: new Set([...homesOf(read), ...(read.open ? [read.open.root.home] : []), ...shown.flatMap((m) => m.documents?.map((d) => d.home) ?? [])]),
+    roots: new Set([...read.rows.map((r) => r.root.n), ...(read.open ? [read.open.root.n] : [])]),
+    messages: new Set(shown.map((m) => m.n)),
+    reached: feed,
+  }
+}
 
 /** The workers a read shows, by key: whose lamps and names the board can change. */
 const shownWorkers = (read: Read): string[] => [...new Set([...shownMessages(read).map((m) => m.author.w), ...(read.with ? [read.with.w] : [])])]
@@ -387,12 +416,13 @@ const avatarHtml = (board: Board, who: string, p: Party, small = false) => {
 }
 
 /**
- * The badges extensions give the worker `w` that set it apart (a role other than the default, whose work it reviews),
- * drawn beside its name; none for the user or an extension, nor a badge marked `usual`.
+ * The badges drawn beside the worker `w`'s name where it wrote, the region `card.author`: those of the folds that ask
+ * for it (a role other than the default, whose work it reviews), which say who it is, never what it is busy with;
+ * none for the user or an extension, nor a badge marked `usual`.
  */
 const badgesBesideHtml = (board: Board, w: string) => {
   const card = w !== USER && !w.startsWith('x:') && workerCardOf(board, w)
-  return card ? rankedBadges(board, cardSubject(card)).filter((b) => !b.usual).map(badgeHtml).join('') : ''
+  return card ? optedBadges(board, cardSubject(card), 'card.author').filter((b) => !b.usual).map(badgeHtml).join('') : ''
 }
 
 /** A subject as the user knows it: a worker by its callsign, a kept item by its tag, anything else by its key. */
@@ -407,12 +437,16 @@ const subjectName = (board: Board, key: string): string => {
 const labelLeads = (board: Board, ref: NonNullable<Label['ref']>) => (ref.t === 'link' ? ref.href : ref.t === 'message' ? `m${ref.m}` : subjectName(board, ref.id))
 
 /**
- * A message's labels, drawn as the badges beside its author are: one that points somewhere opens it, a link in a new
- * tab, a message in its thread, a subject where the page opens it; its tip says who set it.
+ * A message's labels, drawn as the badges beside its author are: first one for each link of its words an extension
+ * claimed and says something of, derived as it is drawn (`subjectLabelHtml`); then those set on it, one that points
+ * somewhere opening it, a link in a new tab, a message in its thread, a subject where the page opens it, its tip saying
+ * who set it. A label set on a claimed subject, by its key or its link, is drawn once, as the derived one.
  */
-const labelsHtml = (board: Board, m: MessageView) =>
-  m.labels?.length
-    ? `<span class="labels">${m.labels
+const labelsHtml = (board: Board, m: MessageView) => {
+  const derived = labelledSubjects(m.subjects)
+  const set = (m.labels ?? []).filter((l) => !derived.some((s) => (l.ref?.t === 'link' && l.ref.href === s.link) || (l.ref?.t === 'subject' && l.ref.id === s.key)))
+  return derived.length || set.length
+    ? `<span class="labels">${derived.map(subjectLabelHtml).join('')}${set
         .map((l) => {
           const tip = `data-tip="${esc(`${l.word}, set by ${l.by.w === USER ? 'you' : l.by.name}${l.ref ? `: opens ${labelLeads(board, l.ref)}` : ''}`)}"`
           const face = `<span class="word">${esc(l.word)}</span>`
@@ -423,6 +457,7 @@ const labelsHtml = (board: Board, m: MessageView) =>
         })
         .join('')}</span>`
     : ''
+}
 
 const authorHtml = (who: string, p: Party) => namedHtml(who, p, `class="who" data-worker="${esc(p.w)}"`, esc(p.w === USER ? 'You' : p.name))
 
@@ -477,8 +512,8 @@ const passagesHtml = (html: string) => {
 
 /** A message's words as drawn, with attachments, and links to the channels and messages they name. */
 const textHtml = (board: Board, who: string, m: MessageView, links: RefLinks) => {
-  const html = linkSubjects(passagesHtml(attachedHtml(wordsHtml(who, m), board)), m.subjects, links)
-  return m.documents || /#|m[1-9]/.test(m.text) ? linkReferences(html, links, m.documents) : html
+  const html = linkSubjects(passagesHtml(attachedHtml(wordsHtml(who, m), board, m.images ?? [])), m.subjects, links)
+  return m.documents || /#|m[1-9]/.test(m.text) ? linkReferences(html, linksIn(m.text, links), m.documents) : html
 }
 
 const CHECK = ICON.check
@@ -496,6 +531,8 @@ const mineOf = (m: MessageView, emoji: string) => !!m.reactions?.some((r) => r.e
 
 /** The `<tower-menu>` holding a message's actions on touch, one per mount, named after the mount's picker. */
 const touchMenuId = (picker: string) => `${picker}-acts`
+/** The menu of the document a discussion is about, run by Messages where the renderer lends no subject menu. */
+const documentMenuId = (picker: string) => `${picker}-doc`
 
 /** Where a message's actions are drawn: a thread's root is drawn in its home's list and atop the open thread. */
 type ActsPane = 'list' | 'thread'
@@ -515,7 +552,7 @@ const messageHtml = (board: Board, picker: string, who: string, m: MessageView, 
   return `<div class="msg${top ? '' : ' cont'}${cls}" data-row="${m.n}" tabindex="-1">
   ${lead}
   <div>
-    ${top ? `<div class="meta">${authorHtml(who, m.author)}<span class="when">${esc(clockOf(m))}</span>${mark}${badgesBesideHtml(board, m.author.w)}${labelsHtml(board, m)}</div>` : m.labels?.length ? `<div class="meta">${labelsHtml(board, m)}</div>` : ''}
+    ${top ? `<div class="meta">${authorHtml(who, m.author)}<span class="when">${esc(clockOf(m))}</span>${mark}${badgesBesideHtml(board, m.author.w)}${labelsHtml(board, m)}</div>` : labelsHtml(board, m) ? `<div class="meta">${labelsHtml(board, m)}</div>` : ''}
     <div class="text md">${textHtml(board, who, m, refLinks)}</div>
     ${sourcesHtml(m.refs, m.subjects, refLinks)}${reactsHtml(picker, m)}${under}
   </div>${acts}</div>`
@@ -589,14 +626,15 @@ const commandsHtml = (board: Board, subject: Subject) =>
     return `<button type="button" class="icon-btn" data-message-command="${esc(actionId(action))}" data-on="${esc(subject.key)}" aria-label="${label}" data-tip="${label}">${glyph ? glyphHtml(glyph) : ICON.extensions}</button>`
   }).join('')
 
-const homeHeadHtml = (board: Board, place: Place, read: Read) => {
+/** `menu`: the ⋯ of the document a discussion is about, opening its subject menu, given its key. */
+const homeHeadHtml = (board: Board, place: Place, read: Read, menu: (key: string) => string) => {
   const card = read.with && workerCardOf(board, read.with.w)
   const lamp = card ? `<span class="lamp ${lampOf(card)}"></span>` : ''
   const about = card ? `${esc(statusWord(card))} · <button class="act" data-worker="${esc(card ? workerKeyOf(card) : '')}">Open worker</button>` : esc(read.about ?? '')
   const edit = read.channel === undefined ? '' : `<button type="button" class="icon-btn" data-edit-channel aria-label="Edit channel" data-tip="Edit channel" aria-haspopup="dialog">${ICON.draft}</button>`
   const doc = documentWords(place.home)
   const face = doc ? ICON.doc : lamp
-  return `<h2${doc ? ` title="${esc(doc.where)}"` : ''}>${face}${esc(read.title)}</h2><span class="about">${about}</span>${edit}${directCommands(board, read)}${clearHtml(read.here, 'here')}${muteHtml(board, place.home)}${followable(place.home) ? followHtml(board, place.home, read.follows.has(place.home)) : ''}`
+  return `<h2${doc ? ` title="${esc(doc.where)}"` : ''}>${face}${esc(read.title)}</h2><span class="about">${about}</span>${edit}${directCommands(board, read)}${clearHtml(read.here, 'here')}${muteHtml(board, place.home)}${isSharedHome(place.home, threadKinds(board)) ? followHtml(board, place.home, read.follows.has(place.home)) : ''}${read.document ? menu(read.document) : ''}`
 }
 
 /** Keeps each separator inside the messages it labels, so the next group scrolls it away. */
@@ -646,15 +684,19 @@ const waitingHtml = (board: Board, who: string, read: Read, link: Link, refLinks
         .join('')
     : '<p class="empty">No messages for you.</p>'
 
-/** The open thread's head; `back` names the place its Back returns to, drawn where the thread takes the whole width. */
-const threadHeadHtml = (board: Board, read: Read, place: Place, to: To, back: string) => {
+/**
+ * The open thread's head; `back` names the place its Back returns to, drawn where the thread takes the whole width.
+ * `atTop`: the place shows its document at its top, so a thread of that document's own discussion leaves out its way
+ * there, as a thread of the channel on screen does.
+ */
+const threadHeadHtml = (board: Board, read: Read, place: Place, to: To, back: string, atTop: boolean) => {
   const open = read.open!
   const on = `thread:${open.root.n}`
   const home = homeOf(open.root)
   const target = home.startsWith('doc:')
     ? `<button class="act" data-discussion-home="${esc(home)}" title="Open document and discussion" aria-label="Open document and discussion: ${esc(open.where)}">${ICON.doc}<span>${esc(open.where)}</span></button>`
     : `<a class="act" ${to({ home, open: open.root.n })}>${esc(open.where)}</a>`
-  return `<a class="act back" ${to({ home: place.home })} aria-label="Back to ${esc(back)}">${ICON.back}<span>${esc(back)}</span></a><h2>Thread</h2><span class="about${home === place.home && !home.startsWith('doc:') ? ' here' : ''}">${target}</span>${commandsHtml(board, threadSubject(open.root.n))}${clearHtml(replyOf(open, new Set(read.pending.keys())).ack, 'in this thread')}${followable(open.root.home) ? followHtml(board, on, read.follows.has(on)) : ''}<a class="act close" ${to({ home: place.home })} aria-label="Close the thread" title="Close the thread">${CLOSE}</a>`
+  return `<a class="act back" ${to({ home: place.home })} aria-label="Back to ${esc(back)}">${ICON.back}<span>${esc(back)}</span></a><h2>Thread</h2><span class="about${home === place.home && (atTop || !home.startsWith('doc:')) ? ' here' : ''}">${target}</span>${commandsHtml(board, threadSubject(open.root.n))}${clearHtml(replyOf(open, new Set(read.pending.keys())).ack, 'in this thread')}${isSharedHome(open.root.home, threadKinds(board)) ? followHtml(board, on, read.follows.has(on)) : ''}<a class="act close" ${to({ home: place.home })} aria-label="Close the thread" title="Close the thread">${CLOSE}</a>`
 }
 
 /** The open thread, then the replies the user sent in it that the read doesn't hold yet (`sent`). */
@@ -797,13 +839,14 @@ const readPlace = async (tower: Tower, place: Place, preview: Preview | undefine
   try {
     const feed = place.home === WAITING
     const image = preview?.t === 'image'
-    const [pending, follows, opened, history, followers, directory] = await Promise.all([
+    const [pending, follows, opened, history, followers, directory, documents] = await Promise.all([
       tower.get('messaging/pending?worker=@user' as 'messaging/pending'),
       tower.get('messaging/follows?worker=@user' as 'messaging/follows'),
       place.open === undefined ? undefined : tower.get(`messaging/thread/${place.open}?limit=${PAGE}` as 'messaging/thread/<m>'),
       feed || image ? undefined : historyOf(tower, place.home).catch(noChannel),
       feed ? undefined : followersOn(tower, place.home).catch(noChannel),
       tower.get('messaging/channels'),
+      place.home.startsWith('doc:') && !preview ? tower.get(`messaging/documents?names=${q(place.home)}` as 'messaging/documents') : undefined,
     ])
     const waitingOn = new Map(pending.messages.map((m) => [m.n, m.reasons]))
     const open = opened && { ...threadsOf(opened.messages)[0], where: named(opened.names, opened.home) }
@@ -827,11 +870,13 @@ const readPlace = async (tower: Tower, place: Place, preview: Preview | undefine
     const latest = latestOf(history.messages)
     const placed = placesOf([...history.messages, ...pending.messages])
     const here = pending.messages.filter((m) => placed(m) === place.home).map((m) => m.n)
-    if (isDirect(place.home)) return { t: 'read', read: { ...base, mentions, title: history.with?.name ?? place.home.slice(1), with: history.with, rows, latest, waiting: [], here } }
+    if (isDirect(place.home)) return { t: 'read', read: { ...base, home: history.home, mentions, title: history.with?.name ?? place.home.slice(1), with: history.with, rows, latest, waiting: [], here } }
     const channel = isChannel(place.home) ? directory.channels.find((c) => c.home === place.home) : undefined
     const doc = documentWords(place.home)
     const title = channel ? `#${channel.name}` : doc ? doc.name : named(history.names, place.home)
-    return { t: 'read', read: { ...base, mentions, title, channel: channel && Number(channel.home.slice('channel:'.length)), about: channel?.about ?? (doc ? `${doc.where} · discussion` : ''), rows, latest, waiting: [], here } }
+    const about = documents?.documents[place.home]
+    const document = about && about.location.t !== 'gone' ? documentKey({ ...about, word: place.home }) : undefined
+    return { t: 'read', read: { ...base, home: history.home, mentions, title, ...(document && { document }), channel: channel && Number(channel.home.slice('channel:'.length)), about: channel?.about ?? (doc ? `${doc.where} · discussion` : ''), rows, latest, waiting: [], here } }
   } catch (err) {
     return { t: 'failed', message: `Messages couldn't be read: ${(err as Error).message}`, again: true }
   }
@@ -938,13 +983,13 @@ const watchMessageCount = (tower: ViewCtx['tower'], at: { home: string } | { roo
   return { stop: () => ((closed = true), unwatch?.()), counted }
 }
 
-/** A document's unsent notes, shown beside its discussion's count: a quote mark and `2 unsent`. */
+/** A document's unsent notes, shown beside its discussion's count: a quote mark and `2 notes`. */
 const UNSENT_HTML = `<span class="unsent" hidden>${QUOTE}<span></span></span>`
 
 const drawUnsent = (button: HTMLElement, unsent: number) => {
   const notes = button.querySelector<HTMLElement>('.unsent')!
   notes.hidden = !unsent
-  notes.querySelector('span')!.textContent = unsent ? `${unsent} unsent` : ''
+  notes.querySelector('span')!.textContent = unsent ? notesWords(unsent) : ''
 }
 
 /**
@@ -1162,15 +1207,26 @@ const messages = async (host: HTMLElement, ctx: ViewCtx, inside: Inside | undefi
   const splitKey = 'comms.split'
   const homeDraftKey = `draft:home:${place.home}`
   const threadDraftKey = `draft:thread:${argsOf({ home: place.home, open: place.open }).join('/')}`
+  /** Where `ctx.state` keeps a draft in `tower.store`: under this view's own id, Messages' or a document's Discussion's. */
+  const keptDraft = (key: string) => ({ t: 'kept' as const, key: `view.comms/${inside ? 'discussion' : 'home'}.${key}` })
+  /** What each composer writes to: the thread open, or the place, a direct conversation or a document by its key. */
+  const homeTo = isDirect(place.home) ? directSubject(place.home.slice(1)).key : place.home.startsWith('doc:') ? place.home : 'board'
+  /** What extensions put beside each composer's Attach (`composer.tools`), each mounted once its draft is restored. */
+  const tools: RegionHandle[] = []
   const split = place.open !== undefined
   const saved = split && !inside ? await tower.store.get(splitKey) : undefined
   const owner = inside ? undefined : discussion(ctx)
   const show = inside?.show ?? owner!.show
   const size = typeof saved === 'number' ? ` size="${saved}px"` : ''
-  const listPane = `<section class="pane"><div class="msgs" data-list></div>${feed || inside?.preview.t === 'image' ? '' : composerHtml('home', 'Message')}</section>`
+  /**
+   * A document's discussion in the main pane shows the document at its top (`subjectBlock`): inside the document's
+   * dialog, the document is beside it.
+   */
+  const subjectHome = !inside && place.home.startsWith('doc:') ? place.home : undefined
+  const listPane = `<section class="pane">${subjectHome ? '<div class="subject-slot"></div>' : ''}<div class="msgs" data-list></div>${feed || inside?.preview.t === 'image' ? '' : composerHtml('home', 'Message')}</section>`
   const detailPane = `<section class="pane detail"><header class="head" data-thead></header><div class="msgs" data-tlist></div>${composerHtml('thread', 'Reply in the thread')}</section>`
   host.innerHTML = `<style>${viewLayer(STYLE)}${componentsLayer(markdownCss + badgeCss)}</style>
-  <div class="comms"><header class="head" data-head></header>${inside && split ? listPane + detailPane : split ? `<tower-split step="0" label="Resize message list" default-size="${feed ? '36%' : '60%'}" min="min(280px, 45%)" max="calc(100% - min(320px, 45%))"${size} data-owned="children">${listPane}${detailPane}</tower-split>` : listPane}</div>${popoverHtml(picker, 'Add reaction', { align: 'end' }, 'picker')}<tower-menu id="${touchMenuId(picker)}" presentation="auto" data-owned="children"></tower-menu><tower-worker-card id="${who}" acts="open message" data-owned="children"></tower-worker-card>`
+  <div class="comms"><header class="head" data-head></header>${inside && split ? listPane + detailPane : split ? `<tower-split step="0" label="Resize message list" default-size="${feed ? '36%' : '60%'}" min="min(280px, 45%)" max="calc(100% - min(320px, 45%))"${size} data-owned="children">${listPane}${detailPane}</tower-split>` : listPane}</div>${popoverHtml(picker, 'Add reaction', { align: 'end' }, 'picker')}<tower-menu id="${touchMenuId(picker)}" presentation="auto" data-owned="children"></tower-menu><tower-menu id="${documentMenuId(picker)}" presentation="auto" data-owned="children"></tower-menu><tower-worker-card id="${who}" acts="open message" data-owned="children"></tower-worker-card>`
   const splitter = host.querySelector('tower-split')
   splitter?.addEventListener('sizecommit', (event) => {
     if (event.target === splitter) tower.store.set(splitKey, (event as CustomEvent<{ value: number | null }>).detail.value)
@@ -1255,9 +1311,13 @@ const messages = async (host: HTMLElement, ctx: ViewCtx, inside: Inside | undefi
   }
   /** The list the user just sent in, so the draw that shows what they sent scrolls it to the end wherever it was. */
   let toEnd: HTMLElement | null = null
+  const documentMenu = (key: string) => {
+    const label = `${documentWords(place.home)?.name ?? key}: menu`
+    return kit.menuButton?.(`${ctx.scope}/head`, key, label) ?? `<tower-menu-button for="${documentMenuId(picker)}" payload="${esc(key)}" label="${esc(label)}" data-owned="children"></tower-menu-button>`
+  }
   const head = (read: Read) => inside?.preview.t === 'document'
-    ? homeHeadHtml(board, place, { ...read, title: 'Discussion' })
-    : feed ? waitingHeadHtml(read) : homeHeadHtml(board, place, read)
+    ? homeHeadHtml(board, place, { ...read, title: 'Discussion' }, documentMenu)
+    : feed ? waitingHeadHtml(read) : homeHeadHtml(board, place, read, documentMenu)
   /** The ⋯ on a message, opening its subject menu: its markdown copied, extensions' actions on it. */
   const menu: MenuOf = (m) => kit.menuButton?.('comms/message', `message:${m.n}`, `m${m.n}: menu`) ?? ''
   /** The messages drawn, each published on the page's bus, by key, as a subject its menu and passages are on. */
@@ -1289,6 +1349,10 @@ const messages = async (host: HTMLElement, ctx: ViewCtx, inside: Inside | undefi
     return { of: messageSubject({ n: m.n, root: m.root, home: m.home, author: m.author.w, text: m.text }), picked: { quote, ...sourceLinesIn(text, range) } }
   }
   const passages = [list, tlist].flatMap((el) => (el ? [pickPassages(el, host, kit, pageSource(el, pickedIn))] : []))
+  const subjectSlot = host.querySelector<HTMLElement>('.subject-slot')
+  const subject = subjectSlot && subjectHome ? subjectBlock(subjectSlot, ctx, subjectHome, `${picker}-glance`, () => void previewDocument(subjectHome, subjectHome).catch(failed)) : undefined
+  /** The document at the top drawn as the board has it now, once the read has said which copy it is. */
+  const drawSubject = (read: Read) => subject?.show(read.document ? subjectAt(board, read.document) : undefined)
   const draw = () => {
     const now = kit.now?.() ?? Date.now()
     const stick = [list, tlist].map((el) => !!el && (el === toEnd || !placed || atBottom(el)))
@@ -1319,11 +1383,12 @@ const messages = async (host: HTMLElement, ctx: ViewCtx, inside: Inside | undefi
     const focused = host.querySelector('.reacts :focus')?.closest<HTMLElement>('.msg')
     const focusedMessage = focused && messageOf(read, Number(focused.dataset.row))
     morph($('[data-head]')!, head(read))
+    drawSubject(read)
     morph(list, feed ? waitingHtml(board, who, read, link, refLinks, menu) : listHtml(board, picker, who, read, sentOf(homeDraftKey, read, undefined), now, link, refLinks, menu))
     const composer = host.querySelector<HTMLElement>('[data-composer="home"]')
     composer?.setAttribute('placeholder', inside?.preview.t === 'document' ? `Message about ${place.home.split('/').pop()}` : `Message ${read.title}`)
     if (tlist && read.open) {
-      morph($('[data-thead]')!, threadHeadHtml(board, read, place, to, inside?.preview.t === 'document' ? 'Discussion' : read.title))
+      morph($('[data-thead]')!, threadHeadHtml(board, read, place, to, inside?.preview.t === 'document' ? 'Discussion' : read.title, !!subject))
       morph(tlist, threadHtml(board, picker, who, read, sentOf(threadDraftKey, read, read.open.root.n), now, refLinks, menu))
       if (inside?.preview.t === 'image') {
         const { message, src } = inside.preview
@@ -1408,7 +1473,7 @@ const messages = async (host: HTMLElement, ctx: ViewCtx, inside: Inside | undefi
   const placesOfMessages = new Map<number, Place | null>()
   const placeMessages = async (read: Read) => {
     const named = new Set(shownMessages(read).flatMap((m) => [
-      ...[...messageReferences(m.text)].map((r) => Number(r[1])),
+      ...referencedIn(m.text).messages,
       ...(m.subjects ?? []).filter((s) => !s.gone && (s.kind === 'message' || s.kind === 'thread')).map((s) => Number(s.key.slice(s.kind.length + 1))),
     ]))
     const unread = [...named].filter((n) => Number.isSafeInteger(n) && !placesOfMessages.has(n))
@@ -1508,9 +1573,9 @@ const messages = async (host: HTMLElement, ctx: ViewCtx, inside: Inside | undefi
       say.classList.toggle('refused', Boolean(draft.error))
     }
     let restoreWords = true
-    draft.changes.addEventListener('sent', () => {
+    draft.changes.addEventListener('sent', (event) => {
       restoreWords = false
-      box.value = ''
+      box.value = (event as CustomEvent<string>).detail
     }, { signal: composerListeners.signal })
     draft.changes.addEventListener('status', drawStatus, { signal: composerListeners.signal })
     drawStatus()
@@ -1543,7 +1608,11 @@ const messages = async (host: HTMLElement, ctx: ViewCtx, inside: Inside | undefi
       const at = (e.target as Element).closest<HTMLElement>('[data-unattach]')
       if (at) unattach(Number(at.dataset.unattach))
     })
-    void ctx.state.get(draftKey).then((kept) => restoreWords && typeof kept === 'string' && !box.value && (box.value = kept))
+    void ctx.state.get(draftKey).then((kept) => {
+      if (closed) return
+      if (restoreWords && typeof kept === 'string' && !box.value) box.value = kept
+      tools.push(composerTools(composer, kit, keptDraft(draftKey), kind === 'thread' && place.open !== undefined ? threadSubject(place.open).key : homeTo))
+    })
     draft.changes.addEventListener('words', (event) => {
       const words = (event as CustomEvent<string>).detail
       if (box.value !== words) box.value = words
@@ -1583,8 +1652,10 @@ const messages = async (host: HTMLElement, ctx: ViewCtx, inside: Inside | undefi
       })
       await written.then(
         ({ n }) => {
-          ctx.state.set(draftKey, '')
-          draft.changes.dispatchEvent(new Event('sent'))
+          /** Words written while it was sent, typed or handed in by a tool, stay in the box. */
+          const left = box.value.startsWith(text) ? box.value.slice(text.length).trimStart() : box.value
+          ctx.state.set(draftKey, left)
+          draft.changes.dispatchEvent(new CustomEvent('sent', { detail: left }))
           for (const a of going) {
             if (a.url) URL.revokeObjectURL(a.url)
             attached.splice(attached.indexOf(a), 1)
@@ -1633,25 +1704,45 @@ const messages = async (host: HTMLElement, ctx: ViewCtx, inside: Inside | undefi
     const msg = host.querySelector<HTMLElement>(`${panes[pane]} .msg[data-row="${n}"]`)!
     const acts = msg.querySelector('.msg-acts')!
     const own = [...acts.querySelectorAll<HTMLElement>('.act:not(.num)')]
-    const shared = subjectMenu(board, `message:${n}`, { open: [], origins: {}, held: (key) => kit.bus.at(key) })
-    const groups = (shared?.groups ?? []).map((g) => ({
-      label: g.label,
-      lines: g.lines.map((l) => {
-        if ('lines' in l) throw new Error(`A message's menu has a submenu, "${l.label}", which its ⋯ on touch does not draw`)
-        return l
-      }),
-    }))
-    const lines = new Map(groups.flatMap((g) => g.lines).map((l) => [l.id, l]))
+    const groups = linesOf(`message:${n}`, "A message's menu")
+    const lines = new Map(groups.flat().map((l) => [l.id, l]))
     touched = { n, msg, own, lines }
     touchMenu.items = [
       { value: 'react', label: 'Add reaction' },
       ...own.map((b, i) => ({ value: `own:${i}`, label: b.textContent!.trim() })),
       { type: 'separator' as const },
       { value: 'copy-id', label: `Copy m${n}`, hint: 'Its id, to name it elsewhere' },
-      ...groups.flatMap((g) => [{ type: 'separator' as const }, ...g.lines.map((l) => ({ value: `line:${l.id}`, label: l.label, ...(l.hint && { hint: l.hint }) }))]),
+      ...menuItems(groups),
     ]
   })
   const copied = (text: string, words: string) => navigator.clipboard.writeText(text).then(() => kit.toast(words), failed)
+  /** Runs a line of a subject menu that Messages draws itself, for a renderer that lends no subject menu. */
+  const runLine = (does: MenuPick, where: string) => {
+    if (does.t === 'copy') return void copied(does.text, `Copied ${does.what}`)
+    if (does.t === 'added') return void kit.run(actionId(does.action), subjectAt(board, does.subject) ?? kit.bus.at(does.subject)!).catch(failed)
+    if (does.t === 'link') return void open(does.href, '_blank', 'noopener')
+    if (does.t === 'file') return void (tower.call as (v: string, b: unknown) => Promise<unknown>)(does.verb, { path: does.path }).catch(failed)
+    throw new Error(`${where} can't run a "${does.t}" line`)
+  }
+  /** Each group of a subject menu after a separator, as a `<tower-menu>`'s items: `line:<id>` each. */
+  const menuItems = (lines: readonly MenuLine[][]) =>
+    lines.flatMap((group) => [{ type: 'separator' as const }, ...group.map((l) => ({ ...menuItemOf(board, l), value: `line:${l.id}` }))])
+  /** The lines of a subject's menu, by group; a submenu is not drawn by Messages' own menus. */
+  const linesOf = (key: string, where: string): MenuLine[][] =>
+    (subjectMenu(board, key, { open: [], origins: {}, held: (k) => kit.bus.at(k) })?.groups ?? []).map((g) =>
+      g.lines.map((l) => {
+        if ('lines' in l) throw new Error(`${where} has a submenu, "${l.label}", which Messages' own menu does not draw`)
+        return l
+      }),
+    )
+  const docMenu = host.querySelector<HTMLElementTagNameMap['tower-menu']>(`#${documentMenuId(picker)}`)!
+  let docLines = new Map<string, MenuLine>()
+  docMenu.addEventListener('payloadchange', (e) => {
+    const groups = linesOf((e as CustomEvent<{ value: string }>).detail.value, "A document's menu")
+    docLines = new Map(groups.flat().map((l) => [l.id, l]))
+    docMenu.items = menuItems(groups).slice(1)
+  })
+  docMenu.addEventListener('action', (e) => runLine(docLines.get((e as CustomEvent<{ value: string }>).detail.value.slice(5))!.does, "A document's menu"))
   touchMenu.addEventListener('action', (e) => {
     const value = (e as CustomEvent<{ value: string }>).detail.value
     const { n, msg, own, lines } = touched
@@ -1666,10 +1757,7 @@ const messages = async (host: HTMLElement, ctx: ViewCtx, inside: Inside | undefi
     // The menu gives the focus back to its ⋯ as it closes: a button that moves the focus (Reply) is pressed after that.
     if (value.startsWith('own:')) return void requestAnimationFrame(() => own[Number(value.slice(4))].click())
     if (value === 'copy-id') return void copied(`m${n}`, `Copied m${n}`)
-    const does = lines.get(value.slice(5))!.does
-    if (does.t === 'copy') return void copied(does.text, 'Copied')
-    if (does.t === 'added') return void kit.run(actionId(does.action), subjectAt(board, does.subject) ?? kit.bus.at(does.subject)!).catch(failed)
-    throw new Error(`A message's ⋯ on touch can't run a "${does.t}" line`)
+    runLine(lines.get(value.slice(5))!.does, "A message's ⋯ on touch")
   })
 
   host.addEventListener('click', (e) => {
@@ -1818,7 +1906,7 @@ const messages = async (host: HTMLElement, ctx: ViewCtx, inside: Inside | undefi
           if (fact.t === 'react' && fact.w === USER) page.recent = recentOf([...page.recent.toReversed(), fact.emoji], FIXED)
         }
         if (fact.n <= last) return
-        soon()
+        if (shown.t !== 'read' || changesDrawn(fact, drawnOf(shown.read, feed))) soon()
       } else {
         shown = { t: 'failed', message: `Messages stopped following the log: ${msg.message}` }
         draw()
@@ -1836,6 +1924,7 @@ const messages = async (host: HTMLElement, ctx: ViewCtx, inside: Inside | undefi
       const before = read && { commands: headCommands(board, read), lamps: lampsOf(board, read), authors: authorsKeyOf(board, read), muted: inbox.isMuted(board, place.home), marks: !!inbox.homesSeenOn(board) }
       board = next
       for (const offer of offers) offer.refresh()
+      if (read) drawSubject(read)
       if (read && before) {
         if (headCommands(board, read) !== before.commands || authorsKeyOf(board, read) !== before.authors || !!inbox.homesSeenOn(board) !== before.marks) draw()
         else if (lampsOf(board, read) !== before.lamps || inbox.isMuted(board, place.home) !== before.muted) relamp(read)
@@ -1849,9 +1938,11 @@ const messages = async (host: HTMLElement, ctx: ViewCtx, inside: Inside | undefi
     },
     close() {
       closed = true
+      subject?.close()
       for (const p of passages) p.close()
       publish([])
       owner?.close()
+      for (const t of tools) t.close()
       composerListeners.abort()
       document.removeEventListener('visibilitychange', markSeen)
       clearTimeout(settle)

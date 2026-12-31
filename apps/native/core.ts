@@ -24,9 +24,9 @@ import type { Pin, ShownPin } from '../../extensions/pins/pins.ts'
 import type { Replies, Verbs } from '/lib/extension.js'
 
 // The terminal machine ships in the bundle. The server only needs the existing board and routes: `marks/dismiss`,
-// `marks/seen` and the board's `dismissed`, `mail` and `finished` came in 2.194, and its `snoozed`, which
-// `waitsOnYouOf` reads, in 2.195.
-const REQUIRED_API = '2.195'
+// `marks/seen` and the board's `dismissed`, `mail` and `finished` came in 2.194, its `snoozed`, which `waitsOnYouOf`
+// reads, in 2.195, and `hints` of `tower.prefs`, which `ViewerPrefs` decodes, in 2.204.
+const REQUIRED_API = '2.204'
 
 type CrewRow = {
   kind: 'worker' | 'away' | 'fold'

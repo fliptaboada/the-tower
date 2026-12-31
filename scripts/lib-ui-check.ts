@@ -6,9 +6,11 @@
  * (`custom`) by Enter alone; `<tower-trigger-menu>` opened by `@` at a word's start and not inside one, narrowed by
  * typing, chosen by Enter without its form hearing it, closed by Escape; `<tower-menu>` opened by a right-click on a `<tower-menu-area>` and by Enter on a
  * `<tower-menu-button>`, its submenu, its action, its focus coming back and its subject said again on an opening for
- * the same one, and one opened from a button of the page's own by ↓ and ↑, typing, a checkbox item keeping it open;
+ * the same one, and one opened from a button of the page's own by ↓ and ↑, typing, a checkbox item keeping it open, the hint of the item a key highlights in a tip beside it, as lines, or hidden;
+ * an item's pin toggled by ⌥↩ with the menu open, said in a status and in the item's description;
  * `<tower-split>` stepped by its keys, its size written back and held as it narrows and widens, its grip naming its
- * sized pane; `<tower-dialog>` holding a frame, closed by an Escape pressed inside the frame (`passEscapeOut`);
+ * sized pane; a worker's tab row in the scroll form, its edges faded as it scrolls and as its tabs come and go;
+ * `<tower-dialog>` holding a frame, closed by an Escape pressed inside the frame (`passEscapeOut`);
  * a `<tower-menu>` inside a `<tower-dialog>`, one Escape closing the menu alone though its `openchange` bubbles
  * through the dialog, a second the dialog; and `<tower-popover>` beside a button redrawn the same way, opened by Enter and by a click, closed by Escape, its button
  * again, a press into a frame with no script, of another origin or of its own, and a press outside; `<tower-worker-card>`
@@ -32,7 +34,8 @@
  * following again when it is pressed; a coordinator's brief with its messages, those it only acknowledged on a line
  * each, one opened drawn as a whole row, Messages naming four participants and "N more", a long name cut; a coordinator's brief of 300 turns following its end
  * with only the entries in view rendered, a turn arriving counting the lines of its own words alone, a turn far above found
- * by a search and copied with a selection, its first long prompt folded with its count of lines after the draws since; a page that imports `/lib/settings.js` alone drawing a working ring choice, the
+ * by a search and copied with a selection, its first long prompt folded with its count of lines after the draws since; Messages
+ * linking `m412` and `#channel` in each of a set of tricky words exactly where `referencedIn` reads them; a page that imports `/lib/settings.js` alone drawing a working ring choice, the
  * library defining it; `<tower-markdown-editor>` redrawn through the morph, giving back its text byte for byte, what
  * is typed landing at the caret and firing `input`, one undo taking it back, the markers hidden off the caret's lines,
  * `value` set replacing the text with no event, `change` as the focus leaves, `readonly` keeping keys out, N, ? (Chrome
@@ -64,12 +67,7 @@
  * without reading the page first.
  */
 import { spawn } from 'node:child_process'
-import { existsSync, readFileSync, statSync } from 'node:fs'
-import { createServer } from 'node:http'
 import path from 'node:path'
-import { fontFile } from '../src/packages.ts'
-import { designCss, fonts } from '../src/shared/design.ts'
-import { clientModule, servedModule } from '../src/tower/served.ts'
 import { rowPoint, SUBJECTS } from '../renderers/playground/scenes/menu.js'
 import { POINTS } from '../renderers/playground/scenes/popover.js'
 import { POINTS as CARD_POINTS } from '../renderers/playground/scenes/worker-card.js'
@@ -78,7 +76,8 @@ import { POINTS as CHOICE_POINTS } from '../renderers/playground/scenes/choice.j
 import { POINTS as LISTBOX_POINTS } from '../renderers/playground/scenes/listbox.js'
 import { POINTS as ZOOM_POINTS } from '../renderers/playground/scenes/zoom.js'
 import { withPage } from './drive.ts'
-import { freePort, sleep } from '../src/headless.ts'
+import { servePlayground } from './playground-serve.ts'
+import { sleep } from '../src/headless.ts'
 
 const ENGINES = ['chrome', 'webkit'] as const
 type Engine = (typeof ENGINES)[number]
@@ -107,8 +106,6 @@ const grab = (from: [number, number]): Step[] => [{ hover: from }, { wait: 200 }
 /** The mouse moved from `from` to `to` in ten steps. */
 const glide = (from: [number, number], to: [number, number]): Step[] =>
   Array.from({ length: 10 }, (_, i): Step => ({ hover: [from[0] + ((to[0] - from[0]) * (i + 1)) / 10, from[1] + ((to[1] - from[1]) * (i + 1)) / 10] }))
-
-const PLAYGROUND = path.join(import.meta.dirname, '..', 'renderers', 'playground')
 
 /** A scene drawn alone in the default look, its frame over the whole window. */
 const sceneUrl = (base: string, scene: string) => `${base}?alone&bare&scene=${scene}&scheme=light`
@@ -207,10 +204,26 @@ const MENU = (shots: (name: string) => Step[]): Step[] => {
   return [
     READY,
     m('start'),
+    m('hints', 'lines'),
     { rclick: rowPoint(1) },
     { wait: 500 },
     m('menuAt', SUBJECTS[1]!.id, rowPoint(1), 'Open'),
+    m('iconsLined', ['Open', 'Message', 'Export', 'Send home']),
+    m('hints', ''),
     { key: 'ArrowDown' },
+    { key: 'Alt+Enter' },
+    { wait: 200 },
+    m('pinned', `${SUBJECTS[1]!.id}/message`, true),
+    { key: 'ArrowDown' },
+    { key: 'Alt+Enter' },
+    { wait: 200 },
+    m('pinned', `${SUBJECTS[1]!.id}/export`, false),
+    { key: 'ArrowDown' },
+    { key: 'Alt+Enter' },
+    { wait: 300 },
+    m('altEnterOnUnpinnable', `${SUBJECTS[1]!.id}/send home`),
+    { key: 'ArrowUp' },
+    ...shots('pins'),
     { key: 'ArrowDown' },
     { key: 'ArrowDown' },
     { key: 'ArrowRight' },
@@ -225,6 +238,7 @@ const MENU = (shots: (name: string) => Step[]): Step[] => {
     { wait: 500 },
     m('menuAt', SUBJECTS[0]!.id, null, 'New worker'),
     m('anchored', 0),
+    m('iconsLined', ['New worker']),
     ...shots('button'),
     { key: 'Escape' },
     { wait: 500 },
@@ -234,7 +248,7 @@ const MENU = (shots: (name: string) => Step[]): Step[] => {
     { key: 'End' },
     { key: 'Enter' },
     { wait: 500 },
-    m('checked', `${SUBJECTS[0]!.id}/open`),
+    m('checked', `${SUBJECTS[0]!.id}/open-here`),
     { rclick: rowPoint(3) },
     { wait: 500 },
     m('menuAt', SUBJECTS[3]!.id, rowPoint(3), 'Open'),
@@ -256,7 +270,22 @@ const MENU = (shots: (name: string) => Step[]): Step[] => {
     { key: 'ArrowDown' },
     { wait: 500 },
     m('moreOpen', 'Stats'),
+    m('moreHint', false),
+    m('moreTip', '3 this week'),
     ...shots('more'),
+    { key: 'ArrowDown' },
+    { wait: 200 },
+    m('moreTip', null),
+    m('hints', 'lines'),
+    { key: 'ArrowUp' },
+    { wait: 200 },
+    m('moreHint', true),
+    m('moreTip', null),
+    ...shots('more-hint-lines'),
+    m('hints', 'hide'),
+    m('moreHint', false),
+    ...shots('more-hidden-hints'),
+    m('hints', ''),
     { key: 'l' },
     { wait: 200 },
     m('moreOpen', 'Learning center'),
@@ -1121,6 +1150,45 @@ const TRIGGER_MENU = (shots: (name: string) => Step[]): Step[] => {
   ]
 }
 
+/** The worker's panes' tabs in the scroll form: the fades at the crowded row's edges follow its scroll and its tabs. */
+const CARD_HEAD = (shots: (name: string) => Step[]): Step[] => {
+  const c = (step: string, ...args: unknown[]) => act('card-head', step, ...args)
+  return [
+    READY,
+    c('scrollForm'),
+    { wait: 300 },
+    c('edges', ['after']),
+    c('scrollTo', 'end'),
+    { wait: 300 },
+    c('edges', ['before']),
+    ...shots('card-head'),
+    c('scrollTo', 'start'),
+    { wait: 300 },
+    c('edges', ['after']),
+    c('shrink'),
+    c('shrink'),
+    { wait: 300 },
+    c('edges', []),
+    c('redraw'),
+    { wait: 300 },
+    c('edges', []),
+    c('widenFixed', 40),
+    { wait: 300 },
+    c('edges', ['after']),
+    c('scrollTo', 'end'),
+    { wait: 300 },
+    c('edges', ['before']),
+    c('widenFixed', 80),
+    { wait: 300 },
+    c('edges', ['before', 'after']),
+    c('scrollTo', 'start'),
+    c('grow'),
+    c('grow'),
+    { wait: 300 },
+    c('edges', ['after']),
+  ]
+}
+
 /**
  * `<tower-worker-card>`: keyboard focus on a mention opens HUGIN-02's card after its delay, saying its role, whose work
  * it reviews and who hired it, and on the author takes it
@@ -1230,6 +1298,8 @@ const ZOOM = (shots: (name: string) => Step[]): Step[] => {
 
 const COMPOSER = (): Step[] => [
   READY,
+  act('composer', 'checkToolRow'),
+  act('composer', 'checkSubject'),
   act('composer', 'focus'),
   { key: 'a' },
   { key: 'Enter' },
@@ -1238,6 +1308,9 @@ const COMPOSER = (): Step[] => [
   act('composer', 'focusStart'),
   { key: 'Meta+Enter' },
   act('composer', 'checkStart'),
+  act('composer', 'focusTool'),
+  { key: 'Enter' },
+  act('composer', 'checkTool'),
 ]
 
 const PICKER = (): Step[] => [
@@ -1260,34 +1333,10 @@ const VIEWPORT = (shots: (name: string) => Step[]): Step[] => {
   return [READY, v('follows'), v('fills'), ...shots('viewport'), v('stop'), v('follows'), v('fills'), v('errors')]
 }
 
-const RUNS = { viewport: VIEWPORT, picker: PICKER, composer: COMPOSER, combobox: COMBOBOX, 'trigger-menu': TRIGGER_MENU, menu: MENU, split: SPLIT, 'escape-out': ESCAPE_OUT, 'menu-in-dialog': MENU_IN_DIALOG, popover: POPOVER, 'popover-sheet': POPOVER_SHEET, 'worker-card': WORKER_CARD, toolbar: TOOLBAR, collapsible: COLLAPSIBLE, toasts: TOASTS, choice: CHOICE, listbox: LISTBOX, tabs: TABS, 'markdown-editor': MARKDOWN_EDITOR, settings: SETTINGS, document: DOCUMENT, defined: DEFINED, brief: BRIEF, 'brief-messages': BRIEF_MESSAGES, 'brief-long': BRIEF_LONG, zoom: ZOOM }
+/** Messages draws `m412` and `#channel` as links exactly where `referencedIn` reads them, the definition `messaging/refs` counts by. */
+const MENTION_LINKS = (shots: (name: string) => Step[]): Step[] => [READY, act('mention-links', 'agree'), ...shots('mention-links')]
 
-/** Serves the playground, the design and every module it reaches. */
-async function serve() {
-  const server = createServer(async (req, res) => {
-    const url = (req.url ?? '/').split('?')[0]!
-    try {
-      const own = path.join(PLAYGROUND, url === '/' ? 'index.html' : url)
-      if (own.startsWith(PLAYGROUND + path.sep) && existsSync(own) && statSync(own).isFile())
-        return res.writeHead(200, { 'content-type': own.endsWith('.html') ? 'text/html' : 'text/javascript' }).end(readFileSync(own))
-      if (url === '/design.css') return res.writeHead(200, { 'content-type': 'text/css' }).end(designCss())
-      const font = fonts.find((f) => url === `/fonts/${f.file}`)
-      if (font) return res.writeHead(200, { 'content-type': 'font/woff2' }).end(readFileSync(fontFile(font)))
-      if (url === '/x/comms/home.js' || url === '/x/inbox/inbox.js') {
-        const [, , extension, file] = url.split('/')
-        return res.writeHead(200, { 'content-type': 'text/javascript' }).end(await clientModule(path.resolve('extensions', extension!, 'client', file!.replace('.js', '.ts'))))
-      }
-      const module = servedModule(url)
-      if (!module) return res.writeHead(404).end()
-      res.writeHead(200, { 'content-type': 'text/javascript' }).end(await module)
-    } catch (err) {
-      res.writeHead(500).end(String(err))
-    }
-  })
-  const port = await freePort()
-  await new Promise<void>((r) => server.listen(port, '127.0.0.1', r))
-  return { url: `http://127.0.0.1:${port}/`, close: () => server.close() }
-}
+const RUNS = { 'mention-links': MENTION_LINKS, viewport: VIEWPORT, picker: PICKER, composer: COMPOSER, combobox: COMBOBOX, 'trigger-menu': TRIGGER_MENU, menu: MENU, split: SPLIT, 'escape-out': ESCAPE_OUT, 'menu-in-dialog': MENU_IN_DIALOG, popover: POPOVER, 'popover-sheet': POPOVER_SHEET, 'worker-card': WORKER_CARD, 'card-head': CARD_HEAD, toolbar: TOOLBAR, collapsible: COLLAPSIBLE, toasts: TOASTS, choice: CHOICE, listbox: LISTBOX, tabs: TABS, 'markdown-editor': MARKDOWN_EDITOR, settings: SETTINGS, document: DOCUMENT, defined: DEFINED, brief: BRIEF, 'brief-messages': BRIEF_MESSAGES, 'brief-long': BRIEF_LONG, zoom: ZOOM }
 
 /**
  * Runs the steps in headless Chrome, a failed check throwing. The page says it is on a Mac wherever Chrome runs, as the
@@ -1345,10 +1394,10 @@ async function inWebKit(url: string, steps: Step[]) {
 
 async function main() {
   const [engine, flag, dir] = process.argv.slice(2) as [Engine | 'serve', string | undefined, string | undefined]
-  if (engine === 'serve') return console.log(`${(await serve()).url}?alone`)
+  if (engine === 'serve') return console.log(`${(await servePlayground()).url}?alone`)
   if (!ENGINES.includes(engine) || (flag && (flag !== '--shots' || !dir))) throw new Error(`usage: tsx scripts/lib-ui-check.ts ${ENGINES.join('|')} [--shots <dir>]`)
   const shots = (name: string): Step[] => (dir ? [{ shot: path.resolve(dir, `${engine}-${name}.png`) }] : [])
-  const served = await serve()
+  const served = await servePlayground()
   try {
     for (const [scene, steps] of Object.entries(RUNS)) await (engine === 'chrome' ? inChrome : inWebKit)(sceneUrl(served.url, scene), steps(shots))
     console.log(`\n${engine}: every check passed`)

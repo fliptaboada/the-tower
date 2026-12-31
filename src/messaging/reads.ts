@@ -50,6 +50,12 @@ export type MessageView = Message & {
   /** Paths in the words, with their current discussions, on history and thread reads. @since 2.161 */
   documents?: (DocumentInfo & { word: string })[]
   /**
+   * The images its words draw from a file the tower can read, each by its path as written and its size as a browser
+   * lays it out, read from the file's head now, on history, thread and pending reads: a page lays each out before its bytes
+   * arrive. @since 2.205
+   */
+  images?: { src: string; w: number; h: number }[]
+  /**
    * The subjects its words' `tower:` links and its sources name, each once, as they are now; a kind no running part of
    * the tower knows is left out. On every read of messages. @since 2.193
    */
@@ -57,9 +63,32 @@ export type MessageView = Message & {
 }
 
 /**
+ * One way a message points at a key, as `messaging/refs` gives it, with the key it names as written there: its thread is
+ * homed on it (`home`), a source names it, with the place and the words quoted (`source`), a `tower:` link in its words
+ * names it (`inline`), one of its labels points at it, with the word and who set it (`label`), its words mention it where a
+ * reader links the mention (`mention`: `m412`, `#releases`, a document's path, as written), or a URL in it that an
+ * extension's `links` claims names it (`link`). A `#channel` mention points at the channel holding that name now.
+ * @since 2.206
+ */
+export type RefWay =
+  | { how: 'home'; key: string }
+  | { how: 'source'; key: string; place?: string; quote?: string }
+  | { how: 'inline'; key: string; place?: string }
+  | { how: 'label'; key: string; word: string; by: Party; place?: string }
+  | { how: 'mention'; key: string; word: string }
+  | { how: 'link'; key: string; link: string }
+
+/**
+ * A message that points at a key: where it is (its thread's root and home, named in the answer's `names`), who wrote it
+ * and when, every way it points there, its first line, and every key it points at, each one a key `messaging/refs` takes.
+ * @since 2.206
+ */
+export type RefRow = { m: number; root: number; home: string; author: Party; at: string; ways: RefWay[]; snippet: string; keys: string[] }
+
+/**
  * The homes and follow targets a read mentions, each by its key, as a person names them: `#releases`, `@HOLMES-42`,
- * `@user`, `./kb/x.md` (a document by its path in its repo), an absolute path, `thread m412`; a subject's key as it is.
- * @since 2.109
+ * `@user`, `./kb/x.md` (a document by its path in its repo), an absolute path, `thread m412`; a subject home by the name
+ * its `SubjectView` gives (@since 2.206), its key for a kind nothing running declares. @since 2.109
  */
 export type Names = Record<string, string>
 
@@ -97,6 +126,11 @@ export type MessagingReads = {
   'messaging/sent': { worker: Party; messages: (MessageView & { reach: Reach })[]; names: Names }
   /** Where each message lives, with the root author and the inbox owner's peers for direct navigation. @since 2.158 */
   'messaging/locations': { locations: { n: number; root: number; home: string; author: string; peers: string[] }[] }
+  /**
+   * What points at each key asked, newest first: the subject it names as it is now (none for a home or a kind nothing
+   * running knows), how many messages point there before the limit, and those messages. @since 2.206
+   */
+  'messaging/refs': { refs: { key: string; subject?: SubjectView; total: number; rows: RefRow[] }[]; names: Names }
   /** Matching threads by latest activity, with the count before the limit. @since 2.170 */
   'messaging/threads': {
     threads: { root: number; firstLine: string; home: string; participants: Party[]; size: number; lastAt: string }[]

@@ -1,12 +1,13 @@
 ---
 {
-  "reviewed": "2026-12-30",
+  "reviewed": "2026-12-31",
   "type": "container",
   "name": "Tower server",
   "summary": "The HTTP server whose routes are the renderer API, and which serves the renderers at /r/<name>/: the board from the live system, commands relayed to the daemons, streams multiplexed per client.",
   "in": "tower-core",
   "refs": [
     "hub/src/tower/perf.ts#serverTimings",
+    "hub/src/tower/perf.ts#streamOpens",
     "hub/src/tower/spine.ts#tower",
     "hub/src/tower/http-replies.ts#sandboxed",
     "hub/src/tower/http-replies.ts#byteRange",
@@ -52,7 +53,10 @@
     "hub/src/views/shelf.ts#showPage",
     "hub/src/views/html.ts#mount",
     "hub/extensions/tower3d/renderer/src/ui.ts#relayedFrameHtml",
-    "hub/src/tower/publisher.ts#send",
+    "hub/src/tower/publisher.ts#sender",
+    "hub/src/tower/publisher.ts#firstEvents",
+    "hub/src/tower/board-resume.ts#advanced",
+    "hub/src/tower/board-resume.ts#changesSince",
     "hub/src/tower/publisher.ts#take",
     "hub/src/tower/publisher.ts#openBoardStream",
     "hub/src/tower/publisher.ts#currentBoard",
@@ -83,7 +87,10 @@ derived by [`board`](ref:hub/src/bridge/board.ts#board), with the running extens
 ([`boardOf`](ref:hub/src/tower/publisher.ts#boardOf): a fold that calls `ctx.board()` throws, since it holds the board), and pushed over SSE, debounced, only when it differs from the board last sent: whole on `GET /board`; on `GET
 /board/changes` whole first, then as a change from the board before it ([`boardChange`](ref:hub/src/shared/board-patch.ts#boardChange)),
 taken once per board for every such client ([`take`](ref:hub/src/tower/publisher.ts#take)), and whole again after a
-board the tower couldn't build ([[renderer-api]]). `GET /board/summary` answers the same board once as a small JSON
+board the tower couldn't build; each such event carries the id of the board it brings, and a stream reopened with
+`?since=` that id is sent the changes since it while the publisher keeps them, else the whole board ([[renderer-api]]).
+The changes kept are the texts already sent, capped at one board's text, and lost on a restart
+([`board-resume.ts`](ref:hub/src/tower/board-resume.ts#changesSince)): a cache, keyed by the run each id names. `GET /board/summary` answers the same board once as a small JSON
 cut of how it stands, `?project=` for one floor ([[board-summary]]). It carries the present, and
 every other card is read at [`/archive/<project>`](ref:hub/src/tower/http-reads.ts#archive) ([[board-archive]]). The board's
 `jobs` holds the jobs running or over within the last day, `GET /jobs` every job the log holds, and a job's screen
@@ -153,7 +160,7 @@ any other site are refused.
 
 A viewer that stops reading (a suspended tab, a frozen web view) costs the tower a bounded amount: a board client
 still reading an earlier event is sent the newest whole board once it has, the ones between skipped
-([`send`](ref:hub/src/tower/publisher.ts#send)), which on `/board/changes` starts its chain of changes again; a screen, shell or mux connection, whose bytes can't be
+([`sender`](ref:hub/src/tower/publisher.ts#sender)), which on `/board/changes` starts its chain of changes again; a screen, shell or mux connection, whose bytes can't be
 skipped, is closed once what waits for it hasn't drained within a time or a size bound
 ([`sse`](ref:hub/src/tower/http-streams.ts#sse)), and its client reconnects and starts again from a snapshot (`tower.js` re-watches every stream on a new mux). A stream that fails to open answers its
 watch with the failure and leaves nothing behind on the mux.
@@ -267,7 +274,15 @@ as a renderer of its own; its redirect to the entry's page keeps the query (`?bo
 
 The publisher and HTTP server share `core:perf` for [server timings](ref:hub/src/tower/perf.ts#serverTimings). Reading `GET /perf` starts or extends
 one minute of observation. Only then do board builds, fold totals, HTTP handler times and event-loop delay enter
-fixed rings in memory. The bundled `perf` extension summarizes them for `tower x perf timings`.
+fixed rings in memory. The bundled `perf` extension summarizes them for `tower x perf timings`. Beside that observer,
+`core:perf` keeps one ring always, from the tower's start ([`streamOpens`](ref:hub/src/tower/perf.ts#streamOpens)): the
+last 512 board streams, each one's open (viewer and renderer as its query named them), its first event (time from the
+open and bytes before compression, and on a change stream reopened with `since` whether it resumed) and its close, by the connection's other end (the browser, or a proxy in front of the tower), the tower, or a socket error read from the socket
+at close. [`openBoardStream`](ref:hub/src/tower/publisher.ts#openBoardStream) records each, and the first board as
+the stream is sent it, directly or by the next publish. A day of a phone reconnecting can't be measured from a window
+that starts when someone reads it, so this ring is not observed on demand; it costs one entry per open, no timer and no
+scan, lives in memory only and is gone on restart. `GET /perf/streams` serves it, and `tower x perf opens` sums it by
+renderer and by viewer: a page names a new viewer on every load, so a viewer's later opens are reconnects.
 
 One integration test ([`server.test.ts`](ref:hub/test/server.test.ts)) boots this file as its own process on a throwaway
 root, with no host or terms daemon (a session is a log written into the root), and drives it over HTTP.

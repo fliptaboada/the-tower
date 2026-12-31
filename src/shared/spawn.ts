@@ -8,9 +8,11 @@ import { mountItemList } from './item-list.ts'
 import { commandOf } from './keymap.ts'
 import { tagOf } from './tags.ts'
 import { loop, type Handlers, type Loop, type StateEffect } from './loop.ts'
-import type { Subject, Text } from './subjects.ts'
+import type { Draft, Subject, Text } from './subjects.ts'
 import { titleLine } from './titles.ts'
 import { attachSaying, typeAtCaret } from './uploads.ts'
+import { composerTools } from './draft-insert.ts'
+import { busOf, type Kit, type RegionHandle } from './views.ts'
 
 /**
  * The new-worker dialog as a machine, every renderer's: `spawnHandlers` its steps, `spawnIn` the shell it runs in
@@ -165,7 +167,11 @@ export type SpawnDrafts<I, K extends KeptDraft> = {
  * `spawn/unsent`, which words the form closes on are handed to (@since 2.85), without it nothing keeps them; `shown`: the
  * dialog has just opened, before its prompt takes focus; `started`: a worker started from the form, with the open
  * event's `on` and, since 2.85, `from`, told as the spawn answers, so a board or more before the one that carries its card; `dismissed`: the dialog closed without starting one (@since 1.146); `upload`: given, a file dropped or pasted on the
- * prompt is copied where Claude can read it, its bytes base64, and its path answered (`upload`, the verb) (@since 1.169).
+ * prompt is copied where Claude can read it, its bytes base64, and its path answered (`upload`, the verb) (@since 1.169);
+ * `region`: given, the renderer's regions (its view host's), the prompt's tools mounted beside its Attach
+ * (`composer.tools`), each writing to the prompt while the form is open on it (@since 2.201); `bus`: the renderer's
+ * bus, where the prompt's composer subject stands while the form is open, so a command on `composer` runs from its text
+ * box (@since 2.202).
  *
  * Until 3.0 a renderer may still give `drafts`, the drafts client (@since 1.89), with `draftIo`, its collection calls,
  * `held`, the draft `on` is as the renderer holds it now, and `kept`, told which draft a prompt was kept in: without
@@ -191,6 +197,8 @@ export type SpawnIo<D, I, K extends KeptDraft> = {
   dismissed?(): void
   toast(text: string): void
   upload?(name: string, data: string): Promise<string>
+  region?: Kit['region']
+  bus?: Kit['bus']
 }
 
 /**
@@ -226,7 +234,17 @@ export function spawnIn<D, I, K extends KeptDraft>(shell: SpawnShell, io: SpawnI
   const field = (name: string) => root.querySelector<HTMLInputElement>(`[name=${name}]`)!
   const form = () => root.querySelector<HTMLFormElement>('form')!
   const prompt = () => root.querySelector<HTMLTextAreaElement>('[name=prompt]')!
-  const composer = () => root.querySelector<HTMLElement & { readonly box: HTMLTextAreaElement }>('tower-composer')!
+  const composer = () => root.querySelector<HTMLElement & { readonly box: HTMLTextAreaElement; readonly tools: HTMLElement; draft: Draft | undefined }>('tower-composer')!
+  /**
+   * The prompt's tools (`composer.tools`) and the draft they write: one per opening of the form and per start it stays
+   * open after, which a form drawn on another floor keeps. Nothing keeps the prompt once the form closes.
+   */
+  let drafts = 0
+  let tools: RegionHandle | undefined
+  const mountTools = (project: string | undefined) => {
+    tools?.close()
+    tools = io.region && composerTools(composer(), { region: io.region, bus: io.bus ?? busOf() }, { t: 'open', key: `spawn:${drafts}` }, project === undefined ? 'board' : `floor:${project}`)
+  }
   const topic = (id: string) => root.querySelector<Topic>(`tower-popover#${CSS.escape(chipPopover(id))}`)!
   const chip = (id: string) => root.querySelector<HTMLButtonElement>(`[data-chip="${CSS.escape(id)}"]`)!
   const shownFloor = () => {
@@ -367,6 +385,7 @@ export function spawnIn<D, I, K extends KeptDraft>(shell: SpawnShell, io: SpawnI
     const { box } = composer()
     box.name = 'prompt'
     box.value = text
+    mountTools(project)
     mountFloors(project)
     sync()
   }
@@ -375,6 +394,7 @@ export function spawnIn<D, I, K extends KeptDraft>(shell: SpawnShell, io: SpawnI
     handlers: spawnHandlers<D>(),
     execute: {
       show: ({ project, text, on }) => {
+        drafts++
         drawOn(project, text, on)
         shell.open()
         io.shown()
@@ -409,6 +429,8 @@ export function spawnIn<D, I, K extends KeptDraft>(shell: SpawnShell, io: SpawnI
         prompt().value = ''
         for (const name of ['name', 'branch']) field(name).value = ''
         if (field('callsign').value.includes('-')) field('callsign').value = ''
+        drafts++
+        mountTools(shownFloor()?.id)
         sync()
         shell.focus(prompt())
       },
@@ -426,6 +448,11 @@ export function spawnIn<D, I, K extends KeptDraft>(shell: SpawnShell, io: SpawnI
       startedBehind: ({ id, on, from }) => io.startedBehind?.(id, on, from),
       dismissed: () => io.dismissed?.(),
     },
+  })
+  machine.subscribe(() => {
+    if (machine.state().t !== 'closed' || !tools) return
+    tools.close()
+    tools = undefined
   })
   root.addEventListener('input', sync)
   /** A choice in a combobox is no `input`: its value reaches the form once its `valuechange` is through. */

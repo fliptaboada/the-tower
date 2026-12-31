@@ -16,6 +16,11 @@ extension and `messaging` is the core's.
 - **A message's menu**: the ⋯ among a message's hover actions, where the renderer draws subject menus: **Copy as
   Markdown**, the message as written, then what extensions offer on a `message` subject, which Messages publishes on
   the page's bus for each message it draws.
+- **A document's menu**: the ⋯ at the end of a document discussion's head, where the renderer draws subject menus: the
+  document's own subject menu, the same one its link opens (a browser tab, Reveal in Finder, Open in your editor, Copy
+  path, and what extensions offer), while a copy of it is on disk. A discussion of a file outside every floor (a
+  `path:` home) has no subject of its own yet, so its head has no ⋯. Where the renderer draws no subject menus (the
+  phone), Messages draws the same lines in a menu of its own and runs them.
 - **A passage of a message**: words picked inside one message are a `passage` of its `message:<n>` subject, with the
   same toolbar over them as a document's passages (Listen, Note, Quote, what extensions offer on `passage`). A pick
   across two messages opens nothing. A message is drawn with a mark naming the source lines before each block, as a
@@ -41,13 +46,14 @@ and Messages for you. The width is saved when a resize finishes.
   column goes faint, with no count, and it adds nothing to the rail's badge), through the Inbox's `mute` and
   `unmute`, kept beside the seen marks. What reaches the user there still waits, with its pill: muting hides news,
   never what asks. It is not unfollowing, which decides what reaches the user.
-- **Close**, the ✕ on a direct conversation's row in the column: the conversation leaves the list, on every device,
-  until a message is written there again, through the Inbox's `close` with the latest message the row had. Its
-  history, the documents shown in it and what waits on the user there stay.
+- **Close**, the ✕ on a direct conversation's or a document's row in the column: the place leaves the list, on every
+  device, until a message is written there again, through the Inbox's `close` with the latest message the row had. Its
+  history, the documents shown in it, a follow and what waits on the user there stay. A document with no message yet
+  has nothing to close through, so its row has no ✕.
 
 - **The column** (`comms/side`, at the rail's `side` scale): Messages for you, the channels with New channel, the workers
-  the user has direct messages with, the latest first, and the documents they follow, have mail in, have written in or have unsent notes on, each a link to
-  its place with how many of its messages wait on the user; with none waiting, a place holding messages by others past
+  the user has direct messages with, the latest first, and the documents they follow, have mail in, have written in or have unsent notes on, a document named by its file's name and, while another listed
+  has the same name, by its folder too (`distinctNames`), each a link to its place with how many of its messages wait on the user; with none waiting, a place holding messages by others past
   its mark is bold with how many (`unreadIn`, over up to 100 messages past its mark, its latest 100 while it has none). Its `tab()` is the rail's badge: what waits on the user, loud, else what is new to them across every place, quiet; never both.
 
 `client/model.ts` is the pure part (places, threads, runs and days); `client/home.ts` draws a place and

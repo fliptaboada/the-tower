@@ -122,6 +122,17 @@ waits, naming the heaviest worker or the volume that is nearly full. Dismissed, 
 room again. A busy CPU never counts: busy is not pressure. Nothing is ever ended for you
 ([extensions/machine](../extensions/machine/README.md); `extensions.machine.off` turns it off).
 
+When a page feels like it keeps reloading, the phone most of all, `tower x perf opens` says how often your pages
+opened their board streams since the tower started: per renderer and per viewer, how many opens, how many page loads
+(a page names a new viewer on every load, so a viewer's later opens are reconnects), how long each stream stayed open,
+what its first board cost and how it closed (the other end closed it, or the connection died, by its error; behind a proxy or tunnel, as a phone
+usually reaches the tower, a dead connection mostly reads as closed by the other end, after the proxy's timeout), and
+how many reconnects resumed. A page that reconnects asks for the changes since the board it holds, which cost a
+fraction of the whole board; it gets the whole board when the tower no longer keeps them (after a tower restart, or
+once more has changed than one board's worth since). The tower keeps the last 512 opens in memory, from its start, and a restart forgets them; nothing
+names your device beyond the viewer id the board already carries. `GET /perf/streams` gives them as data
+([extensions/perf](../extensions/perf/README.md)).
+
 A worker's terminal is Claude Code's own screen, so its keys are Claude's: drag to select and Ctrl+C copies (⌘C
 doesn't; Claude also copies as you select unless its `copyOnSelect` setting is off), and Ctrl+V pastes text and images.
 
@@ -205,8 +216,8 @@ time is up. The snoozed workers are listed last, folded, each with when it
 wakes; Wake brings one back early.
 
 A worker that asks you something (a permission, a question, a plan, or Claude's trust screen on a new folder) is
-answered in its **Brief**, beside what led to it, or in its terminal, where the same answer card lies over the top of
-the screen; its × leaves that ask to the terminal. On its other tabs a red bar says what it asks and opens either one.
+answered in its **Brief**, beside what led to it, or by keys in its terminal, where Claude draws its own dialog. On its
+other tabs a red bar says what it asks and opens either one.
 
 A worker left waiting a long time can have its conversation compacted while it waits: Claude Code's idle compaction
 (2.1.299) summarizes a conversation of 200K tokens or more after about 54 minutes idle. The worker keeps its place and

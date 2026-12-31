@@ -1,6 +1,6 @@
 ---
 {
-  "reviewed": "2026-12-30",
+  "reviewed": "2026-12-31",
   "type": "decision",
   "name": "The tower as a Mac app",
   "summary": "tower app builds apps/macos (Swift, a WKWebView) from the checkout it runs in and opens it: a window of its own over the address of a tower started apart from it (`tower up` in a terminal), and who waits on you as a Dock badge, notifications and a menu bar list, read and worded by the shared modules. Opt-in: the browser stays the default, and the app holds no capability or process of its own.",
@@ -120,7 +120,9 @@ the browser. Keys a browser keeps for itself (⌘W, ⌘T) are one slip from clos
   `outside`); pointer lock for Tower 3D's mouse-look
   ([`webViewDidRequestPointerLock`](ref:hub/apps/macos/Sources/App.swift#webViewDidRequestPointerLock)), granted
   through a private delegate method, the one way an embedder can, with the window accepting mouse-moved events, without
-  which the locked page hears the mouse only while a button is held; and find in the page
+  which the locked page hears the mouse only while a button is held; the microphone for the tower's own pages
+  (dictation), granted to a frame at the tower's origin in the window and to no other page, the camera never, with
+  the `NSMicrophoneUsageDescription` macOS asks in the app's name with on first use; and find in the page
   ([`FindBar`](ref:hub/apps/macos/Sources/Find.swift#FindBar)). The bar runs over WebKit's own find, which searches the page and the frames inside it (shelf pages included). While
   its field has focus, the page's scripts and WebKit can't take it from the user typing
   ([`TowerWindow`](ref:hub/apps/macos/Sources/App.swift#TowerWindow)); a click into the page hands the page focus at
@@ -180,7 +182,8 @@ the browser. Keys a browser keeps for itself (⌘W, ⌘T) are one slip from clos
 **Impact.** Nothing changes for a user who doesn't run `tower app`: the browser stays the default, `tower doctor`
 doesn't ask for Swift, and the core gains no dependency. In the window `Notification.permission` stays `default`, so
 the tower page's own notifications stay off there and the app's are the only ones; the app asks macOS for permission
-to notify when it launches.
+to notify when it launches. The microphone it asks for only when a tower page first records, and again after a rebuild
+that changed the binary, which macOS takes for a new app.
 
 **Separate native preview.** [Tower Native](ref:hub/scripts/build-native.ts) is another client of the same
 [[renderer-api]]. It shares the icon with `tower app` and builds into its own bundle. Each window folds

@@ -19,6 +19,7 @@ export {
   offeredIds,
   rankedActions,
   /** @provisional */ rankedBadges,
+  /** @provisional */ optedBadges,
   rankedLines,
   startedUrl,
   /** @provisional */ rendererGlyphOf,

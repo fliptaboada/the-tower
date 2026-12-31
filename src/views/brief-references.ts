@@ -6,10 +6,10 @@ import { esc } from '/lib/words.js'
 import { NO_KIT } from '../shared/run-command.ts'
 import { viewsOf } from '../shared/views.ts'
 import { pathsIn } from '../shared/document-paths.ts'
-import { channelReferences, type DocumentLink, linkReferences, messageReferences, threadHome } from '../shared/references.ts'
+import { type DocumentLink, linkReferences, linksIn, referencedIn, threadHome } from '../shared/references.ts'
 
 export const posted = await clientOf<{
-  attachedHtml(html: string, board: Board): string
+  attachedHtml(html: string, board: Board, images: readonly { src: string; w: number; h: number }[]): string
   openImage(shot: HTMLElement, closed: () => void): () => void
   attachmentCss: string
   attachmentsDir(board: Board): string | undefined
@@ -93,18 +93,18 @@ export const briefReferences = ({ tower, kit }: ViewCtx, cwd: string, redraw: ()
       if (!/[@#/]|m[1-9]/.test(text)) return markdownKept(text)
       const kept = cache.get(text)
       if (kept !== undefined) return kept
-      const html = posted.attachedHtml(text.includes('@') ? markdownMentions(text, mention) : markdownKept(text), board)
+      const html = posted.attachedHtml(text.includes('@') ? markdownMentions(text, mention) : markdownKept(text), board, [])
       if (!enabled) {
         cache.set(text, html)
         return html
       }
-      for (const [, id] of messageReferences(text)) {
-        const n = Number(id)
-        if (!Number.isSafeInteger(n) || ids.has(n)) continue
+      const referenced = referencedIn(text)
+      for (const n of referenced.messages) {
+        if (ids.has(n)) continue
         ids.add(n)
-        numbers.push(id)
+        numbers.push(String(n))
       }
-      if (!directory && !channelReferences(text).next().done) directory = readChannels = true
+      if (!directory && referenced.channels.length) directory = readChannels = true
       const documents: DocumentLink[] = []
       for (const word of pathsIn(text)) {
         const doc = docs.get(word)
@@ -114,7 +114,7 @@ export const briefReferences = ({ tower, kit }: ViewCtx, cwd: string, redraw: ()
         const path = word.split('#', 1)[0].replace(/:\d+(?::\d+)?$/, '')
         names.set(word, path.startsWith('.') ? `${cwd}/${path}` : path)
       }
-      const linked = documents.length || /#|m[1-9]/.test(text) ? linkReferences(html, links, documents) : html
+      const linked = documents.length || /#|m[1-9]/.test(text) ? linkReferences(html, linksIn(text, links), documents) : html
       cache.set(text, linked)
       return linked
     }

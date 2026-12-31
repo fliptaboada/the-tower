@@ -1,6 +1,6 @@
 ---
 {
-  "reviewed": "2026-12-30",
+  "reviewed": "2026-12-31",
   "type": "decision",
   "name": "Text picked in a shown document is a passage subject, read from the page and acted on over the frame",
   "summary": "A selection in a markdown document drawn by sections, a text file drawn as written (a showing, a kept item, a shelf file), a shown html page that reports it through /frame-picks.js, a message in Messages or a prompt or answer in the Brief, becomes a passage subject once it stops changing: the page reads the frame's selection on each animation frame, since nothing in the frame is heard, and a shared machine (src/shared/picks.ts) says when it settles. The passage carries its words, its sections and its source lines (read from comments sectionsHtml writes before each block), is lit by a CSS highlight, and the page draws what acts on it (passage.acts) in a popover opened at it, the tower page as a toolbar whose view opens on a press. The bundled quote extension's composer adds a note on it, and its notes view in document.foot sends a document's notes as one message in its discussion; on a prompt or answer in the Brief it quotes the passage into the worker's chat box.",
@@ -185,7 +185,11 @@ sentence the user picked.
   `/frame-picks.js` does the finding and lighting inside it (`{t: 'marks'}`, answered `{t: 'marked'}` as it scrolls);
   its answer is the page's word and decides only where labels are drawn. The `document.foot` region under each
   document view (markdown, text and html; [`documentFoot`](ref:hub/src/shared/view-marks.ts#documentFoot)) is where
-  such a view lives, and `display` of a marked passage scrolls it into sight. A document whose file can't be read
+  such a view lives, and `display` of a marked passage scrolls it into sight. Its band is the view's panel; under an
+  html page it takes the page's own background, asked of each document the frame loads (`{t: 'ground'}`, answered
+  with the first opaque background of the page's body or root), since a page brings colours of its own and a band in
+  the tower's read as a strip of something else under a dark page. A page that paints none, or doesn't answer, leaves
+  the panel. The quote composer keeps its own surface on the band. A document whose file can't be read
   (deleted or moved) still draws the region under what it says of the read, its subject `gone`
   ([`goneFoot`](ref:hub/src/shared/view-marks.ts#goneFoot)), so notes on a deleted file can still be sent.
 - *Picks from the page* ([`pageSource`](ref:hub/src/shared/view-passages.ts#pageSource), API 2.190).

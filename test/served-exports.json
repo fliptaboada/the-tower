@@ -215,6 +215,7 @@
       "--working",
       "--working-text",
       ".aside",
+      ".at",
       ".at-risk",
       ".attach",
       ".attach-btn",
@@ -242,9 +243,18 @@
       ".if-main",
       ".if-new",
       ".if-worktree",
+      ".item-empty",
+      ".item-group",
+      ".item-groups",
+      ".item-list",
+      ".item-month",
+      ".item-row",
+      ".item-search",
       ".lamp",
       ".lbl",
+      ".line",
       ".live",
+      ".meta",
       ".meter",
       ".mono",
       ".name",
@@ -264,6 +274,7 @@
       ".refused",
       ".sbadge",
       ".secondary",
+      ".sel",
       ".setup",
       ".sign",
       ".solo",
@@ -274,6 +285,7 @@
       ".spawn-form",
       ".st",
       ".summary",
+      ".t",
       ".task",
       ".topic",
       ".tower-fit",
@@ -346,6 +358,7 @@
       "facts.*.writable",
       "folds",
       "folds.*.adds",
+      "folds.*.optsInto",
       "folds.*.project",
       "folds.*.project.lines",
       "folds.*.project.lines.from",
@@ -445,6 +458,7 @@
       "subjects.*.in",
       "subjects.*.links",
       "subjects.*.list",
+      "subjects.*.threads",
       "themes",
       "themes.*.*.file",
       "themes.*.*.title",
@@ -801,6 +815,9 @@
         "checkoutsOn": {
           "since": "2.0"
         },
+        "composerSubject": {
+          "since": "2.201"
+        },
         "conversationSubject": {
           "since": "2.0"
         },
@@ -858,6 +875,12 @@
         },
         "isBadKey": {
           "since": "2.193"
+        },
+        "isSharedHome": {
+          "since": "2.%NEXT:tower%"
+        },
+        "isSubjectHome": {
+          "since": "2.%NEXT:tower%"
         },
         "itemKey": {
           "since": "2.0"
@@ -970,6 +993,9 @@
         "textOf": {
           "since": "2.0"
         },
+        "threadKinds": {
+          "since": "2.%NEXT:tower%"
+        },
         "threadSubject": {
           "since": "2.175"
         },
@@ -1053,6 +1079,9 @@
         "ContextChange": {
           "since": "2.185"
         },
+        "Draft": {
+          "since": "2.201"
+        },
         "FinishedWait": {
           "since": "2.194"
         },
@@ -1128,6 +1157,9 @@
         },
         "SubjectKey": {
           "since": "2.193"
+        },
+        "ThreadKinds": {
+          "since": "2.%NEXT:tower%"
         },
         "TidyPlan": {
           "since": "2.0"
@@ -1459,6 +1491,9 @@
           "since": "2.0",
           "stability": "provisional"
         },
+        "TITLE_CHARS": {
+          "since": "2.203"
+        },
         "UNRESUMABLE_NAME": {
           "since": "2.0"
         },
@@ -1544,6 +1579,9 @@
         "current": {
           "since": "2.0"
         },
+        "cutWhole": {
+          "since": "2.203"
+        },
         "detailsOf": {
           "since": "2.0"
         },
@@ -1558,6 +1596,9 @@
         },
         "dismissing": {
           "since": "2.0"
+        },
+        "drawnTitle": {
+          "since": "2.203"
         },
         "editedRowAction": {
           "since": "2.183"
@@ -1600,6 +1641,9 @@
         },
         "goneBases": {
           "since": "2.0"
+        },
+        "headHueOf": {
+          "since": "2.203"
         },
         "headName": {
           "since": "2.193"
@@ -1825,6 +1869,9 @@
         "shownTitle": {
           "since": "2.0"
         },
+        "shownTitles": {
+          "since": "2.203"
+        },
         "snoozeCall": {
           "since": "2.195"
         },
@@ -1891,6 +1938,9 @@
         "tidyRows": {
           "since": "2.0"
         },
+        "titleChars": {
+          "since": "2.203"
+        },
         "toolHtml": {
           "since": "2.183"
         },
@@ -1906,6 +1956,9 @@
         },
         "verbHint": {
           "since": "2.0"
+        },
+        "verbIcon": {
+          "since": "2.203"
         },
         "verbLabel": {
           "since": "2.0"
@@ -2217,6 +2270,9 @@
         "MARK_CONTRAST": {
           "since": "2.193"
         },
+        "TEXT_CONTRAST": {
+          "since": "2.203"
+        },
         "contrastOf": {
           "since": "2.193"
         },
@@ -2234,6 +2290,9 @@
         },
         "hueOn": {
           "since": "2.193"
+        },
+        "hueTextOn": {
+          "since": "2.203"
         },
         "isHue": {
           "since": "2.193"
@@ -2518,6 +2577,9 @@
         },
         "StreamFact": {
           "since": "2.0"
+        },
+        "StreamOpens": {
+          "since": "2.199"
         },
         "TidyEntry": {
           "since": "2.0"
@@ -2868,6 +2930,10 @@
         },
         "openable": {
           "since": "2.0",
+          "stability": "provisional"
+        },
+        "optedBadges": {
+          "since": "2.204",
           "stability": "provisional"
         },
         "ordered": {
@@ -3308,6 +3374,10 @@
       "values": {
         "MENU_LINE_IDS": {
           "since": "2.20",
+          "stability": "provisional"
+        },
+        "menuItemOf": {
+          "since": "2.203",
           "stability": "provisional"
         },
         "menuPins": {
@@ -3871,6 +3941,9 @@
         "ICON": {
           "since": "2.0"
         },
+        "NO_HUE": {
+          "since": "2.203"
+        },
         "PANE_FIT": {
           "since": "2.41"
         },
@@ -3923,6 +3996,10 @@
         "componentsLayer": {
           "since": "2.26"
         },
+        "composerTools": {
+          "since": "2.201",
+          "stability": "provisional"
+        },
         "contributionRegions": {
           "since": "2.184",
           "stability": "provisional"
@@ -3962,6 +4039,9 @@
         },
         "drawnHue": {
           "since": "2.193"
+        },
+        "drawnHueText": {
+          "since": "2.203"
         },
         "failedHtml": {
           "since": "2.0"
@@ -4007,8 +4087,19 @@
         "hueStyle": {
           "since": "2.193"
         },
+        "huedTextHtml": {
+          "since": "2.203"
+        },
         "iconButtonsHtml": {
           "since": "2.184",
+          "stability": "provisional"
+        },
+        "inTurns": {
+          "since": "2.201",
+          "stability": "provisional"
+        },
+        "insertPlace": {
+          "since": "2.201",
           "stability": "provisional"
         },
         "isDrawn": {
@@ -4061,8 +4152,16 @@
           "since": "2.0",
           "stability": "provisional"
         },
+        "keptWith": {
+          "since": "2.201",
+          "stability": "provisional"
+        },
         "keyedTip": {
           "since": "2.0"
+        },
+        "labelledSubjects": {
+          "since": "2.203",
+          "stability": "provisional"
         },
         "lineWidth": {
           "since": "2.184",
@@ -4074,6 +4173,10 @@
         },
         "linkSubjects": {
           "since": "2.193",
+          "stability": "provisional"
+        },
+        "linksIn": {
+          "since": "2.%NEXT:tower%",
           "stability": "provisional"
         },
         "messageReferences": {
@@ -4135,6 +4238,10 @@
           "since": "2.167",
           "stability": "provisional"
         },
+        "referencedIn": {
+          "since": "2.%NEXT:tower%",
+          "stability": "provisional"
+        },
         "rendererLayer": {
           "since": "2.26"
         },
@@ -4162,6 +4269,14 @@
         },
         "subjectBadgeHtml": {
           "since": "2.196",
+          "stability": "provisional"
+        },
+        "subjectLabelHtml": {
+          "since": "2.203",
+          "stability": "provisional"
+        },
+        "subjectLampHtml": {
+          "since": "2.203",
           "stability": "provisional"
         },
         "swatchHtml": {
@@ -4209,6 +4324,10 @@
         "withIcons": {
           "since": "2.0"
         },
+        "wordsAt": {
+          "since": "2.201",
+          "stability": "provisional"
+        },
         "writeSince": {
           "since": "2.89"
         }
@@ -4245,8 +4364,15 @@
         "Hosted": {
           "since": "2.0"
         },
+        "HueProperty": {
+          "since": "2.203"
+        },
         "IconName": {
           "since": "2.20"
+        },
+        "InsertPlace": {
+          "since": "2.201",
+          "stability": "provisional"
         },
         "Kit": {
           "since": "2.0"
@@ -4266,6 +4392,10 @@
         },
         "Mounted": {
           "since": "2.0",
+          "stability": "provisional"
+        },
+        "OpenComposer": {
+          "since": "2.201",
           "stability": "provisional"
         },
         "Pane": {
@@ -4427,6 +4557,9 @@
         },
         "dayKey": {
           "since": "2.188"
+        },
+        "distinctNames": {
+          "since": "2.203"
         },
         "esc": {
           "since": "2.0"
@@ -4614,8 +4747,14 @@
           "box": {
             "since": "2.168"
           },
+          "draft": {
+            "since": "2.201"
+          },
           "items": {
             "since": "2.168"
+          },
+          "tools": {
+            "since": "2.201"
           }
         },
         "events": {
@@ -4811,6 +4950,9 @@
           },
           "payloadchange": {
             "since": "2.15"
+          },
+          "pinchange": {
+            "since": "2.204"
           },
           "valuechange": {
             "since": "2.50"

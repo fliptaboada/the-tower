@@ -243,7 +243,7 @@ const carried = {
 /** Who a message reached, by worker: its name now, whether it is on duty and whether its session runs, so a sender sees mail to a worker that isn't running for what it is. */
 const reachedParty = z.object({ w: z.string(), name: z.string(), onDuty: z.boolean(), live: z.boolean().describe('Its session runs. On duty and not live: it reads its mail once it is resumed. @since 2.109') })
 
-const followTarget = id.describe('A thread by any message number of its root (`m412`, `412`, `thread:412`), `#<channel>`, an absolute path (its document), or a home key. Never an inbox: its mail reaches its owner already.')
+const followTarget = id.describe('A thread by any message number of its root (`m412`, `412`, `thread:412`), `#<channel>`, an absolute path (its document), or a home key, a subject home among them: a key of an own kind of an extension that declares `threads` (since 2.206). Never an inbox: its mail reaches its owner already.')
 
 const worktreeOnly = z.array(z.string()).optional().describe("Absolute paths in the sender's worktree with no main copy. Present only when there are files to preserve. @since 2.163")
 const messageWritten = z.object({ t: z.literal('written'), n: messageNumber.describe("The fact's number in the messaging log: a message's id, `m<n>`.") })
@@ -267,7 +267,7 @@ const MESSAGING_VERBS = {
     input: z
       .strictObject({
         home: id.describe(
-          'Where the thread opens: `#<channel>`, `@CALLSIGN` or `@user` (their inbox), a worker key, an absolute path (its document), or a home key (`channel:3`, `inbox:<key>`, `doc:…`, `path:…`). The user naming a worker by callsign or key writes to it from their own inbox, `inbox:user`, the worker in `to` (since 2.110).',
+          'Where the thread opens: `#<channel>`, `@CALLSIGN` or `@user` (their inbox), a worker key, an absolute path (its document), or a home key (`channel:3`, `inbox:<key>`, `doc:…`, `path:…`, or a subject home, a key of an own kind of an extension that declares `threads`, since 2.206). The user naming a worker by callsign or key writes to it from their own inbox, `inbox:user`, the worker in `to` (since 2.110).',
         ),
         ...carried,
       })
@@ -871,6 +871,27 @@ const PERF = z.object({
 /** Recent server timings from GET /perf. @since 2.183 */
 export type ServerTimings = z.infer<typeof PERF>
 
+const STREAM_OPENS = z.object({
+  since: z.number().describe('When the tower started keeping them: it keeps them from its start, in memory only, and a restart forgets them.'),
+  kept: z.int().describe('The most it keeps: once full, each open drops the oldest.'),
+  opens: z.array(z.object({
+    at: z.number().describe('When the stream opened.'),
+    stream: z.enum(['board', 'changes']).describe('`GET /board` or `GET /board/changes`.'),
+    viewer: z.string().nullable().describe("The stream's `viewer`, null when it named none: a page names a new one on every load, so one viewer's later opens are reconnects."),
+    renderer: z.string().nullable().describe("The stream's `renderer`, null when it named none."),
+    firstMs: z.number().nullable().describe('From the open to its first event sent, the whole board or a resumed stream\'s changes: the machine read and the debounce it waited for. Null until sent, and for a stream that closed first.'),
+    firstBytes: z.int().nullable().describe("The first event's UTF-8 bytes before compression: on a resumed stream, every change it was sent first."),
+    resumed: z.boolean().nullable().describe('Whether a `GET /board/changes` reopened with `since` was sent the changes since the board it held (true) or the whole board, which the tower no longer kept changes for (false). Null for a stream that named no board, and until its first event is sent. @since 2.200'),
+    closed: z.discriminatedUnion('by', [
+      z.object({ at: z.number(), by: z.enum(['client', 'tower']).describe('`client`: the other end of the connection closed it, the browser or a proxy in front of the tower (behind a proxy, a connection that died usually reads so, after the proxy\'s own timeout); `tower`: the tower ended the stream.') }),
+      z.object({ at: z.number(), by: z.literal('error'), code: z.string().describe('The socket error, such as `ECONNRESET`, `EPIPE` or `ETIMEDOUT`: the connection to the tower died without its other end closing it.') }),
+    ]).nullable().describe('Null while the stream is open.'),
+  })),
+}).describe('Every board stream opened since the tower started, oldest first, up to `kept`: when, by which viewer and renderer, what its first event cost and how it closed. Times are epoch ms. Nothing is saved to disk. @since 2.199')
+
+/** The board streams opened since the tower started, from GET /perf/streams. @since 2.199 */
+export type StreamOpens = z.infer<typeof STREAM_OPENS>
+
 const use = {
   rss: z.number().describe('Resident memory in bytes, summed over the processes.'),
   cpu: z.number().describe("CPU in percent of one core, summed: 250 is two and a half cores. As `ps` gives it: on macOS a decaying average over about the last minute, on Linux and WSL each process's CPU time over its whole life."),
@@ -906,7 +927,7 @@ const MACHINE = z.object({
 export type MachineRead = z.infer<typeof MACHINE>
 
 /** The reads whose reply the API declares as a schema, served at `/schema` as the read's `reply`. */
-export const READ_REPLIES = { perf: PERF, machine: MACHINE, 'board/summary': BOARD_SUMMARY }
+export const READ_REPLIES = { perf: PERF, 'perf/streams': STREAM_OPENS, machine: MACHINE, 'board/summary': BOARD_SUMMARY }
 
 const page = {
   before: z.coerce.number().int().positive().optional().describe('Only messages before this number, the latest of them.'),
@@ -941,6 +962,12 @@ const MESSAGING_QUERIES = {
       links: z.string().max(12000).optional().describe('Newline-separated URLs a drawn document links.'),
     })
     .describe("The subjects of anything drawn outside a message, a document a worker showed or a shelf keeps, as a message read gives its own: each key's subject as it is now, a kind nothing running knows left out, and each URL an extension's `links` claim, one per URL, named and badged by the extension's `views`, which learns from being called that someone reads them now. @since 2.197"),
+  'messaging/refs': z
+    .object({
+      keys: z.string().min(1).max(12000).describe('Newline-separated keys: subject keys (`message:412`, `doc:<floor>/<repo>/<path>`, `lines:<session>/<repo>/<path>#3-5`, an extension\'s own `<cap>.<kind>:…`), a channel, inbox or path home, `m412`, `#channel`, or a URL an extension\'s `links` claims.'),
+      limit: z.coerce.number().int().positive().default(50).describe('At most this many messages per key, newest first.'),
+    })
+    .describe("What points at each key, newest first: messages whose thread is homed on it (one per thread, its root), whose sources or inline `tower:` links name it, whose current labels point at it, or whose words mention it where a reader links the mention (`m412` naming a message, `#channel` naming a channel now, a document's path as a message read resolves it, a URL an extension's `links` claims), outside code. A worker's lines count under their file and the document's home, a copy under its document. Each row says how it points, its place and quote, its first line, and every key it points at, each one this read takes: depth is the caller's. Addressees, replies, bare callsigns, shas and loose words don't count. Read from the log when asked, never indexed. @since 2.206"),
   'messaging/locations': z
     .object({ ids: z.string().regex(/^[1-9]\d*(,[1-9]\d*)*$/).max(12000).describe('Comma-separated message numbers.') })
     .describe('The home and thread root of each message, omitting unknown numbers. @since 2.158'),

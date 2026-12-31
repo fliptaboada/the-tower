@@ -1,6 +1,6 @@
 ---
 {
-  "reviewed": "2026-12-30",
+  "reviewed": "2026-12-31",
   "type": "decision",
   "name": "Typed references: one subject key, inline and as sources",
   "summary": "A message points at things in two placements, inline in its words as `[label](tower:<key>)` for what the reader should look at and as sources in its `refs` for what it was written from, both by one subject-key grammar (`<kind>:<rest>[#<place>]`) with one parse, one check in the writer and one resolver in the reads; every reader degrades to the label, and a subject that went away keeps its label and quote and says it is gone.",
@@ -20,6 +20,8 @@
     "hub/src/shared/references.ts#linkSubjects",
     "hub/src/shared/references.ts#sourcesHtml",
     "hub/src/shared/references.ts#subjectBadgeHtml",
+    "hub/src/shared/references.ts#subjectLabelHtml",
+    "hub/src/shared/references.ts#subjectLampHtml",
     "hub/src/messaging/subjects.ts#claimedIn",
     "hub/src/messaging/subjects.ts#claimOf",
     "hub/src/messaging/subjects.ts#subjectsNamed",
@@ -72,7 +74,12 @@ opening: a new kind of subject is one more reader, never a second mechanism.
   so a plain link becomes a subject with no writer change, old messages included. The extension's synchronous `views`
   names it and gives its badges from what it already holds, and being called tells it someone reads the subject now;
   readers draw the first badge after the link as a lamp and a word
-  ([`subjectBadgeHtml`](ref:hub/src/shared/references.ts#subjectBadgeHtml)). pr-status's pull requests are the first.
+  ([`subjectBadgeHtml`](ref:hub/src/shared/references.ts#subjectBadgeHtml)), in a document's frame; in a message as a
+  lamp alone ([`subjectLampHtml`](ref:hub/src/shared/references.ts#subjectLampHtml)), and its words as a label of the message,
+  the subject's name and the badge's label in its tone, derived as the message is drawn
+  ([`subjectLabelHtml`](ref:hub/src/shared/references.ts#subjectLabelHtml)): where a subject stands reads at a glance
+  beside the author, the line keeps its words, and nothing is stored, so the label follows the subject. pr-status's
+  pull requests are the first.
   A kind that only claims links declares no `list`, since the board holds none of its subjects: a `tower:` key of
   it is named and badged by its `views` too ([`subjectViewOf`](ref:hub/src/messaging/subjects.ts#subjectViewOf)).
 - *Subjects outside a message.* A document a worker showed or a shelf keeps links the same things, with no message read
@@ -91,6 +98,9 @@ opening: a new kind of subject is one more reader, never a second mechanism.
   on a passage of a message starts with an inline reference to it
   ([`aboutMessage`](ref:hub/extensions/quote/client/notes.ts#aboutMessage)), the passage still quoted in the words so
   it reads at once and in a terminal.
+
+*What points back.* A key's backlinks are read from these same placements and the plain-text mentions readers link, when
+  asked: [[messaging-refs]].
 
 **What keeps it stable.** Kinds are added, never renamed or reused; a retired kind keeps a reader that says what it
 was. New kinds and places are additions every reader reads past. The m412 and path patterns stay as shorthand.

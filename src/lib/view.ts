@@ -1,5 +1,16 @@
 /** The library's `/lib/view.js`: a view's types and chrome, the host that mounts views, the clipboard, panels drawn and kept, controls pressed, files and items, picking a floor, attaching files to a field, icons, highlighted code. */
 export {
+  /** @provisional */ composerTools,
+  /** @provisional */ inTurns,
+  /** @provisional */ insertPlace,
+  /** @provisional */ keptWith,
+  /** @provisional */ wordsAt,
+} from '../shared/draft-insert.ts'
+export type {
+  /** @provisional */ InsertPlace,
+  /** @provisional */ OpenComposer,
+} from '../shared/draft-insert.ts'
+export {
   clearCopyStatus,
   copyTelling,
   copyText,
@@ -22,9 +33,15 @@ export {
 } from '../shared/highlight.ts'
 export {
   drawnHue,
+  drawnHueText,
+  huedTextHtml,
   hueProperties,
   hueStyle,
+  NO_HUE,
   swatchHtml,
+} from '../shared/hue-drawn.ts'
+export type {
+  HueProperty,
 } from '../shared/hue-drawn.ts'
 export {
   GIST_ICON,
@@ -59,10 +76,10 @@ export {
   byMonth,
   dateInName,
   itemGroupsHtml,
-  itemListCss,
   mountItemList,
   rowsMatching,
 } from '../shared/item-list.ts'
+export { itemListCss } from '../shared/design.ts'
 export type {
   ListRow,
   MonthGroup,
@@ -172,10 +189,15 @@ export {
   /** @provisional */ copyLabel,
   /** @provisional */ linkReferences,
   /** @provisional */ linkSubjects,
+  /** @provisional */ linksIn,
   /** @provisional */ messageReferences,
   /** @provisional */ referenceCss,
+  /** @provisional */ referencedIn,
   /** @provisional */ sourcesHtml,
   /** @provisional */ subjectBadgeHtml,
+  /** @provisional */ subjectLabelHtml,
+  /** @provisional */ subjectLampHtml,
+  /** @provisional */ labelledSubjects,
   /** @provisional */ threadHome,
 } from '../shared/references.ts'
 export type { DocumentLink, RefLinks } from '../shared/references.ts'

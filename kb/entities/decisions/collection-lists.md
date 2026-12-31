@@ -1,6 +1,6 @@
 ---
 {
-  "reviewed": "2026-12-29",
+  "reviewed": "2026-12-30",
   "type": "decision",
   "name": "A collection of documents is a list to search, titled by one read",
   "summary": "A collection's view and a markdown shelf entry list their files as a search box over rows of a title, a date and the first line, grouped by month where the rows are dated, each a row in the shared list (`mountItemList`). The titles and first lines come from one read per collection or shelf entry (`titles/…`), derived from the files on each read and never stored.",
@@ -41,6 +41,9 @@ renderer, the phone first, lists alike ([[renderer-is-disposable]]).
   besides its title (a kept item's tag and keeper, a shelf file's name), which the search matches too: workers name
   items by tag. A row can carry an `area` that makes it its subject's menu area: `tower/collection` gives each kept
   item's row one where the renderer lends `kit.menuArea`, so a right-click opens that item's menu ([[web-tower]]).
+  Its look, [`itemListCss`](ref:hub/src/shared/design.ts#itemListCss), is one of the components every page's
+  `/design.css` carries, so a list mounted anywhere is drawn alike with nothing more loaded: the new-worker form's floor
+  list among them, which ran its rows together where only the views that mount a list had loaded its look.
 - `tower/collection` lists its items newest first, dated by when they changed, and reads the titles again when an item
   comes, goes or changes on the board. `tower/shelf` keeps the entry's order and dates a file by a date its name
   carries ([`dateInName`](ref:hub/src/shared/item-list.ts#dateInName)): a session log's date is the session's, not its

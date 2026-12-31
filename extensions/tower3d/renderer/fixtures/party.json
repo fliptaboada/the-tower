@@ -3022,7 +3022,7 @@
           {
             "id": "reviews",
             "provides": "reviews",
-            "version": "2.5",
+            "version": "2.7",
             "title": "Review threads",
             "bundled": true,
             "state": "started",

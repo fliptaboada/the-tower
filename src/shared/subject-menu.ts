@@ -12,13 +12,14 @@ import { base } from './format.ts'
 import { can } from './offered.ts'
 import { pastCount } from './past.ts'
 import { listedCardActions, reapLine } from './tidy.ts'
-import { shownTitle } from './worker-details.ts'
+import { shownTitle, shownTitles } from './worker-details.ts'
 import { PANES } from './keymap.ts'
 import { documentReference } from './document-key.ts'
 import { mediaTypeOf } from './media.ts'
 import { projectDirs, repoName, worktreePath } from './repos.ts'
 import { hashOf } from './views.ts'
-import type { IconName } from './icons.ts'
+import { originIconName, SHELF_ICON_NAME, type IconName } from './icons.ts'
+import { shelfKind } from './shelf-words.ts'
 import type { ActionPick, AddedPick, GoTarget, OpenPick } from './palette.ts'
 import type { Hold } from './regions.ts'
 import { type Subject, cardSubject, collectionSubject, floorSubject, itemSubject, shownSubject, subjectAt } from './subjects.ts'
@@ -36,8 +37,11 @@ export type FilePick = { t: 'file'; verb: 'reveal' | 'edit'; path: string }
 /** A kept item deleted for good, once the user agrees: the `collection/delete` call on it. @since 2.188 */
 export type UnkeepPick = { t: 'unkeep'; project: string; collection: string; id: string }
 
-/** Words put on the clipboard: a message's markdown as written. @since 2.190 */
-export type CopyPick = { t: 'copy'; text: string }
+/**
+ * Words put on the clipboard: a message's markdown as written, a file's full path; `what` names them for the toast that
+ * says they were copied, `the path` (@since 2.203). @since 2.190
+ */
+export type CopyPick = { t: 'copy'; text: string; what: string }
 
 /** A page of the web, opened beside the renderer. */
 export type LinkPick = { t: 'link'; href: string }
@@ -110,26 +114,26 @@ const floorMenu = (board: Board, f: Floor, ctx: MenuContext): SubjectMenu => {
   const key = `floor:${f.id}`
   const verbs = f.actions.filter((a) => !UNLISTED_FLOOR.has(verbId('floor', a.verb))).map((a): MenuLine => {
     const words = VERB_WORDS[verbId('floor', a.verb)]
-    return { id: verbId('floor', a.verb), label: words.label, hint: words.hint, ...(words.destructive && { destructive: true as const }), does: { t: 'action', subject: 'floor', verb: a.verb, project: f.id } }
+    return { id: verbId('floor', a.verb), label: words.label, hint: words.hint, ...(words.destructive && { destructive: true as const }), ...iconOfVerb(verbId('floor', a.verb)), does: { t: 'action', subject: 'floor', verb: a.verb, project: f.id } }
   })
   const past = pastCount(f)
-  const archive: MenuLine[] = past ? [{ id: 'archive', label: 'Past workers', hint: past === 1 ? '1 worker and its conversations' : `${past} workers and their conversations`, open: isOpen(ctx, key, 'tower/archive'), does: { t: 'open', subject: key, view: 'tower/archive' } }] : []
+  const archive: MenuLine[] = past ? [{ id: 'archive', label: 'Past workers', hint: past === 1 ? '1 worker and its conversations' : `${past} workers and their conversations`, icon: 'archive', open: isOpen(ctx, key, 'tower/archive'), does: { t: 'open', subject: key, view: 'tower/archive' } }] : []
   const kept = f.collections.map((c): MenuLine => {
     const subject = `collection:${f.id}/${c.id}`
-    return { id: subject, label: c.label, hint: `${keptCount(c.items.length)}${c.description ? `: ${c.description}` : ''}`, open: isOpen(ctx, subject, COLLECTION_VIEW), does: { t: 'open', subject, view: COLLECTION_VIEW } }
+    return { id: subject, label: c.label, hint: `${keptCount(c.items.length)}${c.description ? `: ${c.description}` : ''}`, icon: 'collection', open: isOpen(ctx, subject, COLLECTION_VIEW), does: { t: 'open', subject, view: COLLECTION_VIEW } }
   })
   const shelf = (f.shelf ?? []).map((entry, n): MenuLine => {
     const subject = `shelf:${f.id}/${n}`
     const link = 'link' in entry
-    return { id: subject, label: entry.label, ...(link && { hint: entry.link }), ...(!link && { open: isOpen(ctx, subject) }), does: { t: 'go', target: { t: 'shelf', project: f.id, n } } }
+    return { id: subject, label: entry.label, icon: SHELF_ICON_NAME[shelfKind(entry)], ...(link && { hint: entry.link }), ...(!link && { open: isOpen(ctx, subject) }), does: { t: 'go', target: { t: 'shelf', project: f.id, n } } }
   })
   const repos = [f.hub, ...f.repos].map((dir): MenuSub => ({
     id: `dir:${dir}`,
     label: base(dir),
     lines: [
-      ...(can(f, 'shell') ? [{ id: `shell:${dir}`, label: VERB_WORDS['floor/shell'].label, hint: `A login shell in ${dir}.`, does: { t: 'dir', verb: 'shell', project: f.id, dir } } as const] : []),
-      ...(can(f, 'editor') ? [{ id: `editor:${dir}`, label: VERB_WORDS['floor/editor'].label, hint: `${dir} in a new window of your editor.`, does: { t: 'dir', verb: 'editor', project: f.id, dir } } as const] : []),
-      ...(ctx.origins[dir] ? [{ id: `origin:${dir}`, label: `Open on ${hostOf(ctx.origins[dir])}`, hint: ctx.origins[dir], does: { t: 'link', href: ctx.origins[dir] } } as const] : []),
+      ...(can(f, 'shell') ? [{ id: `shell:${dir}`, label: VERB_WORDS['floor/shell'].label, hint: `A login shell in ${dir}.`, icon: 'shell', does: { t: 'dir', verb: 'shell', project: f.id, dir } } as const] : []),
+      ...(can(f, 'editor') ? [{ id: `editor:${dir}`, label: VERB_WORDS['floor/editor'].label, hint: `${dir} in a new window of your editor.`, icon: 'editor', does: { t: 'dir', verb: 'editor', project: f.id, dir } } as const] : []),
+      ...(ctx.origins[dir] ? [{ id: `origin:${dir}`, label: `Open on ${hostOf(ctx.origins[dir])}`, hint: ctx.origins[dir], icon: originIconName(ctx.origins[dir]), does: { t: 'link', href: ctx.origins[dir] } } as const] : []),
     ],
   }))
   return {
@@ -147,8 +151,11 @@ const floorMenu = (board: Board, f: Floor, ctx: MenuContext): SubjectMenu => {
 /** A showing as a line of its worker's menu, ticked while open. */
 const shownLine = (c: Card, s: CardShown, ctx: MenuContext): MenuLine => {
   const subject = shownSubject(c, s).key
-  return { id: subject, label: shownTitle(s), hint: s.target, open: isOpen(ctx, subject), does: { t: 'display', subject } }
+  return { id: subject, label: shownTitles(c.shown)(s), hint: s.target, open: isOpen(ctx, subject), does: { t: 'display', subject } }
 }
+
+/** A verb's icon as a line carries it, where its words name one. */
+const iconOfVerb = (id: VerbId): { icon?: IconName } => (VERB_WORDS[id].icon ? { icon: VERB_WORDS[id].icon } : {})
 
 /** Its processes are one line, `End 3 processes…`, which asks with them listed; none while it works (`listedCardActions`). */
 const cardMenu = (board: Board, c: Card, ctx: MenuContext): SubjectMenu => {
@@ -157,13 +164,14 @@ const cardMenu = (board: Board, c: Card, ctx: MenuContext): SubjectMenu => {
     const id = verbId('card', a.verb)
     const words = VERB_WORDS[id]
     const pane = PANE_OF[id]
-    return { id, label: a.verb === 'reap' ? reapLine(c) : words.label, hint: verbHint('card', a.verb, c), ...(words.destructive && { destructive: true as const }), ...(pane && { open: isOpen(ctx, key, pane) }), does: { t: 'action', subject: 'card', verb: a.verb, id: c.id } }
+    return { id, label: a.verb === 'reap' ? reapLine(c) : words.label, hint: verbHint('card', a.verb, c), ...(words.destructive && { destructive: true as const }), ...iconOfVerb(id), ...(pane && { open: isOpen(ctx, key, pane) }), does: { t: 'action', subject: 'card', verb: a.verb, id: c.id } }
   })
   const latest = c.conversations.at(-1)
   const earlier = c.conversations.filter((v) => v !== latest).flatMap((v) => v.actions.map((a): MenuLine => ({
     id: `${verbId('conversation', a.verb)}@${v.id}`,
     label: earlierLabel(a.verb, v),
     hint: verbHint('conversation', a.verb, c),
+    ...iconOfVerb(verbId('conversation', a.verb)),
     does: { t: 'action', subject: 'conversation', verb: a.verb, id: c.id, conversation: v.id },
   })))
   return {
@@ -184,11 +192,15 @@ const workerLine = (c: Card): MenuLine[] => {
   return [{ id: 'worker', label: `Show ${c.callsign}'s ${verb === 'drive' ? 'terminal' : 'brief'}`, hint: verbHint('card', verb, c), icon: verb === 'drive' ? 'shell' : 'thread', does: { t: 'action', subject: 'card', verb, id: c.id } }]
 }
 
-/** A showing's own lines, by id: a browser tab, a file's Finder and editor, and its worker's tab. */
+/** A file's full path onto the clipboard, a line of every menu on a file. */
+const copyPathLine = (path: string): MenuLine => ({ id: 'copy-path', label: 'Copy path', hint: path, icon: 'copy', does: { t: 'copy', text: path, what: 'the path' } })
+
+/** A showing's own lines, by id: a browser tab, a file's Finder, editor and path, and its worker's tab. */
 const SHOWN_LINES = {
   out: (c: Card, s: CardShown): MenuLine[] => [{ id: 'out', label: 'Open in a browser tab', hint: s.target, icon: 'remote', does: { t: 'link', href: shownTabHref(c, s) } }],
   reveal: (_: Card, s: CardShown): MenuLine[] => (s.kind === 'file' ? [{ id: 'reveal', label: 'Reveal in Finder', hint: s.target, icon: 'finder', does: { t: 'file', verb: 'reveal', path: s.target } }] : []),
   edit: (_: Card, s: CardShown): MenuLine[] => (s.kind === 'file' ? [{ id: 'edit', label: 'Open in your editor', hint: s.target, icon: 'editor', does: { t: 'file', verb: 'edit', path: s.target } }] : []),
+  'copy-path': (_: Card, s: CardShown): MenuLine[] => (s.kind === 'file' ? [copyPathLine(s.target)] : []),
   worker: (c: Card): MenuLine[] => workerLine(c),
 } satisfies Record<string, (c: Card, s: CardShown) => MenuLine[]>
 
@@ -224,6 +236,7 @@ const itemMenu = (board: Board, project: string, c: FloorCollection, item: Floor
             ? ([
                 { id: 'reveal', label: 'Reveal in Finder', hint: file, icon: 'finder', does: { t: 'file', verb: 'reveal', path: file } },
                 { id: 'edit', label: 'Open in your editor', icon: 'editor', does: { t: 'file', verb: 'edit', path: file } },
+                copyPathLine(file),
               ] as const)
             : []),
           { id: 'out', label: 'Open in a browser tab', hint: item.id, icon: 'remote', does: { t: 'link', href: `/${itemPath(project, c.id, item.id)}` } },
@@ -281,7 +294,8 @@ const documentTabHref = (key: string, text: string, path: string): string =>
 
 /**
  * A document's menu (`doc:` by its home, `doc-copy:` in a checkout), which a click on it opens already: the document in a
- * browser tab, its file in Finder and the editor where the board holds its floor's dir, and extensions' actions on it.
+ * browser tab, its file in Finder and the editor and its path onto the clipboard where the board holds its floor's dir,
+ * and extensions' actions on it.
  */
 const documentMenu = (board: Board, key: string, subject: Subject, checkout: string | undefined): SubjectMenu => {
   const { project, repo, path, text } = subject.value as { project: string; repo: string; path: string; text: string }
@@ -298,6 +312,7 @@ const documentMenu = (board: Board, key: string, subject: Subject, checkout: str
             ? ([
                 { id: 'reveal', label: 'Reveal in Finder', hint: file, icon: 'finder', does: { t: 'file', verb: 'reveal', path: file } },
                 { id: 'edit', label: 'Open in your editor', icon: 'editor', does: { t: 'file', verb: 'edit', path: file } },
+                copyPathLine(file),
               ] as const)
             : []),
         ],
@@ -316,7 +331,7 @@ const messageMenu = (board: Board, subject: Subject): SubjectMenu => {
   return {
     title: `m${n}`,
     groups: groups(
-      { label: `m${n}`, lines: [{ id: 'copy', label: 'Copy as Markdown', hint: 'The message as written', icon: 'copy', does: { t: 'copy', text: body } }] },
+      { label: `m${n}`, lines: [{ id: 'copy', label: 'Copy as Markdown', hint: 'The message as written', icon: 'copy', does: { t: 'copy', text: body, what: 'the message as Markdown' } }] },
       { label: 'Extensions', lines: addedLines(board, subject) },
     ),
   }
@@ -324,6 +339,9 @@ const messageMenu = (board: Board, subject: Subject): SubjectMenu => {
 
 /** Every line of `m`, its submenus' included. */
 const linesOf = (m: SubjectMenu): MenuLine[] => m.groups.flatMap((g) => g.lines.flatMap((l) => ('lines' in l ? l.lines : [l])))
+
+/** The id the layout pins a line of a subject's menu by: an extension's action by its own id (`actionId`), any other line by the line's. @since 2.204 */
+export const linePin = (l: MenuLine) => (l.does.t === 'added' ? actionId(l.does.action) : l.id)
 
 /** A line a region can draw beside the menu's subject, by the id the layout pins it by. @since 2.20 */
 export type MenuPin = { pin: string; line: MenuLine }
@@ -337,8 +355,8 @@ export const menuPins = (m: SubjectMenu, holds: readonly Hold[]): MenuPin[] => {
   const pins = m.groups
     .flatMap((g) => g.lines.flatMap((l) => ('lines' in l ? [] : [l])))
     .flatMap((line): MenuPin[] => {
-      if (line.does.t !== 'added') return [{ pin: line.id, line }]
-      return heldActions(holds, [line.does.action]).length ? [{ pin: actionId(line.does.action), line }] : []
+      if (line.does.t === 'added' && !heldActions(holds, [line.does.action]).length) return []
+      return [{ pin: linePin(line), line }]
     })
   return pins.filter((p, n) => pins.findIndex((q) => q.pin === p.pin) === n)
 }
