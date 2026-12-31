@@ -1,6 +1,6 @@
 ---
 {
-  "reviewed": "2026-12-30",
+  "reviewed": "2026-12-31",
   "type": "decision",
   "name": "Composer tools write into a named draft",
   "summary": "Extensions add tools to every composer through one region, and hand back text for the draft they were started in; the composer makes the edit.",
