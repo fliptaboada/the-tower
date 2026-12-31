@@ -877,10 +877,10 @@
           "since": "2.193"
         },
         "isSharedHome": {
-          "since": "2.%NEXT:tower%"
+          "since": "2.206"
         },
         "isSubjectHome": {
-          "since": "2.%NEXT:tower%"
+          "since": "2.206"
         },
         "itemKey": {
           "since": "2.0"
@@ -994,7 +994,7 @@
           "since": "2.0"
         },
         "threadKinds": {
-          "since": "2.%NEXT:tower%"
+          "since": "2.206"
         },
         "threadSubject": {
           "since": "2.175"
@@ -1159,7 +1159,7 @@
           "since": "2.193"
         },
         "ThreadKinds": {
-          "since": "2.%NEXT:tower%"
+          "since": "2.206"
         },
         "TidyPlan": {
           "since": "2.0"
@@ -4176,7 +4176,7 @@
           "stability": "provisional"
         },
         "linksIn": {
-          "since": "2.%NEXT:tower%",
+          "since": "2.206",
           "stability": "provisional"
         },
         "messageReferences": {
@@ -4239,7 +4239,7 @@
           "stability": "provisional"
         },
         "referencedIn": {
-          "since": "2.%NEXT:tower%",
+          "since": "2.206",
           "stability": "provisional"
         },
         "rendererLayer": {
