@@ -1,23 +1,27 @@
-# Review threads
+# Review rounds
 
-Talk about a worker's work before it lands, on one thread of notes per checkout, and hire a reviewer that reads the
-diff and leaves its notes there.
+Talk about a worker's work before it lands, on a messaging thread at its checkout's review home, and hire a reviewer
+that reads the diff and leaves its findings and a verdict there. A landing reads the verdicts.
 
 ## What it adds
 
 ### The tower page
 
 **Review and a Reviews tab on every worker.** Review hires a reviewer of the worker's unlanded work; the tab holds
-its checkout's thread, its tally the notes the worker hasn't seen. Review isn't offered where there is nothing to
-review: no conversation yet, a reviewer, landed work, or a floor whose dirs aren't git repos.
+its checkout's review, its tally the messages of the review waiting on the worker ("2 new"). Review isn't offered
+where there is nothing to review: no conversation yet, a reviewer, landed work, or a floor whose dirs aren't git repos.
 
 | Light | Dark |
 | --- | --- |
 | ![A worker's head with Review and the Reviews tab](shots/card-light.png) | ![A worker's head with Review and the Reviews tab](shots/card-dark.png) |
 
-**The thread.** Each note with its author, number and the lines it quotes (marked once the worker's changes move
-under them), **reply** and **resolve**. **Send to** mails a worker a pointer to the new notes, which waits in its pending until the tower's notice wakes it, and the box at the
-end adds a note on the checkout as a whole, signed with `user.name` from the config.
+**The review.** The checkout's current round, drawn as Messages draws a thread, under its glance: the branch and its
+heads, who wrote it and who reviews it, whether it can land (Ready to land, Not ready or Held, and what decides it) and
+how many findings it holds. Findings and verdicts are marks beside their writer, quoted lines are numbered code, and
+a resolved finding or a replaced verdict folds to one line that opens whole. Earlier rounds on the checkout are one
+line each. The box writes a note, or a finding or a verdict picked above it (only the verdicts that count when you
+give them: your ship releases nothing, so it isn't offered), signed with `user.name` from the config; each message
+offers Reply and Resolve, and while you hold the work, Lift my hold beside the landing line takes your hold back. Messages shows the same review at the checkout's review home.
 
 | Light | Dark |
 | --- | --- |
@@ -29,59 +33,74 @@ end adds a note on the checkout as a whole, signed with `user.name` from the con
 | --- | --- |
 | ![A note being written under line 6](shots/composer-light.png) | ![A note being written under line 6](shots/composer-dark.png) |
 
-**In the sidebar**, a reviewer stands under the worker it reviews, and a floor's trays hold its threads, open ones
-first, then those Tidy filed once their work landed.
+**In the sidebar**, a reviewer stands under the worker it reviews. The reviews you follow, have mail waiting in or
+wrote in are listed under Subjects in Messages.
 
 | Light | Dark |
 | --- | --- |
-| ![A worker, its reviewer under it, and the floor's threads](shots/sidebar-light.png) | ![A worker, its reviewer under it, and the floor's threads](shots/sidebar-dark.png) |
+| ![A worker and its reviewer under it](shots/sidebar-light.png) | ![A worker and its reviewer under it](shots/sidebar-dark.png) |
 
-Review is also in the palette (⌘K), and **Tidy** lists each landed thread to file.
+Review is also in the palette (⌘K).
 
 ### The workers
 
-`tower x reviews thread` prints the thread of the worker's checkout and what is new to it (the whole of it is in
-[`shots/thread.txt`](shots/thread.txt)). A worker answers on it with
+`tower x reviews thread` prints the checkout's current round: who is on the author's side, then each message with its
+finding, verdict and marks. A worker writes on it with
 
 ```sh
-echo "Rounding now happens once, after the last conversion." | tower x reviews note --re 1
-echo "Refused below zero." | tower x reviews note --at lab:src/rates.js:1-3
-tower x reviews resolve 4
+echo "Refused below zero." | tower x reviews note --finding bug --at lab:src/rates.js:1-3
+echo "Rounding now happens once, after the last conversion." | tower x reviews note --re m14512
+tower x reviews verdict ship "$(git rev-parse HEAD)" --body "Ran the tests; read every commit."
+tower x reviews resolve m14515
 tower x reviews review GAGARIN-40 --tell
 ```
 
-`tower x reviews review <CALLSIGN> --tell` hires a reviewer that mails that worker its notes when done (`tower x reviews send`),
-copying the worker's lead (whoever it reports to now: its crew lead, otherwise its hirer) on the mail that carries its
-verdict.
+`tower x reviews review <CALLSIGN> --tell` hires a reviewer whose notes and verdict are addressed to that worker as it
+writes them. Without `--tell` they are addressed to whoever hired the reviewer (a worker, else the user), who forwards
+them with `tower x reviews send <CALLSIGN>`; a send carrying the sender's own verdict also reaches the worker's lead.
+`--on <checkout>` has the reviewer write on another checkout's review: a successor working in a worktree of its own
+on a pull request opened from the checkout it took over. The reviewer still forks the worker's checkout.
 
 A reviewer outlives an author that goes home before its verdict: it moves up to the author's lead, and both get
 mail saying so. Once it has given its verdict, it goes home with whoever it reports to.
 
 For a direct hire with a custom brief, use `tower hire x.reviews.of <CALLSIGN>` on the author's floor.
-Include `x.roles.role reviewer` if the floor uses that role. The callsign sets the default thread for
-`thread`, `note` and `resolve`. A direct hire still needs instructions to fetch the work it reviews.
+Include `x.roles.role reviewer` if the floor uses that role. The callsign sets the default checkout for
+`thread`, `note`, `verdict` and `resolve`. A direct hire still needs instructions to fetch the work it reviews.
 
 Workers learn this from the extension's guidance and its skills, on every runtime: `reviews:threads` triggers on "get
 yourself reviewed", and `reviews:review` is what a reviewer starts on.
 
-Tower 3D draws the threads too (a pigeonhole, a reviewer beside its author); The Week draws none of it.
+Tower 3D draws reviews too: the desk pane holds the same review, a reviewer sits beside its author, and each floor's
+pigeonhole has a slot per checkout whose work is live, a sheet in it per message waiting on its worker. The Week draws
+none of it.
 
 ## Add it
 
-It ships with the tower and is on by default. `"extensions": { "reviews": { "off": true } }` turns it off; the threads
-stay as a plain collection, but nobody can add to them.
+It ships with the tower and is on by default. `"extensions": { "reviews": { "off": true } }` turns it off; the rounds
+stay in messaging and the old thread files as a plain collection, but nobody can add a finding or a verdict.
 
 ## What it needs from you
 
-Nothing. Your name on the notes you write is `user.name` in the config (`"user": { "name": "Ada" }`), else `user`.
+Nothing. Your notes are signed as the user, named `user.name` in the config (`"user": { "name": "Ada" }`), else `user`.
 A reviewer works in a worktree of its own, so the floor's dirs must be git repos.
 
 ## How it works
 
-A thread is one append-only markdown file per checkout, `collections/<project>/reviews/<checkout>.md`, each note a
-`## <author> · <time> · n<k>` heading, each anchor a `` `repo:path:from-to` `` line with its quote fenced under it.
-Only the extension's verbs write it (`append`, `resolve`, `hire`); its folds put the thread and where its work
-stands on each card, read from the core's reading of git.
+A checkout's review lives in messaging at its home, `reviews.thread:floor:<project>/<project>/<checkout>`. Each
+generation of work on the checkout (since its branch was created) has one round: a thread whose root names the
+author's card as a source, and the checkout's old thread file when it has one, with every later note a reply in it.
+A quoted anchor is a `lines:<author>/<repo>/<path>#<from>-<to>` source carrying its quote. A finding or a verdict is
+the message's `x.reviews` field (`{finding, heads}` or `{verdict, heads}`), counted only on a message whose `via` ends
+with the verb that writes it (`reviews/note`, `reviews/verdict`), so a plain post can't forge one. `resolved` is the
+round's one label. The landing rule, `landingProblems` in [`client/rounds.ts`](client/rounds.ts), reads the round,
+and `tower x reviews round <checkout>` gives it as JSON for a lander; `tower x reviews landing <checkout>` judges each
+repo's head as a view can, leaving a verdict on another head to the lander.
+
+The thread files from before review rounds, `collections/<project>/reviews/<checkout>.md`, are kept as they were, as
+plain markdown: no fold, read or landing parses them, and the archive shows them as documents, not threads
+(`tower read <tag>`). A round on a checkout that has one names the file as a source. A landing refuses a review that
+is only such a file, until a note opens a round and a reviewer ships the head.
 
 ## Pictures
 

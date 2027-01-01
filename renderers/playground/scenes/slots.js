@@ -30,7 +30,7 @@ export const scene = {
     const { viewsOf } = await import('/lib/layout.js')
     const { cardSubject } = await import('/lib/board.js')
 
-    const board = /** @type {import('/lib/board.js').Board} */ (/** @type {unknown} */ ({ floors: [{ id: 'lab', name: 'lab', hub: '/lab', cards: CARDS }], keys: {}, adds: {}, themes: {}, offeredThemes: {}, extensions: [] }))
+    const board = /** @type {import('/lib/board.js').Board} */ (/** @type {unknown} */ ({ floors: [{ id: 'lab', name: 'lab', hub: '/lab', cards: CARDS }], keys: {}, adds: {}, themes: {}, offeredThemes: {}, openWith: {}, extensions: [] }))
     let cards = CARDS
     let draws = 0
     /** @type {import('/lib/layout.js').Layout} */
@@ -64,6 +64,7 @@ export const scene = {
       })
     draw()
 
+    await host.settled()
     return {
       /** A view under each worker, each on its own. */
       ready: async () => {

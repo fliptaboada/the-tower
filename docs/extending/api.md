@@ -70,7 +70,7 @@ callsign reuse. Reasons are evidence of participation and do not establish autho
 - **What waits on the user** (since 2.194): `waitsOnYouOf(board)` of `/lib/cards.js` is the one derivation
   every renderer draws. `needs` is what holds until the user acts: the workers' screens, questions and failures, the
   extensions' asks and offers, the workers stranded on duty, and `board.mail`, the messages pending for the user (each
-  one's first line). `finished` is the workers whose answer nobody has typed into since. `needsCount` is the count to
+  one's first line, and since 2.207 its thread's `home`, so a message at a checkout's review opens the review). `finished` is the workers whose answer nobody has typed into since. `needsCount` is the count to
   show, and `GET /board/summary` gives it as `needs`. A dismissal is the user's, not one device's: `POST /marks/dismiss
   {keys}` writes it to the tower's stream `tower.marks`, and the board's `dismissed` lists the keys still standing, which
   `waitsOnYouOf` leaves out. A wait's key names that one wait, so the worker's next wait comes back. A key nothing on the
@@ -137,7 +137,7 @@ callsign reuse. Reasons are evidence of participation and do not establish autho
   `/stats` (`Stats` in `/lib/stats.js`), `/changes/<id>`, `/conversations/<id>`, `/timeline/<id>`,
   `/archive/<project>` (the floor's cards the board leaves out, the board's `Card` shape), `/collection/…`,
   `/titles/…`, `/thumbnail/<id>/<path>`, `/landing`, `/origins`, `/patterns`, `/extensions`, and the extensions' reads
-  (`/reviews/history/<project>`, `/policies/runs/<project>`). `/thumbnail` draws only on macOS and answers
+  (`/reviews/round/<project>`, `/policies/runs/<project>`). `/thumbnail` draws only on macOS and answers
   `unavailable` elsewhere: draw the type label, or read `/shown/<id><path>`. `/shown/<id><path>` answers
   `refused`, saying why, for a file the tower won't serve though a showing names it: no regular file (a FIFO, a
   device, a folder), a shown file whose path now leads elsewhere through a link, or an image a markdown report pulls in whose links lead out
@@ -182,8 +182,9 @@ callsign reuse. Reasons are evidence of participation and do not establish autho
 
 `GET /schema` serves every verb's input and reply, and the error, as JSON Schema, and every GET route as a read
 (`reads`, keyed by name: its `path` with named params like `/screen/{id}`, its `kind`, `json`, `stream`, `page` or
-`schema`, and its `query` as JSON Schema when it takes one), and every core verb's stages as `flows`
-([Flows](extensions.md#extensions)): a renderer or a script in any language learns the contract from the tower. A
+`schema`, and its `query` as JSON Schema when it takes one), every core verb's stages as `flows`
+([Flows](extensions.md#extensions)), and the shapes of the data each running extension writes as `shapes` (since
+2.209, [the shapes of its data](extensions.md#extensions), one capability's at `/schema/shapes/<cap>`): a renderer or a script in any language learns the contract from the tower. A
 read's reply has its type in `Tower['get']` of `/lib/client.js`, which `tower.get('<read>')` answers with.
 
 The version is `major.minor`, the same on the board, `/schema` and `/tower.js`. An addition an older client reads past

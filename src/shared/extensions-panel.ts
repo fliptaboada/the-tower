@@ -10,8 +10,8 @@
  *                           names its element
  */
 import type { Attention } from '../bridge/life.ts'
-import type { ExtensionProblem, ExtensionView } from './extensions.ts'
-import { EXTENSION_ATTENTION, PROBLEM_FIX, problemLine, stateName } from './extension-words.ts'
+import type { ExtensionPreview, ExtensionProblem, ExtensionView } from './extensions.ts'
+import { EXTENSION_ATTENTION, PROBLEM_FIX, problemLine, problemsLeftLine, stateName } from './extension-words.ts'
 import { domId } from './dom-id.ts'
 import { esc, plural } from './format.ts'
 
@@ -37,15 +37,57 @@ export const extensionsSummary = (extensions: readonly ExtensionView[]): string 
 /** The id of an extension's entry in the full panel. */
 export const extensionAnchor = (id: string) => `extension-${id}`
 
-/** Its problems worth showing: errors and warnings. */
+/** Its problems worth showing in a line: errors and warnings. */
 const shownProblems = (e: ExtensionView): ExtensionProblem[] => e.problems.filter((p) => p.level !== 'info')
 
-const problemTone = (p: ExtensionProblem) => (p.level === 'error' ? 'broken' : 'working')
+const problemTone = (p: ExtensionProblem) => (p.level === 'error' ? 'broken' : p.level === 'warn' ? 'working' : 'quiet')
 const timesHtml = (p: ExtensionProblem) => (p.count > 1 ? ` <span class="times">×${p.count}</span>` : '')
 
 /** A problem in full, with what fixes it. */
 const problemHtml = (p: ExtensionProblem) =>
   `<li class="problem ${problemTone(p)}">${esc(problemLine(p))}${timesHtml(p)}<small class="fix">${esc(PROBLEM_FIX[p.code])}</small></li>`
+
+/**
+ * An extension's problems in full, each with its fix: errors and warnings in a list, then its notes folded under them,
+ * opened by a press on how many there are, and how many the board left out. Empty when it has none.
+ * @since 2.%NEXT:tower%
+ */
+export const extensionProblemsHtml = (e: Pick<ExtensionView, 'problems' | 'problemsLeft'>): string => {
+  const loud = e.problems.filter((p) => p.level !== 'info')
+  const notes = e.problems.filter((p) => p.level === 'info')
+  if (!loud.length && !notes.length) return ''
+  return `<div class="extension-problems">${loud.length ? `<ul class="problems">${loud.map(problemHtml).join('')}</ul>` : ''}${
+    notes.length ? `<details class="notes"><summary>${plural(notes.length, 'note')}</summary><ul class="problems">${notes.map(problemHtml).join('')}</ul></details>` : ''
+  }${e.problemsLeft ? `<p class="left">${esc(problemsLeftLine(e.problemsLeft))}</p>` : ''}</div>`
+}
+
+/** Names in a sentence: `Exports, Phone and Tower 3D`. */
+const listed = (names: readonly string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`)
+
+/**
+ * What turning an extension off (`off`) or on would do, in a sentence, from `extensions/preview/toggle`'s answer: the
+ * others that stop or start, turned off those that keep running without it (an `unmet` note on `wants.<provides>`
+ * gained), and turned on why it would not start itself. The answer holds only the outcome after, so an `unmet` note
+ * gone can't be told from any other change, and turned on no extension is said to run with it. `provides`: the
+ * capability it provides; `titleOf` names an extension by id. Undefined when it changes no other extension and would
+ * start.
+ * @since 2.%NEXT:tower%
+ */
+export const toggleLine = (preview: ExtensionPreview, off: boolean, provides: string, titleOf: (id: string) => string): string | undefined => {
+  const named = (keep: (a: ExtensionPreview['affected'][number]) => boolean) => preview.affected.filter(keep).map((a) => titleOf(a.id))
+  const wanting = (a: ExtensionPreview['affected'][number]) => a.problems.some((p) => p.code === 'unmet' && p.path === `wants.${provides}`)
+  const starts = !off && preview.state === 'accepted'
+  const stops = named((a) => a.was === 'accepted' && a.state !== 'accepted')
+  const started = named((a) => a.was !== 'accepted' && a.state === 'accepted')
+  const along = off ? named((a) => a.was === 'accepted' && a.state === 'accepted' && wanting(a)) : []
+  const refusal = off || starts ? undefined : preview.problems.find((p) => p.level === 'error')
+  const moves = [...(stops.length ? [`stops ${listed(stops)}`] : []), ...(started.length ? [`starts ${listed(started)}`] : [])]
+  const alongWords = along.length ? `${listed(along)} ${along.length === 1 ? 'runs' : 'run'} without it` : ''
+  const turning = off ? 'Turning it off' : 'Turning it on'
+  const effect = moves.length ? `${turning} ${moves.join(' and ')}${alongWords ? `, and ${alongWords}` : ''}.` : alongWords ? `${turning}: ${alongWords}.` : ''
+  const own = refusal ? `It would not start: ${refusal.message}.` : ''
+  return [effect, own].filter(Boolean).join(' ') || undefined
+}
 
 /** A problem in a line, inside a button: phrasing content only. */
 const problemLineHtml = (p: ExtensionProblem) => `<span class="problem ${problemTone(p)}">${esc(problemLine(p))}${timesHtml(p)}</span>`
@@ -76,10 +118,9 @@ const stateHtml = (e: ExtensionView) => `<span class="state">${esc(stateName(e))
 const onDiskHtml = (e: ExtensionView) =>
   `<div class="on-disk">Changed on disk since it loaded. <button type="button" class="reload" data-extension-reload="${esc(e.id)}" data-tip="${esc(`Load its folder again: tower extensions restart ${e.id}`)}" aria-label="${esc(`Reload ${e.title}`)}">Reload</button></div>`
 
-/** One extension in full: its head, where it is off, whether its folder changed on disk, what it tells workers, what it declares, and every problem with its fix. */
+/** One extension in full: its head, where it is off, whether its folder changed on disk, what it tells workers, what it declares, and every problem with its fix, its notes folded. */
 const entryHtml = (e: ExtensionView) => {
   const declared = declaredLine(e)
-  const problems = shownProblems(e)
   return `<section class="extension-entry ${EXTENSION_ATTENTION[e.state]}" id="${esc(extensionAnchor(e.id))}" data-extension="${esc(e.id)}">
   <div class="head"><span class="lamp"></span><b class="title">${esc(e.title)}</b>${e.version ? `<span class="version">${esc(e.version)}</span>` : ''}${stateHtml(e)}
     <span class="whose" data-tip="${esc(e.bundled ? 'ships with the tower' : "the user's own, from the config's extensions")}">${e.bundled ? 'bundled' : 'your own'}</span></div>
@@ -87,7 +128,7 @@ const entryHtml = (e: ExtensionView) => {
   ${e.changedOnDisk ? onDiskHtml(e) : ''}
   ${e.guidance ? `<p class="brief">${esc(e.guidance.brief)}</p>` : ''}
   ${declared ? `<div class="declared">${esc(declared)}</div>` : ''}
-  ${problems.length ? `<ul class="problems">${problems.map(problemHtml).join('')}</ul>` : ''}
+  ${extensionProblemsHtml(e)}
 </section>`
 }
 

@@ -137,6 +137,16 @@
           },
           "description": "The messages pending for the user in the tower's messaging, oldest first: they need the user."
         },
+        "pending": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
+            }
+          },
+          "description": "The messages each worker on the board still has in the tower's messaging, counted by the home of their thread (a channel's, an inbox's, a document's, a subject's key), by worker key (`workerKeyOf`): a worker with none is left out, and so is the user, whose are `mail`. A card's badge for its mail at one home is that home's count, the same on every renderer."
+        },
         "finished": {
           "type": "array",
           "items": {
@@ -154,6 +164,13 @@
         "finishedDays": {
           "type": "number",
           "description": "How many days after a worker went home its unseen answer stays finished: the config's `retention.finishedDays`, `FINISHED_DAYS` when left out."
+        },
+        "openWith": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "The view a file of each media type opens in, by its exact type, as the user picked it: the config's `openWith`, `{}` when it names none. `pickView` of `/lib/layout.js` tries it first in every region of every renderer, where the region offers that view and it accepts the type; else it picks as it would with none. \"Open with…\" in a document's menu writes it."
         },
         "archiveAt": {
           "type": "number",
@@ -314,9 +331,11 @@
         "waiting",
         "dismissed",
         "mail",
+        "pending",
         "finished",
         "snoozed",
         "finishedDays",
+        "openWith",
         "archiveAt",
         "limits",
         "extensions",
@@ -2272,6 +2291,9 @@
         "own": {
           "type": "number"
         },
+        "createdAt": {
+          "type": "number"
+        },
         "changed": {
           "type": "number",
           "description": "Files changed against the merge-base with its counted-from ref (its base, origin's default once that's gone, its upstream, or `HEAD`), committed plus uncommitted, untracked included up to 300: what its Changes count under scope `all`. Absent when it has no commit, or shares no history with that ref."
@@ -2480,6 +2502,9 @@
                 }
               },
               "own": {
+                "type": "number"
+              },
+              "createdAt": {
                 "type": "number"
               },
               "head": {
@@ -3221,6 +3246,10 @@
         },
         "text": {
           "type": "string"
+        },
+        "home": {
+          "type": "string",
+          "description": "The home of its thread, where it was written: a channel, an inbox, a document, a subject's home (a checkout's review)."
         }
       },
       "required": [
@@ -3228,7 +3257,8 @@
         "m",
         "at",
         "author",
-        "text"
+        "text",
+        "home"
       ],
       "additionalProperties": false,
       "description": "A message pending for the user: `id`, `m<n>`, and `m` its number; `at`, when it was written (epoch ms); `author`, its author's worker key (`w`, the user's or an extension's when none is a worker) and name; `text`, its first line, cut at `MAIL_PREVIEW` characters: `messaging/thread` reads the whole."
@@ -3454,6 +3484,10 @@
             "$ref": "#/definitions/ExtensionProblem"
           }
         },
+        "problemsLeft": {
+          "$ref": "#/definitions/ProblemsLeft",
+          "description": "How many problems of each level `problems` left out, when it left any out."
+        },
         "verbs": {
           "type": "array",
           "items": {
@@ -3619,6 +3653,10 @@
             "type": "string"
           },
           "description": "Top-level keys in its settings schema."
+        },
+        "shapesFingerprint": {
+          "type": "string",
+          "description": "A fingerprint of the shapes of the data it declares, served at `/schema` as `shapes` and by capability at `/schema/shapes/<capability>`: it moves when one of them does, so a reader refetches only that capability's. Left out when it declares none."
         }
       },
       "required": [
@@ -3639,7 +3677,7 @@
         "regions"
       ],
       "additionalProperties": false,
-      "description": "An extension as the board shows it. `id` names the implementation, `provides` the capability every outward name is qualified by. `off`: the floors it is off on, set there or because a capability it requires is. `problems`: newest first."
+      "description": "An extension as the board shows it. `id` names the implementation, `provides` the capability every outward name is qualified by. `off`: the floors it is off on, set there or because a capability it requires is. `problems`: errors, then warnings, then notes, each level newest first, at most 20 (ordered by level"
     },
     "ExtensionState": {
       "type": "string",
@@ -3823,8 +3861,25 @@
         "hook",
         "paused",
         "contract",
-        "cli"
+        "cli",
+        "read-past"
       ]
+    },
+    "ProblemsLeft": {
+      "type": "object",
+      "properties": {
+        "error": {
+          "type": "number"
+        },
+        "warn": {
+          "type": "number"
+        },
+        "info": {
+          "type": "number"
+        }
+      },
+      "additionalProperties": false,
+      "description": "How many of an extension's problems the board left out, by level."
     },
     "ExtensionVerb": {
       "type": "object",

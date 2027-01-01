@@ -51,7 +51,7 @@ export const scene = {
 
     const shown = { kind: 'file', target: '/lab/notes.md', session: 'scene-1', at: 1, title: 'notes.md' }
     const card = { id: 'scene-1', project: 'lab', shown: [shown] }
-    const board = /** @type {import('/lib/board.js').Board} */ (/** @type {unknown} */ ({ floors: [{ id: 'lab', cards: [card] }], adds: {}, themes: {}, offeredThemes: {}, extensions: [] }))
+    const board = /** @type {import('/lib/board.js').Board} */ (/** @type {unknown} */ ({ floors: [{ id: 'lab', cards: [card] }], adds: {}, themes: {}, offeredThemes: {}, openWith: {}, extensions: [] }))
     const bus = busOf()
     /** What the view said back on the document subject, last. @type {Record<string, { times: number, lines?: number[] }>} */
     let found = {}
@@ -86,6 +86,7 @@ export const scene = {
     const labels = () => [...root.querySelectorAll('.passage-mark')].map((m) => m.textContent)
     const lit = (/** @type {string} */ name) => /** @type {any} */ (frame().contentWindow)?.CSS.highlights.get(name)?.size ?? 0
 
+    await host.settled()
     return {
       /** The passages published and marked: four lit, labels 1 and 2 merged on their line, 5 found nowhere and 3 twice, said back. */
       ready: async () => {

@@ -20,7 +20,7 @@ if needed. Closing the app leaves workers running.
   Hover for more detail. Drag the sidebar edge to resize it, or double-click the edge to reset its width.
 - **Waiting on you** lists and counts what the Tower page does, in its order: workers held by a screen, a question
   or a failure, extensions’ asks, stranded workers and messages to you. Under **Finished**, uncounted, are the
-  answers you haven’t seen. Click **×** to dismiss a wait or acknowledge a message, **✓** to mark an answer seen.
+  answers you haven’t seen. A message written on a review opens that review. Click **×** to dismiss a wait or acknowledge a message, **✓** to mark an answer seen.
   This holds on every device, there is no undo, and the worker’s next wait appears by itself. What you dismiss
   or snooze on the page or phone leaves this list too. Opening a worker marks its answer seen everywhere.
   **⌥J** goes to the next wait, ask or unseen answer, each once a round.

@@ -21,6 +21,20 @@ export {
   settingsOf,
 } from '../shared/extensions.ts'
 export {
+  fieldColumn,
+  fieldsAt,
+  fieldsOf,
+  FIELDS_MARK,
+  messageFields,
+  PROVENANCE,
+  shapesLoader,
+} from '../shared/fields.ts'
+export type {
+  Field,
+  FieldSchema,
+  Provenance,
+} from '../shared/fields.ts'
+export {
   defaultLimits,
   limitsOf,
 } from '../shared/command-limits.ts'
@@ -162,6 +176,7 @@ export type {
   /** @provisional */ WebPage,
 } from '../shared/subjects.ts'
 export {
+  heldSubjectHome,
   isSharedHome,
   isSubjectHome,
   threadKinds,

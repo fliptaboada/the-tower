@@ -29,6 +29,7 @@
     "hub/src/lib-ui/popover.ts#elements",
     "hub/renderers/playground/scenes/popover-sheet.js",
     "hub/src/lib-ui/worker-card.ts#elements",
+    "hub/src/lib-ui/fields.ts#elements",
     "hub/src/shared/past.ts#pastReadsOf",
     "hub/src/shared/past.ts#archivedWorker",
     "hub/renderers/playground/scenes/worker-card.js",
@@ -85,6 +86,7 @@ Each module of `src/lib-ui/` is served at `/lib-ui/<module>.js`
 [`/lib-ui/rail.js`](ref:hub/src/lib-ui/rail.ts#elements) `<tower-rail>`,
 [`/lib-ui/popover.js`](ref:hub/src/lib-ui/popover.ts#elements) `<tower-popover>` and `<tower-popover-button>`,
 [`/lib-ui/worker-card.js`](ref:hub/src/lib-ui/worker-card.ts#elements) `<tower-worker-card>` and `<tower-worker-card-trigger>`,
+[`/lib-ui/fields.js`](ref:hub/src/lib-ui/fields.ts#elements) `<tower-fields>`, the fields extensions publish about one subject, wrapping no SDK part since it draws a list and takes no input,
 [`/lib-ui/toolbar.js`](ref:hub/src/lib-ui/toolbar.ts#elements) `<tower-toolbar>` and `<tower-toolbar-button>`,
 [`/lib-ui/collapsible.js`](ref:hub/src/lib-ui/collapsible.ts#elements) `<tower-collapsible>` and `<tower-collapsible-button>`,
 [`/lib-ui/choice.js`](ref:hub/src/lib-ui/choice.ts#elements) `<tower-choice>`,
@@ -428,7 +430,9 @@ request as the `lib-ui` job, allowed to fail so it warns without blocking a merg
 Every scene, those `tool:lib-ui` never opens included, must draw: [`test:playground`](ref:hub/scripts/playground-check.ts)
 opens the whole grid alone in headless Chrome, as the `boots` job's blocking step, and fails naming each scene whose
 frames `playground.ready()` names, that threw, or that show a view that couldn't draw, so a fixture that falls behind
-what its view reads fails CI.
+what its view reads fails CI. A scene that hosts views awaits its view host's `settled()` (every view it mounted,
+inner regions' included, mounted or failed) before its wire answers, so `ready()` resolves once each frame has drawn
+and the check reads the frames then, with no quiet window to time.
 
 The SDK's own docs and skill ship in `node_modules` at the pinned version (AGENTS.md says where); their rules on
 tests, JSDoc and agent-readiness yield to PRINCIPLES.md. Not yet tried: a touch device's long press, VoiceOver, the

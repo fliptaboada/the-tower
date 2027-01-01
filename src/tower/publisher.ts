@@ -14,10 +14,11 @@ import type { Writable } from 'node:stream'
 import { defineResource, type StartedResource } from 'braided'
 import type { PerfResource, Cause } from './perf.ts'
 import { logged } from '../logged.ts'
-import { allCards, archiveOf, boardOf as boardFrom, withDismissed, callsignLookup, cardReads, cardReadsOf, heardMovesAt, placedOn, snoozeEndsAt, presentBuild, presentCards, type Board, type Card, type CardReads, type PresentBuild, type PendingMail, type SystemView, type Viewers } from '../bridge/board.ts'
+import { allCards, archiveOf, boardOf as boardFrom, withDismissed, callsignLookup, cardReads, cardReadsOf, heardMovesAt, placedOn, snoozeEndsAt, presentBuild, presentCards, type Board, type Card, type CardReads, type PresentBuild, type PendingCounts, type PendingMail, type SystemView, type Viewers } from '../bridge/board.ts'
 import { MARKS_STREAM, marksStep, NO_MARKS, seenTurns, type Marks, type Snooze, type Snoozing, type Waking } from '../bridge/marks.ts'
 import { appendFact } from '../streams.ts'
 import { systemStreamPath } from '../shared/paths.ts'
+import { stepsEvery } from '../system.ts'
 import { foldBoard, SLOW_MS } from '../bridge/folds.ts'
 import { bucketStart } from '../bridge/stats.ts'
 import { API_VERSION, apiError, type ApiError } from '../shared/api.ts'
@@ -182,28 +183,32 @@ export const publisher = defineResource({
     }
 
     /** The user's marks, folded from the tower's own stream as its facts arrive. */
-    const marks = system.foldStream({ stream: MARKS_STREAM, scope: 'system', init: NO_MARKS, step: (state, fact) => marksStep(state as Marks, fact), label: 'tower/marks' })
+    const marks = system.foldStream({ stream: MARKS_STREAM, scope: 'system', init: NO_MARKS, step: (state, fact) => marksStep(state as Marks, fact), readsPast: stepsEvery, label: 'tower/marks' })
+    /** Appends a fact of the user's marks, the tower at its API version its writer. */
+    const mark = (code: string, fact: unknown) => appendFact(systemStreamPath(paths, MARKS_STREAM), MARKS_STREAM, Date.now(), code, fact, `tower@${API_VERSION}`)
     /** Writes that the user dismissed `keys`: the stream's fold moves, and the board with it. */
-    const dismiss = (keys: string[]) => appendFact(systemStreamPath(paths, MARKS_STREAM), MARKS_STREAM, Date.now(), 'd', { keys })
+    const dismiss = (keys: string[]) => mark('d', { keys })
     /** The turns the user saw of the worker keyed `workerKey`, as the marks stand. */
     const seenOf = (workerKey: string) => seenTurns(marks.state() as Marks, workerKey)
     /** Writes that the user saw the worker keyed `workerKey` up to `turns`. */
-    const see = (workerKey: string, turns: number) => appendFact(systemStreamPath(paths, MARKS_STREAM), MARKS_STREAM, Date.now(), 's', { workers: { [workerKey]: turns } })
+    const see = (workerKey: string, turns: number) => mark('s', { workers: { [workerKey]: turns } })
     /** Writes that the user snoozed the worker keyed `workerKey` until `until`, or until it needs them with none. */
     const snooze = (workerKey: string, until: number | undefined) =>
-      appendFact(systemStreamPath(paths, MARKS_STREAM), MARKS_STREAM, Date.now(), 'z', { worker: workerKey, ...(until !== undefined && { until }) } satisfies Snoozing)
+      mark('z', { worker: workerKey, ...(until !== undefined && { until }) } satisfies Snoozing)
     /** The snooze of the worker keyed `workerKey` that no wake followed, standing or past, as the marks stand. */
     const snoozeOf = (workerKey: string): Snooze | undefined => (marks.state() as Marks).snoozed[workerKey]
     /** Writes that the user woke the worker keyed `workerKey`. */
-    const wake = (workerKey: string) => appendFact(systemStreamPath(paths, MARKS_STREAM), MARKS_STREAM, Date.now(), 'w', { worker: workerKey } satisfies Waking)
+    const wake = (workerKey: string) => mark('w', { worker: workerKey } satisfies Waking)
     /**
      * What the messages pending for the user are read from, and the change their reads follow: messaging's desk, which
      * starts after the publisher, names them (`mailFrom`).
      */
     let mailOf: () => PendingMail[] = () => []
+    let pendingOf: () => PendingCounts = () => new Map()
     let unmailed = () => {}
-    const mailFrom = (read: () => PendingMail[], onChange: (listener: () => void) => () => void) => {
-      mailOf = read
+    const mailFrom = (reads: { userMail: () => PendingMail[]; pendingCounts: () => PendingCounts }, onChange: (listener: () => void) => () => void) => {
+      mailOf = reads.userMail
+      pendingOf = reads.pendingCounts
       unmailed = onChange(changed)
       changed()
     }
@@ -236,6 +241,7 @@ export const publisher = defineResource({
         viewers: viewersNow(),
         marks: marks.state() as Marks,
         mail: mailOf(),
+        pending: pendingOf(),
         pressure: system.pressure().pressure,
         now: Date.now(),
       }
@@ -590,8 +596,10 @@ export const publisher = defineResource({
     const onBoard = subscribe(boardListeners)
     /** The board now and after every debounced refresh, even when only facts outside the board changed. */
     const onRefresh = subscribe(refreshListeners)
+    /** Publishes the board again after the debounce, so the refresh listeners hear the system as it is then. */
+    const refresh = () => schedulePublish('clock')
 
-    return { board: boardNow, currentBoard, observedBoard, latestBoard, everyCard, liveCards, cardsAt, archivedCards, streamBoard, streamChanges, onBoard, onRefresh, viewerActive, viewerSelected, dismiss, seenOf, see, snooze, snoozeOf, wake, mailFrom, stop }
+    return { board: boardNow, currentBoard, observedBoard, latestBoard, everyCard, liveCards, cardsAt, archivedCards, streamBoard, streamChanges, onBoard, onRefresh, refresh, viewerActive, viewerSelected, dismiss, seenOf, see, snooze, snoozeOf, wake, mailFrom, stop }
   },
   halt: ({ stop }) => stop(),
 })

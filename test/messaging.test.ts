@@ -17,6 +17,8 @@ import { openWriter } from '../src/messaging/writer.ts'
 import { addresseesOf, authorFollow, isSettled, suggestionNames } from '../src/messaging/desk.ts'
 import { absolutePath, documentHome, type Checkout } from '../src/messaging/documents.ts'
 import { mentionsIn } from '../src/shared/mentions.ts'
+import { blockRulings, messageBlock, MESSAGE_SHAPES, schemasOf, type Provider } from '../src/messaging/blocks.ts'
+import type { Manifest } from '../src/shared/extensions.ts'
 
 const FIXTURES = path.join(import.meta.dirname, 'fixtures', 'messaging')
 const S = '20261221-080102-a1b2'
@@ -386,4 +388,32 @@ test("a message's addressees are each worker once, its author never: a self-ment
   assert.deepEqual(addresseesOf(S, [M, S, M, 'user']), [M, 'user'])
   assert.deepEqual(addresseesOf('user', ['user', M]), [M])
   assert.equal(addresseesOf(S, []), undefined)
+})
+
+test("messaging: a message's x block off the shape its place declares, or where it declares none, is refused from the rule's tower on and warned below", () => {
+  const shape = { type: 'object', required: ['verdict'], properties: { verdict: { enum: ['ship', 'rethink'] } } }
+  const manifest = (tower: string): Manifest => ({ id: 'reviews', version: '1.0', title: 'Reviews', requires: { tower }, verbs: { verdict: { input: {}, reply: {}, scope: 'system', message: shape } } }) as Manifest
+  const at = (tower: string) => (cap: string): Provider | undefined => (cap === 'reviews' ? { id: 'reviews', manifest: manifest(tower) } : undefined)
+  const verdict = { cap: 'reviews', at: 'verbs.verdict' }
+  const now = at(MESSAGE_SHAPES)
+  assert.deepEqual(blockRulings({ reviews: { verdict: 'ship' } }, verdict, now), [], 'a block on its shape, from its place')
+  assert.deepEqual(blockRulings({ reviews: { verdict: 'maybe' } }, verdict, now).map((r) => r.t === 'refused' && r.error.code), ['invalid'])
+  assert.deepEqual(blockRulings({ reviews: { verdict: 'ship' } }, { cap: 'reviews', at: 'verbs.note' }, now).map((r) => r.t === 'refused' && r.error.code), ['invalid'], 'a place declaring no message writes none')
+  const old = blockRulings({ reviews: { verdict: 'maybe' } }, verdict, at('2.0'))
+  assert.deepEqual(old.map((r) => r.t === 'warned' && [r.id, r.path]), [['reviews', 'verbs.verdict.message']])
+  assert.deepEqual(blockRulings({ reviews: { verdict: 'ship' } }, { cap: 'chime', at: 'start' }, at('2.0')).map((r) => r.t === 'refused' && r.error.code), ['refused'], 'whatever its manifest requires, no other code writes it')
+})
+
+test("messaging: a message's x block reads typed only when its capability's code wrote it on its place's shape, untyped before the rule, and the message reads either way", () => {
+  const shape = { type: 'object', required: ['verdict'], properties: { verdict: { enum: ['ship', 'rethink'] } } }
+  const manifest = { id: 'reviews', version: '1.0', title: 'Reviews', requires: { tower: MESSAGE_SHAPES }, verbs: { verdict: { input: {}, reply: {}, scope: 'system', message: shape } } } as Manifest
+  const providerOf = (cap: string): Provider | undefined => (cap === 'reviews' ? { id: 'reviews', manifest } : undefined)
+  const as = { cap: 'reviews', at: 'verbs.verdict' }
+  assert.deepEqual(messageBlock({ x: { reviews: { verdict: 'ship' } }, as }, 'reviews', schemasOf(providerOf)), { t: 'checked', block: { verdict: 'ship' } })
+  assert.deepEqual(messageBlock({ x: { reviews: { verdict: 'maybe' } }, as }, 'reviews', schemasOf(providerOf)), { t: 'ignored', why: 'off-shape' })
+  assert.deepEqual(messageBlock({ x: { reviews: { verdict: 'ship' } }, as: { cap: 'reviews', at: 'verbs.gone' } }, 'reviews', schemasOf(providerOf)), { t: 'ignored', why: 'undeclared' }, 'a place its manifest no longer declares')
+  assert.deepEqual(messageBlock({ x: { reviews: { verdict: 'ship' } }, as: { cap: 'pulse', at: 'start' } }, 'reviews', schemasOf(providerOf)), { t: 'ignored', why: 'elsewhere' })
+  assert.deepEqual(messageBlock({ x: { reviews: { verdict: 'ship' } }, as }, 'reviews', schemasOf(() => undefined)), { t: 'ignored', why: 'not-running' })
+  assert.deepEqual(messageBlock({ x: { reviews: { verdict: 'ship' } }, via: ['reviews/verdict'] }, 'reviews', schemasOf(providerOf)), { t: 'unchecked', block: { verdict: 'ship' }, via: ['reviews/verdict'] }, 'before the rule, left to the reader\'s via check')
+  assert.equal(messageBlock({ x: {} }, 'reviews', schemasOf(providerOf)), undefined, 'no block')
 })

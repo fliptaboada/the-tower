@@ -110,33 +110,7 @@
             "repos": [
               "/work/lab-api"
             ],
-            "collections": [
-              {
-                "id": "reviews",
-                "label": "Reviews",
-                "dir": "/system/collections/lab/reviews",
-                "items": [
-                  {
-                    "id": "retry-budget.md",
-                    "tag": "slow-octopus",
-                    "size": 812,
-                    "modifiedAt": 1791126000000
-                  },
-                  {
-                    "id": "readme.md",
-                    "tag": "early-fox",
-                    "size": 198,
-                    "modifiedAt": 1791125940000
-                  },
-                  {
-                    "id": "old-flags.md",
-                    "tag": "little-walnut",
-                    "size": 96,
-                    "modifiedAt": 1791125880000
-                  }
-                ]
-              }
-            ],
+            "collections": [],
             "worktrees": [],
             "branches": [],
             "git": true,
@@ -303,7 +277,7 @@
                     "threadState": {
                       "is": "live"
                     },
-                    "unseen": 0,
+                    "unseen": 3,
                     "note": [
                       "reviews/append",
                       {
@@ -520,7 +494,6 @@
                     "threadState": {
                       "is": "live"
                     },
-                    "unseen": 0,
                     "note": [
                       "reviews/append",
                       {
@@ -729,7 +702,6 @@
                     "threadState": {
                       "is": "live"
                     },
-                    "unseen": 1,
                     "note": [
                       "reviews/append",
                       {
@@ -746,15 +718,11 @@
             },
             "x": {
               "reviews": {
-                "threads": [
+                "homes": [
                   {
-                    "key": "lab/retry-budget",
-                    "checkout": "retry-budget",
-                    "id": "retry-budget.md",
-                    "tag": "slow-octopus",
-                    "messages": 5,
-                    "landed": false,
-                    "resolved": [],
+                    "key": "lab/main",
+                    "id": "lab/main",
+                    "checkout": "main",
                     "state": {
                       "is": "live"
                     },
@@ -765,54 +733,16 @@
                           "reviews/append",
                           {
                             "project": "lab",
-                            "checkout": "retry-budget"
+                            "checkout": "main"
                           }
                         ]
                       }
-                    ],
-                    "last": {
-                      "author": "FREYR-79",
-                      "at": "2026-10-04 14:55",
-                      "n": 5
-                    }
-                  },
-                  {
-                    "key": "lab/readme",
-                    "checkout": "readme",
-                    "id": "readme.md",
-                    "tag": "early-fox",
-                    "messages": 2,
-                    "landed": false,
-                    "resolved": [],
-                    "state": {
-                      "is": "live"
-                    },
-                    "actions": [
-                      {
-                        "verb": "note",
-                        "call": [
-                          "reviews/append",
-                          {
-                            "project": "lab",
-                            "checkout": "readme"
-                          }
-                        ]
-                      }
-                    ],
-                    "last": {
-                      "author": "RAGNAR-12",
-                      "at": "2026-10-04 13:20",
-                      "n": 2
-                    }
+                    ]
                   },
                   {
                     "key": "lab/old-flags",
+                    "id": "lab/old-flags",
                     "checkout": "old-flags",
-                    "id": "old-flags.md",
-                    "tag": "little-walnut",
-                    "messages": 1,
-                    "landed": false,
-                    "resolved": [],
                     "state": {
                       "is": "live"
                     },
@@ -827,12 +757,47 @@
                           }
                         ]
                       }
-                    ],
-                    "last": {
-                      "author": "user",
-                      "at": "2026-10-04 11:40",
-                      "n": 1
-                    }
+                    ]
+                  },
+                  {
+                    "key": "lab/readme",
+                    "id": "lab/readme",
+                    "checkout": "readme",
+                    "state": {
+                      "is": "live"
+                    },
+                    "actions": [
+                      {
+                        "verb": "note",
+                        "call": [
+                          "reviews/append",
+                          {
+                            "project": "lab",
+                            "checkout": "readme"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "key": "lab/retry-budget",
+                    "id": "lab/retry-budget",
+                    "checkout": "retry-budget",
+                    "state": {
+                      "is": "live"
+                    },
+                    "actions": [
+                      {
+                        "verb": "note",
+                        "call": [
+                          "reviews/append",
+                          {
+                            "project": "lab",
+                            "checkout": "retry-budget"
+                          }
+                        ]
+                      }
+                    ]
                   }
                 ]
               }
@@ -886,8 +851,10 @@
         ],
         "snoozed": [],
         "finishedDays": 3,
+        "openWith": {},
         "dismissed": [],
         "mail": [],
+        "pending": {},
         "archiveAt": 0,
         "limits": [
           {
@@ -898,7 +865,7 @@
           {
             "id": "reviews",
             "provides": "reviews",
-            "version": "2.7",
+            "version": "3.2",
             "title": "Review threads",
             "bundled": true,
             "state": "started",
@@ -912,7 +879,7 @@
               {
                 "kind": "reviews.thread",
                 "in": "floor",
-                "list": "threads"
+                "list": "homes"
               }
             ],
             "views": [
@@ -936,7 +903,7 @@
                 ],
                 "words": {
                   "label": "Reviews",
-                  "hint": "the review thread of the worker's checkout: notes from you, its workers and reviewers"
+                  "hint": "the review of the worker's checkout: its current round, notes and verdicts from you, its workers and reviewers"
                 }
               },
               {
@@ -955,7 +922,22 @@
                 ],
                 "words": {
                   "label": "Review thread",
-                  "hint": "a checkout's review thread: notes from you, its workers and reviewers"
+                  "hint": "a checkout's review: its current round, notes and verdicts from you, its workers and reviewers"
+                }
+              },
+              {
+                "id": "reviews/glance",
+                "module": "thread.js",
+                "export": "glance",
+                "on": [
+                  "reviews.thread"
+                ],
+                "scales": [
+                  "glance"
+                ],
+                "words": {
+                  "label": "Review glance",
+                  "hint": "whether a checkout's current review round can land, and who is on each side"
                 }
               },
               {
@@ -975,24 +957,6 @@
                   "label": "Note",
                   "hint": "a note on these lines, on the review thread of the worker's checkout"
                 }
-              },
-              {
-                "id": "reviews/tray",
-                "module": "tray.js",
-                "export": "mount",
-                "on": [
-                  "collection.reviews"
-                ],
-                "scales": [
-                  "row"
-                ],
-                "needs": [
-                  "display"
-                ],
-                "words": {
-                  "label": "Review threads",
-                  "hint": "the floor's review threads by checkout, and those filed once their work landed"
-                }
               }
             ],
             "regions": []
@@ -1002,65 +966,7 @@
         "themes": {},
         "offeredThemes": {},
         "renderersAt": "",
-        "adds": {
-          "card:20261004-090000-labx": {
-            "marks": [
-              {
-                "repo": "lab-api",
-                "path": "src/scheduler.ts",
-                "line": 41,
-                "to": 43,
-                "label": "n3",
-                "hint": "noted in n3",
-                "cap": "reviews"
-              },
-              {
-                "repo": "lab-api",
-                "path": "src/config.ts",
-                "line": 7,
-                "label": "n4",
-                "hint": "noted in n4",
-                "cap": "reviews"
-              }
-            ]
-          },
-          "card:20261004-090007-labx": {
-            "marks": [
-              {
-                "repo": "lab-api",
-                "path": "src/scheduler.ts",
-                "line": 41,
-                "to": 43,
-                "label": "n3",
-                "hint": "noted in n3",
-                "cap": "reviews"
-              },
-              {
-                "repo": "lab-api",
-                "path": "src/config.ts",
-                "line": 7,
-                "label": "n4",
-                "hint": "noted in n4",
-                "cap": "reviews"
-              }
-            ]
-          },
-          "card:20261004-090014-labx": {
-            "marks": [
-              {
-                "repo": "lab",
-                "path": "README.md",
-                "line": 3,
-                "label": "n1",
-                "hint": "noted in n1",
-                "cap": "reviews"
-              }
-            ]
-          },
-          "card:20261004-090028-labx": {
-            "marks": []
-          }
-        },
+        "adds": {},
         "asks": [],
         "today": {
           "since": 1791072000000,
@@ -1258,33 +1164,7 @@
             "repos": [
               "/work/lab-api"
             ],
-            "collections": [
-              {
-                "id": "reviews",
-                "label": "Reviews",
-                "dir": "/system/collections/lab/reviews",
-                "items": [
-                  {
-                    "id": "retry-budget.md",
-                    "tag": "slow-octopus",
-                    "size": 812,
-                    "modifiedAt": 1791126000000
-                  },
-                  {
-                    "id": "readme.md",
-                    "tag": "early-fox",
-                    "size": 198,
-                    "modifiedAt": 1791125940000
-                  },
-                  {
-                    "id": "old-flags.md",
-                    "tag": "little-walnut",
-                    "size": 96,
-                    "modifiedAt": 1791125880000
-                  }
-                ]
-              }
-            ],
+            "collections": [],
             "worktrees": [],
             "branches": [],
             "git": true,
@@ -1451,7 +1331,6 @@
                     "threadState": {
                       "is": "live"
                     },
-                    "unseen": 0,
                     "note": [
                       "reviews/append",
                       {
@@ -1650,7 +1529,6 @@
                     "threadState": {
                       "is": "live"
                     },
-                    "unseen": 0,
                     "note": [
                       "reviews/append",
                       {
@@ -1859,7 +1737,6 @@
                     "threadState": {
                       "is": "live"
                     },
-                    "unseen": 1,
                     "note": [
                       "reviews/append",
                       {
@@ -1876,15 +1753,11 @@
             },
             "x": {
               "reviews": {
-                "threads": [
+                "homes": [
                   {
-                    "key": "lab/retry-budget",
-                    "checkout": "retry-budget",
-                    "id": "retry-budget.md",
-                    "tag": "slow-octopus",
-                    "messages": 5,
-                    "landed": false,
-                    "resolved": [],
+                    "key": "lab/main",
+                    "id": "lab/main",
+                    "checkout": "main",
                     "state": {
                       "is": "live"
                     },
@@ -1895,54 +1768,16 @@
                           "reviews/append",
                           {
                             "project": "lab",
-                            "checkout": "retry-budget"
+                            "checkout": "main"
                           }
                         ]
                       }
-                    ],
-                    "last": {
-                      "author": "FREYR-79",
-                      "at": "2026-10-04 14:55",
-                      "n": 5
-                    }
-                  },
-                  {
-                    "key": "lab/readme",
-                    "checkout": "readme",
-                    "id": "readme.md",
-                    "tag": "early-fox",
-                    "messages": 2,
-                    "landed": false,
-                    "resolved": [],
-                    "state": {
-                      "is": "live"
-                    },
-                    "actions": [
-                      {
-                        "verb": "note",
-                        "call": [
-                          "reviews/append",
-                          {
-                            "project": "lab",
-                            "checkout": "readme"
-                          }
-                        ]
-                      }
-                    ],
-                    "last": {
-                      "author": "RAGNAR-12",
-                      "at": "2026-10-04 13:20",
-                      "n": 2
-                    }
+                    ]
                   },
                   {
                     "key": "lab/old-flags",
+                    "id": "lab/old-flags",
                     "checkout": "old-flags",
-                    "id": "old-flags.md",
-                    "tag": "little-walnut",
-                    "messages": 1,
-                    "landed": false,
-                    "resolved": [],
                     "state": {
                       "is": "live"
                     },
@@ -1957,12 +1792,47 @@
                           }
                         ]
                       }
-                    ],
-                    "last": {
-                      "author": "user",
-                      "at": "2026-10-04 11:40",
-                      "n": 1
-                    }
+                    ]
+                  },
+                  {
+                    "key": "lab/readme",
+                    "id": "lab/readme",
+                    "checkout": "readme",
+                    "state": {
+                      "is": "live"
+                    },
+                    "actions": [
+                      {
+                        "verb": "note",
+                        "call": [
+                          "reviews/append",
+                          {
+                            "project": "lab",
+                            "checkout": "readme"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "key": "lab/retry-budget",
+                    "id": "lab/retry-budget",
+                    "checkout": "retry-budget",
+                    "state": {
+                      "is": "live"
+                    },
+                    "actions": [
+                      {
+                        "verb": "note",
+                        "call": [
+                          "reviews/append",
+                          {
+                            "project": "lab",
+                            "checkout": "retry-budget"
+                          }
+                        ]
+                      }
+                    ]
                   }
                 ]
               }
@@ -2016,8 +1886,10 @@
         ],
         "snoozed": [],
         "finishedDays": 3,
+        "openWith": {},
         "dismissed": [],
         "mail": [],
+        "pending": {},
         "archiveAt": 0,
         "limits": [
           {
@@ -2028,7 +1900,7 @@
           {
             "id": "reviews",
             "provides": "reviews",
-            "version": "2.7",
+            "version": "3.2",
             "title": "Review threads",
             "bundled": true,
             "state": "started",
@@ -2042,7 +1914,7 @@
               {
                 "kind": "reviews.thread",
                 "in": "floor",
-                "list": "threads"
+                "list": "homes"
               }
             ],
             "views": [
@@ -2066,7 +1938,7 @@
                 ],
                 "words": {
                   "label": "Reviews",
-                  "hint": "the review thread of the worker's checkout: notes from you, its workers and reviewers"
+                  "hint": "the review of the worker's checkout: its current round, notes and verdicts from you, its workers and reviewers"
                 }
               },
               {
@@ -2085,7 +1957,22 @@
                 ],
                 "words": {
                   "label": "Review thread",
-                  "hint": "a checkout's review thread: notes from you, its workers and reviewers"
+                  "hint": "a checkout's review: its current round, notes and verdicts from you, its workers and reviewers"
+                }
+              },
+              {
+                "id": "reviews/glance",
+                "module": "thread.js",
+                "export": "glance",
+                "on": [
+                  "reviews.thread"
+                ],
+                "scales": [
+                  "glance"
+                ],
+                "words": {
+                  "label": "Review glance",
+                  "hint": "whether a checkout's current review round can land, and who is on each side"
                 }
               },
               {
@@ -2105,24 +1992,6 @@
                   "label": "Note",
                   "hint": "a note on these lines, on the review thread of the worker's checkout"
                 }
-              },
-              {
-                "id": "reviews/tray",
-                "module": "tray.js",
-                "export": "mount",
-                "on": [
-                  "collection.reviews"
-                ],
-                "scales": [
-                  "row"
-                ],
-                "needs": [
-                  "display"
-                ],
-                "words": {
-                  "label": "Review threads",
-                  "hint": "the floor's review threads by checkout, and those filed once their work landed"
-                }
               }
             ],
             "regions": []
@@ -2132,65 +2001,7 @@
         "themes": {},
         "offeredThemes": {},
         "renderersAt": "",
-        "adds": {
-          "card:20261004-090000-labx": {
-            "marks": [
-              {
-                "repo": "lab-api",
-                "path": "src/scheduler.ts",
-                "line": 41,
-                "to": 43,
-                "label": "n3",
-                "hint": "noted in n3",
-                "cap": "reviews"
-              },
-              {
-                "repo": "lab-api",
-                "path": "src/config.ts",
-                "line": 7,
-                "label": "n4",
-                "hint": "noted in n4",
-                "cap": "reviews"
-              }
-            ]
-          },
-          "card:20261004-090007-labx": {
-            "marks": [
-              {
-                "repo": "lab-api",
-                "path": "src/scheduler.ts",
-                "line": 41,
-                "to": 43,
-                "label": "n3",
-                "hint": "noted in n3",
-                "cap": "reviews"
-              },
-              {
-                "repo": "lab-api",
-                "path": "src/config.ts",
-                "line": 7,
-                "label": "n4",
-                "hint": "noted in n4",
-                "cap": "reviews"
-              }
-            ]
-          },
-          "card:20261004-090014-labx": {
-            "marks": [
-              {
-                "repo": "lab",
-                "path": "README.md",
-                "line": 3,
-                "label": "n1",
-                "hint": "noted in n1",
-                "cap": "reviews"
-              }
-            ]
-          },
-          "card:20261004-090028-labx": {
-            "marks": []
-          }
-        },
+        "adds": {},
         "asks": [],
         "today": {
           "since": 1791072000000,
@@ -2388,33 +2199,7 @@
             "repos": [
               "/work/lab-api"
             ],
-            "collections": [
-              {
-                "id": "reviews",
-                "label": "Reviews",
-                "dir": "/system/collections/lab/reviews",
-                "items": [
-                  {
-                    "id": "retry-budget.md",
-                    "tag": "slow-octopus",
-                    "size": 812,
-                    "modifiedAt": 1791126000000
-                  },
-                  {
-                    "id": "readme.md",
-                    "tag": "early-fox",
-                    "size": 198,
-                    "modifiedAt": 1791125940000
-                  },
-                  {
-                    "id": "old-flags.md",
-                    "tag": "little-walnut",
-                    "size": 96,
-                    "modifiedAt": 1791125880000
-                  }
-                ]
-              }
-            ],
+            "collections": [],
             "worktrees": [],
             "branches": [],
             "git": true,
@@ -2581,7 +2366,7 @@
                     "threadState": {
                       "is": "live"
                     },
-                    "unseen": 0,
+                    "unseen": 3,
                     "note": [
                       "reviews/append",
                       {
@@ -2798,7 +2583,6 @@
                     "threadState": {
                       "is": "live"
                     },
-                    "unseen": 0,
                     "note": [
                       "reviews/append",
                       {
@@ -3007,7 +2791,6 @@
                     "threadState": {
                       "is": "live"
                     },
-                    "unseen": 1,
                     "note": [
                       "reviews/append",
                       {
@@ -3024,15 +2807,11 @@
             },
             "x": {
               "reviews": {
-                "threads": [
+                "homes": [
                   {
-                    "key": "lab/retry-budget",
-                    "checkout": "retry-budget",
-                    "id": "retry-budget.md",
-                    "tag": "slow-octopus",
-                    "messages": 5,
-                    "landed": false,
-                    "resolved": [],
+                    "key": "lab/main",
+                    "id": "lab/main",
+                    "checkout": "main",
                     "state": {
                       "is": "live"
                     },
@@ -3043,54 +2822,16 @@
                           "reviews/append",
                           {
                             "project": "lab",
-                            "checkout": "retry-budget"
+                            "checkout": "main"
                           }
                         ]
                       }
-                    ],
-                    "last": {
-                      "author": "FREYR-79",
-                      "at": "2026-10-04 14:55",
-                      "n": 5
-                    }
-                  },
-                  {
-                    "key": "lab/readme",
-                    "checkout": "readme",
-                    "id": "readme.md",
-                    "tag": "early-fox",
-                    "messages": 2,
-                    "landed": false,
-                    "resolved": [],
-                    "state": {
-                      "is": "live"
-                    },
-                    "actions": [
-                      {
-                        "verb": "note",
-                        "call": [
-                          "reviews/append",
-                          {
-                            "project": "lab",
-                            "checkout": "readme"
-                          }
-                        ]
-                      }
-                    ],
-                    "last": {
-                      "author": "RAGNAR-12",
-                      "at": "2026-10-04 13:20",
-                      "n": 2
-                    }
+                    ]
                   },
                   {
                     "key": "lab/old-flags",
+                    "id": "lab/old-flags",
                     "checkout": "old-flags",
-                    "id": "old-flags.md",
-                    "tag": "little-walnut",
-                    "messages": 1,
-                    "landed": false,
-                    "resolved": [],
                     "state": {
                       "is": "live"
                     },
@@ -3105,12 +2846,47 @@
                           }
                         ]
                       }
-                    ],
-                    "last": {
-                      "author": "user",
-                      "at": "2026-10-04 11:40",
-                      "n": 1
-                    }
+                    ]
+                  },
+                  {
+                    "key": "lab/readme",
+                    "id": "lab/readme",
+                    "checkout": "readme",
+                    "state": {
+                      "is": "live"
+                    },
+                    "actions": [
+                      {
+                        "verb": "note",
+                        "call": [
+                          "reviews/append",
+                          {
+                            "project": "lab",
+                            "checkout": "readme"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "key": "lab/retry-budget",
+                    "id": "lab/retry-budget",
+                    "checkout": "retry-budget",
+                    "state": {
+                      "is": "live"
+                    },
+                    "actions": [
+                      {
+                        "verb": "note",
+                        "call": [
+                          "reviews/append",
+                          {
+                            "project": "lab",
+                            "checkout": "retry-budget"
+                          }
+                        ]
+                      }
+                    ]
                   }
                 ]
               }
@@ -3164,8 +2940,10 @@
         ],
         "snoozed": [],
         "finishedDays": 3,
+        "openWith": {},
         "dismissed": [],
         "mail": [],
+        "pending": {},
         "archiveAt": 0,
         "limits": [
           {
@@ -3176,7 +2954,7 @@
           {
             "id": "reviews",
             "provides": "reviews",
-            "version": "2.7",
+            "version": "3.2",
             "title": "Review threads",
             "bundled": true,
             "state": "started",
@@ -3190,7 +2968,7 @@
               {
                 "kind": "reviews.thread",
                 "in": "floor",
-                "list": "threads"
+                "list": "homes"
               }
             ],
             "views": [
@@ -3214,7 +2992,7 @@
                 ],
                 "words": {
                   "label": "Reviews",
-                  "hint": "the review thread of the worker's checkout: notes from you, its workers and reviewers"
+                  "hint": "the review of the worker's checkout: its current round, notes and verdicts from you, its workers and reviewers"
                 }
               },
               {
@@ -3233,7 +3011,22 @@
                 ],
                 "words": {
                   "label": "Review thread",
-                  "hint": "a checkout's review thread: notes from you, its workers and reviewers"
+                  "hint": "a checkout's review: its current round, notes and verdicts from you, its workers and reviewers"
+                }
+              },
+              {
+                "id": "reviews/glance",
+                "module": "thread.js",
+                "export": "glance",
+                "on": [
+                  "reviews.thread"
+                ],
+                "scales": [
+                  "glance"
+                ],
+                "words": {
+                  "label": "Review glance",
+                  "hint": "whether a checkout's current review round can land, and who is on each side"
                 }
               },
               {
@@ -3253,24 +3046,6 @@
                   "label": "Note",
                   "hint": "a note on these lines, on the review thread of the worker's checkout"
                 }
-              },
-              {
-                "id": "reviews/tray",
-                "module": "tray.js",
-                "export": "mount",
-                "on": [
-                  "collection.reviews"
-                ],
-                "scales": [
-                  "row"
-                ],
-                "needs": [
-                  "display"
-                ],
-                "words": {
-                  "label": "Review threads",
-                  "hint": "the floor's review threads by checkout, and those filed once their work landed"
-                }
               }
             ],
             "regions": []
@@ -3280,65 +3055,7 @@
         "themes": {},
         "offeredThemes": {},
         "renderersAt": "",
-        "adds": {
-          "card:20261004-090000-labx": {
-            "marks": [
-              {
-                "repo": "lab-api",
-                "path": "src/scheduler.ts",
-                "line": 41,
-                "to": 43,
-                "label": "n3",
-                "hint": "noted in n3",
-                "cap": "reviews"
-              },
-              {
-                "repo": "lab-api",
-                "path": "src/config.ts",
-                "line": 7,
-                "label": "n4",
-                "hint": "noted in n4",
-                "cap": "reviews"
-              }
-            ]
-          },
-          "card:20261004-090007-labx": {
-            "marks": [
-              {
-                "repo": "lab-api",
-                "path": "src/scheduler.ts",
-                "line": 41,
-                "to": 43,
-                "label": "n3",
-                "hint": "noted in n3",
-                "cap": "reviews"
-              },
-              {
-                "repo": "lab-api",
-                "path": "src/config.ts",
-                "line": 7,
-                "label": "n4",
-                "hint": "noted in n4",
-                "cap": "reviews"
-              }
-            ]
-          },
-          "card:20261004-090014-labx": {
-            "marks": [
-              {
-                "repo": "lab",
-                "path": "README.md",
-                "line": 3,
-                "label": "n1",
-                "hint": "noted in n1",
-                "cap": "reviews"
-              }
-            ]
-          },
-          "card:20261004-090028-labx": {
-            "marks": []
-          }
-        },
+        "adds": {},
         "asks": [],
         "today": {
           "since": 1791072000000,
@@ -3428,11 +3145,6 @@
       "archive": []
     }
   ],
-  "threads": {
-    "lab/retry-budget.md": "# retry-budget\n\n## user · 2026-10-04 14:10 · n1\nKeep the budget per minute, not per job: the scheduler restarts jobs.\n\n## SKYWALKER-67 · 2026-10-04 14:22 · n2 · re n1\nDone: the budget is a token bucket refilled every minute.\n\n## FREYR-79 · 2026-10-04 14:51 · n3\n`lab-api:src/scheduler.ts:41-43`\n```ts\n  if (bucket.tokens <= 0) return defer(job)\n  bucket.tokens -= 1\n  return run(job)\n```\n**bug** · correctness: a deferred job never refunds its token, so a burst of deferrals drains the bucket for the minute.\n\n## FREYR-79 · 2026-10-04 14:53 · n4\n`lab-api:src/config.ts:7`\n```ts\nexport const RETRY_BUDGET = 60\n```\n**nit** · naming: say the unit, `RETRIES_PER_MINUTE`.\n\n## FREYR-79 · 2026-10-04 14:55 · n5\n**fix first**: n3 loses retries under load. Ran `npm test` in my fork: green, the burst case isn't covered.\n",
-    "lab/readme.md": "# readme\n\n## user · 2026-10-04 13:02 · n1\n`lab:README.md:3`\n```md\nRun it with `npm start`.\n```\nSay which port it listens on.\n\n## RAGNAR-12 · 2026-10-04 13:20 · n2 · re n1\nAdded: it listens on 5173.\n",
-    "lab/old-flags.md": "# old-flags\n\n## user · 2026-10-04 11:40 · n1\nBefore this lands: who still reads `LEGACY_FLAGS`?\n"
-  },
   "drafts": {},
   "games": {},
   "changes": {
@@ -3589,19 +3301,5 @@
         ]
       }
     ]
-  },
-  "anchors": {
-    "20261004-090000-labx": {
-      "3|0": "same",
-      "4|0": "changed"
-    },
-    "20261004-090007-labx": {
-      "3|0": "gone",
-      "4|0": "gone"
-    },
-    "20261004-090014-labx": {
-      "1|0": "gone"
-    },
-    "20261004-090028-labx": {}
   }
 }

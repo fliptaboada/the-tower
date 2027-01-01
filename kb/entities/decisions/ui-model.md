@@ -84,7 +84,6 @@
     "hub/examples/extensions/files/client/explorer.js",
     "hub/test/views.test.ts",
     "hub/docs/extending/views.md",
-    "hub/extensions/reviews/client/anchors.ts#threadMarks",
     "hub/extensions/reviews/client/composer.ts#mount",
     "hub/extensions/reviews/server.ts",
     "hub/src/shared/adds.ts#marksOf",
@@ -117,7 +116,6 @@
     "hub/src/views/tray.ts#mount",
     "hub/src/shared/items.ts#mountKeptTray",
     "hub/extensions/drafts/client/tray.ts#mount",
-    "hub/extensions/reviews/client/tray.ts#mount",
     "hub/extensions/policies/client/tray.ts#mount",
     "hub/examples/extensions/tabline/extension.json",
     "hub/src/shared/regions.ts#CLI_REGIONS",
@@ -148,6 +146,11 @@ and a framed document's section are the same thing.
   (`board.main`, `card.panes`), each holding contributions or views at a scale (`chip`, `row`, `cell`, `pane`, `dialog`, `list`, `side`: a sidebar column, a rail surface's ([[rail]]), `glance`: the top of a subject as an inert picture, a block's height, as the views by type draw it ([`typeView`](ref:hub/src/shared/view-item.ts#typeView)) in `board.glance`), one at
   a time, as tabs, or all of them, each a section of its own ([[sidebar-regions]]). A view declares the regions inside it in its manifest's `regions`; one id has one meaning, and two
   extensions declaring it with other fields are both refused ([`resolve`](ref:hub/src/bridge/extensions.ts#resolve)).
+  What a view drew in the element it hands `kit.region` for a region of one view holding only views is that region's fallback: drawn
+  while no view is offered there, set aside while one is, back when that view goes, and left there as the region
+  closes; an element holding nothing says "nothing here draws…", or is hidden at `row` scale
+  ([`viewHost`](ref:hub/src/shared/view-host.ts#viewHost)). So an extension hosts others' code inside its own view through a
+  region, with no plugin loader.
 - *Views* ([`Manifest`](ref:hub/src/shared/extensions.ts#Manifest)'s `views`): a module's export `mount(host, ctx)`
   returning `{ update, show?, visible?, tab?, options?, kept?, close }` ([`Mounted`](ref:hub/src/shared/views.ts#Mounted)), on
   the kinds in `on`, handed those in `shows`, drawing the types it `accepts` at its `scales`, needing kit members.
@@ -203,9 +206,8 @@ and a framed document's section are the same thing.
   A layout naming the retired `tower/shown` names no view.
 - *Changes and reviews* meet through data, each reading only its own. Lines of a worker's changes are a `lines` viewer
   subject ([`linesSubject`](ref:hub/src/shared/subjects.ts#linesSubject)), which only the page that picked them holds.
-  The reviews extension folds `marks` on each card, one per anchor of its thread
-  ([`threadMarks`](ref:hub/extensions/reviews/client/anchors.ts#threadMarks)), which Changes draws on their lines as any
-  extension's ([`marksOf`](ref:hub/src/shared/adds.ts#marksOf)). Under picked lines Changes fills `lines.acts`, a region
+  Changes marks the lines any message quotes, read from messaging's refs ([[changes-view]]), and draws an extension's
+  marks on their lines as any other's ([`marksOf`](ref:hub/src/shared/adds.ts#marksOf)). Under picked lines Changes fills `lines.acts`, a region
   holding commands and one view at `row` scale, where the reviews extension's
   [`reviews/composer`](ref:hub/extensions/reviews/client/composer.ts#mount) writes a note and, done, says so with a
   bubbling `done` event that lets the pick go. A note's anchor is `kit.display` of its lines, which opens Changes at
@@ -351,11 +353,19 @@ and a framed document's section are the same thing.
   out only its own regions:
   the tower drops its layout of a region any renderer declares as it resolves
   ([`withRendererLayouts`](ref:hub/src/bridge/extensions.ts#withRendererLayouts)).
-- *Picking a view* ([`pickView`](ref:hub/src/shared/views.ts#pickView)): for a typed subject, the first in the layout's
-  order that accepts it, then the view of the extension declaring the subject's collection, then the core view whose
+- *Picking a view* ([`pickView`](ref:hub/src/shared/views.ts#pickView)): for a typed subject, the view the user
+  picked for that type, the config's `openWith` carried on the board ([`pickedFor`](ref:hub/src/shared/views.ts#pickedFor)),
+  where the region offers it and it accepts the type; then the first in the layout's order that accepts it, then the view of the extension declaring the subject's collection, then the core view whose
   `accepts` fits most specifically (`text/markdown` before `text/*`), then the most specific of the rest, then a
   fallback. So an extension's view takes a type no core view accepts by being installed, and any other only through the
-  order: `tower/text` accepts `text/*`, so `text/csv` is the core's until a layout says otherwise.
+  order or the user's pick: `tower/text` accepts `text/*`, so `text/csv` is the core's until a layout or a pick says
+  otherwise. "Open with", a group in the menu of a document, a showing, a kept item and a checkout file the view that opens it publishes
+  ([`openWithChoices`](ref:hub/src/shared/views.ts#openWithChoices)), lists every view on the subject's kind that draws its
+  type at `pane` scale, and a pick writes `openWith.<type>` with one config edit read against the board
+  ([`openWithCall`](ref:hub/src/shared/subject-menu.ts#openWithCall)); its first line, "As the tower picks", ticked while
+  there is no pick, removes the key. No line names the tower's own view, since what the tower picks depends on the place:
+  the Files tab orders `files/code` first, so a `.json` there is Code where a region with no order draws Text. One map
+  for the whole tower, so a pick reaches every region and renderer; a pick that can't apply in a region is passed over.
   [`coreViewOf`](ref:hub/src/shared/views.ts#coreViewOf) is the core's view for a type alone. A subject bearing no type (a
   floor, a collection) is drawn by the order's first, then the view of the extension declaring its collection when
   that view is on its exact kind (`collection.<id>`), then the first offered, the core's first. So the untyped
@@ -398,9 +408,8 @@ and a framed document's section are the same thing.
   pane, the exports picker, is `["dialog"]` alone. The phone draws the region as a tall sheet from the screen's foot
   ([[phone]]).
   [`tower/tray`](ref:hub/src/views/tray.ts#mount) draws any collection
-  ([`mountKeptTray`](ref:hub/src/shared/items.ts#mountKeptTray)); the drafts, reviews and policies extensions draw
+  ([`mountKeptTray`](ref:hub/src/shared/items.ts#mountKeptTray)); the drafts and policies extensions draw
   their own ([`drafts/tray`](ref:hub/extensions/drafts/client/tray.ts#mount),
-  [`reviews/tray`](ref:hub/extensions/reviews/client/tray.ts#mount),
   [`policies/tray`](ref:hub/extensions/policies/client/tray.ts#mount)), picked by the owner rule with no layout line,
   each marking what the main pane has open through `kit.location`.
 - *Locations* ([`hashOf`](ref:hub/src/shared/views.ts#hashOf), [`locationOf`](ref:hub/src/shared/views.ts#locationOf)):

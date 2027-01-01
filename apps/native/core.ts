@@ -2,7 +2,7 @@
  * Runs in JavaScriptCore. Reuse the same reducers as Tower's other renderers without a DOM.
  * Only the fields painted by the native window cross into Swift, never whole board snapshots or patches.
  */
-import { callOf, can, cardSubject, cardsOf, changedBoard, crewFoldsOf, crewTreeIn, floorSubject, goneHome, goneHomeLine, hiresBy, findCard, itemKey, sentHome, shownSubject, subjectAt, workerKeyOf, type Board, type Card, type Subject } from '/lib/board.js'
+import { callOf, can, cardSubject, cardsOf, changedBoard, crewFoldsOf, crewTreeIn, floorSubject, goneHome, goneHomeLine, heldSubjectHome, hiresBy, findCard, itemKey, sentHome, shownSubject, subjectAt, workerKeyOf, type Board, type Card, type Subject } from '/lib/board.js'
 import { shownFrom } from '/lib/brief.js'
 import { addedTidyOf, attentionOrder, branchLine, current, dismissedOn, DISMISS_ASK_TITLE, DISMISS_OFFER_TITLE, DISMISS_TITLE, extensionTitle, gistOf, isAsk, letGoAsk, needsCount, nextAttended, offDutyVerb, pastCount, resumeAllAsk, seenCall, sendHomeAsk, shownTitle, waitsOnYouOf, statusName, statusWord, strandedOf, tidiedLine, tidyRows, verbHint, verbLabel, worktreeBranch, WORKTREE_STATE_NAME } from '/lib/cards.js'
 import { extensionsInOrder } from '/lib/extensions-panel.js'
@@ -25,8 +25,9 @@ import type { Replies, Verbs } from '/lib/extension.js'
 
 // The terminal machine ships in the bundle. The server only needs the existing board and routes: `marks/dismiss`,
 // `marks/seen` and the board's `dismissed`, `mail` and `finished` came in 2.194, its `snoozed`, which `waitsOnYouOf`
-// reads, in 2.195, and `hints` of `tower.prefs`, which `ViewerPrefs` decodes, in 2.204.
-const REQUIRED_API = '2.204'
+// reads, in 2.195, `hints` of `tower.prefs`, which `ViewerPrefs` decodes, in 2.204, and the board's `openWith`, which
+// `pickView` reads, in 2.209.
+const REQUIRED_API = '2.209'
 
 type CrewRow = {
   kind: 'worker' | 'away' | 'fold'
@@ -218,13 +219,22 @@ const askPlace = ({ opens, subject }: Board['asks'][number]) =>
 const markAct = (label: string, tip: string, route: keyof Verbs, body: object) => ({ label, tip, route, body: JSON.stringify(body) })
 const dismissAct = (key: string, tip: string) => markAct('Dismiss', tip, 'marks/dismiss', { keys: [key] })
 
+/** The page of the subject a message was written at the home of (a checkout's review), when the board holds it. */
+function homePage(board: Board, views: ReturnType<typeof viewsOf>, home: string) {
+  const key = heldSubjectHome(board, home)
+  const subject = key && subjectAt(board, key)
+  if (!subject) return {}
+  const view = pickView(board, views.filter(v => v.on.includes(subject.kind) && v.scales.includes('pane')), undefined, subject)
+  return view ? { hash: hashOf({ view: view.id, subject: subject.key }) } : {}
+}
+
 /**
  * What waits on the user, as every renderer lists it (`waitsOnYouOf`), in the order to go to them: what needs them,
  * then the workers that finished (`needs` false), uncounted. `worker`: whom going to it selects; `hash`: the page it
- * opens instead. `words` on what isn't a worker's wait, an ask or a message. What the user dismissed or snoozed on any
- * device is already left out.
+ * opens instead, a message's the subject it was written at the home of. `words` on what isn't a worker's wait, an ask
+ * or a message. What the user dismissed or snoozed on any device is already left out.
  */
-function waitingRows(board: Board) {
+function waitingRows(board: Board, views: ReturnType<typeof viewsOf>) {
   const { waits, asks, stranded, mail, finished } = waitsOnYouOf(board)
   const authorOf = (w: string) => cardsOf(board).find(c => !c.continuedBy && workerKeyOf(c) === w)?.id
   return [
@@ -235,7 +245,7 @@ function waitingRows(board: Board) {
     })),
     ...stranded.map(s => ({ key: s.key, worker: s.id, since: s.since, needs: true, act: dismissAct(s.key, 'dismiss this: out of your way while the worker stays stranded') })),
     ...mail.map(m => ({
-      key: `mail:${m.m}`, worker: authorOf(m.author.w), since: m.at, needs: true, words: { title: `${m.author.name} wrote you`, detail: m.text },
+      key: `mail:${m.m}`, worker: authorOf(m.author.w), ...homePage(board, views, m.home), since: m.at, needs: true, words: { title: `${m.author.name} wrote you`, detail: m.text },
       act: markAct('Acknowledge', 'acknowledge this message: it leaves your pending', 'messaging/ack', { ids: [m.m] }),
     })),
     ...finished.map(w => ({ key: w.key, worker: w.id, since: w.since, needs: false, act: markAct('Mark Seen', 'mark this answer seen on every device', 'marks/dismiss', { keys: [w.key] }) })),
@@ -304,7 +314,7 @@ function windowOf(board: Board, viewer: string, layout: Layout, local: { keys: K
     return { id: f.id, number: board.floors.length - index, name: f.name, color: f.color, spawn: can(f, 'spawn'),
       shell: shell && { route: shell[0], body: shell[1] }, menu: floorMenu(board, f), cards, rows }
   })
-  const waiting = waitingRows(board)
+  const waiting = waitingRows(board, available)
   return {
     floors, adds, keys: windowKeys(board.keys, local.keys), waiting, needs: needsCount(waitsOnYouOf(board)), quiet: quietOn(board, waiting),
     shells: board.shells.map(({ id, cwd }) => ({ id, cwd })), shellHistory: SHELL_SCROLLBACK,

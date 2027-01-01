@@ -11,7 +11,7 @@ import { Worker } from 'node:worker_threads'
 import { factsAfter, type Session } from './bridge/facts.ts'
 import { readArchive, replayArchives } from './replay.ts'
 import { foldLog } from './checkpoints.ts'
-import { streamFacts, type StreamFact, type StreamText } from './bridge/streams.ts'
+import { streamFacts, type ReadPast, type StreamFact, type StreamText, type PastTally } from './bridge/streams.ts'
 import { frozen } from './shared/frozen.ts'
 import type { Peer, Resource } from './bridge/resources.ts'
 import type { FirstRead, RepoRead } from './bridge/worktrees.ts'
@@ -176,11 +176,28 @@ const streamMonthsIn = (paths: SystemPaths): StreamMonth[] => {
   ]
 }
 
-/** A stream folded as its facts arrive: `system`'s one, or each project's. */
-export type StreamFold = { stream: string; scope: 'system' | 'project'; init: unknown; step: (state: unknown, fact: StreamFact) => unknown; label: string }
+/**
+ * A stream folded as its facts arrive: `system`'s one, or each project's. `readsPast` says why `step` never sees a
+ * fact, `undefined` for one it steps: a stream is shared by every implementation of its capability, so it holds facts
+ * written to another's schema.
+ */
+export type StreamFold = {
+  stream: string
+  scope: 'system' | 'project'
+  init: unknown
+  step: (state: unknown, fact: StreamFact) => unknown
+  readsPast: (fact: StreamFact) => ReadPast | undefined
+  label: string
+}
 
-/** Where a fold stands on one stream: its state after `count` facts, and why the fact after them threw, while it does. */
-type Folded = { state: unknown; count: number; threw?: string }
+/** A fold that steps every fact its stream holds. */
+export const stepsEvery = (): undefined => undefined
+
+/**
+ * Where a fold stands on one stream: its state after `count` facts, those read past among them by code, and why the
+ * fact after them threw, while it does.
+ */
+type Folded = { state: unknown; count: number; past: ReadonlyMap<string, PastTally>; threw?: string }
 
 
 /**
@@ -188,10 +205,18 @@ type Folded = { state: unknown; count: number; threw?: string }
  * holds fewer facts (a month removed by hand) is folded again from `init`. A step that throws stops the fold before
  * that fact, to be tried again when the stream grows.
  */
-const foldOn = (fold: StreamFold, facts: StreamFact[], held: Folded | undefined): Folded => {
-  const from = held && facts.length >= held.count ? held : { state: frozen(fold.init), count: 0 }
+export const foldOn = (fold: StreamFold, facts: StreamFact[], held: Folded | undefined): Folded => {
+  const from = held && facts.length >= held.count ? held : { state: frozen(fold.init), count: 0, past: new Map() }
   let { state, count } = from
+  const past = new Map(from.past)
   for (const fact of facts.slice(count)) {
+    const readPast = fold.readsPast(fact)
+    if (readPast) {
+      const tally = past.get(fact[1])
+      past.set(fact[1], { count: (tally?.count ?? 0) + 1, first: tally?.first ?? readPast, ...((tally?.writer ?? fact[3]) !== undefined && { writer: tally?.writer ?? fact[3] }) })
+      count++
+      continue
+    }
     try {
       state = frozen(fold.step(state, fact))
       count++
@@ -199,10 +224,10 @@ const foldOn = (fold: StreamFold, facts: StreamFact[], held: Folded | undefined)
       const frozenState = err instanceof TypeError && Object.isFrozen(state) && typeof state === 'object' && state !== null
       const why = `a fact of ${fold.stream} threw in its reduce, and the fold stops before it${frozenState ? ' (step gets a frozen state: it returns a new one)' : ''}`
       console.error(`${fold.label}: ${why}:`, err)
-      return { state, count, threw: `${why}: ${thrownWords(err)}` }
+      return { state, count, past, threw: `${why}: ${thrownWords(err)}` }
     }
   }
-  return { state, count }
+  return { state, count, past }
 }
 
 export type System = {
@@ -219,7 +244,13 @@ export type System = {
    * Folds a stream as its facts arrive until `stop`: `state` is the system's, or a project's, frozen; `init` before any
    * fact; `threw`, each fold stopped before a fact its step threw on, and why. A fold that moves is a change.
    */
-  foldStream: (fold: StreamFold) => { state: (project?: string) => unknown; threw: () => { project?: string; message: string }[]; stop: () => void }
+  foldStream: (fold: StreamFold) => {
+    state: (project?: string) => unknown
+    threw: () => { project?: string; message: string }[]
+    /** The facts the fold read past, by code, the system's or each project's. */
+    readPast: () => ({ project?: string; code: string } & PastTally)[]
+    stop: () => void
+  }
   /** `undefined` while no host is running. */
   live: () => HostLive | undefined
   running: () => Resource[]
@@ -649,6 +680,7 @@ export const watchSystem = async (paths: SystemPaths, notify: () => void): Promi
       return {
         state: (project) => (folds.get(fold)?.at.get(project ?? '')?.state ?? frozen(fold.init)),
         threw: () => [...(folds.get(fold)?.at ?? [])].flatMap(([key, { threw }]) => (threw === undefined ? [] : [{ ...(key && { project: key }), message: threw }])),
+        readPast: () => [...(folds.get(fold)?.at ?? [])].flatMap(([key, { past }]) => [...past].map(([code, tally]) => ({ ...(key && { project: key }), code, ...tally }))),
         stop: () => void folds.delete(fold),
       }
     },

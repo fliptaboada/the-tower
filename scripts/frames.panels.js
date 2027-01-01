@@ -8,14 +8,16 @@
  *
  * Each route ends with one Escape and a `<route>-closed` stage, the way a user leaves it, then starts the next from
  * walking with no panel open, so one changing leaves the others' stages alone; the leaving routes at the end, on
- * `leaving` alone, leave by the next board instead of an Escape. Extend it at the end, so older recordings still line
- * up stage by stage.
+ * `leaving` alone, leave by the next board instead of an Escape. Give each new stage a name of its own: `compare`
+ * matches stages by name, and says a stage one recording lacks is only in the other.
  *
  * One stage waits on the real clock: `stats-open` waits up to 10 s for the tower to answer the Stats read, so the
  * answer and the stats it draws are that stage's; a sandbox slower than that moves them to a later stage.
  *
  * Not reached: the landing, the watch panel and the board-lost banner (no fixture board shows them), the settings
- * panel, a desk's Reviews tab with a thread on it, and a draft edited (closing an edited draft saves it).
+ * panel, a desk's Reviews tab with a thread on it, a draft edited (closing an edited draft saves it), and a kept
+ * item opened from a floor's tray as a plain document (no fixture floor keeps one beyond drafts and games). A floor's
+ * games tray is passed over: a game opens by the arcade's route.
  */
 (async () => {
   const t = window.tower3d
@@ -179,7 +181,7 @@
     tryDo('shell-pick', () => use(floor, 'shell')); t.step(5); await settle(); snap('shell-pick')
     await closed('shell-pick')
     tryDo('floor', () => use(floor)); t.step(5); await settle(); snap('floor-panel')
-    const tray = document.querySelector('#side [data-tray]')?.dataset.tray
+    const tray = document.querySelector('#side [data-tray]:not([data-tray="games"])')?.dataset.tray
     if (tray) {
       tryDo('floor-tray', () => click(`#side [data-tray="${tray}"]`)); t.step(5); await settle(); snap('floor-tray')
       if (document.querySelector('#side [data-kept]')) {

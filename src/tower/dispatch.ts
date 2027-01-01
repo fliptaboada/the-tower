@@ -9,8 +9,8 @@ import { existsSync, realpathSync } from 'node:fs'
 import path from 'node:path'
 import { defineResource, type StartedResource } from 'braided'
 import { placedOn, type Card } from '../bridge/board.ts'
-import { KILLED_BY, leavesNow, LET_GO, REPORTS_TO } from '../bridge/facts.ts'
-import { towerFact } from '../bridge/events.ts'
+import { KILLED_BY, leavesNow, REPORTS_TO } from '../bridge/facts.ts'
+import { LET_GO, towerFact } from '../bridge/events.ts'
 import type { Resource } from '../bridge/resources.ts'
 import { editConfig, keyName, type ConfigEdit } from '../config-edit.ts'
 import { logged } from '../logged.ts'
@@ -429,12 +429,12 @@ export const dispatch = defineResource({
     const wrapped = async (name: string, q: { cap: string; name: string }, input: unknown, caller: Caller): Promise<Answer> => {
       if (q.cap === 'tower') {
         if (!isVerb(q.name)) return apiError('not_found', `No verb "${q.name}"`)
-        return (await chains.wrap(name, ROUTES[q.name], input, caller, (value) => callCore(q.name, value, caller))).reply as Answer
+        return (await chains.wrap(name, ROUTES[q.name], input, caller, (value, by) => callCore(q.name, value, by))).reply as Answer
       }
       if (q.name.startsWith(FACT_DOOR)) return (await extension.door(q.cap, q.name.slice(FACT_DOOR.length), input, caller)) as Answer
       const verb = extension.verbOf(q.cap, q.name)
       if ('t' in verb) return verb
-      return (await chains.wrap(name, verb, input, caller, (value) => extension.verb(q.cap, q.name, value, caller))).reply as Answer
+      return (await chains.wrap(name, verb, input, caller, (value, by) => extension.verb(q.cap, q.name, value, by))).reply as Answer
     }
 
     /**

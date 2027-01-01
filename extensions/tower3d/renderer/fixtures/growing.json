@@ -549,8 +549,10 @@
         "finished": [],
         "snoozed": [],
         "finishedDays": 3,
+        "openWith": {},
         "dismissed": [],
         "mail": [],
+        "pending": {},
         "archiveAt": 0,
         "limits": [
           {
@@ -561,7 +563,7 @@
           {
             "id": "reviews",
             "provides": "reviews",
-            "version": "2.7",
+            "version": "3.2",
             "title": "Review threads",
             "bundled": true,
             "state": "started",
@@ -575,7 +577,7 @@
               {
                 "kind": "reviews.thread",
                 "in": "floor",
-                "list": "threads"
+                "list": "homes"
               }
             ],
             "views": [
@@ -599,7 +601,7 @@
                 ],
                 "words": {
                   "label": "Reviews",
-                  "hint": "the review thread of the worker's checkout: notes from you, its workers and reviewers"
+                  "hint": "the review of the worker's checkout: its current round, notes and verdicts from you, its workers and reviewers"
                 }
               },
               {
@@ -618,7 +620,22 @@
                 ],
                 "words": {
                   "label": "Review thread",
-                  "hint": "a checkout's review thread: notes from you, its workers and reviewers"
+                  "hint": "a checkout's review: its current round, notes and verdicts from you, its workers and reviewers"
+                }
+              },
+              {
+                "id": "reviews/glance",
+                "module": "thread.js",
+                "export": "glance",
+                "on": [
+                  "reviews.thread"
+                ],
+                "scales": [
+                  "glance"
+                ],
+                "words": {
+                  "label": "Review glance",
+                  "hint": "whether a checkout's current review round can land, and who is on each side"
                 }
               },
               {
@@ -637,24 +654,6 @@
                 "words": {
                   "label": "Note",
                   "hint": "a note on these lines, on the review thread of the worker's checkout"
-                }
-              },
-              {
-                "id": "reviews/tray",
-                "module": "tray.js",
-                "export": "mount",
-                "on": [
-                  "collection.reviews"
-                ],
-                "scales": [
-                  "row"
-                ],
-                "needs": [
-                  "display"
-                ],
-                "words": {
-                  "label": "Review threads",
-                  "hint": "the floor's review threads by checkout, and those filed once their work landed"
                 }
               }
             ],
@@ -1399,8 +1398,10 @@
         "finished": [],
         "snoozed": [],
         "finishedDays": 3,
+        "openWith": {},
         "dismissed": [],
         "mail": [],
+        "pending": {},
         "archiveAt": 0,
         "limits": [
           {
@@ -1411,7 +1412,7 @@
           {
             "id": "reviews",
             "provides": "reviews",
-            "version": "2.7",
+            "version": "3.2",
             "title": "Review threads",
             "bundled": true,
             "state": "started",
@@ -1425,7 +1426,7 @@
               {
                 "kind": "reviews.thread",
                 "in": "floor",
-                "list": "threads"
+                "list": "homes"
               }
             ],
             "views": [
@@ -1449,7 +1450,7 @@
                 ],
                 "words": {
                   "label": "Reviews",
-                  "hint": "the review thread of the worker's checkout: notes from you, its workers and reviewers"
+                  "hint": "the review of the worker's checkout: its current round, notes and verdicts from you, its workers and reviewers"
                 }
               },
               {
@@ -1468,7 +1469,22 @@
                 ],
                 "words": {
                   "label": "Review thread",
-                  "hint": "a checkout's review thread: notes from you, its workers and reviewers"
+                  "hint": "a checkout's review: its current round, notes and verdicts from you, its workers and reviewers"
+                }
+              },
+              {
+                "id": "reviews/glance",
+                "module": "thread.js",
+                "export": "glance",
+                "on": [
+                  "reviews.thread"
+                ],
+                "scales": [
+                  "glance"
+                ],
+                "words": {
+                  "label": "Review glance",
+                  "hint": "whether a checkout's current review round can land, and who is on each side"
                 }
               },
               {
@@ -1487,24 +1503,6 @@
                 "words": {
                   "label": "Note",
                   "hint": "a note on these lines, on the review thread of the worker's checkout"
-                }
-              },
-              {
-                "id": "reviews/tray",
-                "module": "tray.js",
-                "export": "mount",
-                "on": [
-                  "collection.reviews"
-                ],
-                "scales": [
-                  "row"
-                ],
-                "needs": [
-                  "display"
-                ],
-                "words": {
-                  "label": "Review threads",
-                  "hint": "the floor's review threads by checkout, and those filed once their work landed"
                 }
               }
             ],
@@ -2443,8 +2441,10 @@
         "finished": [],
         "snoozed": [],
         "finishedDays": 3,
+        "openWith": {},
         "dismissed": [],
         "mail": [],
+        "pending": {},
         "archiveAt": 0,
         "limits": [
           {
@@ -2455,7 +2455,7 @@
           {
             "id": "reviews",
             "provides": "reviews",
-            "version": "2.7",
+            "version": "3.2",
             "title": "Review threads",
             "bundled": true,
             "state": "started",
@@ -2469,7 +2469,7 @@
               {
                 "kind": "reviews.thread",
                 "in": "floor",
-                "list": "threads"
+                "list": "homes"
               }
             ],
             "views": [
@@ -2493,7 +2493,7 @@
                 ],
                 "words": {
                   "label": "Reviews",
-                  "hint": "the review thread of the worker's checkout: notes from you, its workers and reviewers"
+                  "hint": "the review of the worker's checkout: its current round, notes and verdicts from you, its workers and reviewers"
                 }
               },
               {
@@ -2512,7 +2512,22 @@
                 ],
                 "words": {
                   "label": "Review thread",
-                  "hint": "a checkout's review thread: notes from you, its workers and reviewers"
+                  "hint": "a checkout's review: its current round, notes and verdicts from you, its workers and reviewers"
+                }
+              },
+              {
+                "id": "reviews/glance",
+                "module": "thread.js",
+                "export": "glance",
+                "on": [
+                  "reviews.thread"
+                ],
+                "scales": [
+                  "glance"
+                ],
+                "words": {
+                  "label": "Review glance",
+                  "hint": "whether a checkout's current review round can land, and who is on each side"
                 }
               },
               {
@@ -2531,24 +2546,6 @@
                 "words": {
                   "label": "Note",
                   "hint": "a note on these lines, on the review thread of the worker's checkout"
-                }
-              },
-              {
-                "id": "reviews/tray",
-                "module": "tray.js",
-                "export": "mount",
-                "on": [
-                  "collection.reviews"
-                ],
-                "scales": [
-                  "row"
-                ],
-                "needs": [
-                  "display"
-                ],
-                "words": {
-                  "label": "Review threads",
-                  "hint": "the floor's review threads by checkout, and those filed once their work landed"
                 }
               }
             ],
@@ -3470,8 +3467,10 @@
         "finished": [],
         "snoozed": [],
         "finishedDays": 3,
+        "openWith": {},
         "dismissed": [],
         "mail": [],
+        "pending": {},
         "archiveAt": 0,
         "limits": [
           {
@@ -3482,7 +3481,7 @@
           {
             "id": "reviews",
             "provides": "reviews",
-            "version": "2.7",
+            "version": "3.2",
             "title": "Review threads",
             "bundled": true,
             "state": "started",
@@ -3496,7 +3495,7 @@
               {
                 "kind": "reviews.thread",
                 "in": "floor",
-                "list": "threads"
+                "list": "homes"
               }
             ],
             "views": [
@@ -3520,7 +3519,7 @@
                 ],
                 "words": {
                   "label": "Reviews",
-                  "hint": "the review thread of the worker's checkout: notes from you, its workers and reviewers"
+                  "hint": "the review of the worker's checkout: its current round, notes and verdicts from you, its workers and reviewers"
                 }
               },
               {
@@ -3539,7 +3538,22 @@
                 ],
                 "words": {
                   "label": "Review thread",
-                  "hint": "a checkout's review thread: notes from you, its workers and reviewers"
+                  "hint": "a checkout's review: its current round, notes and verdicts from you, its workers and reviewers"
+                }
+              },
+              {
+                "id": "reviews/glance",
+                "module": "thread.js",
+                "export": "glance",
+                "on": [
+                  "reviews.thread"
+                ],
+                "scales": [
+                  "glance"
+                ],
+                "words": {
+                  "label": "Review glance",
+                  "hint": "whether a checkout's current review round can land, and who is on each side"
                 }
               },
               {
@@ -3558,24 +3572,6 @@
                 "words": {
                   "label": "Note",
                   "hint": "a note on these lines, on the review thread of the worker's checkout"
-                }
-              },
-              {
-                "id": "reviews/tray",
-                "module": "tray.js",
-                "export": "mount",
-                "on": [
-                  "collection.reviews"
-                ],
-                "scales": [
-                  "row"
-                ],
-                "needs": [
-                  "display"
-                ],
-                "words": {
-                  "label": "Review threads",
-                  "hint": "the floor's review threads by checkout, and those filed once their work landed"
                 }
               }
             ],
@@ -4417,8 +4413,10 @@
         "finished": [],
         "snoozed": [],
         "finishedDays": 3,
+        "openWith": {},
         "dismissed": [],
         "mail": [],
+        "pending": {},
         "archiveAt": 1790985600000,
         "limits": [
           {
@@ -4429,7 +4427,7 @@
           {
             "id": "reviews",
             "provides": "reviews",
-            "version": "2.7",
+            "version": "3.2",
             "title": "Review threads",
             "bundled": true,
             "state": "started",
@@ -4443,7 +4441,7 @@
               {
                 "kind": "reviews.thread",
                 "in": "floor",
-                "list": "threads"
+                "list": "homes"
               }
             ],
             "views": [
@@ -4467,7 +4465,7 @@
                 ],
                 "words": {
                   "label": "Reviews",
-                  "hint": "the review thread of the worker's checkout: notes from you, its workers and reviewers"
+                  "hint": "the review of the worker's checkout: its current round, notes and verdicts from you, its workers and reviewers"
                 }
               },
               {
@@ -4486,7 +4484,22 @@
                 ],
                 "words": {
                   "label": "Review thread",
-                  "hint": "a checkout's review thread: notes from you, its workers and reviewers"
+                  "hint": "a checkout's review: its current round, notes and verdicts from you, its workers and reviewers"
+                }
+              },
+              {
+                "id": "reviews/glance",
+                "module": "thread.js",
+                "export": "glance",
+                "on": [
+                  "reviews.thread"
+                ],
+                "scales": [
+                  "glance"
+                ],
+                "words": {
+                  "label": "Review glance",
+                  "hint": "whether a checkout's current review round can land, and who is on each side"
                 }
               },
               {
@@ -4505,24 +4518,6 @@
                 "words": {
                   "label": "Note",
                   "hint": "a note on these lines, on the review thread of the worker's checkout"
-                }
-              },
-              {
-                "id": "reviews/tray",
-                "module": "tray.js",
-                "export": "mount",
-                "on": [
-                  "collection.reviews"
-                ],
-                "scales": [
-                  "row"
-                ],
-                "needs": [
-                  "display"
-                ],
-                "words": {
-                  "label": "Review threads",
-                  "hint": "the floor's review threads by checkout, and those filed once their work landed"
                 }
               }
             ],
@@ -4704,9 +4699,7 @@
       ]
     }
   ],
-  "threads": {},
   "drafts": {},
   "games": {},
-  "changes": {},
-  "anchors": {}
+  "changes": {}
 }

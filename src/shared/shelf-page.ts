@@ -16,7 +16,8 @@ import type { SessionTimeline } from '../bridge/timeline.ts'
 import type { RepoChanges } from './repo-changes.ts'
 import type { API_VERSION, BoardSummary, MachineRead, ServerTimings, StreamOpens, Call, ErrorCode, Replies, Verb, Verbs } from './api.ts'
 import type { Scheme } from './design.ts'
-import type { ExtensionPreview, ExtensionView } from './extensions.ts'
+import type { ExtensionPreview, ExtensionView, ShapesRead } from './extensions.ts'
+import type { Field } from './fields.ts'
 import type { Word } from './cli-words.ts'
 import type { Headline } from './titles.ts'
 import type { Pattern } from './capabilities.ts'
@@ -79,8 +80,14 @@ export type Reads = MessagingReads & {
   'runtimes/codex/launch': LaunchText
   /** The text an opencode worker spawned now on the floor would be launched with, by part, `runtimes/opencode/launch?project` (`Queries['runtimes/opencode/launch']`). @since 2.198 */
   'runtimes/opencode/launch': LaunchText
+  /** Every field the board holds, or one subject's, `fields?subject` (`Queries['fields']`), as `fieldsOf` reads them. @since 2.209 */
+  fields: Field[]
+  /** The shapes of the data a running capability declares, and their fingerprint (`ShapesRead`). @since 2.209 */
+  'schema/shapes/<cap>': ShapesRead
   /** A candidate extension resolved with the config as it is now, nothing started, `extensions/preview?id&path&entry` (`Queries['extensions/preview']`). @since 2.137 */
   'extensions/preview': ExtensionPreview
+  /** One extension turned off or on, resolved with the config as it is now, nothing started, `extensions/preview/toggle?id&off` (`Queries['extensions/preview/toggle']`). @since 2.%NEXT:tower% */
+  'extensions/preview/toggle': ExtensionPreview
   /** Every renderer the tower serves at `/r/<name>/`, built-ins first, and `default`, the name of the one `/` opens, which is none of them while nothing serves it. */
   renderers: { default: string; renderers: Renderer[] }
   /** The web page of each project directory's origin remote, by directory. */

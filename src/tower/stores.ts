@@ -9,17 +9,18 @@ import type { z } from 'zod'
 import type { Accepted } from '../bridge/extensions.ts'
 import { chainsOf, continuations, lineage } from '../bridge/chains.ts'
 import { collectionItems, contributedTo, extensionFactName, sessionFacts, type ExtensionStores } from '../bridge/stores.ts'
+import { issueWords, offOwnSchema, ownFact } from '../bridge/own-facts.ts'
 import { towerFact } from '../bridge/events.ts'
 import { streamFacts } from '../bridge/streams.ts'
 import { frozen } from '../shared/frozen.ts'
+import { undeclaredIn } from '../shared/json-schema.ts'
 import { containedText, createItem, deleteItem, itemPath, itemsIn, itemText, putItem, renameItem, writeItem } from '../collections.ts'
 import type { OutsideError } from '../inside.ts'
 import { hostRequest } from '../machine.ts'
-import { streamFolder, type FoldCtx, type Item, type ParsedItem, type StartCtx, type Started, type StreamAt, type StreamFact } from '../shared/extensions.ts'
+import { stampOf, streamFolder, type FoldCtx, type Item, type ParsedItem, type StartCtx, type Started, type StreamAt, type StreamFact } from '../shared/extensions.ts'
 import type { OwnAt } from '../bridge/folds.ts'
 import { projectStreamPath, systemStreamPath } from '../shared/paths.ts'
 import { TOWER_WIDE, type CollectionItem } from '../shared/model.ts'
-import { KIND_SCHEMAS, type FactKind } from '../shared/rate-limits.ts'
 import { tagOf } from '../shared/tags.ts'
 import { appendFact } from '../streams.ts'
 import { logBytes, logFilesIn } from '../tail.ts'
@@ -32,7 +33,7 @@ const MONTH_FILE = /^\d{4}-\d{2}\.jsonl(\.gz)?$/
 /** A value checked by its declared schema, or a throw naming what it is and why. */
 const checked = (schema: z.ZodType, value: unknown, what: string): unknown => {
   const parsed = schema.safeParse(value)
-  if (!parsed.success) throw new Error(`${what}: ${parsed.error.issues.map((i) => `${i.path.join('.') || 'value'}: ${i.message}`).join('; ')}`)
+  if (!parsed.success) throw new Error(`${what}: ${issueWords(parsed.error.issues)}`)
   return parsed.data
 }
 
@@ -41,7 +42,8 @@ type HeldParse = { modifiedAt: number; parsed: unknown }
 
 /**
  * The store members of an extension's ctx, and `attach`, which folds the streams `start` returned a `reduce` for; `stop`
- * ends those folds. `itemOutside` hears of each contributed item a link takes outside its extension's folder, which
+ * ends those folds. `undeclared` hears of the members a fact appended holds that its code's schema doesn't name.
+ * `itemOutside` hears of each contributed item a link takes outside its extension's folder, which
  * a fold lists unread.
  */
 export const storesOf = (
@@ -51,6 +53,7 @@ export const storesOf = (
   on: (project: string) => boolean,
   stores: () => ExtensionStores[],
   itemOutside: (cap: string, collection: string, err: OutsideError) => void,
+  undeclared: (cap: string, stream: string, code: string, members: string[]) => void,
 ) => {
   const { paths } = config
   const { manifest, provides } = a
@@ -155,13 +158,13 @@ export const storesOf = (
   const ctx: StoresCtx = {
     streams: {
       append: async (name, at, code, fact) => {
-        const { stream, dir } = streamOf(name, at)
-        const schema = a.schemas.streams.get(name)!.get(code)
-        if (!schema) throw new Error(`${name} declares no fact code ${code}`)
-        const kind = manifest.streams![name].facts[code].kind as FactKind | undefined
-        const value = checked(schema, fact, `${name} ${code}`)
-        if (kind) checked(KIND_SCHEMAS[kind], value, `${name} ${code}, of kind ${kind}`)
-        appendFact(dir, stream, Date.now(), code, value)
+        const { declared, stream, dir } = streamOf(name, at)
+        const own = ownFact(a, name, code, fact)
+        if (own.t === 'unknown') throw new Error(`${name} declares no fact code ${code}`)
+        if (own.t === 'off') throw new Error(`${own.what}: ${issueWords(own.issues)}`)
+        appendFact(dir, stream, Date.now(), code, own.value, stampOf(a.id, manifest.version))
+        const members = undeclaredIn(declared.facts[code].schema, own.value)
+        if (members.length) undeclared(provides, name, code, members)
       },
       read: (name, at, window = {}) => {
         const { dir } = streamOf(name, at)
@@ -254,7 +257,7 @@ export const storesOf = (
       parse = started.parse
       listed = new WeakMap()
       for (const [name, reduce] of Object.entries(started.reduce ?? {}))
-        folds.set(name, live.foldStream({ stream: streamFolder(`${provides}.${name}`), scope: manifest.streams![name].scope, init: reduce.init, step: (state, fact) => reduce.step(state, fact), label: a.id }))
+        folds.set(name, live.foldStream({ stream: streamFolder(`${provides}.${name}`), scope: manifest.streams![name].scope, init: reduce.init, step: (state, fact) => reduce.step(state, fact), readsPast: offOwnSchema(a, name), label: a.id }))
     },
     /**
      * What a fold gets as `own` at a subject, from what `own` reads: a stream's state on the floor (system streams alone
@@ -273,6 +276,8 @@ export const storesOf = (
       }),
     /** Each stream fold stopped before a fact its step threw on, and why. */
     threw: () => [...folds].flatMap(([name, fold]) => fold.threw().map((t) => ({ stream: name, ...t }))),
+    /** The facts each stream fold read past, by code. */
+    readPast: () => [...folds].flatMap(([name, fold]) => fold.readPast().map((t) => ({ stream: name, ...t }))),
     stop: () => {
       for (const fold of folds.values()) fold.stop()
       folds.clear()

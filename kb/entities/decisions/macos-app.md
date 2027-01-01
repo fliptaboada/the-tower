@@ -256,7 +256,7 @@ What waits on the user ([[waiting-on-you]]) is [read by the core](ref:hub/apps/n
 [`waitsOnYouOf`](ref:hub/src/shared/waits.ts#waitsOnYouOf), so the list above the floors, the window's waiting menu and the
 menu bar agree with the page on every device: what needs the user, counted by `needsCount`, then the workers that
 finished, listed apart and uncounted. An ask or a message is a row of its own words, which opens the ask's view in the
-page or the message's author. Each row carries the exact call that takes it out of the way (`marks/dismiss`, or
+page, or the subject the message was written at the home of (a checkout's review), else the message's author. Each row carries the exact call that takes it out of the way (`marks/dismiss`, or
 `messaging/ack` for a message); nothing is kept in the viewer's store, and no verb takes a dismissal back. The
 next-wait key steps through `attentionOrder` with `nextAttended`, as the page's does, its round kept per window.
 [The worker in view](ref:hub/apps/native/Sources/Workspace.swift#markSeen) in the key window is marked seen through

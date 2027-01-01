@@ -94,7 +94,7 @@ export const scene = {
       keys: DEFAULT_KEYS,
       adds: {},
       themes: {},
-      offeredThemes: {},
+      offeredThemes: {}, openWith: {},
       extensions: [
         {
           id: 'fixture', provides: 'fixture', version: '1.0.0', title: 'Fixture', bundled: false, state: 'started', problems: [],
@@ -140,6 +140,7 @@ export const scene = {
     /** The document's parts on the bus, in the order their ⋯ are drawn: its sections, then its sub-sections. */
     const sections = () => [...bus.under('shown:scene-1/1', 'section'), ...bus.under('shown:scene-1/1', 'subsection')].map((s) => s.key)
 
+    await host.settled()
     return {
       /**
        * The document drawn: a ⋯ for each section and sub-section the bus holds, each placed in the frame's box. Fails

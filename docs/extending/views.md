@@ -23,14 +23,23 @@ What the schema leaves to say:
 - `on`: `item.*` is every collection's item and `collection.<id>` one collection alone (the drafts editor is on
   `item.drafts` and on `collection.drafts`, a new draft); a collection's view draws a `+` for a view on it alone.
 - `options`: `tower config check` holds the config's layout to its schema.
-- `regions`: a view that asks the kit for a region names it in its own `regions`, a renderer's region included (a worker
-  view of yours and `card.panes`), and the manifest's `regions` declares it: a view that doesn't is offered inside itself
-  where it fits. One id has one meaning: two extensions declaring it with other fields are both refused. A declared
-  region's default `layout` (`order`, `hidden`, each view's `options`) is the bottom layer, under the renderer's
-  `renderer.json`, the config's and the viewer's (`layoutOf` and `declaredLayout` in `/lib/layout.js`). Pins, the form
-  and budgets are the user's: a manifest naming them is refused. An extension lays out only its own regions: a layout
-  of a region a renderer declares (`card.head`, `card.panes`) is left off the board, and `tower extensions check` and
-  the board warn about it.
+- `regions`: a view that asks the kit for a region names it in its own `regions`, a renderer's region included (a
+  worker view of yours and `card.panes`), and the manifest's `regions` declares it: a view that doesn't is offered
+  inside itself where it fits. One id has one meaning: two extensions declaring it with other fields are both refused.
+  A declared region's default `layout` (`order`, `hidden`, each view's `options`) is the bottom layer, under the
+  renderer's `renderer.json`, the config's and the viewer's (`layoutOf` and `declaredLayout` in `/lib/layout.js`).
+  Pins, the form and budgets are the user's: a manifest naming them is refused. An extension lays out only its own
+  regions: a layout of a region a renderer declares (`card.head`, `card.panes`) is left off the board, and `tower
+  extensions check` and the board warn about it. In a region of one view that holds only views, what the element you
+  hand `kit.region` already holds is your fallback when it holds an element or text past whitespace (since
+  2.209): it is left as you drew it while no view is offered there, at any scale, set aside whole while one
+  is, and drawn again when that view goes (its extension turned off). So a Markdown preview draws a code block's
+  source in the block's region, and a diagram view offered there replaces it. An element holding nothing says "nothing
+  here draws…" instead, or is hidden at `row` scale. Closing the region leaves the element its fallback, so empty an
+  element that holds a placeholder before asking. While a view is mounted the fallback is out of the page: to change
+  it, keep its nodes and change those, and never rewrite the element while the region holds it. The region picks
+  again only when you `update` its handle: update it with each board, or it keeps what it first picked through an
+  "Open with" pick or an extension turned off.
 - `keys`: on a view that is a worker's tab (`on` holds `card`, `scales` holds `pane`), a bound chord makes the tab a
   pane (`panesOf` in `/lib/keys.js`), opened from a terminal too, on the worker in focus, else the main pane's. With
   no worker on screen it does nothing, unless focus is on another subject the view is on. A renderer that draws no
@@ -273,8 +282,9 @@ when its work is done. [`extensions/titles`](../../extensions/titles/) is a shor
 
 **The glance region.** `board.glance` (since 2.205) holds one view at `glance` scale: a block whose height
 the view asking for it sets, showing the top of a subject as a picture, cut at the block's foot, with nothing in it to
-press, pick or read about. Messages asks for one at the top of a document's or an image's discussion,
-`kit.region(el, 'board.glance', subject)`, so the discussion shows what it is about. The core's views by type draw it:
+press, pick or read about. Messages asks for one at the top of a document's or an image's discussion, and of a
+subject's home (a checkout's review, drawn by the reviews extension's `glance`), `kit.region(el, 'board.glance', subject)`,
+so the discussion shows what it is about. It takes a view on any subject's kind. The core's views by type draw it:
 a markdown document's first screen faded at the cut, a page framed with a hard edge, an image fitted whole, text as
 written, a video's first frame. A view of yours lands there by declaring `"scales": ["glance"]` and reading
 `ctx.scale === 'glance'` to draw its subject's body alone: no head, toolbar, notes or regions of its own. The block is
@@ -447,9 +457,12 @@ place, keeping its tab, scroll and terminal.
 type (`value.type`, `mediaTypeOf` in `/lib/files.js`). The core's (`tower/document`, `tower/html`, `tower/image`,
 `tower/video`, `tower/pdf` (since 2.81), `tower/text`, the fallback `tower/file`, and `tower/link` for an address on `shown`) are on `item.*`,
 `shown` and `file`; `viewsOf` lists what each accepts. `pickView` decides among the views a region offers. So a view for
-a type no core view takes draws it by being installed, and one for a type the core draws takes it over through the
-layout, in the main pane for items and in the worker's tabs for showings, the region's whole list since `order` also
-places its tabs:
+a type no core view takes draws it by being installed. One for a type the core draws is never picked by being
+installed: the user picks it with "Open with" in the menu of a document, a showing, a kept item or a checkout file, which writes the config's `openWith` (since
+2.209), and `pickView` tries that pick first in every region of every renderer (`pickedFor`), where the
+region offers the view; `openWithChoices` of `/lib/layout.js` lists the views a menu offers, and `openWithCall` of
+`/lib/palette.js` the config write a pick makes. A layout can also take a type over for one region, in the main pane
+for items and in the worker's tabs for showings, the region's whole list since `order` also places its tabs:
 
 ```json
 "renderers": { "page": { "layout": {
@@ -470,7 +483,10 @@ view that finds a file hands it to a region on `file` it declares, and the layou
 open it, which `tower/document` scrolls to. `linkedFile(from, href)` resolves a relative link to another file of the
 repo. Display walks up to its card, whose tabs hand it to a view that `shows: ["file"]`, as the files example's
 explorer does; the location names the file in its pane, so the link is an address a reload reads again. What the pick
-passes over is offered as "Open <label>" (`openable`).
+passes over is offered as "Open <label>" (`openable`). A view that publishes the file it has open on the page's bus
+(`kit.bus`) gives it a subject menu (since 2.209), the ⋯ its `menuButton` draws on the file's key: its file in
+Finder and the editor and its path copied, where it has a `file`; "Open with", where two views draw its type; then the
+commands on `file`. A key nobody publishes has no menu.
 
 **Locations.** Where a renderer is (`Location` in `/lib/view.js`) is written in its URL by one grammar, which `hashOf`
 and `locationOf(hash, board)` in `/lib/layout.js` write and read: `#v/grid/grid/floor%3Alab`. `locationOf` also reads a
@@ -513,8 +529,7 @@ deadline (10 s for `tower/spawn.gate` and `tower/spawn.unsent`, 30 s for every o
 answers later is ignored. The core's hooks (`tower/spawn.gate`, `tower/spawn.unsent`, `tower/tidy.apply`, `tower/discard.record`,
 `tower/discard.done`) are listed at `/schema` under `hooks`, each with its payload, answer, `description`, `combine`,
 `required`, `absent`, `field` and `deadline`. On a floor where no running extension answers a core hook with `absent`
-words, the core shows them as a badge on the floor (`cap: 'tower'`): with reviews off, "Discards refused" and
-"Nothing filed". A hook the core answers itself (`core`) is never flagged.
+words, the core shows them as a badge on the floor (`cap: 'tower'`): with reviews off, "Discards refused". A hook the core answers itself (`core`) is never flagged.
 
 `tower/tidy.apply` goes to each capability in the plan's `x` alone, with the keys of its floor tidy entries
 (`board.adds['floor:<project>'].tidy`, each a `TidyEntry` of `/lib/extension.js`) that the plan carries: an entry no
@@ -581,11 +596,83 @@ returns what the manifest declares. It then runs the folds `start` returned on t
 nothing was written to, so a fold that returns what the tower would refuse is an error before the tower runs it. One
 that throws is a warning, since the check's empty ctx may be why; one the board has no subject for is a note. With no
 tower running, no fold is run. `tower extensions freeze <dir>` writes its `contract.json`: its verbs, reads,
-facts, stream codes, collections and client modules' exports (`client.<module>#<export>`) at its major. At load, a name
-listed there and gone from the manifest at the same major is a `contract` warning (an error for a bundled extension),
-and an extension replacing a bundled capability must hold every name of the bundled one's `contract.json` at the major
-it claims, or it is refused. At a new major it may leave a client file out, and the tower page goes on without what
-that file drew.
+facts, stream codes, collections, client modules' exports (`client.<module>#<export>`), words, hooks
+(`hooks.<name>`), subject kinds (`subjects.<kind>`), regions (`regions.<id>`) and each top-level property of the `x`
+its own folds declare (`x.floor.threads`; those four since 2.208), at its major. At load, a name listed there and gone from the manifest at
+the same major is a `contract` warning (an error for a bundled extension). An extension replacing a bundled capability
+must hold every name of the bundled one's `contract.json` at the major it claims, or it is refused. Against any other
+implementation of its capability the config names, turned off or not, at the same major and a version no later than
+its own, a name it lacks is a `contract` warning naming both: what workers' briefs and pages used of the one it
+replaced, while that one is still in the config (since 2.208). A name of a kind the reading tower doesn't derive, from a newer
+tower's freeze, is read past. The contract holds names only: a field renamed inside each entry of a list (`days` to
+`duration`) changes no name, and no check sees it.
+
+**Frozen shapes** (since 2.209). Beside `contract.json` the freeze writes `contract.schemas.json`: the JSON Schema
+of each stored shape, by its name, as first frozen at the major, the shapes `/schema` serves: each stream code's
+(`streams.log.a`), each session fact's (`facts.title`), each spawn field's (`spawn.role`) and each top-level property
+of its folds' `x` (`x.floor.threads`, a projection's the schema of the fact it projects). What an extension stored
+outlives it, and the next implementation reads it, so a shape may widen (a new member, another enum value, another
+type beside its own) but should not take less. Freezing again keeps the earlier schema of a shape the manifest now
+narrows, and says so: a value's type is fixed when it is first declared. At load a shape that takes less than its own
+freeze's, than the bundled one's it replaces, or than a sibling's at the same major is a `contract` warning at its
+schema, naming each way: a member gone (removed or renamed, which a schema can't tell apart), another type, a member
+newly required, a value it no longer takes, a `pattern`, `format` or bound added or tightened, or an object closed to
+the members it names (`additionalProperties` or `unevaluatedProperties` false where it was open, since 2.209;
+in a stream fact, a session fact or a spawn field the load says that once, by the open-schema rule, and freezing again
+keeps the open schema and names it). Nothing is refused
+for it. The check compares `properties`, `items`, `additionalProperties` (a map's values), `required`, `type`, `enum`, `const` and an open enum's `anyOf` of
+`const`s; a narrowing inside `allOf`, `if`, `not` or a `$ref` goes unseen, and neither the shape check nor the names
+one sees a changed meaning under the same shape.
+
+**The replay** (since 2.209). `tower extensions replay <dir> <other-dir> <streams-dir>` reads a folder of
+streams (`<cap>.<stream>/YYYY-MM.jsonl`, such as a copy of `streams/system/`) through two implementations of one
+capability, from their manifests alone, each way, and says what each no longer sees of the facts: a stream or a code
+its manifest doesn't declare, a fact off its schema, a member a fact holds that it doesn't declare, and a member it
+declares at the top level that the other doesn't declare at that code and none of its facts holds (a rename, `days` written as
+`duration`; a rename deeper in shows from the other side, as a member undeclared), each counted with who wrote it,
+from the lines' writer stamps, and when the first was. The two are told apart by their stamps, `<id>@<version>`, so
+two versions of one extension replay too; streams of other capabilities are read past and counted. Give it a log both have written in turn
+(one, then the other, then the first again) to read both ways what each wrote. It reports and refuses nothing. It
+proves what the log holds and no more, and it compares the facts each manifest reads, not what each fold answers: a
+meaning changed under the same shape (a priority whose 1 starts meaning low) shows only in the answers an author
+expects of the fold.
+
+**The replies** (since 2.209). `tower extensions replies <dir> <other-dir> <streams-dir>` asks what each
+of the two answers. It starts each in a throwaway process, as `check` does, whose ctx reaches nothing but the
+capability's streams in the folder: each `reduce` its start returns folds them as the tower would, reading past a fact
+off its own schema, and `own.streams` and `streams.read` answer from them. Then it calls the reads: first those
+`replies.json` beside the stream folders names, `[{read, params?, query?, expect?}]` (`read` a path below the
+capability, `task/<key>`; every param and query value a string), then every other read either declares, with no
+params and an empty query. Each query is parsed and each reply held to its schema as the tower holds them. It says where
+the two replies first part (`$[0].priority`); an ask the same only when both reply alike or refuse alike; an ask
+neither answered (each threw, or replied off its schema); and each implementation that misses an `expect`, by
+replying otherwise or by giving no reply: an object there names the members that matter, walked into, and anything else
+is matched whole. A read neither declares is not compared, a path to check in the file. A read it couldn't ask is said, with why: params or a
+query it needs and the file doesn't give, a file or bytes it serves, or a call past its own streams (the board, a
+collection, another capability), which the throwaway start doesn't give. The folder is one scope's: `own.streams` answers
+its facts whatever floor is asked, so a capability with system and project streams is replayed one folder at a time,
+a copy of `streams/system/`, then of one floor's streams. A reply that moves by itself (the time, an
+age) differs on every run: give its read an `expect` on the members that matter. It reports and refuses nothing, and
+proves what the log and the asks hold, no more: the expected replies are what catch a meaning changed under the same
+shape. At a new major it may leave a client file out, and the tower page
+goes on without what that file drew.
+
+**What it takes from others** (since 2.208). The names a manifest takes from another capability are checked against its running
+provider as the extensions resolve: the hooks it answers and the verbs or hooks it wraps, and the subject kinds its
+folds and commands name, of a provider in the range it requires or wants; the kinds its views mount on and its
+regions sit over (a subject kind, or a region over that kind), of whatever provides that capability; the collections
+its `items` join; and the `/x/<cap>/<module>` its client modules import, statically or by a literal `import()`. One
+the provider lacks is a warning at the key that names it, and only that part stays idle: an answer no hook raises, a
+fold or view on a kind no subject has, a client file whose import fails in the page. The rest of the extension runs,
+under `requires` as under `wants`. A provider absent or out of range is `requires`' and `wants`' to say, and the
+core's names and the extension's own stay errors.
+
+**What others give it.** Your extension's version also covers what other extensions supply to it: the answers to its
+hooks, the items they add to its collections, the views they offer in its regions. At a minor you may accept more
+from them, such as a new optional field in an answer or an item. Requiring more, such as a field every item must now
+carry, is your next major. An extension that requires yours at `1.0` then works with every `1.x`, and at your `2.0` it
+is refused with both versions named until its author updates it. This is about your extension's own version, never
+the tower's.
 
 A bundled extension's id is its capability's: no other extension takes it. A new bundled extension that does nothing
 until its settings turn it on arrives at an API minor, and the release's notes name it: a user's extension of that id

@@ -118,19 +118,6 @@
             ],
             "collections": [
               {
-                "id": "reviews",
-                "label": "Reviews",
-                "dir": "/system/collections/leave/reviews",
-                "items": [
-                  {
-                    "id": "old-flags.md",
-                    "tag": "little-walnut",
-                    "size": 76,
-                    "modifiedAt": 1791126000000
-                  }
-                ]
-              },
-              {
                 "id": "games",
                 "label": "Games",
                 "dir": "/system/collections/leave/games",
@@ -372,15 +359,11 @@
             },
             "x": {
               "reviews": {
-                "threads": [
+                "homes": [
                   {
                     "key": "leave/old-flags",
+                    "id": "leave/old-flags",
                     "checkout": "old-flags",
-                    "id": "old-flags.md",
-                    "tag": "little-walnut",
-                    "messages": 1,
-                    "landed": false,
-                    "resolved": [],
                     "state": {
                       "is": "live"
                     },
@@ -395,12 +378,7 @@
                           }
                         ]
                       }
-                    ],
-                    "last": {
-                      "author": "user",
-                      "at": "2026-10-04 14:40",
-                      "n": 1
-                    }
+                    ]
                   }
                 ]
               }
@@ -439,8 +417,10 @@
         "finished": [],
         "snoozed": [],
         "finishedDays": 3,
+        "openWith": {},
         "dismissed": [],
         "mail": [],
+        "pending": {},
         "archiveAt": 1790985600000,
         "limits": [
           {
@@ -451,7 +431,7 @@
           {
             "id": "reviews",
             "provides": "reviews",
-            "version": "2.7",
+            "version": "3.2",
             "title": "Review threads",
             "bundled": true,
             "state": "started",
@@ -465,7 +445,7 @@
               {
                 "kind": "reviews.thread",
                 "in": "floor",
-                "list": "threads"
+                "list": "homes"
               }
             ],
             "views": [
@@ -489,7 +469,7 @@
                 ],
                 "words": {
                   "label": "Reviews",
-                  "hint": "the review thread of the worker's checkout: notes from you, its workers and reviewers"
+                  "hint": "the review of the worker's checkout: its current round, notes and verdicts from you, its workers and reviewers"
                 }
               },
               {
@@ -508,7 +488,22 @@
                 ],
                 "words": {
                   "label": "Review thread",
-                  "hint": "a checkout's review thread: notes from you, its workers and reviewers"
+                  "hint": "a checkout's review: its current round, notes and verdicts from you, its workers and reviewers"
+                }
+              },
+              {
+                "id": "reviews/glance",
+                "module": "thread.js",
+                "export": "glance",
+                "on": [
+                  "reviews.thread"
+                ],
+                "scales": [
+                  "glance"
+                ],
+                "words": {
+                  "label": "Review glance",
+                  "hint": "whether a checkout's current review round can land, and who is on each side"
                 }
               },
               {
@@ -527,24 +522,6 @@
                 "words": {
                   "label": "Note",
                   "hint": "a note on these lines, on the review thread of the worker's checkout"
-                }
-              },
-              {
-                "id": "reviews/tray",
-                "module": "tray.js",
-                "export": "mount",
-                "on": [
-                  "collection.reviews"
-                ],
-                "scales": [
-                  "row"
-                ],
-                "needs": [
-                  "display"
-                ],
-                "words": {
-                  "label": "Review threads",
-                  "hint": "the floor's review threads by checkout, and those filed once their work landed"
                 }
               }
             ],
@@ -945,12 +922,6 @@
             "shelf": [],
             "collections": [
               {
-                "id": "reviews",
-                "label": "Reviews",
-                "dir": "/system/collections/leave/reviews",
-                "items": []
-              },
-              {
                 "id": "games",
                 "label": "Games",
                 "dir": "/system/collections/leave/games",
@@ -1071,7 +1042,7 @@
             },
             "x": {
               "reviews": {
-                "threads": []
+                "homes": []
               }
             },
             "actions": [
@@ -1108,8 +1079,10 @@
         "finished": [],
         "snoozed": [],
         "finishedDays": 3,
+        "openWith": {},
         "dismissed": [],
         "mail": [],
+        "pending": {},
         "archiveAt": 0,
         "limits": [
           {
@@ -1120,7 +1093,7 @@
           {
             "id": "reviews",
             "provides": "reviews",
-            "version": "2.7",
+            "version": "3.2",
             "title": "Review threads",
             "bundled": true,
             "state": "started",
@@ -1134,7 +1107,7 @@
               {
                 "kind": "reviews.thread",
                 "in": "floor",
-                "list": "threads"
+                "list": "homes"
               }
             ],
             "views": [
@@ -1158,7 +1131,7 @@
                 ],
                 "words": {
                   "label": "Reviews",
-                  "hint": "the review thread of the worker's checkout: notes from you, its workers and reviewers"
+                  "hint": "the review of the worker's checkout: its current round, notes and verdicts from you, its workers and reviewers"
                 }
               },
               {
@@ -1177,7 +1150,22 @@
                 ],
                 "words": {
                   "label": "Review thread",
-                  "hint": "a checkout's review thread: notes from you, its workers and reviewers"
+                  "hint": "a checkout's review: its current round, notes and verdicts from you, its workers and reviewers"
+                }
+              },
+              {
+                "id": "reviews/glance",
+                "module": "thread.js",
+                "export": "glance",
+                "on": [
+                  "reviews.thread"
+                ],
+                "scales": [
+                  "glance"
+                ],
+                "words": {
+                  "label": "Review glance",
+                  "hint": "whether a checkout's current review round can land, and who is on each side"
                 }
               },
               {
@@ -1196,24 +1184,6 @@
                 "words": {
                   "label": "Note",
                   "hint": "a note on these lines, on the review thread of the worker's checkout"
-                }
-              },
-              {
-                "id": "reviews/tray",
-                "module": "tray.js",
-                "export": "mount",
-                "on": [
-                  "collection.reviews"
-                ],
-                "scales": [
-                  "row"
-                ],
-                "needs": [
-                  "display"
-                ],
-                "words": {
-                  "label": "Review threads",
-                  "hint": "the floor's review threads by checkout, and those filed once their work landed"
                 }
               }
             ],
@@ -1429,19 +1399,6 @@
               }
             ],
             "collections": [
-              {
-                "id": "reviews",
-                "label": "Reviews",
-                "dir": "/system/collections/leave/reviews",
-                "items": [
-                  {
-                    "id": "old-flags.md",
-                    "tag": "little-walnut",
-                    "size": 76,
-                    "modifiedAt": 1791126000000
-                  }
-                ]
-              },
               {
                 "id": "games",
                 "label": "Games",
@@ -1684,15 +1641,11 @@
             },
             "x": {
               "reviews": {
-                "threads": [
+                "homes": [
                   {
                     "key": "leave/old-flags",
+                    "id": "leave/old-flags",
                     "checkout": "old-flags",
-                    "id": "old-flags.md",
-                    "tag": "little-walnut",
-                    "messages": 1,
-                    "landed": false,
-                    "resolved": [],
                     "state": {
                       "is": "live"
                     },
@@ -1707,12 +1660,7 @@
                           }
                         ]
                       }
-                    ],
-                    "last": {
-                      "author": "user",
-                      "at": "2026-10-04 14:40",
-                      "n": 1
-                    }
+                    ]
                   }
                 ]
               }
@@ -1751,8 +1699,10 @@
         "finished": [],
         "snoozed": [],
         "finishedDays": 3,
+        "openWith": {},
         "dismissed": [],
         "mail": [],
+        "pending": {},
         "archiveAt": 1790985600000,
         "limits": [
           {
@@ -1763,7 +1713,7 @@
           {
             "id": "reviews",
             "provides": "reviews",
-            "version": "2.7",
+            "version": "3.2",
             "title": "Review threads",
             "bundled": true,
             "state": "started",
@@ -1777,7 +1727,7 @@
               {
                 "kind": "reviews.thread",
                 "in": "floor",
-                "list": "threads"
+                "list": "homes"
               }
             ],
             "views": [
@@ -1801,7 +1751,7 @@
                 ],
                 "words": {
                   "label": "Reviews",
-                  "hint": "the review thread of the worker's checkout: notes from you, its workers and reviewers"
+                  "hint": "the review of the worker's checkout: its current round, notes and verdicts from you, its workers and reviewers"
                 }
               },
               {
@@ -1820,7 +1770,22 @@
                 ],
                 "words": {
                   "label": "Review thread",
-                  "hint": "a checkout's review thread: notes from you, its workers and reviewers"
+                  "hint": "a checkout's review: its current round, notes and verdicts from you, its workers and reviewers"
+                }
+              },
+              {
+                "id": "reviews/glance",
+                "module": "thread.js",
+                "export": "glance",
+                "on": [
+                  "reviews.thread"
+                ],
+                "scales": [
+                  "glance"
+                ],
+                "words": {
+                  "label": "Review glance",
+                  "hint": "whether a checkout's current review round can land, and who is on each side"
                 }
               },
               {
@@ -1839,24 +1804,6 @@
                 "words": {
                   "label": "Note",
                   "hint": "a note on these lines, on the review thread of the worker's checkout"
-                }
-              },
-              {
-                "id": "reviews/tray",
-                "module": "tray.js",
-                "export": "mount",
-                "on": [
-                  "collection.reviews"
-                ],
-                "scales": [
-                  "row"
-                ],
-                "needs": [
-                  "display"
-                ],
-                "words": {
-                  "label": "Review threads",
-                  "hint": "the floor's review threads by checkout, and those filed once their work landed"
                 }
               }
             ],
@@ -2257,12 +2204,6 @@
             "shelf": [],
             "collections": [
               {
-                "id": "reviews",
-                "label": "Reviews",
-                "dir": "/system/collections/leave/reviews",
-                "items": []
-              },
-              {
                 "id": "games",
                 "label": "Games",
                 "dir": "/system/collections/leave/games",
@@ -2383,7 +2324,7 @@
             },
             "x": {
               "reviews": {
-                "threads": []
+                "homes": []
               }
             },
             "actions": [
@@ -2420,8 +2361,10 @@
         "finished": [],
         "snoozed": [],
         "finishedDays": 3,
+        "openWith": {},
         "dismissed": [],
         "mail": [],
+        "pending": {},
         "archiveAt": 0,
         "limits": [
           {
@@ -2432,7 +2375,7 @@
           {
             "id": "reviews",
             "provides": "reviews",
-            "version": "2.7",
+            "version": "3.2",
             "title": "Review threads",
             "bundled": true,
             "state": "started",
@@ -2446,7 +2389,7 @@
               {
                 "kind": "reviews.thread",
                 "in": "floor",
-                "list": "threads"
+                "list": "homes"
               }
             ],
             "views": [
@@ -2470,7 +2413,7 @@
                 ],
                 "words": {
                   "label": "Reviews",
-                  "hint": "the review thread of the worker's checkout: notes from you, its workers and reviewers"
+                  "hint": "the review of the worker's checkout: its current round, notes and verdicts from you, its workers and reviewers"
                 }
               },
               {
@@ -2489,7 +2432,22 @@
                 ],
                 "words": {
                   "label": "Review thread",
-                  "hint": "a checkout's review thread: notes from you, its workers and reviewers"
+                  "hint": "a checkout's review: its current round, notes and verdicts from you, its workers and reviewers"
+                }
+              },
+              {
+                "id": "reviews/glance",
+                "module": "thread.js",
+                "export": "glance",
+                "on": [
+                  "reviews.thread"
+                ],
+                "scales": [
+                  "glance"
+                ],
+                "words": {
+                  "label": "Review glance",
+                  "hint": "whether a checkout's current review round can land, and who is on each side"
                 }
               },
               {
@@ -2508,24 +2466,6 @@
                 "words": {
                   "label": "Note",
                   "hint": "a note on these lines, on the review thread of the worker's checkout"
-                }
-              },
-              {
-                "id": "reviews/tray",
-                "module": "tray.js",
-                "export": "mount",
-                "on": [
-                  "collection.reviews"
-                ],
-                "scales": [
-                  "row"
-                ],
-                "needs": [
-                  "display"
-                ],
-                "words": {
-                  "label": "Review threads",
-                  "hint": "the floor's review threads by checkout, and those filed once their work landed"
                 }
               }
             ],
@@ -2741,19 +2681,6 @@
               }
             ],
             "collections": [
-              {
-                "id": "reviews",
-                "label": "Reviews",
-                "dir": "/system/collections/leave/reviews",
-                "items": [
-                  {
-                    "id": "old-flags.md",
-                    "tag": "little-walnut",
-                    "size": 76,
-                    "modifiedAt": 1791126000000
-                  }
-                ]
-              },
               {
                 "id": "games",
                 "label": "Games",
@@ -2996,15 +2923,11 @@
             },
             "x": {
               "reviews": {
-                "threads": [
+                "homes": [
                   {
                     "key": "leave/old-flags",
+                    "id": "leave/old-flags",
                     "checkout": "old-flags",
-                    "id": "old-flags.md",
-                    "tag": "little-walnut",
-                    "messages": 1,
-                    "landed": false,
-                    "resolved": [],
                     "state": {
                       "is": "live"
                     },
@@ -3019,12 +2942,7 @@
                           }
                         ]
                       }
-                    ],
-                    "last": {
-                      "author": "user",
-                      "at": "2026-10-04 14:40",
-                      "n": 1
-                    }
+                    ]
                   }
                 ]
               }
@@ -3063,8 +2981,10 @@
         "finished": [],
         "snoozed": [],
         "finishedDays": 3,
+        "openWith": {},
         "dismissed": [],
         "mail": [],
+        "pending": {},
         "archiveAt": 1790985600000,
         "limits": [
           {
@@ -3075,7 +2995,7 @@
           {
             "id": "reviews",
             "provides": "reviews",
-            "version": "2.7",
+            "version": "3.2",
             "title": "Review threads",
             "bundled": true,
             "state": "started",
@@ -3089,7 +3009,7 @@
               {
                 "kind": "reviews.thread",
                 "in": "floor",
-                "list": "threads"
+                "list": "homes"
               }
             ],
             "views": [
@@ -3113,7 +3033,7 @@
                 ],
                 "words": {
                   "label": "Reviews",
-                  "hint": "the review thread of the worker's checkout: notes from you, its workers and reviewers"
+                  "hint": "the review of the worker's checkout: its current round, notes and verdicts from you, its workers and reviewers"
                 }
               },
               {
@@ -3132,7 +3052,22 @@
                 ],
                 "words": {
                   "label": "Review thread",
-                  "hint": "a checkout's review thread: notes from you, its workers and reviewers"
+                  "hint": "a checkout's review: its current round, notes and verdicts from you, its workers and reviewers"
+                }
+              },
+              {
+                "id": "reviews/glance",
+                "module": "thread.js",
+                "export": "glance",
+                "on": [
+                  "reviews.thread"
+                ],
+                "scales": [
+                  "glance"
+                ],
+                "words": {
+                  "label": "Review glance",
+                  "hint": "whether a checkout's current review round can land, and who is on each side"
                 }
               },
               {
@@ -3151,24 +3086,6 @@
                 "words": {
                   "label": "Note",
                   "hint": "a note on these lines, on the review thread of the worker's checkout"
-                }
-              },
-              {
-                "id": "reviews/tray",
-                "module": "tray.js",
-                "export": "mount",
-                "on": [
-                  "collection.reviews"
-                ],
-                "scales": [
-                  "row"
-                ],
-                "needs": [
-                  "display"
-                ],
-                "words": {
-                  "label": "Review threads",
-                  "hint": "the floor's review threads by checkout, and those filed once their work landed"
                 }
               }
             ],
@@ -3569,12 +3486,6 @@
             "shelf": [],
             "collections": [
               {
-                "id": "reviews",
-                "label": "Reviews",
-                "dir": "/system/collections/leave/reviews",
-                "items": []
-              },
-              {
                 "id": "games",
                 "label": "Games",
                 "dir": "/system/collections/leave/games",
@@ -3695,7 +3606,7 @@
             },
             "x": {
               "reviews": {
-                "threads": []
+                "homes": []
               }
             },
             "actions": [
@@ -3732,8 +3643,10 @@
         "finished": [],
         "snoozed": [],
         "finishedDays": 3,
+        "openWith": {},
         "dismissed": [],
         "mail": [],
+        "pending": {},
         "archiveAt": 0,
         "limits": [
           {
@@ -3744,7 +3657,7 @@
           {
             "id": "reviews",
             "provides": "reviews",
-            "version": "2.7",
+            "version": "3.2",
             "title": "Review threads",
             "bundled": true,
             "state": "started",
@@ -3758,7 +3671,7 @@
               {
                 "kind": "reviews.thread",
                 "in": "floor",
-                "list": "threads"
+                "list": "homes"
               }
             ],
             "views": [
@@ -3782,7 +3695,7 @@
                 ],
                 "words": {
                   "label": "Reviews",
-                  "hint": "the review thread of the worker's checkout: notes from you, its workers and reviewers"
+                  "hint": "the review of the worker's checkout: its current round, notes and verdicts from you, its workers and reviewers"
                 }
               },
               {
@@ -3801,7 +3714,22 @@
                 ],
                 "words": {
                   "label": "Review thread",
-                  "hint": "a checkout's review thread: notes from you, its workers and reviewers"
+                  "hint": "a checkout's review: its current round, notes and verdicts from you, its workers and reviewers"
+                }
+              },
+              {
+                "id": "reviews/glance",
+                "module": "thread.js",
+                "export": "glance",
+                "on": [
+                  "reviews.thread"
+                ],
+                "scales": [
+                  "glance"
+                ],
+                "words": {
+                  "label": "Review glance",
+                  "hint": "whether a checkout's current review round can land, and who is on each side"
                 }
               },
               {
@@ -3820,24 +3748,6 @@
                 "words": {
                   "label": "Note",
                   "hint": "a note on these lines, on the review thread of the worker's checkout"
-                }
-              },
-              {
-                "id": "reviews/tray",
-                "module": "tray.js",
-                "export": "mount",
-                "on": [
-                  "collection.reviews"
-                ],
-                "scales": [
-                  "row"
-                ],
-                "needs": [
-                  "display"
-                ],
-                "words": {
-                  "label": "Review threads",
-                  "hint": "the floor's review threads by checkout, and those filed once their work landed"
                 }
               }
             ],
@@ -4053,19 +3963,6 @@
               }
             ],
             "collections": [
-              {
-                "id": "reviews",
-                "label": "Reviews",
-                "dir": "/system/collections/leave/reviews",
-                "items": [
-                  {
-                    "id": "old-flags.md",
-                    "tag": "little-walnut",
-                    "size": 76,
-                    "modifiedAt": 1791126000000
-                  }
-                ]
-              },
               {
                 "id": "games",
                 "label": "Games",
@@ -4308,15 +4205,11 @@
             },
             "x": {
               "reviews": {
-                "threads": [
+                "homes": [
                   {
                     "key": "leave/old-flags",
+                    "id": "leave/old-flags",
                     "checkout": "old-flags",
-                    "id": "old-flags.md",
-                    "tag": "little-walnut",
-                    "messages": 1,
-                    "landed": false,
-                    "resolved": [],
                     "state": {
                       "is": "live"
                     },
@@ -4331,12 +4224,7 @@
                           }
                         ]
                       }
-                    ],
-                    "last": {
-                      "author": "user",
-                      "at": "2026-10-04 14:40",
-                      "n": 1
-                    }
+                    ]
                   }
                 ]
               }
@@ -4375,8 +4263,10 @@
         "finished": [],
         "snoozed": [],
         "finishedDays": 3,
+        "openWith": {},
         "dismissed": [],
         "mail": [],
+        "pending": {},
         "archiveAt": 1790985600000,
         "limits": [
           {
@@ -4387,7 +4277,7 @@
           {
             "id": "reviews",
             "provides": "reviews",
-            "version": "2.7",
+            "version": "3.2",
             "title": "Review threads",
             "bundled": true,
             "state": "started",
@@ -4401,7 +4291,7 @@
               {
                 "kind": "reviews.thread",
                 "in": "floor",
-                "list": "threads"
+                "list": "homes"
               }
             ],
             "views": [
@@ -4425,7 +4315,7 @@
                 ],
                 "words": {
                   "label": "Reviews",
-                  "hint": "the review thread of the worker's checkout: notes from you, its workers and reviewers"
+                  "hint": "the review of the worker's checkout: its current round, notes and verdicts from you, its workers and reviewers"
                 }
               },
               {
@@ -4444,7 +4334,22 @@
                 ],
                 "words": {
                   "label": "Review thread",
-                  "hint": "a checkout's review thread: notes from you, its workers and reviewers"
+                  "hint": "a checkout's review: its current round, notes and verdicts from you, its workers and reviewers"
+                }
+              },
+              {
+                "id": "reviews/glance",
+                "module": "thread.js",
+                "export": "glance",
+                "on": [
+                  "reviews.thread"
+                ],
+                "scales": [
+                  "glance"
+                ],
+                "words": {
+                  "label": "Review glance",
+                  "hint": "whether a checkout's current review round can land, and who is on each side"
                 }
               },
               {
@@ -4463,24 +4368,6 @@
                 "words": {
                   "label": "Note",
                   "hint": "a note on these lines, on the review thread of the worker's checkout"
-                }
-              },
-              {
-                "id": "reviews/tray",
-                "module": "tray.js",
-                "export": "mount",
-                "on": [
-                  "collection.reviews"
-                ],
-                "scales": [
-                  "row"
-                ],
-                "needs": [
-                  "display"
-                ],
-                "words": {
-                  "label": "Review threads",
-                  "hint": "the floor's review threads by checkout, and those filed once their work landed"
                 }
               }
             ],
@@ -4881,12 +4768,6 @@
             "shelf": [],
             "collections": [
               {
-                "id": "reviews",
-                "label": "Reviews",
-                "dir": "/system/collections/leave/reviews",
-                "items": []
-              },
-              {
                 "id": "games",
                 "label": "Games",
                 "dir": "/system/collections/leave/games",
@@ -5007,7 +4888,7 @@
             },
             "x": {
               "reviews": {
-                "threads": []
+                "homes": []
               }
             },
             "actions": [
@@ -5044,8 +4925,10 @@
         "finished": [],
         "snoozed": [],
         "finishedDays": 3,
+        "openWith": {},
         "dismissed": [],
         "mail": [],
+        "pending": {},
         "archiveAt": 0,
         "limits": [
           {
@@ -5056,7 +4939,7 @@
           {
             "id": "reviews",
             "provides": "reviews",
-            "version": "2.7",
+            "version": "3.2",
             "title": "Review threads",
             "bundled": true,
             "state": "started",
@@ -5070,7 +4953,7 @@
               {
                 "kind": "reviews.thread",
                 "in": "floor",
-                "list": "threads"
+                "list": "homes"
               }
             ],
             "views": [
@@ -5094,7 +4977,7 @@
                 ],
                 "words": {
                   "label": "Reviews",
-                  "hint": "the review thread of the worker's checkout: notes from you, its workers and reviewers"
+                  "hint": "the review of the worker's checkout: its current round, notes and verdicts from you, its workers and reviewers"
                 }
               },
               {
@@ -5113,7 +4996,22 @@
                 ],
                 "words": {
                   "label": "Review thread",
-                  "hint": "a checkout's review thread: notes from you, its workers and reviewers"
+                  "hint": "a checkout's review: its current round, notes and verdicts from you, its workers and reviewers"
+                }
+              },
+              {
+                "id": "reviews/glance",
+                "module": "thread.js",
+                "export": "glance",
+                "on": [
+                  "reviews.thread"
+                ],
+                "scales": [
+                  "glance"
+                ],
+                "words": {
+                  "label": "Review glance",
+                  "hint": "whether a checkout's current review round can land, and who is on each side"
                 }
               },
               {
@@ -5132,24 +5030,6 @@
                 "words": {
                   "label": "Note",
                   "hint": "a note on these lines, on the review thread of the worker's checkout"
-                }
-              },
-              {
-                "id": "reviews/tray",
-                "module": "tray.js",
-                "export": "mount",
-                "on": [
-                  "collection.reviews"
-                ],
-                "scales": [
-                  "row"
-                ],
-                "needs": [
-                  "display"
-                ],
-                "words": {
-                  "label": "Review threads",
-                  "hint": "the floor's review threads by checkout, and those filed once their work landed"
                 }
               }
             ],
@@ -5365,19 +5245,6 @@
               }
             ],
             "collections": [
-              {
-                "id": "reviews",
-                "label": "Reviews",
-                "dir": "/system/collections/leave/reviews",
-                "items": [
-                  {
-                    "id": "old-flags.md",
-                    "tag": "little-walnut",
-                    "size": 76,
-                    "modifiedAt": 1791126000000
-                  }
-                ]
-              },
               {
                 "id": "games",
                 "label": "Games",
@@ -5620,15 +5487,11 @@
             },
             "x": {
               "reviews": {
-                "threads": [
+                "homes": [
                   {
                     "key": "leave/old-flags",
+                    "id": "leave/old-flags",
                     "checkout": "old-flags",
-                    "id": "old-flags.md",
-                    "tag": "little-walnut",
-                    "messages": 1,
-                    "landed": false,
-                    "resolved": [],
                     "state": {
                       "is": "live"
                     },
@@ -5643,12 +5506,7 @@
                           }
                         ]
                       }
-                    ],
-                    "last": {
-                      "author": "user",
-                      "at": "2026-10-04 14:40",
-                      "n": 1
-                    }
+                    ]
                   }
                 ]
               }
@@ -5687,8 +5545,10 @@
         "finished": [],
         "snoozed": [],
         "finishedDays": 3,
+        "openWith": {},
         "dismissed": [],
         "mail": [],
+        "pending": {},
         "archiveAt": 1790985600000,
         "limits": [
           {
@@ -5699,7 +5559,7 @@
           {
             "id": "reviews",
             "provides": "reviews",
-            "version": "2.7",
+            "version": "3.2",
             "title": "Review threads",
             "bundled": true,
             "state": "started",
@@ -5713,7 +5573,7 @@
               {
                 "kind": "reviews.thread",
                 "in": "floor",
-                "list": "threads"
+                "list": "homes"
               }
             ],
             "views": [
@@ -5737,7 +5597,7 @@
                 ],
                 "words": {
                   "label": "Reviews",
-                  "hint": "the review thread of the worker's checkout: notes from you, its workers and reviewers"
+                  "hint": "the review of the worker's checkout: its current round, notes and verdicts from you, its workers and reviewers"
                 }
               },
               {
@@ -5756,7 +5616,22 @@
                 ],
                 "words": {
                   "label": "Review thread",
-                  "hint": "a checkout's review thread: notes from you, its workers and reviewers"
+                  "hint": "a checkout's review: its current round, notes and verdicts from you, its workers and reviewers"
+                }
+              },
+              {
+                "id": "reviews/glance",
+                "module": "thread.js",
+                "export": "glance",
+                "on": [
+                  "reviews.thread"
+                ],
+                "scales": [
+                  "glance"
+                ],
+                "words": {
+                  "label": "Review glance",
+                  "hint": "whether a checkout's current review round can land, and who is on each side"
                 }
               },
               {
@@ -5775,24 +5650,6 @@
                 "words": {
                   "label": "Note",
                   "hint": "a note on these lines, on the review thread of the worker's checkout"
-                }
-              },
-              {
-                "id": "reviews/tray",
-                "module": "tray.js",
-                "export": "mount",
-                "on": [
-                  "collection.reviews"
-                ],
-                "scales": [
-                  "row"
-                ],
-                "needs": [
-                  "display"
-                ],
-                "words": {
-                  "label": "Review threads",
-                  "hint": "the floor's review threads by checkout, and those filed once their work landed"
                 }
               }
             ],
@@ -6193,12 +6050,6 @@
             "shelf": [],
             "collections": [
               {
-                "id": "reviews",
-                "label": "Reviews",
-                "dir": "/system/collections/leave/reviews",
-                "items": []
-              },
-              {
                 "id": "games",
                 "label": "Games",
                 "dir": "/system/collections/leave/games",
@@ -6319,7 +6170,7 @@
             },
             "x": {
               "reviews": {
-                "threads": []
+                "homes": []
               }
             },
             "actions": [
@@ -6356,8 +6207,10 @@
         "finished": [],
         "snoozed": [],
         "finishedDays": 3,
+        "openWith": {},
         "dismissed": [],
         "mail": [],
+        "pending": {},
         "archiveAt": 0,
         "limits": [
           {
@@ -6368,7 +6221,7 @@
           {
             "id": "reviews",
             "provides": "reviews",
-            "version": "2.7",
+            "version": "3.2",
             "title": "Review threads",
             "bundled": true,
             "state": "started",
@@ -6382,7 +6235,7 @@
               {
                 "kind": "reviews.thread",
                 "in": "floor",
-                "list": "threads"
+                "list": "homes"
               }
             ],
             "views": [
@@ -6406,7 +6259,7 @@
                 ],
                 "words": {
                   "label": "Reviews",
-                  "hint": "the review thread of the worker's checkout: notes from you, its workers and reviewers"
+                  "hint": "the review of the worker's checkout: its current round, notes and verdicts from you, its workers and reviewers"
                 }
               },
               {
@@ -6425,7 +6278,22 @@
                 ],
                 "words": {
                   "label": "Review thread",
-                  "hint": "a checkout's review thread: notes from you, its workers and reviewers"
+                  "hint": "a checkout's review: its current round, notes and verdicts from you, its workers and reviewers"
+                }
+              },
+              {
+                "id": "reviews/glance",
+                "module": "thread.js",
+                "export": "glance",
+                "on": [
+                  "reviews.thread"
+                ],
+                "scales": [
+                  "glance"
+                ],
+                "words": {
+                  "label": "Review glance",
+                  "hint": "whether a checkout's current review round can land, and who is on each side"
                 }
               },
               {
@@ -6444,24 +6312,6 @@
                 "words": {
                   "label": "Note",
                   "hint": "a note on these lines, on the review thread of the worker's checkout"
-                }
-              },
-              {
-                "id": "reviews/tray",
-                "module": "tray.js",
-                "export": "mount",
-                "on": [
-                  "collection.reviews"
-                ],
-                "scales": [
-                  "row"
-                ],
-                "needs": [
-                  "display"
-                ],
-                "words": {
-                  "label": "Review threads",
-                  "hint": "the floor's review threads by checkout, and those filed once their work landed"
                 }
               }
             ],
@@ -6677,19 +6527,6 @@
               }
             ],
             "collections": [
-              {
-                "id": "reviews",
-                "label": "Reviews",
-                "dir": "/system/collections/leave/reviews",
-                "items": [
-                  {
-                    "id": "old-flags.md",
-                    "tag": "little-walnut",
-                    "size": 76,
-                    "modifiedAt": 1791126000000
-                  }
-                ]
-              },
               {
                 "id": "games",
                 "label": "Games",
@@ -6932,15 +6769,11 @@
             },
             "x": {
               "reviews": {
-                "threads": [
+                "homes": [
                   {
                     "key": "leave/old-flags",
+                    "id": "leave/old-flags",
                     "checkout": "old-flags",
-                    "id": "old-flags.md",
-                    "tag": "little-walnut",
-                    "messages": 1,
-                    "landed": false,
-                    "resolved": [],
                     "state": {
                       "is": "live"
                     },
@@ -6955,12 +6788,7 @@
                           }
                         ]
                       }
-                    ],
-                    "last": {
-                      "author": "user",
-                      "at": "2026-10-04 14:40",
-                      "n": 1
-                    }
+                    ]
                   }
                 ]
               }
@@ -6999,8 +6827,10 @@
         "finished": [],
         "snoozed": [],
         "finishedDays": 3,
+        "openWith": {},
         "dismissed": [],
         "mail": [],
+        "pending": {},
         "archiveAt": 1790985600000,
         "limits": [
           {
@@ -7011,7 +6841,7 @@
           {
             "id": "reviews",
             "provides": "reviews",
-            "version": "2.7",
+            "version": "3.2",
             "title": "Review threads",
             "bundled": true,
             "state": "started",
@@ -7025,7 +6855,7 @@
               {
                 "kind": "reviews.thread",
                 "in": "floor",
-                "list": "threads"
+                "list": "homes"
               }
             ],
             "views": [
@@ -7049,7 +6879,7 @@
                 ],
                 "words": {
                   "label": "Reviews",
-                  "hint": "the review thread of the worker's checkout: notes from you, its workers and reviewers"
+                  "hint": "the review of the worker's checkout: its current round, notes and verdicts from you, its workers and reviewers"
                 }
               },
               {
@@ -7068,7 +6898,22 @@
                 ],
                 "words": {
                   "label": "Review thread",
-                  "hint": "a checkout's review thread: notes from you, its workers and reviewers"
+                  "hint": "a checkout's review: its current round, notes and verdicts from you, its workers and reviewers"
+                }
+              },
+              {
+                "id": "reviews/glance",
+                "module": "thread.js",
+                "export": "glance",
+                "on": [
+                  "reviews.thread"
+                ],
+                "scales": [
+                  "glance"
+                ],
+                "words": {
+                  "label": "Review glance",
+                  "hint": "whether a checkout's current review round can land, and who is on each side"
                 }
               },
               {
@@ -7087,24 +6932,6 @@
                 "words": {
                   "label": "Note",
                   "hint": "a note on these lines, on the review thread of the worker's checkout"
-                }
-              },
-              {
-                "id": "reviews/tray",
-                "module": "tray.js",
-                "export": "mount",
-                "on": [
-                  "collection.reviews"
-                ],
-                "scales": [
-                  "row"
-                ],
-                "needs": [
-                  "display"
-                ],
-                "words": {
-                  "label": "Review threads",
-                  "hint": "the floor's review threads by checkout, and those filed once their work landed"
                 }
               }
             ],
@@ -7505,12 +7332,6 @@
             "shelf": [],
             "collections": [
               {
-                "id": "reviews",
-                "label": "Reviews",
-                "dir": "/system/collections/leave/reviews",
-                "items": []
-              },
-              {
                 "id": "games",
                 "label": "Games",
                 "dir": "/system/collections/leave/games",
@@ -7631,7 +7452,7 @@
             },
             "x": {
               "reviews": {
-                "threads": []
+                "homes": []
               }
             },
             "actions": [
@@ -7668,8 +7489,10 @@
         "finished": [],
         "snoozed": [],
         "finishedDays": 3,
+        "openWith": {},
         "dismissed": [],
         "mail": [],
+        "pending": {},
         "archiveAt": 0,
         "limits": [
           {
@@ -7680,7 +7503,7 @@
           {
             "id": "reviews",
             "provides": "reviews",
-            "version": "2.7",
+            "version": "3.2",
             "title": "Review threads",
             "bundled": true,
             "state": "started",
@@ -7694,7 +7517,7 @@
               {
                 "kind": "reviews.thread",
                 "in": "floor",
-                "list": "threads"
+                "list": "homes"
               }
             ],
             "views": [
@@ -7718,7 +7541,7 @@
                 ],
                 "words": {
                   "label": "Reviews",
-                  "hint": "the review thread of the worker's checkout: notes from you, its workers and reviewers"
+                  "hint": "the review of the worker's checkout: its current round, notes and verdicts from you, its workers and reviewers"
                 }
               },
               {
@@ -7737,7 +7560,22 @@
                 ],
                 "words": {
                   "label": "Review thread",
-                  "hint": "a checkout's review thread: notes from you, its workers and reviewers"
+                  "hint": "a checkout's review: its current round, notes and verdicts from you, its workers and reviewers"
+                }
+              },
+              {
+                "id": "reviews/glance",
+                "module": "thread.js",
+                "export": "glance",
+                "on": [
+                  "reviews.thread"
+                ],
+                "scales": [
+                  "glance"
+                ],
+                "words": {
+                  "label": "Review glance",
+                  "hint": "whether a checkout's current review round can land, and who is on each side"
                 }
               },
               {
@@ -7756,24 +7594,6 @@
                 "words": {
                   "label": "Note",
                   "hint": "a note on these lines, on the review thread of the worker's checkout"
-                }
-              },
-              {
-                "id": "reviews/tray",
-                "module": "tray.js",
-                "export": "mount",
-                "on": [
-                  "collection.reviews"
-                ],
-                "scales": [
-                  "row"
-                ],
-                "needs": [
-                  "display"
-                ],
-                "words": {
-                  "label": "Review threads",
-                  "hint": "the floor's review threads by checkout, and those filed once their work landed"
                 }
               }
             ],
@@ -7989,19 +7809,6 @@
               }
             ],
             "collections": [
-              {
-                "id": "reviews",
-                "label": "Reviews",
-                "dir": "/system/collections/leave/reviews",
-                "items": [
-                  {
-                    "id": "old-flags.md",
-                    "tag": "little-walnut",
-                    "size": 76,
-                    "modifiedAt": 1791126000000
-                  }
-                ]
-              },
               {
                 "id": "games",
                 "label": "Games",
@@ -8244,15 +8051,11 @@
             },
             "x": {
               "reviews": {
-                "threads": [
+                "homes": [
                   {
                     "key": "leave/old-flags",
+                    "id": "leave/old-flags",
                     "checkout": "old-flags",
-                    "id": "old-flags.md",
-                    "tag": "little-walnut",
-                    "messages": 1,
-                    "landed": false,
-                    "resolved": [],
                     "state": {
                       "is": "live"
                     },
@@ -8267,12 +8070,7 @@
                           }
                         ]
                       }
-                    ],
-                    "last": {
-                      "author": "user",
-                      "at": "2026-10-04 14:40",
-                      "n": 1
-                    }
+                    ]
                   }
                 ]
               }
@@ -8311,8 +8109,10 @@
         "finished": [],
         "snoozed": [],
         "finishedDays": 3,
+        "openWith": {},
         "dismissed": [],
         "mail": [],
+        "pending": {},
         "archiveAt": 1790985600000,
         "limits": [
           {
@@ -8323,7 +8123,7 @@
           {
             "id": "reviews",
             "provides": "reviews",
-            "version": "2.7",
+            "version": "3.2",
             "title": "Review threads",
             "bundled": true,
             "state": "started",
@@ -8337,7 +8137,7 @@
               {
                 "kind": "reviews.thread",
                 "in": "floor",
-                "list": "threads"
+                "list": "homes"
               }
             ],
             "views": [
@@ -8361,7 +8161,7 @@
                 ],
                 "words": {
                   "label": "Reviews",
-                  "hint": "the review thread of the worker's checkout: notes from you, its workers and reviewers"
+                  "hint": "the review of the worker's checkout: its current round, notes and verdicts from you, its workers and reviewers"
                 }
               },
               {
@@ -8380,7 +8180,22 @@
                 ],
                 "words": {
                   "label": "Review thread",
-                  "hint": "a checkout's review thread: notes from you, its workers and reviewers"
+                  "hint": "a checkout's review: its current round, notes and verdicts from you, its workers and reviewers"
+                }
+              },
+              {
+                "id": "reviews/glance",
+                "module": "thread.js",
+                "export": "glance",
+                "on": [
+                  "reviews.thread"
+                ],
+                "scales": [
+                  "glance"
+                ],
+                "words": {
+                  "label": "Review glance",
+                  "hint": "whether a checkout's current review round can land, and who is on each side"
                 }
               },
               {
@@ -8399,24 +8214,6 @@
                 "words": {
                   "label": "Note",
                   "hint": "a note on these lines, on the review thread of the worker's checkout"
-                }
-              },
-              {
-                "id": "reviews/tray",
-                "module": "tray.js",
-                "export": "mount",
-                "on": [
-                  "collection.reviews"
-                ],
-                "scales": [
-                  "row"
-                ],
-                "needs": [
-                  "display"
-                ],
-                "words": {
-                  "label": "Review threads",
-                  "hint": "the floor's review threads by checkout, and those filed once their work landed"
                 }
               }
             ],
@@ -8817,12 +8614,6 @@
             "shelf": [],
             "collections": [
               {
-                "id": "reviews",
-                "label": "Reviews",
-                "dir": "/system/collections/leave/reviews",
-                "items": []
-              },
-              {
                 "id": "games",
                 "label": "Games",
                 "dir": "/system/collections/leave/games",
@@ -8943,7 +8734,7 @@
             },
             "x": {
               "reviews": {
-                "threads": []
+                "homes": []
               }
             },
             "actions": [
@@ -8980,8 +8771,10 @@
         "finished": [],
         "snoozed": [],
         "finishedDays": 3,
+        "openWith": {},
         "dismissed": [],
         "mail": [],
+        "pending": {},
         "archiveAt": 0,
         "limits": [
           {
@@ -8992,7 +8785,7 @@
           {
             "id": "reviews",
             "provides": "reviews",
-            "version": "2.7",
+            "version": "3.2",
             "title": "Review threads",
             "bundled": true,
             "state": "started",
@@ -9006,7 +8799,7 @@
               {
                 "kind": "reviews.thread",
                 "in": "floor",
-                "list": "threads"
+                "list": "homes"
               }
             ],
             "views": [
@@ -9030,7 +8823,7 @@
                 ],
                 "words": {
                   "label": "Reviews",
-                  "hint": "the review thread of the worker's checkout: notes from you, its workers and reviewers"
+                  "hint": "the review of the worker's checkout: its current round, notes and verdicts from you, its workers and reviewers"
                 }
               },
               {
@@ -9049,7 +8842,22 @@
                 ],
                 "words": {
                   "label": "Review thread",
-                  "hint": "a checkout's review thread: notes from you, its workers and reviewers"
+                  "hint": "a checkout's review: its current round, notes and verdicts from you, its workers and reviewers"
+                }
+              },
+              {
+                "id": "reviews/glance",
+                "module": "thread.js",
+                "export": "glance",
+                "on": [
+                  "reviews.thread"
+                ],
+                "scales": [
+                  "glance"
+                ],
+                "words": {
+                  "label": "Review glance",
+                  "hint": "whether a checkout's current review round can land, and who is on each side"
                 }
               },
               {
@@ -9068,24 +8876,6 @@
                 "words": {
                   "label": "Note",
                   "hint": "a note on these lines, on the review thread of the worker's checkout"
-                }
-              },
-              {
-                "id": "reviews/tray",
-                "module": "tray.js",
-                "export": "mount",
-                "on": [
-                  "collection.reviews"
-                ],
-                "scales": [
-                  "row"
-                ],
-                "needs": [
-                  "display"
-                ],
-                "words": {
-                  "label": "Review threads",
-                  "hint": "the floor's review threads by checkout, and those filed once their work landed"
                 }
               }
             ],
@@ -9301,19 +9091,6 @@
               }
             ],
             "collections": [
-              {
-                "id": "reviews",
-                "label": "Reviews",
-                "dir": "/system/collections/leave/reviews",
-                "items": [
-                  {
-                    "id": "old-flags.md",
-                    "tag": "little-walnut",
-                    "size": 76,
-                    "modifiedAt": 1791126000000
-                  }
-                ]
-              },
               {
                 "id": "games",
                 "label": "Games",
@@ -9556,15 +9333,11 @@
             },
             "x": {
               "reviews": {
-                "threads": [
+                "homes": [
                   {
                     "key": "leave/old-flags",
+                    "id": "leave/old-flags",
                     "checkout": "old-flags",
-                    "id": "old-flags.md",
-                    "tag": "little-walnut",
-                    "messages": 1,
-                    "landed": false,
-                    "resolved": [],
                     "state": {
                       "is": "live"
                     },
@@ -9579,12 +9352,7 @@
                           }
                         ]
                       }
-                    ],
-                    "last": {
-                      "author": "user",
-                      "at": "2026-10-04 14:40",
-                      "n": 1
-                    }
+                    ]
                   }
                 ]
               }
@@ -9623,8 +9391,10 @@
         "finished": [],
         "snoozed": [],
         "finishedDays": 3,
+        "openWith": {},
         "dismissed": [],
         "mail": [],
+        "pending": {},
         "archiveAt": 1790985600000,
         "limits": [
           {
@@ -9635,7 +9405,7 @@
           {
             "id": "reviews",
             "provides": "reviews",
-            "version": "2.7",
+            "version": "3.2",
             "title": "Review threads",
             "bundled": true,
             "state": "started",
@@ -9649,7 +9419,7 @@
               {
                 "kind": "reviews.thread",
                 "in": "floor",
-                "list": "threads"
+                "list": "homes"
               }
             ],
             "views": [
@@ -9673,7 +9443,7 @@
                 ],
                 "words": {
                   "label": "Reviews",
-                  "hint": "the review thread of the worker's checkout: notes from you, its workers and reviewers"
+                  "hint": "the review of the worker's checkout: its current round, notes and verdicts from you, its workers and reviewers"
                 }
               },
               {
@@ -9692,7 +9462,22 @@
                 ],
                 "words": {
                   "label": "Review thread",
-                  "hint": "a checkout's review thread: notes from you, its workers and reviewers"
+                  "hint": "a checkout's review: its current round, notes and verdicts from you, its workers and reviewers"
+                }
+              },
+              {
+                "id": "reviews/glance",
+                "module": "thread.js",
+                "export": "glance",
+                "on": [
+                  "reviews.thread"
+                ],
+                "scales": [
+                  "glance"
+                ],
+                "words": {
+                  "label": "Review glance",
+                  "hint": "whether a checkout's current review round can land, and who is on each side"
                 }
               },
               {
@@ -9711,24 +9496,6 @@
                 "words": {
                   "label": "Note",
                   "hint": "a note on these lines, on the review thread of the worker's checkout"
-                }
-              },
-              {
-                "id": "reviews/tray",
-                "module": "tray.js",
-                "export": "mount",
-                "on": [
-                  "collection.reviews"
-                ],
-                "scales": [
-                  "row"
-                ],
-                "needs": [
-                  "display"
-                ],
-                "words": {
-                  "label": "Review threads",
-                  "hint": "the floor's review threads by checkout, and those filed once their work landed"
                 }
               }
             ],
@@ -10018,13 +9785,9 @@
       ]
     }
   ],
-  "threads": {
-    "leave/old-flags.md": "# old-flags\n\n## user · 2026-10-04 14:40 · n1\nWho still reads the old flags?\n"
-  },
   "drafts": {},
   "games": {
     "leave/20261004T140000.000Z.html": "<!doctype html><title>Last Orbit</title><p>Last Orbit</p>"
   },
-  "changes": {},
-  "anchors": {}
+  "changes": {}
 }

@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { branchOf, carriesTo, checkoutOf, checkoutsOfBranch, threadless, type Pull } from '../scripts/land.ts'
+import { branchOf, carriesTo, checkoutOf, checkoutsOfBranch, holdsTo, reviewedAtAll, reviewRefusals, withinTo, type Pull } from '../scripts/land.ts'
 
 const head = 'a'.repeat(40)
 
@@ -23,7 +23,6 @@ test('landing: a branch reads the thread of the checkout that wrote it, and refu
   assert.equal(checkoutOf('plucky-tulip', []), 'plucky-tulip')
   assert.throws(() => checkoutOf('wave-2-cleanup', []), /no review thread under wave-2-cleanup or wave-2 or wave/)
   assert.throws(() => checkoutOf('odin-42-topic', ['odin-42', 'odin']), /could belong to the review threads of odin-42, odin/)
-  assert.ok(threadless('odin-42', 'No notes on checkout odin-42 yet. `tower x reviews note` writes the first.'))
 })
 
 test('landing: a verdict carries to a rebase that keeps every patch, and not past a changed one', (t) => {
@@ -160,4 +159,59 @@ test('landing: a verdict carries past an API_STAMP main already holds, and not p
   assert.equal(carriesTo(main, major)(review), 'changed', 'a stamp that changes the major is a change of its own')
   git('reset', '-q', '--hard', rebased)
   assert.equal(carriesTo(main, commit({ 'src/shared/api.ts': api(pending, 'export const other = 2') }))(review), 'changed')
+})
+
+test('landing: a finding holds a head that carries every patch of the commit it read, and not another pull request of the same checkout', (t) => {
+  const repo = mkdtempSync(join(tmpdir(), 'land-'))
+  const cwd = process.cwd()
+  t.after(() => { process.chdir(cwd); rmSync(repo, { recursive: true, force: true }) })
+  process.chdir(repo)
+  const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { encoding: 'utf8' }).trim()
+  const commit = (file: string, text: string) => { writeFileSync(file, text); git('add', file); git('commit', '-qm', file); return git('rev-parse', 'HEAD') }
+  git('init', '-q', '-b', 'main')
+  commit('base', 'base\n')
+  git('switch', '-qc', 'a')
+  const read = commit('a', 'a\n')
+  git('switch', '-q', 'main')
+  const main = commit('other', 'other\n')
+  git('switch', '-q', 'a')
+  git('rebase', '-q', main)
+  const fixed = commit('a', 'fixed\n')
+  assert.equal(holdsTo(main, fixed)(read), 'holds', 'a rebased and fixed head of the same pull request')
+  git('switch', '-qc', 'b', main)
+  const other = commit('b', 'b\n')
+  assert.equal(holdsTo(main, other)(read), 'other', 'another pull request of the checkout')
+  assert.equal(holdsTo(main, other)('f'.repeat(40)), 'missing')
+})
+
+test('landing: a review home holding only talk no reviews verb opened is refused, never read as unreviewed', () => {
+  const review = { checkout: 'odin-42', home: 'reviews.thread:floor:t/t/odin-42', roots: [], talk: 1, file: false }
+  assert.equal(reviewedAtAll(review), true)
+  assert.throws(() => reviewRefusals(review, { repo: 'r', sha: head }, { carries: () => 'same', holds: () => 'holds', within: () => 'within' }), /no reviews verb opened, and no round: .*Open a round with a note/)
+})
+
+test("landing: a head is within the change a commit names while it brings no patch beyond it, the user's hold staying on it", (t) => {
+  const repo = mkdtempSync(join(tmpdir(), 'land-'))
+  const cwd = process.cwd()
+  t.after(() => { process.chdir(cwd); rmSync(repo, { recursive: true, force: true }) })
+  process.chdir(repo)
+  const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { encoding: 'utf8' }).trim()
+  const commit = (file: string, text: string) => { writeFileSync(file, text); git('add', file); git('commit', '-qm', file); return git('rev-parse', 'HEAD') }
+  git('init', '-q', '-b', 'main')
+  const main = commit('base', 'base\n')
+  git('switch', '-qc', 'a')
+  const prHead = commit('a', 'a\n')
+  const held = commit('later', 'later\n')
+  assert.equal(withinTo(main, prHead)(held), 'within', 'the pull request behind the head the user held')
+  assert.equal(withinTo(main, held)(held), 'within', 'the head the user held')
+  const fixed = commit('fix', 'fix\n')
+  assert.equal(withinTo(main, fixed)(held), 'beyond', 'new commits since the hold')
+  assert.equal(withinTo(main, fixed)('f'.repeat(40)), 'missing')
+  git('switch', '-q', 'main')
+  commit('elsewhere', 'elsewhere\n')
+  git('switch', '-q', 'a')
+  git('merge', '-q', '--no-edit', 'main')
+  const merged = git('rev-parse', 'HEAD')
+  assert.equal(withinTo(main, merged)(merged), 'within', 'the exact head, a merge in its series')
+  assert.equal(withinTo(main, merged)(prHead), 'within', 'a series a merge makes incomparable fails closed')
 })

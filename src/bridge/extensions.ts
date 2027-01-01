@@ -5,12 +5,17 @@
  * resolved and how each start went.
  */
 import { contributionsOf, previewContributions } from './contributions.ts'
+import { shapesOf, xProperties } from './shapes.ts'
+import { FIELDS_MARK, PROVENANCE } from '../shared/fields.ts'
+import { isBadKey, keyOf, subjectKey } from '../shared/subject-keys.ts'
 import { offeredSettings } from '../shared/settings-offered.ts'
-import { zodOf } from '../shared/json-schema.ts'
+import { closedAt, zodOf } from '../shared/json-schema.ts'
+import { CLOSES, narrowings } from '../shared/narrowings.ts'
+import { readStamps } from '../shared/versions.ts'
 import path from 'node:path'
 import { z } from 'zod'
 import { SVG_PATH } from '../shared/icons.ts'
-import { BUNDLED, capabilityOf, type ExtensionPreview, type PreviewOutcome, GuidanceConfig, type Guided, matchRead, STARTED_KEYS, Manifest, MANIFEST_SCHEMA, meets, paramsOf, qualifiedOf, versionOf, type Add, type ExtensionProblem, type ExtensionView, type Fold } from '../shared/extensions.ts'
+import { BUNDLED, capabilityOf, type ExtensionPreview, type PreviewOutcome, GuidanceConfig, type Guided, matchRead, STARTED_KEYS, Manifest, MANIFEST_SCHEMA, meets, messageShapes, paramsOf, qualifiedOf, versionOf, type Add, type ExtensionProblem, type ExtensionView, type FoldCtx, type Part } from '../shared/extensions.ts'
 import { stateName, PROBLEM_FIX, problemLine } from '../shared/extension-words.ts'
 import { HOOKS, VERBS, type Query } from '../shared/api.ts'
 import { wordsOf, type Word, type WordField } from '../shared/cli-words.ts'
@@ -21,24 +26,28 @@ import { FACT_KINDS } from '../shared/rate-limits.ts'
 import type { Config, ExtensionConfig } from '../shared/model.ts'
 import type { Reads } from '../shared/shelf-page.ts'
 import { offOn, type ContributedItems, type ExtensionStores } from './stores.ts'
+import { declaredAt, MESSAGE_SHAPES } from '../messaging/blocks.ts'
+import { issueWords } from './own-facts.ts'
+import type { Card } from './board.ts'
 
 /**
  * An extension folder the tower found: a bundled one, or one the config names. `text`: its `extension.json`, when there
- * is one; `contract`: its `contract.json`, when there is one; `claudePluginLack`: what the Claude plugin its manifest
+ * is one; `contract`: its `contract.json`, when there is one; `shapes`: its `contract.schemas.json`, when there is one; `claudePluginLack`: what the Claude plugin its manifest
  * names lacks, when it lacks anything; `skillLacks`: why its skills folder, or a folder in it, gives no skill;
  * `escapes`: each link by which its manifest, its contract or a path its manifest names (`key`) leads outside the
  * folder, in words; a folder with any is read no further.
  */
-export type Found = { id: string; bundled: boolean; offUntilOn?: true; dir?: string; text?: string; contract?: string; client?: ClientRead; claudePluginLack?: 'folder' | 'plugin.json'; skills?: string[]; skillLacks?: string[]; items?: ContributedItems; escapes?: { key: string; message: string }[] }
+export type Found = { id: string; bundled: boolean; offUntilOn?: true; dir?: string; text?: string; contract?: string; shapes?: string; client?: ClientRead; claudePluginLack?: 'folder' | 'plugin.json'; skills?: string[]; skillLacks?: string[]; items?: ContributedItems; escapes?: { key: string; message: string }[] }
 
 /**
  * A client folder's modules as discovery read them: each by the path it is served at below `/x/<cap>/` (a `.ts` as
- * `.js`), with the names it exports, and each module that couldn't be read, with why; `svgs`, its SVG files' paths.
+ * `.js`), with the names it exports, and each module that couldn't be read, with why; `imports`, the `/x/` paths each
+ * module that imports any imports; `svgs`, its SVG files' paths.
  */
-export type ClientRead = { exports: Record<string, string[]>; unreadable: Record<string, string>; svgs: string[] }
+export type ClientRead = { exports: Record<string, string[]>; imports: Record<string, string[]>; unreadable: Record<string, string>; svgs: string[] }
 
 /** What `contract.json` holds: the names of a capability's contract at a major, which leave only when the major moves. */
-type Contract = { provides: string; major: number; names: string[] }
+export type Contract = { provides: string; major: number; names: string[] }
 
 const ContractFile = z.strictObject({ provides: z.string(), major: z.int().nonnegative(), names: z.array(z.string()) })
 
@@ -57,7 +66,9 @@ const wordContractNames = (word: Word): string[] => {
 
 /**
  * The names of a manifest's contract, each by its kind: `verbs.<name>`, `reads.<path>`, `facts.<name>`,
- * `streams.<name>.<code>`, `collections.<name>`, its client modules' exports, `client.<module>#<export>`, and its words.
+ * `streams.<name>.<code>`, `collections.<name>`, its client modules' exports, `client.<module>#<export>`, its words,
+ * `hooks.<name>`, `subjects.<kind>`, `regions.<id>`, and each top-level property of the `x` its folds declare,
+ * `x.<at>.<property>`, and each message block a place writes, `message.<at>`.
  */
 const contractNames = (manifest: Manifest, client: ClientRead | undefined): string[] => [
   ...Object.keys(manifest.verbs ?? {}).map((name) => `verbs.${name}`),
@@ -67,10 +78,113 @@ const contractNames = (manifest: Manifest, client: ClientRead | undefined): stri
   ...Object.keys(manifest.collections ?? {}).map((name) => `collections.${name}`),
   ...Object.entries(client?.exports ?? {}).flatMap(([module, names]) => names.map((name) => `client.${module}#${name}`)),
   ...wordsOf(manifest).flatMap(wordContractNames),
+  ...Object.keys(manifest.hooks ?? {}).map((name) => `hooks.${name}`),
+  ...Object.keys(manifest.subjects ?? {}).map((kind) => `subjects.${kind}`),
+  ...Object.keys(manifest.regions ?? {}).map((id) => `regions.${id}`),
+  ...xProperties(manifest).map(({ at, property }) => `x.${at}.${property}`),
+  ...messageShapes(manifest).map(([at]) => `message.${at}`),
 ]
+
+/** The kinds of contract name this tower derives: a newer tower's contract may hold kinds it doesn't, which it reads past. */
+const NAME_KINDS = ['verbs', 'reads', 'facts', 'streams', 'collections', 'client', 'words', 'hooks', 'subjects', 'regions', 'x', 'message']
 
 /** A manifest's contract as `tower extensions freeze` writes it, with the exports of its client folder as `client` read them. */
 export const contractOf = (manifest: Manifest, client: ClientRead | undefined): Contract => ({ provides: capabilityOf(manifest), major: versionOf(manifest.version)[0], names: contractNames(manifest, client) })
+
+/**
+ * What `contract.schemas.json` holds: the JSON Schema of each stored shape of a capability's contract at a major, by
+ * its contract name (`streams.log.a`, `facts.reviews`, `x.floor.threads`), as first frozen at that major. Read
+ * loosely, so a newer tower's file with more keys still reads.
+ */
+type Shapes = { provides: string; major: number; schemas: Record<string, Record<string, unknown>> }
+
+const ShapesFile = z.looseObject({ provides: z.string(), major: z.int().nonnegative(), schemas: z.record(z.string(), z.record(z.string(), z.unknown())) })
+
+/** The `x` names of a manifest's projections: each is the schema of the fact it projects, compared under the fact's own name. */
+const projectedNames = (manifest: Manifest): Set<string> =>
+  new Set(Object.entries(manifest.folds ?? {}).flatMap(([at, spec]) => Object.values(spec.project ?? {}).map((p) => `x.${at}.${p!.from.slice('fact:'.length)}`)))
+
+/** Where a shape's schema sits in its manifest, from its contract name: `streams.log.a` at `streams.log.facts.a.schema`. */
+const shapePath = (name: string): string => {
+  const [kind, ...rest] = name.split('.')
+  if (kind === 'streams') return `streams.${rest[0]}.facts.${rest.slice(1).join('.')}.schema`
+  if (kind === 'spawn') return `spawn.fields.${rest.join('.')}.schema`
+  if (kind === 'x') return `folds.${rest.slice(0, -1).join('.')}.x.properties.${rest.at(-1)}`
+  if (kind === 'message') return rest.join('.') === 'start' ? 'message' : `${rest.join('.')}.message`
+  return `${name}.schema`
+}
+
+/** A `contract.schemas.json` as shapes, or why it is none. */
+export const parseShapes = (text: string): Shapes | string => {
+  try {
+    const parsed = ShapesFile.safeParse(JSON.parse(text))
+    return parsed.success ? parsed.data : z.prettifyError(parsed.error)
+  } catch (err) {
+    return (err as Error).message
+  }
+}
+
+/**
+ * How a stored shape narrows an earlier one, as a load says it: but for a fact's object it closes, since `closedFacts`
+ * says each closed object of a stream fact, a session fact, a spawn field and a message block on its own, so it isn't
+ * said twice.
+ */
+const loadNarrowings = (name: string, was: Record<string, unknown>, schema: Record<string, unknown>) =>
+  narrowings(was, schema).filter((n) => !(n.words.startsWith(CLOSES) && /^(streams|facts|spawn|message)\./.test(name)))
+
+/**
+ * The shapes `tower extensions freeze` writes beside the contract: each stored shape's schema as the manifest declares
+ * it, except where `held`, frozen before at the same major, takes values it no longer does: there the earlier schema
+ * stays, since a value's type is fixed when it is first declared. `narrowed` names each kept.
+ */
+export const frozenShapes = (manifest: Manifest, held: Shapes | undefined): { shapes: Shapes; narrowed: string[] } => {
+  const major = versionOf(manifest.version)[0]
+  const before = held && held.major === major && held.provides === capabilityOf(manifest) ? held.schemas : {}
+  const narrowed: string[] = []
+  const projected = projectedNames(manifest)
+  const schemas = Object.fromEntries(
+    Object.entries(shapesOf(manifest)).map(([name, schema]) => {
+      const was = before[name]
+      const lost = was ? narrowings(was, schema) : []
+      if (!projected.has(name)) narrowed.push(...lost.map((n) => `${n.at ? `${name}.${n.at}` : name} ${n.words}`))
+      return [name, lost.length ? was : schema]
+    }),
+  )
+  return { shapes: { provides: capabilityOf(manifest), major, schemas }, narrowed }
+}
+
+/**
+ * Where a manifest's stored shapes take less than `shapes`, frozen by `whose` at the same major: a warning per shape,
+ * since what was written to the earlier shape may no longer be read. Widening says nothing, and nothing is refused.
+ */
+const narrowedShapes = (manifest: Manifest, shapes: Shapes, whose: string): LoadProblem[] => {
+  if (versionOf(manifest.version)[0] !== shapes.major || capabilityOf(manifest) !== shapes.provides) return []
+  const projected = projectedNames(manifest)
+  return Object.entries(shapesOf(manifest)).flatMap(([name, schema]) => {
+    if (projected.has(name)) return []
+    const was = shapes.schemas[name]
+    const lost = was ? loadNarrowings(name, was, schema) : []
+    return lost.length
+      ? [warn('contract', `${name} takes less than ${whose} froze at ${shapes.provides} ${shapes.major}.x: ${lost.map((n) => `${n.at || 'the value'} ${n.words}`).join('; ')}. What was written to it before may no longer be read: widen it back, or write the narrower shape under a new name`, shapePath(name))]
+      : []
+  })
+}
+
+/** What a found folder's `contract.schemas.json` narrows in `manifest`, said as `whose`; nothing when it has none or it doesn't read, which its own load says. */
+const shapesProblems = (manifest: Manifest, found: Found, whose: string): LoadProblem[] => {
+  if (found.shapes === undefined) return []
+  const shapes = parseShapes(found.shapes)
+  return typeof shapes === 'string' ? [] : narrowedShapes(manifest, shapes, whose)
+}
+
+/** Why an extension's own `contract.schemas.json` doesn't hold: unreadable, or a shape narrowed against it. A warning, bundled or not. */
+const ownShapesProblems = (found: Found, manifest: Manifest): LoadProblem[] => {
+  if (found.shapes === undefined) return []
+  const shapes = parseShapes(found.shapes)
+  return typeof shapes === 'string'
+    ? [warn('contract', `contract.schemas.json is no shapes file, so its stored shapes go unchecked: ${shapes}. Run tower extensions freeze again once it is fixed or deleted`)]
+    : narrowedShapes(manifest, shapes, 'its own contract.schemas.json')
+}
 
 /** A `contract.json` as a contract, or why it is none. */
 export const parseContract = (text: string): Contract | string => {
@@ -82,11 +196,11 @@ export const parseContract = (text: string): Contract | string => {
   }
 }
 
-/** The names `contract` holds that `manifest` lacks, while its major is the contract's: none at another major. */
+/** The names `contract` holds that `manifest` lacks, while its major is the contract's: none at another major, and none of a kind this tower doesn't derive. */
 export const goneFrom = (contract: Contract, manifest: Manifest, client: ClientRead | undefined): string[] => {
   if (versionOf(manifest.version)[0] !== contract.major) return []
   const names = contractNames(manifest, client)
-  return contract.names.filter((name) => !names.includes(name))
+  return contract.names.filter((name) => NAME_KINDS.includes(name.split('.')[0]) && !names.includes(name))
 }
 
 /** Why an extension's own `contract.json` doesn't hold: unreadable, or a name gone at its major. An error when bundled, else a warning. */
@@ -96,7 +210,10 @@ const ownContractProblems = (found: Found, manifest: Manifest): LoadProblem[] =>
   const contract = parseContract(found.contract)
   if (typeof contract === 'string') return [level('contract', `contract.json is no contract: ${contract}`)]
   const gone = goneFrom(contract, manifest, found.client)
-  return gone.length ? [level('contract', `${gone.join(', ')} ${gone.length === 1 ? 'is' : 'are'} in contract.json at ${contract.provides} ${contract.major}.x and gone from its manifest: put ${gone.length === 1 ? 'it' : 'them'} back, or move its major and say what to use instead`)] : []
+  return [
+    ...(gone.length ? [level('contract', `${gone.join(', ')} ${gone.length === 1 ? 'is' : 'are'} in contract.json at ${contract.provides} ${contract.major}.x and gone from its manifest: put ${gone.length === 1 ? 'it' : 'them'} back, or move its major and say what to use instead`)] : []),
+    ...ownShapesProblems(found, manifest),
+  ]
 }
 
 /** A problem as loading finds it: the registry stamps when and how many times. */
@@ -116,17 +233,24 @@ const BYTES_SERVED = z.strictObject({ t: z.literal('bytes'), type: z.string().re
 
 /**
  * A fold a manifest declares: the zod of the `x` it makes (a projection's, the facts it projects), what it adds, and the
- * fold itself when the manifest projects it.
+ * projection itself when the manifest projects it.
  */
-export type CompiledFold = { x?: z.ZodType; adds: Add[]; projected?: Fold }
+export type CompiledFold = { x?: z.ZodType; adds: Add[]; projected?: Projection }
+
+/** A fact's newest value a projection shows and leaves out of its x, since the fact's schema no longer takes it: the fact's name and the first issue. */
+export type Outside = { name: string; why: string }
+
+/** A card's fold that the manifest projects: the part it contributes, and each value it shows but leaves out of x. */
+export type Projection = (card: Card, ctx: FoldCtx) => { part: Part; outside: Outside[] }
 
 /**
  * A card's fold that the manifest projects: each kind the newest value of its fact over the card's lineage, none when
  * that is blank (empty or only whitespace), null or never written; its x those values by their facts' names that `x`
- * (`projectedX`) takes, none when none is. A value logged under an older, wider schema still shows, and stays out of x.
+ * (`projectedX`) takes, none when none is. A value logged under an older, wider schema still shows, stays out of x, and
+ * is named in `outside`.
  */
-const projectedFold =
-  (project: Projected, x: z.ZodType | undefined): Fold =>
+const projectionOf =
+  (project: Projected, x: z.ZodType | undefined): Projection =>
   (_card, { own }) => {
     const shown = Object.entries(project).flatMap(([kind, spec]) => {
       const name = spec!.from.slice('fact:'.length)
@@ -134,10 +258,12 @@ const projectedFold =
       const value = fact?.value
       return value === undefined || value === null || (typeof value === 'string' && !value.trim()) ? [] : [{ kind, name, value, by: fact!.by }]
     })
-    if (!shown.length) return {}
-    const published = shown.filter(({ name, value }) => x?.safeParse({ [name]: value }).success)
+    if (!shown.length) return { part: {}, outside: [] }
+    const checked = shown.map((s) => ({ ...s, held: x?.safeParse({ [s.name]: s.value }) }))
+    const published = checked.filter(({ held }) => held?.success)
+    const outside = [...new Map(checked.flatMap(({ name, held }) => (held && !held.success ? [[name, { name, why: issueWords(held.error.issues) }] as const] : []))).values()]
     const contributed = shown.map(({ kind, value, by }) => [kind, kind === 'title' ? { text: value, ...(by !== undefined && { by }) } : [value]])
-    return { ...Object.fromEntries(contributed), ...(published.length && { x: Object.fromEntries(published.map(({ name, value }) => [name, value])) }) }
+    return { part: { ...Object.fromEntries(contributed), ...(published.length && { x: Object.fromEntries(published.map(({ name, value }) => [name, value])) }) }, outside }
   }
 
 /** The x a projection publishes: each fact it projects, optional, by its fact's schema. */
@@ -328,6 +454,8 @@ const CORE_READS: string[] = Object.keys({
   origins: true,
   config: true,
   patterns: true,
+  'schema/shapes/<cap>': true,
+  fields: true,
   'shelf/<project>/<n>': true,
   'shelf/<project>/<n>/<file>': true,
   'upload/<name>': true,
@@ -339,6 +467,7 @@ const CORE_READS: string[] = Object.keys({
   'titles/shown/<id>': true,
   extensions: true,
   'extensions/preview': true,
+  'extensions/preview/toggle': true,
   'runtimes/claude/launch': true,
   'runtimes/codex/launch': true,
   'runtimes/opencode/launch': true,
@@ -524,7 +653,10 @@ const itemsRefusal = (a: Accepted, collection: string, accepted: Accepted[], con
     : `no extension or config entry declares a collection ${collection}`
 }
 
-/** Each accepted extension with the items it may contribute, and a warning for each collection it may not add to. */
+/**
+ * Each accepted extension with the items it may contribute, and a problem for each collection it may not add to: a
+ * note while the capability it wants, whose name the collection carries, doesn't run, else the bound name it lacks.
+ */
 const withContributions = (accepted: Map<string, Accepted>, config: Config): Map<string, Accepted> => {
   const all = [...accepted.values()]
   return new Map(
@@ -535,7 +667,13 @@ const withContributions = (accepted: Map<string, Accepted>, config: Config): Map
       })
       if (!refusals.length) return [a.id, a]
       const contributed = Object.fromEntries(Object.entries(a.contributed).filter(([c]) => !refusals.some((r) => r.collection === c)))
-      return [a.id, { ...a, contributed, problems: [...a.problems, ...refusals.map(({ collection, why }) => warn('invalid', `items.${collection} joins no collection: ${why}`, `items.${collection}`))] }]
+      const problem = ({ collection, why }: { collection: string; why: string }): LoadProblem => {
+        const cap = collection.split('.')[0]
+        const path = `items.${collection}`
+        if (Object.hasOwn(a.manifest.wants ?? {}, cap) && !a.wants.includes(cap)) return { lane: 'load', level: 'info', code: 'unmet', message: `items.${collection} joins no collection while ${cap}, which it wants, doesn't run`, path }
+        return boundProblem(a.manifest, { cap, code: 'invalid', path, message: `items.${collection} joins no collection: ${why}` })
+      }
+      return [a.id, { ...a, contributed, problems: [...a.problems, ...refusals.map(problem)] }]
     }),
   )
 }
@@ -559,6 +697,42 @@ const listsKeyed = (schema: Record<string, unknown> | undefined, list: string): 
   const array = (schema?.properties as Record<string, { type?: unknown; items?: { properties?: Record<string, unknown>; required?: unknown } }> | undefined)?.[list]
   return array?.type === 'array' && Object.hasOwn(array.items?.properties ?? {}, 'key') && Array.isArray(array.items?.required) && array.items.required.includes('key')
 }
+
+/** The top-level properties of a fold's `x` its schema marks as fields maps, each with its schema. */
+const fieldsMarked = (x: Record<string, unknown> | undefined): [string, Record<string, unknown>][] =>
+  Object.entries((x?.properties as Record<string, Record<string, unknown>> | undefined) ?? {}).filter(([, schema]) => schema?.[FIELDS_MARK] === true)
+
+/** Why a property marked as fields can't be one: it sits on a floor or the board, maps subject keys to objects whose properties are the fields, and names none `@`. */
+const fieldsProblems = (kind: string, schema: Record<string, unknown>): string[] => {
+  if (kind !== 'floor' && kind !== 'board') return [`fields are a floor's or the board's, where every renderer finds them: move this map to folds.floor.x or folds.board.x`]
+  const entry = schema.additionalProperties as Record<string, unknown> | undefined
+  if (schema.type !== 'object' || typeof entry !== 'object' || entry === null || typeof entry.properties !== 'object' || entry.properties === null) {
+    return ['a fields map is an object keyed by subject key: type "object", with additionalProperties an object schema whose properties are the fields']
+  }
+  if (entry.additionalProperties === false || entry.unevaluatedProperties === false) return [`an entry of a fields map stays open, since each may hold its provenance at ${PROVENANCE}: drop additionalProperties false`]
+  return Object.hasOwn(entry.properties, PROVENANCE) ? [`${PROVENANCE} is reserved for each entry's provenance, { "<field>": { writer, at } }, which the tower checks: name the field otherwise`] : []
+}
+
+/** An entry's provenance as a fields map holds it: who wrote each field and when. */
+const ProvenanceShape = z.record(z.string(), z.strictObject({ writer: z.string().min(1), at: z.number() }))
+
+/** A fold's `x` schema that also holds each fields map's keys to subject keys and its entries' provenance to its shape. */
+const withFields = (x: z.ZodType, properties: string[]): z.ZodType =>
+  x.superRefine((value, ctx) => {
+    for (const property of properties) {
+      const map = (value as Record<string, unknown> | undefined)?.[property]
+      if (typeof map !== 'object' || map === null) continue
+      for (const [key, entry] of Object.entries(map)) {
+        const read = subjectKey(key)
+        if (isBadKey(read)) ctx.addIssue({ code: 'custom', path: [property, key], message: `a fields map's keys are subject keys: ${read.message}, ${read.fix}` })
+        else if (keyOf(read.subject, read.place) !== key) ctx.addIssue({ code: 'custom', path: [property, key], message: `a fields map's key is spelled as its subject's key is written, so every reader finds it: write ${keyOf(read.subject, read.place)}` })
+        const provenance = (entry as Record<string, unknown> | null)?.[PROVENANCE]
+        if (provenance === undefined) continue
+        const checked = ProvenanceShape.safeParse(provenance)
+        if (!checked.success) ctx.addIssue({ code: 'custom', path: [property, key, PROVENANCE], message: `provenance is { "<field>": { writer: "<id>@<version>", at: <epoch ms> } }: ${checked.error.issues[0]!.message}` })
+      }
+    }
+  })
 
 /**
  * Its folds with their `x` schemas as zod, or each rule they break: an own kind is `<provides>.<kind>` and declared in
@@ -598,12 +772,15 @@ export const compileFolds = (manifest: Manifest, provides: string): { folds: Map
       const x = wrong.length ? undefined : projectedX(manifest, spec.project)
       if (typeof x === 'string') problems.push(error('invalid', `no JSON Schema the tower reads: ${x}`, `${at}.project`))
       const zod = x && typeof x !== 'string' ? x : undefined
-      folds.set(kind, { ...(zod && { x: zod }), adds: Object.keys(spec.project) as Add[], projected: projectedFold(spec.project, zod) })
+      folds.set(kind, { ...(zod && { x: zod }), adds: Object.keys(spec.project) as Add[], projected: projectionOf(spec.project, zod) })
       continue
     }
+    const marked = fieldsMarked(spec.x)
+    const wrongFields = marked.flatMap(([property, schema]) => fieldsProblems(kind, schema).map((why) => error('invalid', why, `${at}.x.properties.${property}`)))
+    problems.push(...wrongFields)
     const x = spec.x && zodOf(spec.x)
     if (typeof x === 'string') problems.push(error('invalid', `no JSON Schema the tower reads: ${x}`, `${at}.x`))
-    else folds.set(kind, { ...(x && { x }), adds })
+    else folds.set(kind, { ...(x && { x: marked.length && !wrongFields.length ? withFields(x, marked.map(([property]) => property)) : x }), adds })
   }
   for (const [kind, subject] of Object.entries(manifest.subjects ?? {})) {
     if (subject.list !== undefined && !listsKeyed(manifest.folds?.[subject.in]?.x, subject.list)) {
@@ -694,6 +871,53 @@ const storeSchemas = (manifest: Manifest): { schemas: StoreSchemas; problems: Lo
     ]),
   )
   return { schemas: { facts, streams }, problems }
+}
+
+/** The tower version stream fact schemas are open from: what a manifest must require to be refused a closed one. */
+const OPEN_FACTS = readStamps('2.208')
+
+/** The tower version session fact and spawn field schemas are open from, as `OPEN_FACTS` is for stream facts. */
+const OPEN_SESSION_FACTS = readStamps('2.209')
+
+/** Whether `version` is `since` or later, at any major. */
+const reaches = (version: string, since: string): boolean => {
+  const [vm, vn] = versionOf(version)
+  const [sm, sn] = versionOf(since)
+  return vm > sm || (vm === sm && vn >= sn)
+}
+
+const OPENING = "drop this object's additionalProperties (or unevaluatedProperties) false, and keep any strictness in the fold"
+
+/**
+ * How a closed fact schema counts for a manifest requiring tower `required`: refused once it requires `since`, the
+ * version the rule arrived in for that place, or a later one, warned below it, so a manifest written before the rule
+ * keeps running and is told the fix.
+ */
+const closedFactProblem = (required: string, since: string, why: string) => (at: string): LoadProblem => {
+  const fix = `${why}: ${OPENING}`
+  return reaches(required, since) ? error('invalid', fix, at) : warn('invalid', `${fix}. A manifest requiring tower ${since} or later is refused for it`, at)
+}
+
+/** Each place below `schema` that closes an object, as a problem at `at` and the path into it. */
+const closedIn = (schema: unknown, at: string, problem: (at: string) => LoadProblem): LoadProblem[] => closedAt(schema).map((closed) => problem(`${at}${closed ? `.${closed}` : ''}`))
+
+/**
+ * Each place a fact's schema closes an object to keys it doesn't name: a stream's facts, a session's facts, the spawn
+ * fields logged as them and the message blocks its places write are their capability's, read by every implementation
+ * of it, so a fact one writes with a field another doesn't name must still hold to the other's schema.
+ */
+const closedFacts = (manifest: Manifest): LoadProblem[] => {
+  const required = manifest.requires.tower
+  const stream = closedFactProblem(required, OPEN_FACTS, "a stream fact's schema is open, since every implementation of its capability reads the stream")
+  const session = closedFactProblem(required, OPEN_SESSION_FACTS, "a session fact's schema is open, since every implementation of its capability reads the session's facts")
+  const field = closedFactProblem(required, OPEN_SESSION_FACTS, "a spawn field's schema is open, since its value is logged as a session fact every implementation of its capability reads")
+  const block = closedFactProblem(required, MESSAGE_SHAPES, "a message block's shape is open, since every implementation of its capability reads the messages its places wrote")
+  return [
+    ...Object.entries(manifest.streams ?? {}).flatMap(([name, s]) => Object.entries(s.facts).flatMap(([code, f]) => closedIn(f.schema, `streams.${name}.facts.${code}.schema`, stream))),
+    ...Object.entries(manifest.facts ?? {}).flatMap(([name, f]) => closedIn(f!.schema, `facts.${name}.schema`, session)),
+    ...Object.entries(manifest.spawn?.fields ?? {}).flatMap(([name, f]) => closedIn(f.schema, `spawn.fields.${name}.schema`, field)),
+    ...messageShapes(manifest).flatMap(([at, shape]) => closedIn(shape, declaredAt(at), block)),
+  ]
 }
 
 /** The JSON Schema at a dotted path of properties below `schema`, `undefined` where none is declared. */
@@ -856,6 +1080,79 @@ const missingTarget = (lane: TargetLane, cap: string, name: string, verbs: strin
   if (lane === 'answers') return hooks.includes(name) ? undefined : `${cap} has no hook ${name}: answers names a hook`
   return verbs.includes(name) || hooks.includes(name) ? undefined : `${cap} has no verb or hook ${name}`
 }
+
+/** A name a manifest takes from another capability that its provider doesn't declare: the key that takes it, and why. */
+type BoundMiss = { cap: string; code: 'unmet' | 'invalid'; path: string; message: string }
+
+/** The provider of a capability as a dependent reads it: its id, the capability and version, for a miss to name. */
+const providerWords = (provider: Read) => `${provider.found.id} provides ${capabilityOf(provider.manifest!)} ${provider.manifest!.version}, which`
+
+/**
+ * Whether `provider` declares `kind` as a subject kind of its own, or, where `regions` counts, a region over
+ * `<cap>.<kind>`: a region hands its subjects to the views and commands offered in it, though they never sit on the
+ * board, so a fold alone needs the declared kind.
+ */
+const declaresKind = (provider: Read, cap: string, kind: string, regions: boolean): boolean =>
+  Object.hasOwn(provider.manifest!.subjects ?? {}, kind) || (regions && Object.values(provider.manifest!.regions ?? {}).some((region) => region.subject === `${cap}.${kind}`))
+
+/** Each `/x/<cap>/<module>` a client folder's modules import, by the key it is said at: `client.<module>`. */
+const clientImportsOf = (client: ClientRead | undefined): { path: string; cap: string; module: string }[] =>
+  Object.entries(client?.imports ?? {}).flatMap(([from, imports]) =>
+    imports.flatMap((spec) => {
+      const match = /^\/x\/([^/]+)\/(.+)$/.exec(spec)
+      return match ? [{ path: `client.${from}`, cap: match[1], module: match[2] }] : []
+    }),
+  )
+
+/**
+ * Every name `r`'s manifest takes from another capability that the capability's provider lacks, in five lanes: the
+ * verbs and hooks it wraps and answers, the subject kinds it folds and offers commands on (both of a capability it
+ * requires or wants, in range), the kinds its views mount on and its regions sit over, and the client modules its own
+ * import from `/x/<cap>/`. `provider` is the capability's provider while it may run; a lane on one with none names
+ * nothing, since `requires` and `wants` say that. Views, regions and imports add no edge to the graph: they are checked
+ * against whatever provides the capability.
+ */
+const boundMisses = (r: Read, provider: (cap: string) => Read | undefined): BoundMiss[] => {
+  const manifest = r.manifest!
+  const own = capabilityOf(manifest)
+  const declared = (cap: string) => {
+    const p = provider(cap)
+    const range = manifest.requires[cap] ?? manifest.wants?.[cap]
+    return p && range !== undefined && meets(p.manifest!.version, range) ? p : undefined
+  }
+  const other = (cap: string) => cap !== 'tower' && cap !== own
+  const targets = targetsOf(manifest).flatMap(({ lane, target, cap, name }): BoundMiss[] => {
+    const p = other(cap) ? declared(cap) : undefined
+    if (!p || !missingTarget(lane, cap, name, Object.keys(p.manifest!.verbs ?? {}), Object.keys(p.manifest!.hooks ?? {}))) return []
+    const lacks = lane === 'answers' ? `hook ${name}, so this answer` : `verb or hook ${name}, so this link`
+    return [{ cap, code: 'unmet', path: `${lane}.${target}`, message: `${providerWords(p)} has no ${lacks} stays idle until it does` }]
+  })
+  const kinds = (named: [path: string, kinds: string[]][], of: (cap: string) => Read | undefined, regions: boolean, part: string): BoundMiss[] =>
+    named.flatMap(([path, list]) =>
+      list.flatMap((kind): BoundMiss[] => {
+        const split = ownKindOf(kind)
+        const p = split && other(split.cap) ? of(split.cap) : undefined
+        return p && !declaresKind(p, split!.cap, split!.kind, regions) ? [{ cap: split!.cap, code: 'unmet', path, message: `${providerWords(p)} has no subject kind ${split!.kind}, so ${part} stays idle until it does` }] : []
+      }),
+    )
+  const folds = kinds(Object.keys(manifest.folds ?? {}).map((kind) => [`folds.${kind}`, [kind]]), declared, false, 'this fold')
+  const commands = kinds(Object.entries(manifest.commands ?? {}).map(([name, c]) => [`commands.${name}.on`, c.on ?? []]), declared, true, 'this command')
+  const views = kinds(Object.entries(manifest.views ?? {}).map(([name, v]) => [`views.${name}.on`, v.on]), provider, true, 'this view')
+  const regions = kinds(Object.entries(manifest.regions ?? {}).map(([id, region]) => [`regions.${id}.subject`, [region.subject]]), provider, true, 'this region')
+  const imports = clientImportsOf(r.found.client).flatMap(({ path, cap, module }): BoundMiss[] => {
+    const p = other(cap) ? provider(cap) : undefined
+    return p && !Object.hasOwn(p.found.client?.exports ?? {}, module) ? [{ cap, code: 'unmet', path, message: `imports /x/${cap}/${module}, and ${providerWords(p)} serves no client module ${module}: what uses it fails in the page` }] : []
+  })
+  return [...targets, ...folds, ...commands, ...views, ...regions, ...imports]
+}
+
+/**
+ * What a bound name its provider lacks costs the extension of `manifest`: a warning, and the part that names it idle
+ * while the rest runs, under `requires` as under `wants`. The one place its level is decided. An error here refuses an
+ * extension in `resolve`'s lanes, but not for items: `withContributions` runs on extensions already accepted, so a
+ * refusal there needs a place of its own.
+ */
+const boundProblem = (_manifest: Manifest, miss: BoundMiss): LoadProblem => warn(miss.code, miss.message, miss.path)
 
 /** The core's verbs and hooks by name, as a target names them after `tower/`. */
 const CORE_VERBS = Object.keys(VERBS)
@@ -1022,7 +1319,8 @@ export const readOne = (found: Found, entry: ExtensionConfig | undefined, tower:
   const stores = storeSchemas(manifest)
   const folds = compileFolds(manifest, capabilityOf(manifest))
   const fields = compileFields(manifest, capabilityOf(manifest))
-  const broken = [...itemFolderProblems(manifest, found), ...rendererNameProblems(manifest, capabilityOf(manifest)), ...storeRuleProblems(manifest, capabilityOf(manifest)), ...stores.problems, ...folds.problems, ...checkProblems(manifest), ...cliProblems(manifest), ...fields.problems, ...viewProblems(manifest), ...idSpaceProblems(manifest), ...iconProblems(manifest, found.client)]
+  const closed = closedFacts(manifest)
+  const broken = [...closed.filter((p) => p.level === 'error'), ...itemFolderProblems(manifest, found), ...rendererNameProblems(manifest, capabilityOf(manifest)), ...storeRuleProblems(manifest, capabilityOf(manifest)), ...stores.problems, ...folds.problems, ...checkProblems(manifest), ...cliProblems(manifest), ...fields.problems, ...viewProblems(manifest), ...idSpaceProblems(manifest), ...iconProblems(manifest, found.client), ...messageShapeProblems(manifest)]
   if (broken.length) return { found, claims, manifest, problems: broken }
   const warnings = [
     ...ownContractProblems(found, manifest),
@@ -1032,9 +1330,17 @@ export const readOne = (found: Found, entry: ExtensionConfig | undefined, tower:
     ...skillProblems(found),
     ...unguidedWords(manifest, guided),
     ...underDeclared(raw, manifest.requires.tower),
+    ...closed.filter((p) => p.level === 'warn'),
   ]
   return { found, claims, manifest, problems: warnings, settings: settings?.value, schema, verbs: calls.verbs, reads: calls.reads, hooks: calls.hooks, schemas: stores.schemas, folds: folds.folds, fields: fields.fields, ...(guided && { guidance: guided }) }
 }
+
+/** Each `message` a manifest declares that is no JSON Schema the tower reads. */
+const messageShapeProblems = (manifest: Manifest): LoadProblem[] =>
+  messageShapes(manifest).flatMap(([at, shape]) => {
+    const schema = zodOf(shape)
+    return typeof schema === 'string' ? [error('invalid', `no JSON Schema the tower reads: ${schema}`, declaredAt(at))] : []
+  })
 
 /**
  * Why a user's extension can't replace a bundled one: the bundled `contract.json` holds a name at the major it claims
@@ -1046,6 +1352,33 @@ export const replacementProblem = (manifest: Manifest, found: Found, bundled: Fo
   if (typeof contract === 'string') return undefined
   const gone = goneFrom(contract, manifest, found.client)
   return gone.length ? error('contract', `${found.id} provides ${contract.provides} ${manifest.version} but has no ${gone.join(', ')}, which ${contract.provides} ${contract.major}.x holds`) : undefined
+}
+
+/** Where a user's extension replacing a bundled one takes less than the bundled one's frozen shapes: warnings, never a refusal. */
+export const replacedShapesProblems = (manifest: Manifest, found: Found, bundled: Found | undefined): LoadProblem[] =>
+  found.bundled || !bundled ? [] : shapesProblems(manifest, bundled, `${bundled.id}, the bundled one it replaces,`)
+
+/** An implementation of a capability found beside the one that provides it: its folder, and its manifest when it parsed. */
+export type Sibling = { found: Found; manifest?: Manifest }
+
+/**
+ * What a provider lacks of another found implementation's `contract.json` of its capability: a warning per sibling,
+ * at the same major and a version no later than its own, naming the names gone. A sibling is found only while the
+ * config names it, so this never refuses; a bundled one is `replacementProblem`'s.
+ */
+export const siblingContractProblems = (manifest: Manifest, found: Found, siblings: Sibling[]): LoadProblem[] => {
+  const cap = capabilityOf(manifest)
+  return siblings.flatMap((sibling): LoadProblem[] => {
+    if (sibling.found.bundled || sibling.found.id === found.id || sibling.found.contract === undefined || !sibling.manifest) return []
+    if (capabilityOf(sibling.manifest) !== cap || !meets(manifest.version, sibling.manifest.version)) return []
+    const contract = parseContract(sibling.found.contract)
+    if (typeof contract === 'string' || contract.provides !== cap) return []
+    const gone = goneFrom(contract, manifest, found.client)
+    return [
+      ...(gone.length ? [warn('contract', `${found.id} provides ${cap} ${manifest.version} but has no ${gone.join(', ')}, which the contract of ${sibling.found.id} (${cap} ${contract.major}.x) holds: whatever used ${gone.length === 1 ? 'it' : 'them'} there finds nothing here`)] : []),
+      ...shapesProblems(manifest, sibling.found, sibling.found.id),
+    ]
+  })
 }
 
 /** The capabilities `manifest` requires, the core aside. */
@@ -1143,8 +1476,10 @@ export const resolve = (found: Found[], config: Config, tower: string): Resolved
   }
 
   for (const [cap, r] of providers) {
-    const problem = replacementProblem(r.manifest!, r.found, reads.find((b) => b.found.bundled && b.found.id === cap)?.found)
+    const bundled = reads.find((b) => b.found.bundled && b.found.id === cap)?.found
+    const problem = replacementProblem(r.manifest!, r.found, bundled)
     if (problem) refuse(r, 'refused', [...r.problems, problem])
+    else r.problems = [...r.problems, ...replacedShapesProblems(r.manifest!, r.found, bundled), ...siblingContractProblems(r.manifest!, r.found, reads)]
   }
 
   const claimed = new Set(parsed.flatMap((r) => (r.claims ? [r.claims] : [])))
@@ -1166,14 +1501,17 @@ export const resolve = (found: Found[], config: Config, tower: string): Resolved
       }
       return meets(provider.manifest!.version, version) ? [] : [error('unmet', `requires ${cap} ${version}; ${provider.found.id} provides ${provider.manifest!.version}`, `requires.${cap}`)]
     })
-    const missing = targetsOf(r.manifest!).flatMap(({ lane, target, cap, name }): LoadProblem[] => {
-      const provider = providers.get(cap)
-      const range = r.manifest!.requires[cap] ?? r.manifest!.wants?.[cap]
-      if (cap === 'tower' || cap === capabilityOf(r.manifest!) || !provider || !meets(provider.manifest!.version, range!)) return []
-      const why = missingTarget(lane, `${cap} ${provider.manifest!.version}`, name, Object.keys(provider.manifest!.verbs ?? {}), Object.keys(provider.manifest!.hooks ?? {}))
-      return why ? [error('unmet', why, `${lane}.${target}`)] : []
-    })
-    if (unmet.length || missing.length) refuse(r, 'refused', [...r.problems, ...unmet, ...missing])
+    if (unmet.length) refuse(r, 'refused', [...r.problems, ...unmet])
+  }
+  const met = candidates.filter((r) => !refused.has(r.found.id))
+  const provided = (cap: string) => {
+    const provider = providers.get(cap)
+    return provider && !refused.has(provider.found.id) ? provider : undefined
+  }
+  for (const r of met) {
+    const bound = boundMisses(r, provided).map((miss) => boundProblem(r.manifest!, miss))
+    if (bound.some((p) => p.level === 'error')) refuse(r, 'refused', [...r.problems, ...bound])
+    else r.problems = [...r.problems, ...bound]
   }
 
   const remaining = () => candidates.filter((r) => !refused.has(r.found.id))
@@ -1269,6 +1607,31 @@ export const resolve = (found: Found[], config: Config, tower: string): Resolved
 
 /** The most problems an extension shows. */
 export const PROBLEMS_SHOWN = 20
+
+const LEVEL_RANK: Record<ExtensionProblem['level'], number> = { error: 0, warn: 1, info: 2 }
+
+/**
+ * An extension's problems as the board shows them: errors, then warnings, then notes, each level in the order given,
+ * cut to `PROBLEMS_SHOWN`, and how many of each level the cut left out, so a note never pushes out a warning.
+ */
+export const shownProblems = (problems: readonly ExtensionProblem[]): Pick<ExtensionView, 'problems' | 'problemsLeft'> => {
+  const ordered = problems.toSorted((a, b) => LEVEL_RANK[a.level] - LEVEL_RANK[b.level])
+  const left = ordered.slice(PROBLEMS_SHOWN)
+  if (!left.length) return { problems: ordered }
+  const counted = Map.groupBy(left, (p) => p.level)
+  return { problems: ordered.slice(0, PROBLEMS_SHOWN), problemsLeft: Object.fromEntries([...counted].map(([level, of]) => [level, of.length])) }
+}
+
+/**
+ * An extension as the registry shows it with a board's fold problems put before its own, ordered and cut again: what
+ * the registry's cut left out still counts in `problemsLeft`.
+ */
+export const withFoldProblems = (view: ExtensionView, fold: readonly ExtensionProblem[]): ExtensionView => {
+  const shown = shownProblems([...fold, ...view.problems])
+  const levels = (['error', 'warn', 'info'] as const).filter((level) => view.problemsLeft?.[level] || shown.problemsLeft?.[level])
+  const { problemsLeft: _, ...rest } = view
+  return { ...rest, problems: shown.problems, ...(levels.length && { problemsLeft: Object.fromEntries(levels.map((level) => [level, (view.problemsLeft?.[level] ?? 0) + (shown.problemsLeft?.[level] ?? 0)])) }) }
+}
 
 /** A halt that threw: the tower cleared what ctx opened all the same. */
 const haltProblems = (outcome: Outcome | undefined): ExtensionProblem[] =>
@@ -1418,7 +1781,7 @@ export const registry = (
       ...(a.schema && { settings: a.settings }),
       ...(Object.keys(a.floorSettings).length && { floorSettings: a.floorSettings }),
       ...contributionsOf(a.manifest, a.skills),
-      problems: [...(calls.get(id) ?? []), ...startProblems, ...stamp(a.problems, now)].slice(0, PROBLEMS_SHOWN),
+      problems: [...(calls.get(id) ?? []), ...startProblems, ...stamp(a.problems, now)],
       ...(a.guidance && { guidance: a.guidance }),
     }
   })
@@ -1432,7 +1795,7 @@ export const registry = (
       ...(r.offUntilOn && { offUntilOn: true }),
       ...(r.dir && { path: r.dir }),
       state: r.state,
-      problems: [...haltProblems(outcomes.get(r.id)), ...stamp(r.problems, now)].slice(0, PROBLEMS_SHOWN),
+      problems: [...haltProblems(outcomes.get(r.id)), ...stamp(r.problems, now)],
       ...contributionsOf(r.manifest, r.skills),
       ...(r.manifest?.guidance && { guidance: r.manifest.guidance }),
     }),
@@ -1446,12 +1809,12 @@ export const registry = (
     resolved.order.filter((id) => states.get(id) === 'started').map((id) => resolved.accepted.get(id)!),
     now,
   )
-  const views = started.map((view) => (wrapping.problems.has(view.id) ? { ...view, problems: [...wrapping.problems.get(view.id)!, ...view.problems].slice(0, PROBLEMS_SHOWN) } : view))
+  const views = started.map((view) => (wrapping.problems.has(view.id) ? { ...view, problems: [...wrapping.problems.get(view.id)!, ...view.problems] } : view))
   const launchers = resolved.order.flatMap((id) => {
     const { provides, manifest } = resolved.accepted.get(id)!
     return states.get(id) === 'started' && manifest.spawn?.launch === true ? [provides] : []
   })
-  return { extensions: [...views, ...held].sort(shownOrder), stores, chains: wrapping.chains, answers: wrapping.answers, launchers }
+  return { extensions: [...views, ...held].map((e) => ({ ...e, ...shownProblems(e.problems) })).sort(shownOrder), stores, chains: wrapping.chains, answers: wrapping.answers, launchers }
 }
 
 

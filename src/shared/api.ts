@@ -237,7 +237,7 @@ const carried = {
   refs,
   to: z.array(id).optional().describe('Who it is addressed to: `@CALLSIGN` (the one worker on duty holding it, else the one worker that ever held it), `@user`, or a worker key. Each gets it in their pending.'),
   ack: z.array(messageNumber).optional().describe("Messages of the caller's own pending this one clears, published with it or not at all. One already cleared is no error; one that never reached the caller is."),
-  x: z.record(z.string(), z.unknown()).optional().describe('Data by extension, carried and never read by the tower.'),
+  x: z.record(z.string(), z.unknown()).optional().describe("Data by extension, `x.<cap>` written only by `<cap>`'s own code, on the shape the place it runs at declares as `message`: refused from anyone else (since 2.209)."),
 }
 
 /** Who a message reached, by worker: its name now, whether it is on duty and whether its session runs, so a sender sees mail to a worker that isn't running for what it is. */
@@ -713,7 +713,7 @@ export const VERBS = {
           .describe("Each repo's worktree as the board showed it: its HEAD and its count of uncommitted files. Refused when any moved."),
       })
       .describe(
-        "Throw away a worktree whose work never landed (`at-risk`), in every repo: first the floor's recovery record (reviews, when on) names each repo's branch and tip (uncommitted files committed on top, on no branch), recoverable with `git branch <name> <tip>` until git collects it, by the answers to `tower/discard.record`; then each worktree is removed with force and its branch deleted, and `tower/discard.done` is raised (reviews files the thread). Refused on a floor where nothing answers `tower/discard.record`, since nothing would record what is thrown away.",
+        "Throw away a worktree whose work never landed (`at-risk`), in every repo: first the floor's recovery record (reviews, when on) names each repo's branch and tip (uncommitted files committed on top, on no branch), recoverable with `git branch <name> <tip>` until git collects it, by the answers to `tower/discard.record`; then each worktree is removed with force and its branch deleted, and `tower/discard.done` is raised. Refused on a floor where nothing answers `tower/discard.record`, since nothing would record what is thrown away.",
       ),
     reply: z.object({
       t: z.literal('discarded'),
@@ -1029,6 +1029,11 @@ export const QUERIES = {
   }).describe('A document in the main checkout or a current worktree.'),
   'board/workers': z.object({}).describe("Each floor's crews and how to reach them. @since 2.183"),
   'board/workers/<id>': z.object({}).describe("One session's working context, or `not_found` when absent from the board. @since 2.183"),
+  fields: z
+    .object({ subject: z.string().min(1).optional().describe("Only this subject's fields, by its key: `tasks.task:floor:lab/T-12`.") })
+    .describe(
+      "Every field the board holds: each value a running extension publishes about a subject in a map its fold's x marks with `x-tower-fields`, with its capability, member, label, schema and, when its contributor recorded it, who wrote it and when (`Field` in `/lib/board.js`), as `fieldsOf` reads them on every surface. For a message, `message:<n>`, also its own blocks the read rules `checked`, by the shape their place declares (`messageFields`). @since 2.209",
+    ),
   'board/summary': z
     .object({ project: id.optional().describe('Only this floor, `not_found` when the board has none of its id.') })
     .describe('The board as a summary: the health, and each floor with its counts and compact cards (@since 2.103).'),
@@ -1068,6 +1073,14 @@ export const QUERIES = {
     })
     .describe(
       "What the config would make of one more extension, or of a new folder for one it has, resolved as the tower resolves the config and started nothing: the candidate's outcome (`accepted`, or `refused`, `skipped` or `off`) with the problems loading it would find, and each other extension whose outcome it would change. Reads every extension's folder as it is on disk now, and runs none of their code. @since 2.137",
+    ),
+  'extensions/preview/toggle': z
+    .object({
+      id: z.string().min(1).describe("An extension the tower found, bundled or the config's own, by id."),
+      off: z.stringbool().describe('`true` for it turned off, `false` for it turned on: the value `extensions.<id>.off` would take.'),
+    })
+    .describe(
+      "What turning one extension off or on would do, resolved as the tower resolves the config and started nothing: its outcome with `extensions.<id>.off` set to `off`, and each other extension whose outcome it would change, in the answer of `extensions/preview`. An extension that requires it stops (`refused`, or `skipped` further along), one that wants it stays accepted with an `unmet` note on `wants.<cap>`. Asking what the config already says changes nothing: `affected` is empty. An id the tower didn't find is refused (`invalid`). @since 2.%NEXT:tower%",
     ),
   'runtimes/claude/launch': launchQuery.describe(
     "The text a Claude worker spawned now on the floor would be launched with, each part with its size in UTF-8 bytes: the appended system prompt as Claude is given it, then by part the tower's brief and what each launch contributor of the floor's running extensions adds to it, what they add after the first prompt, and each skill's description, which Claude lists to the worker in every request. Read as a spawn in the floor's main checkout with no prompt, by the user or as a hire, with the spawn fields `x` gives: a worker in a worktree is also told its worktree. Each contributor's `launch` is called as for that spawn, and nothing is started or logged. @since 2.196",
@@ -1263,7 +1276,6 @@ const hooks = {
     payload: z.object({ project: id, name: worktreeName, author: z.string(), tips: z.array(recordedTip), kept: z.array(z.string()).describe('Each branch kept instead of deleted, with why.') }),
     answer: discardRecorded,
     combine: 'report',
-    absent: { label: 'Nothing filed', hint: 'No record or thread is filed once a worktree is discarded.' },
     field: 'done',
     description: "Raised by worktree/discard once its worktrees are removed and its branches deleted: a failed answer is reported in the reply's `done.<cap>`.",
     since: '1.94',

@@ -1,5 +1,5 @@
 import { addedKeys, type AddedDefaults, type DroppedKey, type Keys } from '../shared/keymap.ts'
-import { MAIN_CHECKOUT, floorOf, inProject, sessionDirs, projectDirs, worktreeName, worktreesConfig, hiringConfig, userName, configuredKeys, callsignsOf, commandNames, projectPreferredCommand, runtimeOf, isRuntime, configuredRuntimes, RUNTIMES, type Runtime, type CollectionItem, type Config, type FloorShelfEntry, type HiringConfig, type Project } from '../shared/model.ts'
+import { MAIN_CHECKOUT, floorOf, inProject, sessionDirs, projectDirs, worktreeName, worktreesConfig, hiringConfig, userName, openWithOf, configuredKeys, callsignsOf, commandNames, projectPreferredCommand, runtimeOf, isRuntime, configuredRuntimes, RUNTIMES, type Runtime, type CollectionItem, type Config, type FloorShelfEntry, type HiringConfig, type Project } from '../shared/model.ts'
 import { launchOf } from '../shared/launch.ts'
 import { openingLine } from '../shared/head.ts'
 import { tagOf } from '../shared/tags.ts'
@@ -475,13 +475,30 @@ export type WaitReason = 'blocked' | 'asks' | 'failed' | 'done'
  * author's worker key (`w`, the user's or an extension's when none is a worker) and name; `text`, its first line, cut
  * at `MAIL_PREVIEW` characters: `messaging/thread` reads the whole. @since 2.194
  */
-export type BoardMail = { id: string; m: number; at: number; author: { w: string; name: string }; text: string }
+export type BoardMail = {
+  id: string
+  m: number
+  at: number
+  author: { w: string; name: string }
+  text: string
+  /** The home of its thread, where it was written: a channel, an inbox, a document, a subject's home (a checkout's review). @since 2.207 */
+  home: string
+}
 
 /** How many characters of a pending message's first line the board carries. */
 export const MAIL_PREVIEW = 160
 
-/** A message pending for the user as messaging gives it: its number, when (epoch ms), its author's worker key, its first line. */
-export type PendingMail = { m: number; at: number; w: string; text: string }
+/** A message pending for the user as messaging gives it: its number, when (epoch ms), its author's worker key, its first line, its thread's home. */
+export type PendingMail = { m: number; at: number; w: string; text: string; home: string }
+
+/** Each worker's pending messages counted by the home of their thread, by worker key, as messaging holds them. */
+export type PendingCounts = Map<string, Record<string, number>>
+
+/** `counts` of the workers whose cards the board holds. */
+const workersPending = (counts: PendingCounts, cards: Card[]): Record<string, Record<string, number>> => {
+  const held = new Set(cards.map(workerKeyOf))
+  return Object.fromEntries([...counts].filter(([w]) => held.has(w)))
+}
 
 /**
  * `mail` as the board carries it, each author named: the user by the config, a worker by its latest card's callsign, an
@@ -489,7 +506,7 @@ export type PendingMail = { m: number; at: number; w: string; text: string }
  */
 const boardMail = (mail: PendingMail[], cards: Card[], user: string): BoardMail[] => {
   const latest = new Map(cards.filter((c) => !c.continuedBy).map((c) => [workerKeyOf(c), c.callsign]))
-  return mail.map(({ m, at, w, text }) => ({ id: `m${m}`, m, at, author: { w, name: w === USER ? user : (latest.get(w) ?? w) }, text }))
+  return mail.map(({ m, at, w, text, home }) => ({ id: `m${m}`, m, at, author: { w, name: w === USER ? user : (latest.get(w) ?? w) }, text, home }))
 }
 
 /**
@@ -571,6 +588,13 @@ export type Board = {
   /** The messages pending for the user in the tower's messaging, oldest first: they need the user. @since 2.194 */
   mail: BoardMail[]
   /**
+   * The messages each worker on the board still has in the tower's messaging, counted by the home of their thread (a
+   * channel's, an inbox's, a document's, a subject's key), by worker key (`workerKeyOf`): a worker with none is left
+   * out, and so is the user, whose are `mail`. A card's badge for its mail at one home is that home's count, the same on
+   * every renderer. @since 2.207
+   */
+  pending: Record<string, Record<string, number>>
+  /**
    * The workers with an answer the user hasn't seen (`marks/seen`), nothing stuck: each in a standing `done` wait, keyed
    * as that wait, or gone home within `finishedDays`, nobody's hire, with what it said after the user's first mark,
    * keyed `<id>@<turns>` (`finishedOf`). Each a `done` wait, its `unseen` the turns the user hasn't seen; its card is on the board while it stands. What
@@ -586,6 +610,13 @@ export type Board = {
   snoozed: SnoozedWorker[]
   /** How many days after a worker went home its unseen answer stays finished: the config's `retention.finishedDays`, `FINISHED_DAYS` when left out. @since 2.194 */
   finishedDays: number
+  /**
+   * The view a file of each media type opens in, by its exact type, as the user picked it: the config's `openWith`, `{}`
+   * when it names none. `pickView` of `/lib/layout.js` tries it first in every region of every renderer, where the region
+   * offers that view and it accepts the type; else it picks as it would with none. "Open with…" in a document's menu
+   * writes it. @since 2.209
+   */
+  openWith: Record<string, string>
   /**
    * The latest change to any archived card (epoch ms; 0 with none archived): a renderer holding a floor's archive reads
    * it again when this or the floor's `archived` moves.
@@ -1475,6 +1506,8 @@ export type SystemView = {
   marks: Marks
   /** The messages pending for the user, as messaging holds them now; none while its log is closed. */
   mail: PendingMail[]
+  /** Each worker's pending messages counted by home, as messaging holds them now; none while its log is closed. */
+  pending: PendingCounts
   /** The machine short of memory or disk, as the last scan found it; `undefined` while it isn't. */
   pressure: Pressure | undefined
   now: number
@@ -1589,8 +1622,10 @@ export const boardOf = (view: SystemView, { chains, continued, nameOf }: Indices
     finished,
     snoozed: snoozedOf(cards.filter((c) => kept(c) && Object.hasOwn(config.projects, c.project)), view.marks, now),
     finishedDays: config.retention?.finishedDays ?? FINISHED_DAYS,
+    openWith: openWithOf(config),
     dismissed: [],
     mail: boardMail(view.mail, cards, userName(config)),
+    pending: workersPending(view.pending, cards.filter(kept)),
     archiveAt: archiveAtOf(entries.filter((e) => !presentIds.has(e.id))),
     limits,
     extensions,

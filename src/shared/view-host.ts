@@ -44,7 +44,7 @@ let mounts = 0
  * if a view calls it. `spawn` is told `open`, whether the view that asked still stands. The host makes `region` and
  * `showing`, and keeps `terminal` and `bus` to close what a view opened with them.
  */
-export type Lent = Partial<Pick<Kit, 'terminal' | 'display' | 'displays' | 'toast' | 'notice' | 'confirm' | 'run' | 'go' | 'bus' | 'href' | 'location' | 'now'>> & {
+export type Lent = Partial<Pick<Kit, 'terminal' | 'display' | 'displays' | 'toast' | 'notice' | 'confirm' | 'run' | 'go' | 'bus' | 'href' | 'location' | 'now' | 'menuArea' | 'menuButton'>> & {
   spawn?(on: Subject, open: () => boolean): Promise<string | undefined>
 }
 
@@ -271,6 +271,8 @@ export function viewHost(deps: HostDeps) {
   const mute = new Set<string>()
   const arrivals = new Set<() => void>()
   const arrived = () => arrivals.forEach((fn) => fn())
+  /** Each view it mounted, inner regions' included, still on its way: what `settled` waits on. */
+  const arriving = new Set<Promise<void>>()
 
   /** Where a view's module is imported from: an address of its extension's running instance, new at each restart. */
   const urlOf = (view: View) => startedUrl(board(), view.cap, view.module as string)
@@ -468,6 +470,9 @@ export function viewHost(deps: HostDeps) {
     })
 
     machine.dispatch({ type: 'open' })
+    const onItsWay = machine.until((now) => now.t !== 'importing' && now.t !== 'mounting').then(() => {})
+    arriving.add(onItsWay)
+    void onItsWay.then(() => arriving.delete(onItsWay))
 
     return {
       view,
@@ -502,7 +507,7 @@ export function viewHost(deps: HostDeps) {
       /** Where it stands: on its way (`importing`, `mounting`), `mounted`, `failed` or `closed`. @since 2.114 */
       stage: (): HostedView['t'] => machine.state().t,
       /** Resolves once it is no longer on its way: mounted, failed or closed, whichever comes first. @since 2.129 */
-      settled: (): Promise<void> => machine.until((now) => now.t !== 'importing' && now.t !== 'mounting').then(() => {}),
+      settled: (): Promise<void> => onItsWay,
       /** The first terminal its kit opened, as a press of its tab's chord focuses it. */
       terminal: () => [...own][0]?.term(),
       close: () => machine.dispatch({ type: 'close' }),
@@ -529,11 +534,18 @@ export function viewHost(deps: HostDeps) {
 
   /**
    * A region holding one view on its subject, the one the layout picks among those it offers, picked again on every
-   * update and mounted again when the pick changes. A row with none to draw is hidden, as a row beside contributions
-   * is: a pane with none says so.
+   * update and mounted again when the pick changes. What `host` held when the region was asked for is its fallback when
+   * it holds an element or text past whitespace: left as it is, at any scale, while no view is offered, set aside whole
+   * from the moment one is picked, put back as it was when none is again, and left in the host as the region closes. A
+   * view offered that fails says so in its place. Without a fallback, a row with none to draw is hidden, as a row beside
+   * contributions is: a pane with none says so.
    */
   function one(host: HTMLElement, region: Region, subject: Subject, options: Record<string, Record<string, unknown>>): RegionHandle {
     host.dataset.region = region.id
+    const own = [...host.childNodes]
+    const fallback = own.some((n) => n.nodeType === Node.ELEMENT_NODE || (n.nodeType === Node.TEXT_NODE && n.textContent?.trim()))
+    /** The host's own nodes back in it, as it drew them, where a view or a line took their place. */
+    const restore = () => void (own.some((n) => n.parentNode !== host) && host.replaceChildren(...own))
     let at = subject
     let asked = options
     let seen = true
@@ -542,18 +554,27 @@ export function viewHost(deps: HostDeps) {
     const optionsOf = (next: Record<string, Record<string, unknown>>, id: string) => ({ ...layout()[region.id]?.options?.[id], ...next[id] })
     const pick = () => pickView(board(), offeredIn(views(), region, layout(), deps.kit, at), layout()[region.id]?.order, at)
 
-    function mount() {
-      const view = pick()
-      held.hosted?.close()
+    const root = () => {
       const el = document.createElement('div')
       el.className = 'view-root'
       host.replaceChildren(el)
-      host.hidden = !view?.module && region.scale === 'row'
-      if (!view?.module) {
-        if (!host.hidden) failed(el, region.id, `nothing here draws ${at.key}`)
-        held = { id: view?.id, hosted: undefined }
-        return
-      }
+      return el
+    }
+
+    function none() {
+      host.hidden = !fallback && region.scale === 'row'
+      if (fallback) return restore()
+      const el = root()
+      if (!host.hidden) failed(el, region.id, `nothing here draws ${at.key}`)
+    }
+
+    function mount() {
+      const view = pick()
+      held.hosted?.close()
+      held = { id: view?.id, hosted: undefined }
+      if (!view?.module) return none()
+      host.hidden = false
+      const el = root()
       const hosted = mountView(view, el, at, { scale: region.scale, options: optionsOf(asked, view.id) })
       if (!seen) hosted.visible(false)
       held = { id: view.id, hosted }
@@ -574,7 +595,7 @@ export function viewHost(deps: HostDeps) {
       },
       show: (s) => held.hosted?.show(s) ?? false,
       visible: (on) => ((seen = on), held.hosted?.visible(on)),
-      close: () => (held.hosted?.close(), host.replaceChildren(), (host.hidden = false), delete host.dataset.region, delete host.dataset.subject),
+      close: () => (held.hosted?.close(), fallback ? restore() : host.replaceChildren(...own), (host.hidden = false), delete host.dataset.region, delete host.dataset.subject),
     }
   }
 
@@ -836,6 +857,13 @@ export function viewHost(deps: HostDeps) {
     /** A view's module, when it has arrived. */
     loaded: (view: View) => modules.get(urlOf(view)),
     failed,
+    /**
+     * Resolves once no view it mounted is on its way: each mounted, failed or closed, those mounted inside a view's
+     * regions on its way included. A view mounted after it resolved is waited on by the next call. @since 2.208
+     */
+    settled: async (): Promise<void> => {
+      while (arriving.size) await Promise.all(arriving)
+    },
     /**
      * `fn` told as each module arrives, and (since 2.88) as one that `tabWords` asked for breaks importing: for what
      * waits on one. Each listener is kept until the function it answers with is called (since 2.88; before, the last

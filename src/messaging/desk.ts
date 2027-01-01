@@ -23,7 +23,7 @@ import { threadKinds } from '../shared/homes.ts'
 import { projectDirs, repoName } from '../shared/repos.ts'
 import { check, notWorker, type World } from './check.ts'
 import type { Draft, Fact, FollowFact, Message, PostFact, UnfollowFact } from './facts.ts'
-import { channelNamed, channelsOf, clearedAt, enriched, atHome, followers, followsOf, history, isWorkerInbox, paged, pairOf, peersOf, placeIn, pending, reach, reachOf as recipientsOf, recentThreads, sent, thread, type Page, type State } from './fold.ts'
+import { channelNamed, channelsOf, clearedAt, countsByHome, enriched, atHome, followers, followsOf, history, isWorkerInbox, paged, pairOf, peersOf, placeIn, pending, reach, reachOf as recipientsOf, recentThreads, sent, thread, type Page, type State } from './fold.ts'
 import { documentCopy, documentParticipants, documentReader, documentHolders, homeOfFile, pathInMessage, worktreeOnly } from './document-reads.ts'
 import { subjectsNamed, subjectViews, type SubjectReads } from './subjects.ts'
 import { absolutePath, type Checkout } from './documents.ts'
@@ -34,6 +34,7 @@ import { askedOf, needlesOf, pointersOf, waysAt, type Asked, type PointerReads }
 import { endingsOf, endsDue, retireOf } from './retire.ts'
 import { cooldownOf, heldOf, lastPending, noticeOf, wakeableOf } from './wakes.ts'
 import { openWriter, type Writer } from './writer.ts'
+import { blockViews, schemasOf, type Provider } from './blocks.ts'
 
 /** How long a worker's call waits for its session to settle before it is refused as `unsettled`. */
 const SETTLE_MS = 5000
@@ -63,6 +64,10 @@ type DeskDeps = {
   now: () => Date
   /** Calls `listener` after anything the system holds changes, until the returned function is called. */
   onChange: (listener: () => void) => () => void
+  /** Why a message's extension data written by `caller` is refused (`messaging/blocks.ts`), or `undefined` when it may be written. */
+  blocks: (x: Record<string, unknown>, caller: Caller) => ApiError | undefined
+  /** The extension providing a capability now, whose manifest a message's block is read by. */
+  providerOf: (cap: string) => Provider | undefined
 }
 
 type Answer<T> = T | ApiError
@@ -73,6 +78,9 @@ const isError = (value: unknown): value is ApiError => (value as ApiError)?.t ==
 
 /** The extension verbs a message's call was made inside, outermost first: a handler speaks for its caller, through them. */
 const viaOf = ({ within }: Caller): { via?: string[] } => (within.length ? { via: within } : {})
+
+/** Where the extension code that writes a message runs, when it is an extension's. */
+const asOf = ({ as }: Caller) => (as ? { as } : {})
 
 /** The page a read asks for: before or after a cursor, else the latest. */
 const pageOf = ({ before, after, limit }: { before?: number; after?: number; limit: number }): Page =>
@@ -462,6 +470,7 @@ export const messagingDesk = (deps: DeskDeps) => {
     'messaging/describe': async ({ channel, name, about }: RouteInput['messaging/describe'], caller: Caller) =>
       factAnswer(await written(caller, (_, a) => ({ t: 'describe', ...a, channel, name, about }))),
     'messaging/post': async ({ home, to, ...carried }: RouteInput['messaging/post'], caller: Caller) =>
+      (carried.x && deps.blocks(carried.x, caller)) ||
       messageAnswer(
         await written(
           caller,
@@ -472,18 +481,19 @@ export const messagingDesk = (deps: DeskDeps) => {
             if (isError(at)) return at
             const ws = sendAddresses(a.w, to, carried.text)
             if (isError(ws)) return ws
-            return postAt(home, at, { ...a, ...carried, ...(ws && { to: ws }), ...viaOf(caller) })
+            return postAt(home, at, { ...a, ...carried, ...(ws && { to: ws }), ...viaOf(caller), ...asOf(caller) })
           },
           (fact, state) => (fact.t === 'post' ? authorFollow(state, fact) : undefined),
         ),
       ),
     'messaging/reply': async ({ re, to, ...carried }: RouteInput['messaging/reply'], caller: Caller) =>
+      (carried.x && deps.blocks(carried.x, caller)) ||
       messageAnswer(
         await written(
           caller,
           (_, a) => {
             const ws = sendAddresses(a.w, to, carried.text)
-            return isError(ws) ? ws : { t: 'reply', ...a, re, ...carried, ...(ws && { to: ws }), ...viaOf(caller) }
+            return isError(ws) ? ws : { t: 'reply', ...a, re, ...carried, ...(ws && { to: ws }), ...viaOf(caller), ...asOf(caller) }
           },
           (fact, state) => (fact.t === 'reply' ? authorFollow(state, fact) : undefined),
         ),
@@ -566,6 +576,7 @@ export const messagingDesk = (deps: DeskDeps) => {
 
   const viewsOf = (state: State, ns: number[]): MessageView[] => {
     const read = messageReader(dir, state)
+    const schemaAt = schemasOf(deps.providerOf)
     let reads: SubjectReads | undefined
     return ns.map((n) => {
       const { root, home, w } = state.msgs.get(n)!
@@ -573,7 +584,8 @@ export const messagingDesk = (deps: DeskDeps) => {
       const reactions = [...(state.reactions.get(n) ?? [])].filter(([, ws]) => ws.size).map(([emoji, ws]) => ({ emoji, by: [...ws].map(partyOf) }))
       const labels = [...(state.labels.get(n) ?? [])].map(([word, l]) => ({ word, ...(l.ref && { ref: l.ref }), by: partyOf(l.w), at: l.at }))
       const subjects = fact.refs?.length || fact.text.includes(REF_SCHEME) || fact.text.includes('https://') ? subjectViews(fact, (reads ??= subjectReads(state))) : []
-      return { ...fact, root, home, author: partyOf(w), ...(fact.to && { addressed: fact.to.map(partyOf) }), ...(reactions.length && { reactions }), ...(labels.length && { labels }), ...(subjects.length && { subjects }) }
+      const blocks = blockViews(fact, schemaAt)
+      return { ...fact, ...(blocks && { blocks }), root, home, author: partyOf(w), ...(fact.to && { addressed: fact.to.map(partyOf) }), ...(reactions.length && { reactions }), ...(labels.length && { labels }), ...(subjects.length && { subjects }) }
     })
   }
 
@@ -942,11 +954,21 @@ export const messagingDesk = (deps: DeskDeps) => {
         .sort((a, b) => a - b)
         .map((m): PendingMail => {
           const fact = read(m)
-          return { m, at: Date.parse(fact.at), w: now.msgs.get(m)!.w, text: fact.text.split('\n', 1)[0].slice(0, MAIL_PREVIEW) }
+          const msg = now.msgs.get(m)!
+          return { m, at: Date.parse(fact.at), w: msg.w, text: fact.text.split('\n', 1)[0].slice(0, MAIL_PREVIEW), home: msg.home }
         })
       userMailHeld = { state: now, mail }
     }
     return userMailHeld.mail
+  }
+
+  /** Each worker's pending messages counted by home, by worker key, counted once per state the log holds. */
+  let pendingHeld: { state: State; counts: Map<string, Record<string, number>> } | undefined
+  const pendingCounts = (): Map<string, Record<string, number>> => {
+    const now = state()
+    if (!now) return new Map()
+    if (pendingHeld?.state !== now) pendingHeld = { state: now, counts: countsByHome(now) }
+    return pendingHeld.counts
   }
 
   /** Calls `listener` once the log opens and after each fact its writer writes, by any path, until the returned function is called. */
@@ -956,5 +978,13 @@ export const messagingDesk = (deps: DeskDeps) => {
   }
 
   const documentFile = (home: string, checkout: string | undefined) => documentCopy({ home, checkout }, checkouts(), documentHolders(workers().cards))?.file
-  return { open, close, verbs, reads, live, state, userMail, onChange, documentFile }
+  /** Message `n` as a read of messages gives it, or why it can't be read. */
+  const messageView = (n: number): MessageView | ApiError => {
+    const w = writer()
+    if (isError(w)) return w
+    const state = w.state()
+    return state.msgs.has(n) ? viewsOf(state, [n])[0]! : apiError('not_found', `${messageLabel(n)} is no message: \`tower m pending\` or \`tower m read #<channel>\` show message numbers`)
+  }
+
+  return { open, close, verbs, reads, live, state, userMail, pendingCounts, onChange, documentFile, messageView }
 }

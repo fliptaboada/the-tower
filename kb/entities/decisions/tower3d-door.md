@@ -1,6 +1,6 @@
 ---
 {
-  "reviewed": "2026-12-30",
+  "reviewed": "2026-12-31",
   "type": "decision",
   "name": "Tower 3D has a door for agents",
   "summary": "Tower 3D exposes a typed window.tower3d surface (state, teleport, aimAt, press, key, drive, step, shot, events) over an intent-driven input layer and a steppable, seeded clock, and renders fabricated boards in place of the live one, so agents test it deterministically.",
@@ -88,8 +88,8 @@ layouts) needs repeatable views, and a refactor such as [[tower3d-registries]] n
   fixture's screens open no streams: there is no host behind it, and replies landing
   between steps would make frames differ.
 - The tools around it ([[tower3d]]): `npm run drive` (headless Chrome, page errors collected), `npm run sandbox`,
-  `npm run tool:frames` (two fixed scenarios compared byte for byte; it refuses one that does not repeat, and keeps
-  both walks to diff), model names as data checked against every `.glb` by `npm test`, and in CI
+  `npm run tool:frames` (two fixed scenarios compared byte for byte, stage by name; it refuses one that does not
+  repeat, and keeps both walks to diff; recording one scenario replaces only its part of a recording), model names as data checked against every `.glb` by `npm test`, and in CI
   `npm run test:tower3d-boot`, the built bundle booted on a fixture board through `ready()` with no page error.
 - Frames' two scenarios. The walk ([`frames.scenario.js`](ref:hub/scripts/frames.scenario.js)) crosses the building on
   every fixture board, each stage's state and scene PNG. The panel routes

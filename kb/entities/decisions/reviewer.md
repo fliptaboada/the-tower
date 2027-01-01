@@ -16,6 +16,10 @@
     "hub/extensions/reviews/server.ts#unreviewable",
     "hub/extensions/reviews/server.ts#ofCard",
     "hub/extensions/reviews/server.ts#pinnedRefusal",
+    "hub/extensions/reviews/server.ts#readsFork",
+    "hub/extensions/reviews/server.ts#alsoReviewing",
+    "hub/extensions/reviews/client/rounds.ts#hiredOf",
+    "hub/extensions/reviews/server.ts#settleReviewer",
     "hub/extensions/reviews/extension.json",
     "hub/src/bridge/board.ts#withReports",
     "hub/extensions/reviews/client/reviews.ts#reviewerOf",
@@ -33,7 +37,7 @@
     "hub/scripts/sandbox.ts"
   ],
   "links": [
-    { "to": "review-threads", "verb": "writes", "carries": "one note per finding and a closing verdict, on the author's checkout" },
+    { "to": "review-rounds", "verb": "writes", "carries": "one note per finding and a closing verdict, in the round of the author's checkout" },
     { "to": "tower-cuts-worktrees", "verb": "uses", "carries": "a fork: a cut from a snapshot of a checkout" },
     { "to": "extensions", "verb": "uses", "carries": "the reviews extension's `reviews/hire`, its `of` spawn field and launch contributor" },
     { "to": "agents-have-every-capability", "verb": "follows", "carries": "any worker can hire a reviewer, its own included" }
@@ -81,21 +85,33 @@ and how its findings reach the author.
   verdict (**ship**, **fix first**, **rethink**) naming the commit reviewed, what was run, and the snapshot reviewed. Anchors on a checkout your
   own worktree forked are quoted from your fork, the version read, so the Reviews tab marks them "changed since" once
   the author moves on.
-- *Delivery.* By default the notes wait on the thread for the user, who reads them in the Reviews tab and sends them on.
-  With `tell` after the callsign, the reviewer runs `tower x reviews send <CALLSIGN>`, which mails the author
-  [`sendText`](ref:hub/extensions/reviews/client/reviews.ts#sendText), signed by the reviewer: a pointer naming the reviewer's callsign and the notes new to
-  the author, and, when the author reports to another worker, that lead to report to once they are answered (its
-  `reportsTo`: its crew lead, otherwise its hirer). An author hiring its own reviewer
-  passes `tell`. The send carrying the reviewer's verdict copies that lead by itself
-  ([[review-threads]]), so the lead gets one mail per verdict and knows the review is in even if the author stalls,
-  and a send of notes alone reaches the author only; without `tell` the reviewer mails the lead the verdict line with
-  `tower m send`. The author, once it has answered
-  the notes, reports to its lead what changed and whether the work is ready (the `reviews:threads` skill).
+- *Delivery* is messaging's addressing ([[review-rounds]]). Without `tell`, the reviewer's notes are addressed to its
+  hirer (a worker, else the user), who forwards them with `tower x reviews send <CALLSIGN>`. With `tell`, which the
+  hire records as the reviewer's `x.reviews.tell` fact, they are addressed to the author's side on duty. Either way
+  they wait in pending. A send is one reply in the round, `to` the target, carrying the notes the target hadn't had as
+  message refs; its text names the target's lead to report to once they are answered (its `reportsTo`: its crew lead,
+  otherwise its hirer), and the send copies that lead when the notes hold the sender's own verdict, so the lead knows
+  the review is in even if the author stalls. An author hiring its own reviewer passes `tell`. The author, once it has
+  answered the notes, reports to its lead what changed and whether the work is ready (the `reviews:threads` skill).
 - *A hire.* `tower x reviews review` calls `reviews/review`, which shares `reviews/hire`'s function, with the calling worker as `by`, a spawn with `hire` like `tower hire`, so the tower logs
   `tower.hire` in the hirer's log and the reviewer's card names who hired it; the floor's hiring limits never refuse a
   review ([[hiring-limits]]): reviews' launch contributor ([`launch`](ref:hub/extensions/reviews/server.ts#launch))
   returns `exempt: ['hiring']` and `reportsTo: <CALLSIGN>` on a spawn whose `of` is set (never on a resume or a fork),
   logged as `tower.exempt` and `tower.reports-to` before the worker starts ([[extensions]], [[crews]]).
+- *A review on another checkout.* A successor that took a lane over in a worktree of its own still answers to
+  the pull request's checkout, whose round holds the review. `--on <checkout>` (`on` on `hire` and `review`) names
+  it. The reviewer forks the worker's own checkout as ever, and its `on` fact (`tower.x.reviews.on`, logged at its
+  spawn) makes that checkout its card's thread: its default for `thread`, `note`, `verdict` and `resolve`, the
+  checkout a `send` to it names, the one its moved-crew mail points to, and the one its verdict settles its crew edge
+  on ([`settleReviewer`](ref:hub/extensions/reviews/server.ts#settleReviewer)). It still reads and quotes from its
+  fork there ([`readsFork`](ref:hub/extensions/reviews/server.ts#readsFork)). The hire writes itself on that round, as
+  its hirer and addressed to nobody: a message whose reviews field `hired` (the reviewer, the worker it reviews by
+  worker key, that worker's worktree) only the hire verbs write
+  ([`hiredOf`](ref:hub/extensions/reviews/client/rounds.ts#hiredOf), by its `via`). The round read puts each worker
+  a hire names on the round's author's side ([[review-rounds]]), so the successor's answers settle findings there and
+  its own verdict can't clear its pull request. The side is read from the round, never from a card's part: the cards a
+  round read gets are the core's, and a reviewer leaves the board. A name git doesn't know on the
+  author's floor is refused.
 - *Direct hires.* A custom brief with `tower hire x.reviews.of <CALLSIGN>` establishes the same crew edge.
   Without a snapshot fork, reviews takes the checkout from the author's card by the session `reportsTo` names,
   including through resumes. A role alone identifies no author. If the author's card is missing on that floor,
@@ -107,13 +123,16 @@ and how its findings reach the author.
   the author's (`git range-diff` skips a rebased commit whose patch is unchanged), then posts a verdict on the new head
   (the `reviews:review` skill's *Sent back*). The rule doesn't change: every patch that lands was read by a reviewer, the
   earlier ones in its first verdict and the fix-ups in its re-check. A reviewer gone home means a fresh review: a new
-  fork from a new snapshot.
+  fork from a new snapshot. Running `review` again while a reviewer is on duty still hires, since a second,
+  independent review (another model or runtime) is a real ask. Its answer names that worker's reviewers still on
+  duty, each with the heads its last verdict read, and the `send` that has one re-check instead
+  ([`alsoReviewing`](ref:hub/extensions/reviews/server.ts#alsoReviewing)). It doesn't pick one: a checkout can
+  hold several pull requests, each with its own reviewer, and the heads say which read this work. The threads skill
+  gives both paths.
 - *A review outlives its author.* The launch contributor gives the reviewer's crew edge `stays` ([[crews]]), so when its
   author is sent home, by the user, by its hirer or by itself, before the verdict, `send-home` moves the reviewer up to
-  the author's own lead instead of ending it, and its notes still land on the author's thread. Authors hand off mid-review, and
-  a reviewer ended with its author was rehired from scratch. Its verdict line (`**ship** <sha>`, `**fix first** <sha>`,
-  `**rethink** <sha>`, alone on the first line, as [`rulingOf`](ref:hub/extensions/reviews/client/reviews.ts#rulingOf) and the landing rule read one, [[landing-rule]]) on its author's thread makes `reviews/note`
-  call `crew/move` to its current lead without `stays` ([`closesReview`](ref:hub/extensions/reviews/server.ts#closesReview)), so a reviewer done with its review goes home
+  the author's own lead instead of ending it, and its notes still land in the author's round. Authors hand off mid-review, and
+  a reviewer ended with its author was rehired from scratch. Its verdict (`reviews/verdict`, a field of its message that [[landing-rule]] counts) on its author's checkout makes the verb call `crew/move` to its current lead without `stays` ([`settleReviewer`](ref:hub/extensions/reviews/server.ts#settleReviewer)), so a reviewer done with its review goes home
   with whoever it reports to. A move up a crew is seen by the extension's board trigger
   ([`movedReviewers`](ref:hub/extensions/reviews/server.ts#movedReviewers)), which mails the new lead, copying the
   reviewer, once per move, read from the edge (a new session where the old edge stayed, logged by `crew/move`) and never

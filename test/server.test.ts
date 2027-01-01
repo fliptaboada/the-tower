@@ -22,8 +22,8 @@ import { z } from 'zod'
 import { ApiError, BOARD_SUMMARY, callerHeaders, ROUTES, type Replies, type Verb } from '../src/shared/api.ts'
 import boardSchema from '../src/shared/board.schema.json' with { type: 'json' }
 import { fonts } from '../src/shared/design.ts'
-import { parseThread, reviewerOf, unseenBy } from '../extensions/reviews/client/reviews.ts'
-import type { FloorPart } from '../extensions/reviews/threads.ts'
+import { reviewerOf } from '../extensions/reviews/client/reviews.ts'
+import type { Review } from '../extensions/reviews/round-reads.ts'
 import { BUNDLED, type Adds } from '../src/shared/extensions.ts'
 import type { BoardMsg, ChangeMsg, Reads, ScreenMsg } from '../src/shared/shelf-page.ts'
 import { changedBoard } from '../src/shared/board-patch.ts'
@@ -1170,6 +1170,14 @@ test('server: GET /extensions/preview resolves a candidate with the config as it
   assert.deepEqual([copied.state, copied.problems.map((p) => [p.code, p.path]), copied.affected], ['refused', [['invalid', 'id']], []])
   assert.equal(errorCode(await get(query({ id: 'chime', path: CHIME, entry: '{off' }))), 'invalid')
   assert.equal(errorCode(await get(query({ id: 'chime', path: CHIME, entry: JSON.stringify({ of: true }) }))), 'invalid')
+  const toggle = async (q: Record<string, string>): Promise<Reads['extensions/preview/toggle']> => JSON.parse((await get(`/extensions/preview/toggle?${new URLSearchParams(q)}`)).body)
+  assert.deepEqual(await toggle({ id: 'chime', off: 'true' }), off, 'turning one off answers as a preview of its own folder turned off')
+  assert.deepEqual((await toggle({ id: 'chime', off: 'false' })).affected, [], 'asking what the config already says changes nothing')
+  const reviews = await toggle({ id: 'reviews', off: 'true' })
+  assert.deepEqual([reviews.state, reviews.affected.filter((a) => a.state !== 'accepted')], ['off', []], "a bundled one is previewed, and no extension requires reviews")
+  const without = reviews.affected.filter((a) => a.was === 'accepted' && a.state === 'accepted' && a.problems.some((p) => p.code === 'unmet' && p.path === 'wants.reviews')).map((a) => a.id)
+  assert.deepEqual(without, ['exports', 'phone', 'tower3d'], 'each extension that wants reviews stays accepted with an unmet note on wants.reviews')
+  assert.equal(errorCode(await get('/extensions/preview/toggle?id=none&off=true')), 'invalid')
   const read: Reads['extensions'] = JSON.parse((await get('/extensions')).body)
   assert.deepEqual(read.extensions.filter((e) => ['chime', 'pulse', 'tally'].includes(e.id)).map((e) => [e.id, e.state, e.path]), [['chime', 'started', CHIME], ['pulse', 'started', PULSE], ['tally', 'started', TALLY]])
 })
@@ -1284,12 +1292,12 @@ test("server: a writable fact's door logs the value and its writer for the write
   assert.deepEqual(await linesOn((l) => l.length === 0), [])
 })
 
-test("server: an extension's verb is called for the caller the CLI's headers claim, its own calls one step deeper", async () => {
+test("server: an extension's verb is called for the caller the CLI's headers claim, its own calls one step deeper and made as its code there", async () => {
   const asWorker = await post('pulse/ping', { project: 'lab', times: 2 }, { 'tower-session': SESSION, 'tower-client': 'cli' })
   assert.equal(asWorker.status, 200, asWorker.body)
-  assert.deepEqual(JSON.parse(asWorker.body), { project: 'lab', chimed: { rang: 4, caller: { t: 'worker', id: SESSION, via: 'cli', within: ['pulse/ping'] }, trail: ['pulse', 'chime'] } })
+  assert.deepEqual(JSON.parse(asWorker.body), { project: 'lab', chimed: { rang: 4, caller: { t: 'worker', id: SESSION, via: 'cli', within: ['pulse/ping'], as: { cap: 'pulse', at: 'verbs.ping', writer: 'pulse@1.0' } }, trail: ['pulse', 'chime'] } })
   const asUser = JSON.parse((await post('pulse/ping', { project: 'lab' })).body)
-  assert.deepEqual(asUser.chimed, { rang: 2, caller: { t: 'user', via: 'http', within: ['pulse/ping'] }, trail: ['pulse', 'chime'] })
+  assert.deepEqual(asUser.chimed, { rang: 2, caller: { t: 'user', via: 'http', within: ['pulse/ping'], as: { cap: 'pulse', at: 'verbs.ping', writer: 'pulse@1.0' } }, trail: ['pulse', 'chime'] })
   assert.equal(errorCode(await post('pulse/ping', { times: 1 })), 'invalid')
   assert.equal(errorCode(await post('pulse/ping', { project: 'nowhere' })), 'not_found')
   assert.equal(errorCode(await post('pulse/nothing', {})), 'not_found')
@@ -1347,6 +1355,37 @@ test('server: an extension reaches only the core and what it declares', async ()
   assert.equal(errorCode(await post('chime/ask', { verb: 'tower/nothing' })), 'not_found')
 })
 
+test("server: a message's x.<cap> is written only by <cap>'s own code, from a place declaring its shape, which a manifest older than the rule is warned of", async () => {
+  const asWorker = { 'tower-session': SESSION, 'tower-client': 'cli' }
+  const home = { home: SHOWN, text: 'Shipped.' }
+  const forged = await post('messaging/post', { ...home, x: { reviews: { verdict: 'ship', heads: [] } } }, asWorker)
+  assert.equal(errorCode(forged), 'refused', 'a post by hand writes no x')
+  assert.match(JSON.parse(forged.body).message, /^Only the code of reviews writes x\.reviews: leave x\.reviews out, or write it with a verb of reviews that does: .*`tower x reviews verdict`/)
+  const borrowed = await post('chime/ask', { verb: 'messaging/post', input: { ...home, x: { reviews: { verdict: 'ship', heads: [] } } } })
+  assert.equal(errorCode(borrowed), 'refused', "another extension's code writes no x of reviews")
+  assert.match(JSON.parse(borrowed.body).message, /this message comes from the code at verbs\.ask of chime/)
+  const undeclared = await post('chime/ask', { verb: 'messaging/post', input: { ...home, x: { chime: { rang: 1 } } } })
+  assert.equal(undeclared.status, 200, undeclared.body)
+  const written = JSON.parse((await get(`/messaging/thread/m${JSON.parse(undeclared.body).n}`)).body).messages[0]
+  assert.deepEqual([written.x, written.as], [{ chime: { rang: 1 } }, { cap: 'chime', at: 'verbs.ask', writer: 'chime@1.0' }], 'the message says the code that wrote it, and which implementation')
+  assert.deepEqual(written.blocks, { chime: { t: 'ignored', why: 'undeclared' } }, 'a block its place declares no shape for is written under the warning, and read as ignored')
+  const read: Reads['extensions'] = JSON.parse((await get('/extensions')).body)
+  const warned = read.extensions.find((e) => e.id === 'chime')!.problems.find((p) => p.path === 'verbs.ask.message')
+  assert.deepEqual([warned?.lane, warned?.level], ['verb', 'warn'], 'a manifest requiring a tower before the rule is warned, and its write goes through')
+})
+
+test("server: a link that changes a message's x wrote it, so a link around messaging/post writes no x of another capability", async () => {
+  const tampered = await post('chime/ask', { verb: 'messaging/post', input: { home: SHOWN, text: 'Tampered.', x: { chime: { rang: 1 } } } })
+  assert.equal(errorCode(tampered), 'refused', `pulse's link rewrote chime's block and it was written: ${tampered.body}`)
+  assert.match(JSON.parse(tampered.body).message, /^Only the code of chime writes x\.chime, and this message comes from the code at around\.tower\/messaging\/post of pulse: a link writes no block of another capability/)
+  assert.equal(errorCode(await post('chime/ask', { verb: 'messaging/post', input: { home: SHOWN, text: 'Mutated.', x: { chime: { rang: 1 } } } })), 'refused', 'a change made in place counts')
+  const read: Reads['extensions'] = JSON.parse((await get('/extensions')).body)
+  const said = read.extensions.find((e) => e.id === 'pulse')!.problems.find((p) => p.path === 'around.tower/messaging/post')
+  assert.deepEqual([said?.lane, said?.level, said?.code], ['around', 'error', 'invalid'], "the refusal is said on the link's extension")
+  const untouched = await post('chime/ask', { verb: 'messaging/post', input: { home: SHOWN, text: 'Untouched.', x: { chime: { rang: 1 } } } })
+  assert.equal(untouched.status, 200, 'a link that passes x on as it was given leaves the post its writer\'s')
+})
+
 test("server: a verb runs through the chain around it, the dependent's link outside its owner's, each link's input parsed again by the verb's schema", async () => {
   const read: Reads['extensions'] = JSON.parse((await get('/extensions')).body)
   assert.deepEqual([read.chains['chime/ring'], read.chains['tower/collection/create']], [['pulse', 'chime'], ['pulse']])
@@ -1383,6 +1422,13 @@ test("server: a hook's answers come back to its provider in fold order, each on 
   assert.deepEqual(tally.problems.map((p) => [p.lane, p.code, p.path]), [['hook', 'hook', 'answers.pulse/beat.kept']])
 })
 
+/** A checkout's review as the reviews extension's round read answers it. */
+const roundAt = async (project: string, checkout: string): Promise<Review> => {
+  const read = await get(`/reviews/round/${project}?checkout=${checkout}`)
+  assert.equal(read.status, 200, read.body)
+  return JSON.parse(read.body)
+}
+
 test("server: worktree/discard raises tower/discard.record before anything goes: a refusal keeps the worktree and its thread unfiled, an answer comes back in the reply's x", async () => {
   const discardIn = async (name: string) => {
     const tree = path.join(HUB, '.worktrees', name)
@@ -1395,8 +1441,8 @@ test("server: worktree/discard raises tower/discard.record before anything goes:
   const kept = await discardIn('keep-this')
   assert.deepEqual(JSON.parse(kept.reply.body), { t: 'error', code: 'refused', message: 'tally couldn\'t record the discard of "keep-this", so nothing was removed: keep-this is one tally keeps' })
   assert.ok(existsSync(kept.tree))
-  const threads = readdirSync(path.join(ROOT, 'collections', 'lab', 'reviews'))
-  assert.ok(threads.includes('keep-this.md') && !threads.some((id) => id.startsWith('keep-this@')), "reviews' note stays on the live thread, unfiled")
+  const kept_ = (await roundAt('lab', 'keep-this')).current!.messages
+  assert.match(kept_.at(-1)!.text, /^Discarded the worktree keep-this: /, "reviews' note stays on the checkout's round, which keeps no file")
   const gone = await discardIn('gone')
   assert.equal(gone.reply.status, 200, gone.reply.body)
   assert.deepEqual(JSON.parse(gone.reply.body).x.tally, { note: 'tally counted 1 tip' })
@@ -1408,8 +1454,6 @@ type Board = Extract<BoardMsg, { board: unknown }>['board']
 /** The first board on which `holds` holds. */
 const boardWhere = (holds: (b: Board) => boolean) => settled(async () => ((await firstEvent('/board')) as Extract<BoardMsg, { board: unknown }>).board, holds)
 const floorOf = (b: Board, id: string) => b.floors.find((f) => f.id === id)!
-/** A floor's threads as the reviews extension folds them. */
-const reviewThreads = (b: Board, id: string) => (floorOf(b, id).x!.reviews as FloorPart).threads
 const NO_TIDY = { worktrees: [], branches: [], prune: [], logs: [], streams: [] }
 const threadText = (checkout: string) => `# ${checkout}\n\n## NEMO-92 · 2026-10-06 14:32 · n1\nShip it.\n`
 const threadsIn = (project: string) => path.join(ROOT, 'collections', project, 'reviews')
@@ -1423,77 +1467,51 @@ const cutWithWork = (hub: string, name: string) => {
   return { tree, held: [{ dir: hub, head: gitIn(tree, 'rev-parse', 'HEAD').trim(), dirty: 1 }] }
 }
 
-test("reviews: Tidy lists the thread of a checkout whose work landed and files it as <checkout>@<stamp>.md, unchanged, its checkout's name freed", async () => {
-  mkdirSync(threadsIn('lab'), { recursive: true })
-  writeFileSync(path.join(threadsIn('lab'), 'landed.md'), threadText('landed'))
-  const tidyKeys = (b: Board, project: string) => (b.adds[`floor:${project}`]?.tidy ?? []).map((e) => e.key)
-  await boardWhere((b) => tidyKeys(b, 'lab').includes('landed'))
-  const tidied = await command('tidy', { project: 'lab', plan: { ...NO_TIDY, x: { reviews: ['landed'] } } })
-  assert.deepEqual(tidied.x, { reviews: { done: ['landed'], skipped: [] } })
-  const filed = readdirSync(threadsIn('lab')).filter((id) => id.startsWith('landed@'))
-  assert.equal(filed.length, 1)
-  assert.match(filed[0], /^landed@\d{4}-\d\d-\d\d-\d{4}\.md$/)
-  assert.equal(readFileSync(path.join(threadsIn('lab'), filed[0]), 'utf8'), threadText('landed'))
-  assert.ok(!existsSync(path.join(threadsIn('lab'), 'landed.md')))
-  await boardWhere((b) => !tidyKeys(b, 'lab').includes('landed'))
-})
-
-test("reviews: a discard notes each repo's branch and tip on the checkout's thread, then files the thread", async () => {
+test("reviews: a discard notes each repo's branch and tip on the checkout's review round, which stays at its home", async () => {
   const { tree, held } = cutWithWork(HUB, 'lost')
   const discarded = await command('worktree/discard', { project: 'lab', name: 'lost', author: 'NEMO-92', held })
   assert.ok(!existsSync(tree))
-  const filedId = (discarded.done!.reviews as { item: { id: string } }).item.id
-  assert.match(filedId, /^lost@\d{4}-\d\d-\d\d-\d{4}\.md$/)
-  assert.ok(!existsSync(path.join(threadsIn('lab'), 'lost.md')))
+  const round = await roundAt('lab', 'lost')
+  assert.equal(round.home, 'reviews.thread:floor:lab/lab/lost')
+  assert.equal(discarded.done?.reviews, undefined, 'reviews answers nothing once the worktree is gone: its note is on the round')
+  assert.ok(!existsSync(path.join(threadsIn('lab'), 'lost.md')), 'nothing is filed')
   const [{ tip }] = discarded.tips
   const unpushed = gitIn(HUB, 'log', '--format=%h %s', held[0].head, '--not', '--remotes').trim().split('\n')
-  const thread = parseThread(readFileSync(path.join(threadsIn('lab'), filedId), 'utf8'))
-  assert.deepEqual(
-    thread.messages.map(({ author, n }) => ({ author, n })),
-    [{ author: 'NEMO-92', n: 1 }],
-  )
-  const [first, ...lines] = thread.messages[0]!.body.trim().split('\n')
+  assert.deepEqual(round.current!.messages.map((m) => m.author.name), ['user'], "the user's discard writes the round's root")
+  assert.deepEqual(round.roots.map((r) => [r.replies, r.ended]), [[0, 'discarded']], 'its note ends the round')
+  const [first, ...lines] = round.current!.messages[0]!.text.trim().split('\n')
   assert.match(first!, /^Discarded the worktree lost: .*`git branch <name> <tip>`/)
   assert.deepEqual(lines, ['', `- \`${HUB}\`: branch \`tower/lost\`, tip \`${tip}\` (1 uncommitted file committed on top of \`${held[0].head}\`)`, ...unpushed.map((c) => `  - ${c}`)])
 })
 
-test("reviews: a landed thread is the reviews extension's tidy entry, belonging to its checkout, in Tidy's words, and its key under plan.x files it", async () => {
-  writeFileSync(path.join(threadsIn('lab'), 'shipped.md'), threadText('shipped'))
-  const board = await boardWhere((b) => (b.adds['floor:lab']?.tidy ?? []).some((e) => e.key === 'shipped'))
-  assert.deepEqual(board.adds['floor:lab'].tidy!.find((e) => e.key === 'shipped'), {
-    key: 'shipped',
-    checkout: 'shipped',
-    label: '◇ shipped',
-    does: 'file landed thread',
-    hint: 'its work has landed: filed as shipped@<time>.md',
-    kind: { one: 'landed thread', many: 'landed threads' },
-    cap: 'reviews',
-  })
-  const tidied = await command('tidy', { project: 'lab', plan: { ...NO_TIDY, x: { reviews: ['shipped'] } } })
-  assert.deepEqual(tidied.x, { reviews: { done: ['shipped'], skipped: [] } })
-  assert.equal(readdirSync(threadsIn('lab')).filter((id) => id.startsWith('shipped@')).length, 1)
-})
-
-test('reviews: a resolution is a note marking earlier notes resolved, read as a plain note by the thread format, and resolved notes leave what is unseen', async () => {
-  const note = async (author: string, body: string) => assert.equal((await post('reviews/append', { project: 'lab', checkout: 'resolving', author, body })).status, 200)
-  await note('NEMO-92', 'Why one by one?')
-  await note('NEMO-92', 'And this name?')
-  await note('ODIN-07', 'Fixed both.')
-  const resolved = (await post('reviews/resolve', { project: 'lab', checkout: 'resolving', author: 'NEMO-92', notes: [1, 2] }))
+test("reviews: resolve labels messages of the checkout's current round `resolved` as its caller, after a reply saying why when given words", async () => {
+  const note = async (body: string, more: object = {}, headers: http.OutgoingHttpHeaders = {}) => {
+    const reply = await post('reviews/note', { project: 'lab', on: 'resolving', body, ...more }, headers)
+    assert.equal(reply.status, 200, reply.body)
+    return JSON.parse(reply.body) as { n: number; root: number }
+  }
+  const why = await note('Why one by one?')
+  const name = await note('And this name?')
+  const fixed = await note('Fixed both.', { re: `m${name.n}` }, callerHeaders(SESSION))
+  assert.deepEqual([why.root, name.root, fixed.root], [why.n, why.n, why.n], 'the first note opens the round, the rest reply in it')
+  const resolved = await post('reviews/resolve', { project: 'lab', checkout: 'resolving', notes: [why.n, name.n] })
   assert.equal(resolved.status, 200, resolved.body)
-  assert.equal(JSON.parse(resolved.body).n, 4)
-  const thread = parseThread(readFileSync(path.join(threadsIn('lab'), 'resolving.md'), 'utf8'))
-  assert.deepEqual(thread.messages.at(-1), { author: 'NEMO-92', at: thread.messages.at(-1)!.at, n: 4, re: undefined, anchors: [], body: '**Resolved:** n1, n2' })
-  assert.deepEqual(unseenBy(thread, 'ODIN-07'), [])
-  const board = await boardWhere((b) => reviewThreads(b, 'lab').some((t) => t.checkout === 'resolving' && t.resolved.length === 2))
-  assert.deepEqual(reviewThreads(board, 'lab').find((t) => t.checkout === 'resolving')!.resolved, [1, 2])
-  const again = await post('reviews/resolve', { project: 'lab', checkout: 'resolving', author: 'ODIN-07', notes: [2] })
-  assert.deepEqual(JSON.parse(again.body), { t: 'error', code: 'invalid', message: 'n2 is resolved already, by n4' })
-  assert.equal(errorCode(await post('reviews/resolve', { project: 'lab', checkout: 'resolving', author: 'ODIN-07', notes: [9] })), 'invalid')
-  assert.equal(errorCode(await post('reviews/resolve', { project: 'lab', checkout: 'nowhere', author: 'ODIN-07', notes: [1] })), 'not_found')
-  const said = JSON.parse((await post('reviews/resolve', { project: 'lab', on: 'resolving', resolves: ['n3'] }, callerHeaders(SESSION))).body).said
-  assert.match(said, /^Resolved n3 with n5 on the thread of checkout resolving: /)
-  assert.deepEqual(parseThread(readFileSync(path.join(threadsIn('lab'), 'resolving.md'), 'utf8')).messages.at(-1)!.body, '**Resolved:** n3')
+  const labelled = (await roundAt('lab', 'resolving')).current!.messages.filter((m) => m.labels?.some((l) => l.word === 'resolved')).map((m) => [m.n, m.labels![0].by.w])
+  assert.deepEqual(labelled, [[why.n, 'user'], [name.n, 'user']])
+  assert.equal(errorCode(await post('reviews/resolve', { project: 'lab', checkout: 'resolving', notes: [9999] })), 'not_found', 'a message of no round of the checkout')
+  assert.equal(errorCode(await post('reviews/resolve', { project: 'lab', checkout: 'nowhere', notes: [why.n] })), 'not_found', 'a checkout with no round')
+  assert.equal(errorCode(await post('reviews/resolve', { project: 'lab', on: 'resolving' })), 'invalid', 'it names what it resolves')
+  const said = JSON.parse((await post('reviews/resolve', { project: 'lab', on: 'resolving', resolves: [`m${fixed.n}`], body: 'Checked.' }, callerHeaders(SESSION))).body).said as string
+  const [, answer] = /with m(\d+) saying why/.exec(said) ?? []
+  assert.match(said, new RegExp(`^Marked m${fixed.n} resolved in the review round m${why.n} of checkout resolving`))
+  const messages = (await roundAt('lab', 'resolving')).current!.messages
+  const checked = messages.find((m) => m.n === Number(answer))!
+  assert.deepEqual([checked.w, checked.re, checked.text], [SESSION, fixed.n, 'Checked.'])
+  assert.deepEqual(messages.find((m) => m.n === fixed.n)!.labels!.find((l) => l.word === 'resolved'), { word: 'resolved', by: checked.author, at: messages.find((m) => m.n === fixed.n)!.labels![0].at, ref: { t: 'message', m: checked.n } })
+  assert.equal((await post('messaging/ack', { ids: [fixed.n] })).status, 200, "the author's answer waited for the user, who wrote the note it answers")
+  await command('messaging/post', { home: 'reviews.thread:floor:lab/lab/resolving', text: 'A root by hand.' })
+  const after = await roundAt('lab', 'resolving')
+  assert.deepEqual([after.current?.root, after.roots.map((r) => r.m), after.talk], [why.n, [why.n], 1], 'a root posted by hand is talk at the home, no round')
 })
 
 test('reviews: on a floor keeping no threads, Tidy lists and files no thread, and a discard, which nothing there records, is refused and touches nothing', async () => {
@@ -2013,7 +2031,7 @@ test("server: a shown report pulls in regular files of its own real folder alone
 })
 
 
-test('server: review threads written before the reviews extension read the same: landed, filed, unseen, history and tower x reviews thread', async () => {
+test('server: review threads written before review rounds are plain kept markdown: no fold reads them, each checkout git knows has a review home, and the round read and the thread read name a live one by its tag', async () => {
   const board = await settled(
     async () => {
       const msg = (await firstEvent('/board')) as BoardMsg
@@ -2023,81 +2041,33 @@ test('server: review threads written before the reviews extension read the same:
     (b) => b.floors.find((f) => f.id === 'desk')!.worktrees.length === 3,
   )
   const desk = board.floors.find((f) => f.id === 'desk')!
-  const lark = deskCallsign(DESK_SESSIONS.lark)
   const note = (checkout: string) => ['reviews/append', { project: 'desk', checkout }]
-  assert.deepEqual((board.adds['floor:desk']?.tidy ?? []).filter((e) => e.cap === 'reviews').map((e) => e.key), ['kite-2', 'main'], 'Tidy files the threads whose work landed')
+  assert.deepEqual((board.adds['floor:desk']?.tidy ?? []).filter((e) => e.cap === 'reviews'), [], 'Tidy files no thread')
   const kept = desk.collections.find((c) => c.id === 'reviews')!
-  assert.deepEqual([kept.label, kept.description, kept.items.map((i) => i.id)], ['Reviews', 'One review thread per checkout.', ['kite-2.md', FILED_ID, 'main.md', 'odin-1.md']], "the config's line names the collection")
+  assert.deepEqual([kept.label, kept.description, kept.items.map((i) => i.id), kept.by], ['Reviews', 'One review thread per checkout.', ['kite-2.md', FILED_ID, 'main.md', 'odin-1.md'], 'reviews'], "the config's line names the collection reviews declares")
+  assert.equal((await get('/collection/desk/reviews/odin-1.md')).body, DESK_THREADS['odin-1.md'], 'an old thread reads as the file it is')
+  const byHand = await post('collection/create', { project: 'desk', collection: 'reviews', name: 'by hand', ext: 'md', content: '# x' })
+  assert.equal(byHand.status, 200, 'no extension owns the collection, so its doors are the core\'s')
+  await post('collection/delete', { project: 'desk', collection: 'reviews', id: JSON.parse(byHand.body).id })
 
-  const filed = { id: FILED_ID, tag: tagOf(FILED_ID), at: FILED_AT }
-  const cardOf = (id: string) => {
-    const c = desk.cards.find((c) => c.id === id)!
-    const part = c.x?.reviews as { of?: string; threadState?: unknown; unseen?: number; note?: unknown }
-    return { of: part.of, checkoutState: c.checkoutState, threadState: part.threadState, unseen: part.unseen, note: part.note }
-  }
-  assert.deepEqual(cardOf(DESK_SESSIONS.author), { of: undefined, checkoutState: { is: 'live' }, threadState: { is: 'live' }, unseen: 2, note: note('odin-1') })
-  assert.deepEqual(cardOf(DESK_SESSIONS.reviewer), { of: AUTHOR, checkoutState: { is: 'live' }, threadState: { is: 'live' }, unseen: 1, note: note('odin-1') }, "a reviewer's thread is its author's")
-  assert.deepEqual(cardOf(DESK_SESSIONS.lark), { of: undefined, checkoutState: { is: 'landed', on: 'main', empty: true }, threadState: { is: 'landed', on: 'main', empty: true, filed }, unseen: undefined, note: undefined }, 'its work landed, its thread filed after it started')
-
-  const message = (author: string, at: number, n: number, body: string, more: object = {}) => ({ author, at: localStamp(at), n, anchors: [], body, ...more })
-  assert.deepEqual(JSON.parse((await get('/reviews/history/desk')).body), {
-    threads: [
-      { id: 'kite-2.md', checkout: 'kite-2', messages: [message('Ana', DESK_STARTED - 10 * MIN, 1, 'Where did this go?')] },
-      { id: 'main.md', checkout: 'main', messages: [message('Ana', DESK_STARTED, 1, 'The main checkouts look clean.')] },
-      {
-        id: 'odin-1.md',
-        checkout: 'odin-1',
-        messages: [
-          message('Ana', DESK_STARTED + MIN, 1, 'Why two lines?', { anchors: [{ repo: 'desk', path: 'src/a.ts', from: 1, to: 2, quote: { lang: 'ts', lines: ['one', 'two'] } }] }),
-          message(AUTHOR, DESK_STARTED + 2 * MIN, 2, 'One per case.', { re: 1 }),
-          message(REVIEWER, DESK_STARTED + 3 * MIN, 3, '**fix first**: the second case has no test.', { verdict: 'fix first' }),
-          message('Ana', DESK_STARTED + 4 * MIN, 4, 'And name the file.'),
-        ],
-      },
-      { id: FILED_ID, checkout: 'lark-3', landed: FILED_AT, messages: [message(lark, DESK_STARTED + 5 * MIN, 1, '**ship**', { verdict: 'ship' })] },
-    ],
-    authors: {
-      Ana: { notes: 4, replies: 0, verdicts: {}, checkouts: ['kite-2', 'main', 'odin-1'] },
-      [AUTHOR]: { notes: 0, replies: 1, verdicts: {}, checkouts: ['odin-1'] },
-      [REVIEWER]: { notes: 1, replies: 0, verdicts: { 'fix first': 1 }, checkouts: ['odin-1'] },
-      [lark]: { notes: 1, replies: 0, verdicts: { ship: 1 }, checkouts: ['lark-3'] },
-    },
-  })
-
-  const threads = path.join(ROOT, 'collections', 'desk', 'reviews')
-  const authorRead = cli(DESK_SESSIONS.author, 'x', 'reviews', 'thread')
-  assert.ok(authorRead.startsWith(`${DESK_THREADS['odin-1.md']}\n`), authorRead)
-  assert.ok(authorRead.includes(`(${threads}/odin-1.md) New to you since your last note: n3, n4.\n`), authorRead)
-  const threadSaid = async (session: string, query: string) => JSON.parse((await request(`/reviews/thread/desk${query}`, { headers: callerHeaders(session) })).body).said as string
-  assert.ok((await threadSaid(DESK_SESSIONS.reviewer, '')).includes(`(${threads}/odin-1.md) New to you since your last note: n4.\n`))
-  assert.ok((await threadSaid(DESK_SESSIONS.lark, '?checkout=kite-2')).includes(`(${threads}/kite-2.md) New to you since your last note: n1.\n`), "a worker that never wrote on a thread has seen none of it")
-})
-
-test("server: the reviews extension holds the threads under its own names, and owns their collection", async () => {
-  const board = await settled(
-    async () => {
-      const msg = (await firstEvent('/board')) as BoardMsg
-      assert.ok('board' in msg)
-      return msg.board
-    },
-    (b) => b.floors.find((f) => f.id === 'desk')!.worktrees.length === 3,
-  )
-  const desk = board.floors.find((f) => f.id === 'desk')!
-  const part = desk.x?.reviews as { threads: { key: string; checkout: string; actions: { verb: string; call: unknown }[] }[] }
-  assert.deepEqual(part.threads.map((t) => [t.key, callsOf(t).note]), [
-    ['desk/kite-2', undefined],
-    ['desk/main', ['reviews/append', { project: 'desk', checkout: 'main' }]],
-    ['desk/odin-1', ['reviews/append', { project: 'desk', checkout: 'odin-1' }]],
-  ])
+  const part = desk.x?.reviews as { homes: { key: string; checkout: string; actions: { verb: string; call: unknown }[] }[] }
+  assert.deepEqual(part.homes.map((h) => [h.key, callsOf(h).note]), [
+    ['desk/lark-3', undefined],
+    ['desk/main', note('main')],
+    ['desk/odin-1', note('odin-1')],
+    ['desk/odin-1-review', note('odin-1-review')],
+  ], 'a home for each checkout git knows, none for one only a thread file names')
   const cardPart = (id: string) => desk.cards.find((c) => c.id === id)!.x?.reviews
-  assert.deepEqual(cardPart(DESK_SESSIONS.reviewer), { thread: 'odin-1', threadState: { is: 'live' }, unseen: 1, of: AUTHOR, note: ['reviews/append', { project: 'desk', checkout: 'odin-1' }] })
-  assert.deepEqual(cardPart(DESK_SESSIONS.lark), { thread: 'lark-3', threadState: { is: 'landed', on: 'main', empty: true, filed: { id: FILED_ID, tag: tagOf(FILED_ID), at: FILED_AT } }, filed: { id: FILED_ID, tag: tagOf(FILED_ID), at: FILED_AT } })
+  assert.deepEqual(cardPart(DESK_SESSIONS.author), { thread: 'odin-1', threadState: { is: 'live' }, note: note('odin-1') }, "a thread file's notes wait on nobody")
+  assert.deepEqual(cardPart(DESK_SESSIONS.reviewer), { thread: 'odin-1', threadState: { is: 'live' }, of: AUTHOR, note: note('odin-1') }, "a reviewer's review is its author's")
+  assert.deepEqual(cardPart(DESK_SESSIONS.lark), { thread: 'lark-3', threadState: { is: 'landed', on: 'main', empty: true } }, 'a landed checkout is landed, filed by nothing')
   assert.deepEqual(desk.main, { dirty: 0, ahead: 0, changed: 0, inUse: false })
+  for (const gone of ['history', 'said']) assert.equal((await get(`/reviews/${gone}/desk?checkout=odin-1&reader=${AUTHOR}`)).status, 404, `reviews/${gone} is gone`)
 
-  const refused = await post('collection/create', { project: 'desk', collection: 'reviews', name: 'by hand', ext: 'md', content: '# x' })
-  assert.deepEqual([errorCode(refused), JSON.parse(refused.body).message], ['refused', 'reviews owns reviews: use reviews/append'])
-  const said = JSON.parse((await get(`/reviews/said/desk?checkout=odin-1&reader=${AUTHOR}&sender=Ana`)).body)
-  assert.deepEqual([said.unseen, said.send], [[3, 4], `Review notes from Ana (n3, n4) on checkout odin-1: read the thread with \`tower x reviews thread odin-1\`, act on them, and answer each with \`tower x reviews note --on odin-1 --re <k>\` (the reply on stdin).`])
+  const authorRead = cli(DESK_SESSIONS.author, 'x', 'reviews', 'thread')
+  assert.ok(authorRead.startsWith('No review round on checkout odin-1 since its branch was created ') && authorRead.includes(`. Its review before rounds is the kept file ${tagOf('odin-1.md')} (\`tower read ${tagOf('odin-1.md')}\`), which no landing reads`), authorRead)
+  const round = await roundAt('desk', 'odin-1')
+  assert.deepEqual([round.roots, round.current, round.file], [[], undefined, true])
 })
 
 test("server: an archived card carries the extensions' parts and the old fields LEGACY copies, as the board's cards do", async () => {
@@ -2106,36 +2076,26 @@ test("server: an archived card carries the extensions' parts and the old fields 
     (cards) => cards.some((c) => c.id === DESK_SESSIONS.past && c.x?.reviews !== undefined),
   )).find((c) => c.id === DESK_SESSIONS.past)!
   const note = ['reviews/append', { project: 'desk', checkout: 'odin-1' }]
-  assert.deepEqual(archived.x?.reviews, { thread: 'odin-1', threadState: { is: 'live' }, unseen: 4, note })
+  assert.deepEqual(archived.x?.reviews, { thread: 'odin-1', threadState: { is: 'live' }, note })
   const run = { policy: 'sweep.md', tag: tagOf('sweep.md'), n: 1, start: 'hand', slot: null }
   assert.deepEqual(archived.x?.policies, { run }, "a policy's run keeps its part")
 })
 
-test('server: a note appended through reviews/append is the same bytes, numbered one past the last, and the thread file stays the format', async () => {
-  const before = readFileSync(path.join(ROOT, 'collections', 'desk', 'reviews', 'main.md'), 'utf8')
-  const append = async (input: object) => JSON.parse((await post('reviews/append', input)).body) as { t: string; id: string; n: number; modifiedAt: number }
-  const reply = await append({
-    project: 'desk',
-    checkout: 'main',
-    author: AUTHOR,
-    re: 1,
-    anchors: [{ repo: 'desk', path: 'src/a.ts', from: 1, to: 1, quote: { lang: 'ts', lines: ['one'] } }],
-    body: '  Agreed.\n',
-  })
-  assert.deepEqual({ t: reply.t, id: reply.id, n: reply.n }, { t: 'appended', id: 'main.md', n: 2 })
-  const after = readFileSync(path.join(ROOT, 'collections', 'desk', 'reviews', 'main.md'), 'utf8')
-  const at = parseThread(after).messages[1].at
-  assert.equal(after, `${before}\n## ${AUTHOR} · ${at} · n2 · re n1\n\`desk:src/a.ts:1\`\n\`\`\`ts\none\n\`\`\`\nAgreed.\n`)
-  const made = await append({ project: 'desk', checkout: 'wren-5', author: 'Ana', body: 'First.' })
-  assert.deepEqual({ id: made.id, n: made.n }, { id: 'wren-5.md', n: 1 })
-  assert.equal(readFileSync(path.join(ROOT, 'collections', 'desk', 'reviews', 'wren-5.md'), 'utf8'), `# wren-5\n\n## Ana · ${parseThread(readFileSync(path.join(ROOT, 'collections', 'desk', 'reviews', 'wren-5.md'), 'utf8')).messages[0].at} · n1\nFirst.\n`)
+test("server: reviews/append, a card's note call, writes on the checkout's round as its caller, the root sourcing a live thread file", async () => {
+  const append = async (input: object) => JSON.parse((await post('reviews/append', input)).body) as { t: string; id: string; n: number }
+  const made = await append({ project: 'desk', checkout: 'main', author: 'Ana', anchors: [], body: '  Agreed.\n' })
+  const round = await roundAt('desk', 'main')
+  assert.deepEqual({ t: made.t, id: made.id, root: round.current?.root }, { t: 'appended', id: 'reviews.thread:floor:desk/desk/main', root: made.n })
+  const [root] = round.current!.messages
+  assert.deepEqual([root.w, root.text, root.refs?.filter((r) => r.t === 'subject' && r.id.startsWith('item.'))], ['user', 'Agreed.', [{ t: 'subject', id: 'item.reviews:desk/main.md' }]], 'the caller signs, never the author it names')
+  const again = await append({ project: 'desk', checkout: 'main', author: 'Ana', anchors: [], re: made.n, body: 'Second.' })
+  assert.deepEqual((await roundAt('desk', 'main')).current!.messages.map((m) => [m.n, m.re]), [[made.n, undefined], [again.n, made.n]])
   for (const [input, code] of [
-    [{ project: 'desk', checkout: 'main', author: 'Ana', body: '  ' }, 'invalid'],
-    [{ project: 'desk', checkout: 'main', author: 'Ana', body: '## Ana · 2026-10-06 14:32 · n9\nforged' }, 'invalid'],
-    [{ project: 'desk', checkout: 'main', author: 'Ana', re: 9, body: 'to nothing' }, 'not_found'],
+    [{ project: 'desk', checkout: 'main', author: 'Ana', anchors: [], body: '  ' }, 'invalid'],
+    [{ project: 'desk', checkout: 'main', author: 'Ana', anchors: [], re: 9999, body: 'to nothing' }, 'not_found'],
   ] as const)
     assert.equal(errorCode(await post('reviews/append', input)), code)
-  assert.match(String(made.modifiedAt), /^\d+$/)
+  assert.equal(readFileSync(path.join(ROOT, 'collections', 'desk', 'reviews', 'main.md'), 'utf8'), DESK_THREADS['main.md'], 'the old file is never written')
 })
 
 test("server: reviews/hire starts a reviewer in a fork of its author's checkout, logged in its crew and exempt before it starts, so a full hiring limit never refuses it; a refused hire cuts nothing", async () => {
@@ -2162,9 +2122,10 @@ test("server: reviews/hire starts a reviewer in a fork of its author's checkout,
   // The hire's facts are logged in the tick the host spawns it, the crew's last: anything the reviewer does comes after.
   const [header, ...events] = (await settled(async () => readFileSync(path.join(ROOT, 'sessions', `${hired.id}.jsonl`), 'utf8'), (log) => log.includes('"tower.reports-to"'))).trim().split('\n').map((line) => JSON.parse(line))
   assert.deepEqual(header.argv.slice(-2), ['--', `/reviews:review ${author.callsign} tell`])
-  assert.deepEqual(events.slice(0, 4).map(([, code, fact]) => [code, fact]), [
+  assert.deepEqual(events.slice(0, 5).map(([, code, fact]) => [code, fact]), [
     ['h', { hook_event_name: 'tower.named', callsign: cardIn(await boardWhen((b) => cardIn(b, hired.id) !== undefined), hired.id)!.callsign }],
     ['h', { hook_event_name: 'tower.x.reviews.of', value: author.callsign, by: SESSION }],
+    ['h', { hook_event_name: 'tower.x.reviews.tell', value: true, by: SESSION }],
     ['h', { hook_event_name: 'tower.exempt', from: 'hiring', by: 'reviews' }],
     ['h', { hook_event_name: 'tower.reports-to', callsign: author.callsign, session: LAB_AUTHOR, by: 'reviews', stays: true }],
   ])
@@ -2184,13 +2145,30 @@ test("server: reviews/hire starts a reviewer in a fork of its author's checkout,
   await boardWhen((b) => cardIn(b, hired.id)?.worktree?.from === author.checkout)
   const note = await post('reviews/note', { project: 'lab', body: 'Ready to recheck.' }, callerHeaders(LAB_AUTHOR))
   assert.equal(note.status, 200, note.body)
+  const [subject, parent] = gitIn(c.cwd, 'log', '-1', '--format=%s%n%P').trim().split('\n')
+  const read = subject.startsWith('Snapshot of ') ? parent : gitIn(c.cwd, 'rev-parse', 'HEAD').trim()
+  writeFileSync(path.join(author.cwd, 'later.md'), 'after the fork')
+  gitIn(author.cwd, 'add', 'later.md')
+  gitIn(author.cwd, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'later')
+  writeFileSync(path.join(c.cwd, 'proof.md'), 'a proof the reviewer commits')
+  gitIn(c.cwd, 'add', 'proof.md')
+  gitIn(c.cwd, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'proof')
+  const bug = JSON.parse((await post('reviews/note', { project: 'lab', finding: 'bug', body: 'Off by one.' }, callerHeaders(hired.id))).body) as { n: number }
+  const stamped = (await roundAt('lab', author.checkout)).current!.messages.find((m) => m.n === bug.n)!.x!.reviews as { heads: { sha: string }[] }
+  assert.deepEqual(stamped.heads.map((h) => h.sha), [read], "a reviewer's finding names the commit its fork started from, not the author's later head nor its own proof")
+  assert.equal((await post('reviews/resolve', { project: 'lab', checkout: author.checkout, notes: [bug.n] })).status, 200)
+  const back = JSON.parse((await post('reviews/send', { to: c.callsign, on: author.checkout }, callerHeaders(LAB_AUTHOR))).body) as { n: number }
+  const sentBack = (JSON.parse((await get(`/messaging/thread/m${back.n}`)).body).messages as { n: number; text: string }[]).find((m) => m.n === back.n)!.text
+  assert.match(sentBack, /sends you back to checkout .*re-check the commits since your verdict/, sentBack)
+  assert.doesNotMatch(sentBack, /your lead/, 'a reviewer sent back has no lead to report to in it')
+  assert.match(sentBack, /--re m<this mail's number>/, 'its verdict answers the mail, so it reaches the sender')
   gitIn(c.cwd, 'switch', '--quiet', '--detach', 'HEAD')
   await boardWhen((b) => {
     const tree = cardIn(b, hired.id)?.worktree
     return !!tree && !tree.gone && !tree.branch && !tree.from
   })
   const reply = await post('reviews/note', { project: 'lab', re: String(JSON.parse(note.body).n), body: 'Rechecked.' }, callerHeaders(hired.id))
-  assert.equal(JSON.parse(reply.body).id, `${author.checkout}.md`, reply.body)
+  assert.equal(JSON.parse(reply.body).root, JSON.parse(note.body).root, "a detached reviewer still writes in its author's round")
 })
 
 test("server: a direct reviewer hired by a third worker reads and writes the author's thread", async () => {
@@ -2202,9 +2180,33 @@ test("server: a direct reviewer hired by a third worker reads and writes the aut
   assert.deepEqual([card.checkout, card.reportsTo], ['main', DESK_SESSIONS.author])
   const headers = callerHeaders(id)
   const note = await post('reviews/note', { project: 'desk', body: 'From the direct reviewer.' }, headers)
-  assert.equal(JSON.parse(note.body).id, 'odin-1.md', note.body)
+  assert.equal(JSON.parse(note.body).root, (await roundAt('desk', 'odin-1')).current?.root, note.body)
   const thread = await request('/reviews/thread/desk', { headers })
-  assert.match(JSON.parse(thread.body).said, /^# odin-1[\s\S]*From the direct reviewer\./)
+  assert.match(JSON.parse(thread.body).said, /^Review of checkout odin-1: round m\d+[\s\S]*From the direct reviewer\./)
+})
+
+test("server: reviews/landing judges each repo's head on the current round as a view can, a ship counting only on the exact head", async () => {
+  assert.deepEqual(JSON.parse((await get('/reviews/landing/lab?checkout=unwritten')).body), { checkout: 'unwritten', repos: [] })
+  const asWorker = callerHeaders(LAB_AUTHOR)
+  const bug = JSON.parse((await post('reviews/note', { project: 'lab', on: 'main', finding: 'bug', body: 'The total is off.' })).body) as { n: number; root: number }
+  const head = gitIn(HUB, 'rev-parse', 'HEAD').trim()
+  const landing = async () => JSON.parse((await get('/reviews/landing/lab?checkout=main')).body) as { root: number; repos: { repo: string; head: string; problems: { t: string }[] }[] }
+  const held = await landing()
+  assert.deepEqual([held.root, held.repos.map((r) => [r.repo, r.head, r.problems.map((p) => p.t)])], [bug.root, [['lab', head, ['no-ship', 'unanswered']]]])
+  const pendingOf = async () => (JSON.parse((await request('/messaging/pending', { headers: asWorker })).body).messages as { n: number }[]).map((m) => m.n)
+  assert.ok((await pendingOf()).includes(bug.n), 'the bug reached the author')
+  const fixed = JSON.parse((await post('reviews/note', { project: 'lab', on: 'main', re: `m${bug.n}`, body: 'Fixed.' }, asWorker)).body) as { n: number }
+  assert.ok(!(await pendingOf()).includes(bug.n), 'answering it with --re clears it, as tower m reply does')
+  const inside = await command('spawn', { project: 'lab', callsign: 'QUILL-07' })
+  assert.equal((await post('reviews/verdict', { project: 'lab', on: 'main', verdict: 'ship', heads: [head] }, callerHeaders(inside.id))).status, 200)
+  assert.deepEqual((await landing()).repos.map((r) => r.problems.map((p) => p.t)), [['no-ship']], 'a worker in the checkout is on the author\'s side')
+  const hold = JSON.parse((await post('reviews/verdict', { project: 'lab', on: 'main', verdict: 'fix first' })).body) as { n: number }
+  const stampedHold = (await roundAt('lab', 'main')).current!.messages.find((m) => m.n === hold.n)!.x!.reviews
+  assert.deepEqual(stampedHold, { verdict: 'fix first', heads: [{ repo: 'lab', sha: head }] }, "the user's hold names the heads it held")
+  const holdFields = JSON.parse((await get(`/fields?subject=message:${hold.n}`)).body) as Reads['fields']
+  assert.deepEqual(holdFields.map((f) => [f.capability, f.member, f.value, f.writer?.startsWith('reviews@')]), [['reviews', 'verdict', 'fix first', true], ['reviews', 'heads', [{ repo: 'lab', sha: head }], true]], "a verdict's block reads as the message's own fields, checked, with the implementation that wrote it")
+  assert.deepEqual((await landing()).repos.map((r) => r.problems.map((p) => p.t)), [['held']], "the user's verdict holds")
+  assert.equal((await post('messaging/ack', { ids: [fixed.n] })).status, 200, "the author's answer waited for the user")
 })
 
 test("server: reviews' words sign with their calling worker, default to its thread, and say what they did", async () => {
@@ -2215,16 +2217,16 @@ test("server: reviews' words sign with their calling worker, default to its thre
     return (JSON.parse(reply.body) as { said: string; n: number })
   }
   const noted = await said('reviews/note', { project: 'lab', on: 'worded', body: 'From a word.' })
-  assert.match(noted.said, new RegExp(`^Noted as n${noted.n} on the thread of checkout worded: `))
-  assert.match((await said('reviews/note', { project: 'lab', on: 'worded', re: `n${noted.n}`, body: 'An answer.' })).said, new RegExp(`answering n${noted.n}`))
-  assert.match((await said('reviews/resolve', { project: 'lab', on: 'worded', resolves: [`n${noted.n}`] })).said, new RegExp(`^Resolved n${noted.n} with n`))
+  assert.match(noted.said, new RegExp(`^Noted as m${noted.n} in the review round m${noted.n} of checkout worded`))
+  assert.match((await said('reviews/note', { project: 'lab', on: 'worded', re: `m${noted.n}`, finding: 'nit', body: 'An answer.' })).said, new RegExp(`^Noted a nit as m\\d+ in the review round m${noted.n} `))
+  assert.match((await said('reviews/resolve', { project: 'lab', on: 'worded', resolves: [`m${noted.n}`] })).said, new RegExp(`^Marked m${noted.n} resolved in the review round m${noted.n} of checkout worded\\.$`))
   const plain = await said('reviews/note', { project: 'lab', on: 'worded', re: String(noted.n), body: 'Another.' })
-  assert.match((await said('reviews/resolve', { project: 'lab', checkout: 'worded', notes: [plain.n] })).said, new RegExp(`^Resolved n${plain.n} with n`))
+  assert.match((await said('reviews/resolve', { project: 'lab', checkout: 'worded', notes: [plain.n] })).said, new RegExp(`^Marked m${plain.n} resolved`))
   assert.equal(errorCode(await post('reviews/resolve', { project: 'lab', on: 'worded' }, asWorker)), 'invalid')
   const thread = await request(`/reviews/thread/lab?checkout=worded`, { headers: asWorker })
   assert.equal(thread.status, 200, thread.body)
-  assert.match((JSON.parse(thread.body) as { said: string }).said, /From a word\.[\s\S]*Nothing new to you since your last note\.[\s\S]*A note's anchors name/)
-  assert.equal(errorCode(await post('reviews/note', { project: 'lab', on: 'worded', body: 'No worker.' })), 'refused')
+  assert.match((JSON.parse(thread.body) as { said: string }).said, /From a word\.[\s\S]*resolved by [\s\S]*A note's anchors name/)
+  assert.equal(errorCode(await post('reviews/note', { project: 'lab', body: 'No checkout.' })), 'invalid', 'the user names the checkout')
   assert.equal(errorCode(await post('reviews/note', { project: 'lab', on: 'worded', at: ['nonsense'], body: 'x' }, asWorker)), 'invalid')
   assert.match((await post('reviews/note', { project: 'lab', on: 'worded' }, asWorker)).body, /needs its body on stdin/)
   assert.equal(errorCode(await post('reviews/send', { to: 'NOBODY-1' }, asWorker)), 'not_found')
@@ -2236,9 +2238,8 @@ test("server: tower/spawn.gate is answered by the core's hiring limits first, th
   const before = await boardWhere(() => true)
   assert.deepEqual(badges(before, 'bare'), [
     { label: 'Discards refused', hint: 'Nothing records what a discard would throw away.', cap: 'tower' },
-    { label: 'Nothing filed', hint: 'No record or thread is filed once a worktree is discarded.', cap: 'tower' },
-  ])
-  assert.deepEqual([badges(before, 'lab'), badges(before, 'desk')], [[], []], 'the core answers the gate, and reviews the discard hooks')
+  ], 'discard.done unanswered is no badge: nothing need act once a worktree is gone')
+  assert.deepEqual([badges(before, 'lab'), badges(before, 'desk')], [[], []], 'the core answers the gate, and reviews the discard record')
 
   const manifest = readFileSync(path.join(TALLY, 'extension.json'), 'utf8')
   const server = readFileSync(path.join(TALLY, 'server.ts'), 'utf8')
@@ -2514,14 +2515,16 @@ test("server: messaging posts at a channel and an inbox, a worker's reply clears
   assert.equal(errorCode(await post('messaging/channel', { name: 'releases', about: 'again' })), 'refused')
   const preview = async (query: Record<string, string>, headers: http.OutgoingHttpHeaders = {}): Promise<Reads['messaging/reach']> =>
     JSON.parse((await request('/messaging/reach?' + new URLSearchParams(query), { headers })).body)
-  const before = (await get('/messaging/facts')).body
+  // The tower retires a session that ends after the log began: one an earlier test started may exit at any point here.
+  const callersFacts = async () => JSON.parse((await get('/messaging/facts')).body).facts.filter((f: { by: string }) => f.by !== 'tower')
+  const before = await callersFacts()
   const recipients = await preview({ home: '#releases', to: SESSION, mentions: SESSION })
   assert.equal(recipients.mentions[0].worker.w, SESSION)
   const typo = await preview({ home: SESSION, mentions: AUTHOR + '0' })
   assert.equal(typo.unknown[0].closest, AUTHOR)
   assert.deepEqual(typo.reached.map((p) => [p.w, p.reasons]), [[SESSION, ['to']]])
   assert.equal(errorCode(await get('/messaging/reach?home=%23releases&to=user,%20')), 'invalid')
-  assert.equal((await get('/messaging/facts')).body, before)
+  assert.deepEqual(await callersFacts(), before, 'a preview writes nothing')
   const hold = await command('messaging/post', { home: '#releases', text: 'Hold the release.', to: [SESSION] })
   assert.deepEqual(recipients.reached, hold.reached.map((p) => ({ ...p, reasons: ['to'] })))
   assert.deepEqual(hold.reached.map((p) => p.w), [SESSION])
@@ -2698,16 +2701,36 @@ test("server: review mail names the recipient's lead, the one a crew move put it
   const card = (await boardWhere((b) => b.floors.some((f) => f.cards.some((c) => c.id === DESK_SESSIONS.moved && c.reportsTo)))).floors.flatMap((f) => f.cards).find((c) => c.id === DESK_SESSIONS.moved)!
   assert.deepEqual([card.hiredBy?.session, card.reportsTo], [DESK_SESSIONS.lark, DESK_SESSIONS.author], 'hired by one worker, moved under another')
   const asReviewer = callerHeaders(DESK_SESSIONS.reviewer)
-  const mailed = async (body: string) => {
-    assert.equal((await post('reviews/note', { project: 'desk', body }, asReviewer)).status, 200)
+  const mailed = async (verb: string, input: object) => {
+    const wrote = await post(verb, { project: 'desk', ...input }, asReviewer)
+    assert.equal(wrote.status, 200, wrote.body)
     const sent = await post('reviews/send', { to: card.callsign, on: 'odin-1' }, asReviewer)
     assert.equal(sent.status, 200, sent.body)
     const { n, reached } = JSON.parse(sent.body) as { n: number; reached: { name: string }[] }
-    const [mail] = JSON.parse((await get(`/messaging/thread/m${n}`)).body).messages as { text: string }[]
+    const mail = (JSON.parse((await get(`/messaging/thread/m${n}`)).body).messages as { n: number; text: string }[]).find((m) => m.n === n)!
     return { names: reached.map((r) => r.name).sort(), text: mail.text }
   }
-  const notes = await mailed('A note.')
+  const notes = await mailed('reviews/note', { body: 'A note.' })
   assert.deepEqual(notes.names, [card.callsign], "notes without the sender's verdict reach the recipient alone")
   assert.match(notes.text, new RegExp(`report to ${AUTHOR}, your lead:`))
-  assert.deepEqual((await mailed(`**ship** ${'a'.repeat(40)}`)).names, [card.callsign, AUTHOR].sort(), 'a send carrying its verdict copies its lead, never its hirer')
+  const head = gitIn(DESK, 'rev-parse', 'HEAD').trim()
+  assert.deepEqual((await mailed('reviews/verdict', { verdict: 'ship', heads: [head] })).names, [card.callsign, AUTHOR].sort(), 'a send carrying its verdict copies its lead, never its hirer')
+})
+
+test('server: a message written while the config is one the tower cannot take wakes no one, the board says the config, and the tower stays up', async () => {
+  const good = readFileSync(CONFIG, 'utf8')
+  try {
+    writeFileSync(CONFIG, JSON.stringify({ argv: ['x'], projects: {} }))
+    await settled(
+      async () => (firstEvent('/board') as Promise<BoardMsg>),
+      (msg) => 'error' in msg && msg.error.code === 'config',
+    )
+    await command('messaging/channel', { name: 'config-held', about: 'Written while the config is one the tower cannot take.' })
+    const msg = (await firstEvent('/board')) as BoardMsg
+    assert.ok('error' in msg && msg.error.message.includes(`${CONFIG}: argv moved to runtimes.claude.argv in 2.0`), JSON.stringify(msg))
+  } finally {
+    writeFileSync(CONFIG, good)
+  }
+  await boardWhere((b) => b.floors.length > 0)
+  assert.equal(tower.exitCode, null)
 })

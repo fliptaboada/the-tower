@@ -82,7 +82,7 @@ export const OFF_UNTIL_ON: readonly (typeof BUNDLED)[number][] = ['registries']
 
 
 /** Every problem an extension can have, by what it is. */
-export const PROBLEM_CODES = ['invalid', 'mismatch', 'too-new', 'too-old', 'unmet', 'cycle', 'conflict', 'skipped', 'failed', 'under-declared', 'not-yet', 'threw', 'shape', 'deprecated', 'slow', 'hook', 'paused', 'contract', 'cli'] as const
+export const PROBLEM_CODES = ['invalid', 'mismatch', 'too-new', 'too-old', 'unmet', 'cycle', 'conflict', 'skipped', 'failed', 'under-declared', 'not-yet', 'threw', 'shape', 'deprecated', 'slow', 'hook', 'paused', 'contract', 'cli', 'read-past'] as const
 export type ProblemCode = (typeof PROBLEM_CODES)[number]
 
 /**
@@ -152,12 +152,16 @@ its subjects' keys (@since 2.206).
  */
 export type ExtensionSubject = { kind: string; in: 'board' | 'floor' | 'card'; list?: string; threads?: true }
 
+/** How many of an extension's problems the board left out, by level. @since 2.%NEXT:tower% */
+export type ProblemsLeft = Partial<Record<ExtensionProblem['level'], number>>
+
 /** One of an extension's slots as the board shows it: `slots.ts` says its rule in words and finds its next slot. */
 export type ExtensionSlot = { name: string; scope: Scope; when: When }
 
 /**
  * An extension as the board shows it. `id` names the implementation, `provides` the capability every outward name is
- * qualified by. `off`: the floors it is off on, set there or because a capability it requires is. `problems`: newest first.
+ * qualified by. `off`: the floors it is off on, set there or because a capability it requires is. `problems`: errors,
+ * then warnings, then notes, each level newest first, at most 20 (ordered by level @since 2.%NEXT:tower%).
  */
 export type ExtensionView = {
   id: string
@@ -186,6 +190,8 @@ export type ExtensionView = {
   /** The settings its schema marks with `x-settings`, drawn in that tab of the settings dialog. @since 2.47 */
   offeredSettings?: OfferedSetting[]
   problems: ExtensionProblem[]
+  /** How many problems of each level `problems` left out, when it left any out. @since 2.%NEXT:tower% */
+  problemsLeft?: ProblemsLeft
   /** Its manifest's verbs, by qualified name. @since 1.82 */
   verbs: ExtensionVerb[]
   /** Its manifest's reads, by path below its capability. @since 1.126 */
@@ -229,7 +235,20 @@ export type ExtensionView = {
   renderers?: string[]
   /** Top-level keys in its settings schema. @since 2.156 */
   settingKeys?: string[]
+  /**
+   * A fingerprint of the shapes of the data it declares, served at `/schema` as `shapes` and by capability at
+   * `/schema/shapes/<capability>`: it moves when one of them does, so a reader refetches only that capability's. Left
+   * out when it declares none. @since 2.209
+   */
+  shapesFingerprint?: string
 }
+
+/**
+ * `GET /schema/shapes/<capability>`: the shapes of the data a running capability declares, by `<capability>/<name>` as
+ * `/schema`'s `shapes` holds them, and their fingerprint, as its `board.extensions` entry carries it, when it declares
+ * any. @since 2.209
+ */
+export type ShapesRead = { provides: string; shapesFingerprint?: string; shapes: Record<string, unknown> }
 
 /**
  * What resolving the config makes of one extension, started nothing: `accepted`, it would start; else the state it
@@ -469,7 +488,23 @@ export type Caller = {
   of?: string
   via: 'http' | 'cli' | 'ctx' | 'loop' | (string & {})
   within: string[]
+  /**
+   * The extension code that makes the call, set by the tower where it runs that code and never taken from a request:
+   * the call of a verb's handler is its own extension's, whoever called the verb. Absent for a call no extension's code
+   * made. @since 2.209
+   */
+  as?: Boundary
 }
+
+/**
+ * Where an extension's code runs, as the tower runs it: `cap` the capability it provides, `at` the manifest's place of
+ * what runs (`verbs.<name>`, `reads.<path>`, `answers.<hook>`, `around.<target>`, `triggers.board`, `slots.<name>`), or
+ * `start` for code outside them, which `start` and what it registers run. `writer`: the implementation that runs it,
+ * `<extension id>@<version>`, so a message an extension wrote still says whose it was once another implementation
+ * replaces it; a message written before it carries none, its writer unknown. The rule reads only `cap` and `at`.
+ * @since 2.209
+ */
+export type Boundary = { cap: string; at: string; writer?: string }
 
 /**
  * What a launch contributor is asked about: a spawn, a resume, or a fork (a resume as a new worker). `runtime`: the
@@ -739,7 +774,9 @@ export type StartCtx = {
 
 /**
  * A stream's fold: `step` takes each fact in order, from `init`. The state it gets is frozen, shared by every reader:
- * it returns a new one.
+ * it returns a new one. A stream is its capability's, so it may hold facts another implementation wrote: `step` gets
+ * only those that hold to its own manifest's schema for their code, and the rest are read past, counted as a
+ * `read-past` problem. @since 2.208
  */
 export type Reduce = { init: unknown; step(state: any, fact: StreamFact): unknown }
 
@@ -821,7 +858,8 @@ export type Started = {
   /**
    * Per subject kind of its own whose manifest claims `links`, what a read of messages says of each key named:
    * synchronous, answered from what it already holds, never a call out. Being called is how it learns that someone
-   * reads those subjects now. @since 2.196
+   * reads those subjects now. @since 2.196. Also per kind with a `list`: a key it names is drawn by that name over its
+   * board entry's, and never as gone when the board holds no entry for it (since 2.207).
    */
   views?: Record<string, SubjectViews>
   /** A link per verb or hook its manifest's `around` names. @since 1.85 */
@@ -886,7 +924,7 @@ export const CTX_SINCE: {
     runtime: SINCE,
     commands: SINCE,
   },
-  call: { caller: { t: SINCE, id: SINCE, of: '2.107', via: SINCE, within: SINCE }, cards: SINCE, card: '2.188', cardsSince: '2.188' },
+  call: { caller: { t: SINCE, id: SINCE, of: '2.107', via: SINCE, within: SINCE, as: '2.209' }, cards: SINCE, card: '2.188', cardsSince: '2.188' },
   fold: { now: SINCE, settings: SINCE, board: SINCE, callsignOf: SINCE, cards: '2.75', card: '2.188', cardsSince: '2.188', own: { streams: SINCE, collections: SINCE, facts: SINCE } },
   launch: { settings: SINCE, read: SINCE, collections: { list: SINCE, read: SINCE } },
 }
@@ -906,6 +944,7 @@ const since285 = sinceAt('2.85')
 const since287 = sinceAt('2.87')
 const since295 = sinceAt('2.95')
 const sinceNext = sinceAt('2.193')
+const sinceMessage = sinceAt('2.209')
 
 const Name = z
   .string()
@@ -984,8 +1023,15 @@ const Cli = z.strictObject({
   usage: since(z.string().min(1).optional().describe('Its one line of usage, starting with its word; made from its fields when left out.')),
   word: since(Word.optional().describe('What it is typed as under `tower x <capability>`: a verb that types better under another name, or a read, which is a word only when it names one.')),
 })
+/** The `x.<provides>` block a message written at a manifest place carries: none declared, its code writes none. */
+const MessageShape = sinceMessage(
+  Schema.optional().describe(
+    "The JSON Schema of the `x.<provides>` block each message its code posts or replies carries: a block it writes off this shape, or where none is declared, is refused (warned for a manifest requiring a tower before this key).",
+  ),
+)
 const Verb = z.strictObject({
   input: since(Schema.describe("The input's JSON Schema: a project-scoped verb's requires `project`, a string.")),
+  message: MessageShape,
   reply: since(Schema),
   scope: since(Scope.describe("`project`: refused on a floor where the capability is off, the floor its input's `project`.")),
   description: since(z.string().optional()),
@@ -995,6 +1041,7 @@ const Verb = z.strictObject({
 })
 const Read = z.strictObject({
   query: since(Schema.optional().describe("The query's JSON Schema; every value arrives as a string.")),
+  message: MessageShape,
   reply: since(Schema.optional().describe('Its reply\'s JSON Schema: required, unless it serves a file or bytes.')),
   serves: since(
     z
@@ -1084,6 +1131,7 @@ const Hook = z.strictObject({
 const Around = z.strictObject({
   before: since(z.array(Capability).optional().describe('The capabilities whose links it runs outside of: it sees the input before them and the reply after.')),
   after: since(z.array(Capability).optional().describe('The capabilities whose links it runs inside of.')),
+  message: MessageShape,
 })
 const Cron = z.string().superRefine((cron, ctx) => {
   const problem = cronProblem(cron)
@@ -1109,6 +1157,7 @@ export const WhenShape = z.union([
 ])
 const SlotSpec = z.strictObject({
   when: since(WhenShape.describe('Its slots: crons, or a period.')),
+  message: MessageShape,
   scope: since(Scope.optional().describe('`system`: one slot for the tower, the default; `project`: one per floor where it is on, the floor named.')),
 })
 const Check = z
@@ -1289,12 +1338,17 @@ export const Manifest = z
     wants: since(z.record(Name, Version).optional().describe('Optional dependencies: it starts without one that is missing.')),
     settings: since(Schema.optional().describe('What the config may set, as JSON Schema; no settings are taken without it.')),
     server: since(Path.optional().describe("The module whose default export is `start`; none, no code.")),
+    message: sinceMessage(
+      Schema.optional().describe(
+        "The JSON Schema of the `x.<provides>` block each message posted or replied by its code outside its verbs, reads, answers, around, triggers and slots carries: `start` and what it registers (`on`, `every`). Each of those declares its own `message`.",
+      ),
+    ),
     verbs: since(z.record(Word, Verb).optional().describe('Its verbs by name: POST /<capability>/<name>, ctx.call, tower x.')),
     reads: since(z.record(ReadPath, Read).optional().describe('Its reads by path: GET /<capability>/<path>, ctx.read.')),
     hooks: since(z.record(Word, Hook).optional().describe('Its own hooks, raised inside its verbs with ctx.raise: a hook shares one namespace with its verbs and reads.')),
     answers: since(
       z
-        .record(Qualified, z.strictObject({}))
+        .record(Qualified, z.strictObject({ message: MessageShape }))
         .optional()
         .describe("The hooks it answers, qualified: tower/discard.record. Each one's capability is its own, the core's or one it requires or wants."),
     ),
@@ -1370,7 +1424,7 @@ export const Manifest = z
     slots: since(z.record(Word, SlotSpec).optional().describe("Its time triggers: start returns slots.<name>, which the tower's loop calls at each slot due.")),
     triggers: since(
       z
-        .strictObject({ board: since(z.strictObject({}).optional().describe('start returns board(prev, next), called after each board build from the second on.')) })
+        .strictObject({ board: since(z.strictObject({ message: MessageShape }).optional().describe('start returns board(prev, next), called after each board build from the second on.')) })
         .optional()
         .describe('Its change triggers.'),
     ),
@@ -1412,6 +1466,54 @@ export type Manifest = z.infer<typeof Manifest>
 
 /** The manifest's JSON Schema, served at `/schema` as `extension`. */
 export const MANIFEST_SCHEMA = { $id: 'tower:extension', ...z.toJSONSchema(Manifest, { io: 'input' }) }
+
+/**
+ * The `message` a manifest declares at `at`, a `Boundary`'s place: the JSON Schema of the `x.<provides>` block the
+ * messages its code there writes carry, or `undefined` where it declares none. `start` is the manifest's root.
+ * @since 2.209
+ */
+export const messageShapeAt = (manifest: Manifest, at: string): Record<string, unknown> | undefined => {
+  if (at === 'start') return manifest.message
+  const dot = at.indexOf('.')
+  const name = at.slice(dot + 1)
+  switch (at.slice(0, dot)) {
+    case 'verbs':
+      return manifest.verbs?.[name]?.message
+    case 'reads':
+      return manifest.reads?.[name]?.message
+    case 'answers':
+      return manifest.answers?.[name]?.message
+    case 'around':
+      return manifest.around?.[name]?.message
+    case 'slots':
+      return manifest.slots?.[name]?.message
+    case 'triggers':
+      return name === 'board' ? manifest.triggers?.board?.message : undefined
+  }
+  return undefined
+}
+
+/** Every `message` a manifest declares, by the place of the code that writes it, as `messageShapeAt` reads them. @since 2.209 */
+export const messageShapes = (manifest: Manifest): [at: string, shape: Record<string, unknown>][] => {
+  const places: [string, Record<string, { message?: Record<string, unknown> }> | undefined][] = [
+    ['verbs', manifest.verbs],
+    ['reads', manifest.reads],
+    ['answers', manifest.answers],
+    ['around', manifest.around],
+    ['triggers', manifest.triggers],
+    ['slots', manifest.slots],
+  ]
+  return [
+    ...(manifest.message ? [['start', manifest.message] as [string, Record<string, unknown>]] : []),
+    ...places.flatMap(([place, decls]) => Object.entries(decls ?? {}).flatMap(([name, decl]): [string, Record<string, unknown>][] => (decl?.message ? [[`${place}.${name}`, decl.message]] : []))),
+  ]
+}
+
+/**
+ * The implementation that writes a stream line or a message, as both record it: `<extension id>@<version>`, the
+ * version resolved (`triage-pro@1.2`). @since 2.209
+ */
+export const stampOf = (id: string, version: string): `${string}@${string}` => `${id}@${version}`
 
 /** The capability an extension provides: its `provides`, or its id. */
 export const capabilityOf = (manifest: Pick<Manifest, 'id' | 'provides'>): string => manifest.provides ?? manifest.id

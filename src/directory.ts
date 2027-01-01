@@ -19,9 +19,10 @@ import { ORIGIN_WORDS, type Brief, type Turn } from './bridge/turns.ts'
 import type { Shown } from './bridge/facts.ts'
 import { callerHeaders, type Replies } from './shared/api.ts'
 import type { Flow, OpenStage, Stage } from './shared/flows.ts'
+import { fieldColumn } from './shared/fields.ts'
 import { nextSlot, ruleWords, slotWords } from './shared/slots.ts'
 import { capabilityOf, FACT_DOOR, type Deprecated, type ExtensionView } from './shared/extensions.ts'
-import { MESSAGING_WORDS, printed, requestOf, wordHelp, wordsHelp } from './messaging/words.ts'
+import { addressed, MESSAGING_WORDS, namesBare, type OnDuty, printed, requestOf, wordHelp, wordsHelp } from './messaging/words.ts'
 import { helpLines, jsonArgument, jsonRefusal, missingLine, parseWord, printedOf, readUrl, stdinConflict, unknownWordLines, usageOf, wordNamed, type Word } from './shared/cli-words.ts'
 import { renderersOf } from './renderers.ts'
 import { contributedIn } from './extensions.ts'
@@ -36,7 +37,7 @@ import { GIST_MARK, gistLine, statusName, UNRESUMABLE_TITLE } from './shared/sta
 import { gistRepeatsHead, type Head } from './shared/head.ts'
 import { itemKey } from './shared/subjects.ts'
 import { hirerName } from './shared/worker-details.ts'
-import { stateName, extensionLine, onDiskLine, problemLine } from './shared/extension-words.ts'
+import { stateName, extensionLine, onDiskLine, problemLine, problemsLeftLine } from './shared/extension-words.ts'
 import { RUNTIMES, TOWER_WIDE, towerUrl, type Renderer, type Runtime, type ShelfEntry } from './shared/model.ts'
 import { tagOf } from './shared/tags.ts'
 import { titled, titleIn } from './shared/titles.ts'
@@ -47,9 +48,10 @@ import { mediaTypeOf } from './shared/media.ts'
 import { contributedRefusal } from './bridge/stores.ts'
 import { isMidTurn } from './bridge/status.ts'
 import { CliError, isSandboxed, sandboxRefused } from './cli-error.ts'
-import { checkFolder, freezeFolder } from './extension-check.ts'
+import { checkFolder, freezeFolder, replayFolders, repliesOfFolders, type Replay, type ReplyComparison } from './extension-check.ts'
 import { plural, when, ago, sizeOf, base, modelName, sliceWhole } from './shared/format.ts'
 import type { LaunchPart, LaunchText } from './shared/launch.ts'
+import type { Ask, Replied } from './bridge/replay.ts'
 import type { MachineRead } from './shared/api.ts'
 import { jobsLeftWords } from './shared/duty.ts'
 import { workerKeyOf, exemptionWords, findCard, hiresOf, sentHome, holdersOf, workerAt } from './shared/crews.ts'
@@ -122,6 +124,11 @@ const boardWhere = async (holds: (board: Board) => boolean, signal: AbortSignal 
 
 /** The board the tower published last. */
 const readBoard = (): Promise<Board> => boardWhere(() => true, undefined)
+
+/** Whom a bare name in `tower m send` or `reply` can address, read from the board. */
+const onDutyOf = (board: Board): OnDuty => ({ callsigns: new Set(board.floors.flatMap((f) => f.cards).filter((c) => c.onDuty).map((c) => c.callsign)), user: board.user.name })
+
+const NO_ONE: OnDuty = { callsigns: new Set(), user: '' }
 
 /** How long `tower hire` waits for a board that shows its new worker: the tower publishes one within its debounce of tracking the session. */
 const HIRED_CARD_WAIT_MS = 10_000
@@ -438,6 +445,7 @@ const extensionCliLines = (e: Reads['extensions']['extensions'][number]): string
   }),
   ...(e.exempted.length ? [`  exempted ${e.exempted.map((x) => `${x.callsign} from ${x.from}`).join(', ')}`] : []),
   ...e.problems.map((p) => `  ${{ error: 'error', warn: 'warn ', info: 'note ' }[p.level]}  ${problemLine(p)}`),
+  ...(e.problemsLeft ? [`         ${problemsLeftLine(e.problemsLeft)}`] : []),
 ]
 
 const deprecatedWords = (deprecated: Deprecated | undefined) => (deprecated ? ` · deprecated since ${deprecated.since}${deprecated.use ? `: use ${deprecated.use}` : ''}` : '')
@@ -761,9 +769,9 @@ const overviewLines = async (kept: KeptIn[], now: number): Promise<string[]> => 
 
 type NamedItem = { collection: KeptIn; item: FloorItem }
 
-/** Every item whose tag or id is `name`. */
+/** Every item whose tag or id is `name`, or its id after its collection's, `<collection>/<id>`, as a shared tag's refusal names it. */
 const itemsCalled = (kept: KeptIn[], name: string): NamedItem[] =>
-  kept.flatMap((collection) => collection.items.filter((i) => i.id === name || i.tag === name).map((item) => ({ collection, item })))
+  kept.flatMap((collection) => collection.items.filter((i) => i.id === name || i.tag === name || `${collection.id}/${i.id}` === name).map((item) => ({ collection, item })))
 
 /** Why `name` names no one item: none has it, or it is the tag two items share. */
 const unnamedWhy = (floor: Floor, name: string, found: NamedItem[]): string | undefined =>
@@ -996,7 +1004,22 @@ const showFact =
     console.log(`${label} ${shown.target}`)
   }
 
+/** What `tower fields` prints: each subject's key, then each of its fields as its column names it, with who wrote it and when. */
+export const fieldLines = (fields: Reads['fields']): string[] =>
+  fields.length
+    ? [...Map.groupBy(fields, (f) => f.subject)].flatMap(([subject, held]) => [
+        subject,
+        ...held.map((f) => `  ${fieldColumn(f)}: ${typeof f.value === 'string' ? f.value : JSON.stringify(f.value)}  (${f.writer === undefined ? 'writer unknown' : `${f.writer}${f.at === undefined ? '' : `, ${new Date(f.at).toISOString()}`}`})`),
+      ])
+    : ['No extension publishes fields on these subjects.']
+
 export const WORKER_RUNS: Record<VerbOf<'worker'>, Run> = {
+  fields: async (args) => {
+    if (args.length > 1) throw new CliError(usageLine('fields'))
+    const read: Reads['fields'] | Failure = await (await towerGet(`/fields${args[0] ? `?${new URLSearchParams({ subject: args[0] })}` : ''}`)).json()
+    if (isFailure(read)) throw new CliError(read.message)
+    console.log(fieldLines(read).join('\n'))
+  },
   machine: async (args) => {
     if (args.length) throw new CliError(usageLine('machine'))
     const read: Reads['machine'] | Failure = await (await towerGet('/machine')).json()
@@ -1095,10 +1118,23 @@ export const WORKER_RUNS: Record<VerbOf<'worker'>, Run> = {
       console.log(read.extensions.length ? read.extensions.flatMap(extensionCliLines).join('\n') : 'The tower runs no extensions: the config adds them under extensions (docs/config.md).')
       return
     }
+    if (sub === 'replay') {
+      if (rest.length !== 2 || !arg) throw new CliError(usageLine('extensions'))
+      const replay = replayFolders(path.resolve(arg), path.resolve(rest[0]), path.resolve(rest[1]))
+      console.log(replayLines(replay).join('\n'))
+      return
+    }
+    if (sub === 'replies') {
+      if (rest.length !== 2 || !arg) throw new CliError(usageLine('extensions'))
+      const replies = await repliesOfFolders(path.resolve(arg), path.resolve(rest[0]), path.resolve(rest[1]))
+      console.log(repliesLines(replies).join('\n'))
+      return
+    }
     if (!['restart', 'check', 'freeze'].includes(sub) || !arg || rest.length) throw new CliError(usageLine('extensions'))
     if (sub === 'freeze') {
       const frozen = freezeFolder(path.resolve(arg))
-      console.log(`Wrote ${frozen.file}: ${frozen.names} names of ${frozen.provides} at major ${frozen.major}.`)
+      console.log(`Wrote ${frozen.file}: ${frozen.names} names of ${frozen.provides} at major ${frozen.major}, and the schemas of its ${frozen.shapes} stored shapes beside it.`)
+      for (const narrowed of frozen.narrowed) console.log(`Kept as first frozen: ${narrowed}. The tower warns on it until it takes what it took before.`)
       return
     }
     if (sub === 'check') {
@@ -1174,7 +1210,9 @@ export const WORKER_RUNS: Record<VerbOf<'worker'>, Run> = {
       const { fix } = unknownWordLines('m', MESSAGING_WORDS, name)
       throw new CliError(`tower m has no word "${name}"`, fix.replace('`tower x m`', '`tower m`'))
     }
-    const parsed = parseWord('tower m', word, args)
+    const given = addressed(word, args, namesBare(word, args) ? onDutyOf(await readBoard()) : NO_ONE)
+    if (!Array.isArray(given)) throw new CliError(given.message, given.fix)
+    const parsed = parseWord('tower m', word, given)
     if (parsed.t === 'bad') throw new CliError(parsed.message, parsed.fix)
     if (parsed.t === 'help') {
       console.log(wordHelp(helpLines('tower m', word)))
@@ -1379,3 +1417,55 @@ export const WORKER_RUNS: Record<VerbOf<'worker'>, Run> = {
     console.log(`Let ${card.callsign} go: it is off duty, and its conversation can still be resumed from the floor's archive.`)
   },
 }
+
+/** A replay in words: each way, what the reader no longer sees, by stream and code, counted, with who wrote it and when the first was. */
+const replayLines = ({ a, b, aReading, bReading, elsewhere }: Replay): string[] => {
+  const way = (reader: string, unseen: Replay['aReading']) => [
+    unseen.length ? `${reader} no longer sees:` : `${reader} sees every fact and member of the log.`,
+    ...unseen.map((u) => `  ${u.stream}${u.code ? ` ${u.code}` : ''}: ${u.count} fact${u.count === 1 ? '' : 's'}${u.writer ? ` written by ${u.writer}` : ', unstamped'}, ${reader} ${u.why} (the first at ${new Date(u.firstAt).toISOString()})`),
+  ]
+  return [...way(a, aReading), ...way(b, bReading), ...(elsewhere ? [`${elsewhere} stream${elsewhere === 1 ? '' : 's'} of other capabilities read past.`] : []), 'This compares the facts each manifest reads, not what each fold answers: a meaning changed under the same shape shows only in the answers you expect of it.']
+}
+
+/** An ask as it is typed: its read, then its params and query. */
+const askWords = ({ read, params = {}, query = {} }: Ask): string => {
+  const pairs = [...Object.entries(params), ...Object.entries(query)].map(([k, v]) => `${k}=${v}`)
+  return pairs.length ? `${read} (${pairs.join(', ')})` : read
+}
+
+/** How an implementation answered, when it answered no reply to compare. */
+const repliedWords = (r: Replied): string =>
+  r.t === 'reply' ? 'a reply' : r.t === 'refused' ? `refused it (${r.code}: ${r.message})` : r.t === 'off' ? `replied off its schema (${r.why})` : r.t === 'threw' ? `threw (${r.why})` : r.t === 'unknown' ? 'declares no such read' : r.why
+
+const valueWords = (v: unknown): string => (v === undefined ? 'nothing' : JSON.stringify(v))
+
+/** Replies compared, in words: each ask that differs or couldn't be compared, each expectation missed, each fold that stopped, then what the comparison proves. */
+const repliesLines = (replies: ReplyComparison): string[] => {
+  const { a, b, elsewhere } = replies
+  const limit = 'This compares what each answers to these asks over this log, no more: a reply that moves by itself (the time, an age) differs on every run, and belongs in replies.json with an expect on the members that matter.'
+  const past = elsewhere ? [`${elsewhere} stream${elsewhere === 1 ? '' : 's'} of other capabilities read past.`] : []
+  if ('none' in replies) return [`${replies.none.stamp} gave no replies: ${replies.none.why}`, ...past]
+  const { compared, folds } = replies
+  const at = (path: string) => ` at $${path && !path.startsWith('[') ? '.' : ''}${path}`
+  const lines = compared.flatMap((c): string[] => {
+    if (c.t === 'same') return []
+    if (c.t === 'uncompared') return [`  ${askWords(c.ask)}: not compared, ${c.stamp}: ${c.why}`]
+    if (c.t === 'failed') return [`  ${askWords(c.ask)}: neither answered: ${a} ${repliedWords(c.a)}, ${b} ${repliedWords(c.b)}`]
+    if (c.parting) return [`  ${askWords(c.ask)}: differ${at(c.parting.path)}: ${a} ${valueWords(c.parting.a)}, ${b} ${valueWords(c.parting.b)}`]
+    return [`  ${askWords(c.ask)}: differ: ${a} ${repliedWords(c.a)}, ${b} ${repliedWords(c.b)}`]
+  })
+  const missed = compared.flatMap((c) =>
+    c.missed.map((m) => ('parting' in m ? `  ${askWords(c.ask)}: ${m.stamp} expected${at(m.parting.path)} ${valueWords(m.parting.a)}, got ${valueWords(m.parting.b)}` : `  ${askWords(c.ask)}: ${m.stamp} expected a reply, and ${repliedWords(m.replied)}`)),
+  )
+  const stopped = folds.flatMap(({ stamp, notes }) => notes.flatMap((n) => [...(n.threw ? [`  ${stamp} ${n.stream}: ${n.threw}`] : []), ...(n.readPast ? [`  ${stamp} ${n.stream}: ${plural(n.readPast, 'fact')} read past, off its schema or of a code it doesn't declare`] : [])]))
+  const same = compared.filter((c) => c.t === 'same').length
+  return [
+    `${a} and ${b}, ${plural(compared.length, 'ask')}: ${same} the same, ${compared.filter((c) => c.t === 'differ').length} differ, ${compared.filter((c) => c.t === 'failed').length} neither answered, ${compared.filter((c) => c.t === 'uncompared').length} not compared.`,
+    ...lines,
+    ...(missed.length ? ['Expected in replies.json, and missed:', ...missed] : []),
+    ...(stopped.length ? ['Their folds of the log:', ...stopped] : []),
+    ...past,
+    limit,
+  ]
+}
+

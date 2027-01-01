@@ -67,7 +67,11 @@ ships with. The examples other than `tower-design` now live in the registry
 from there, and see [Moving the examples](../migrating-examples.md) if your config names one by its path in the
 checkout. To learn whether a folder would load before adding it, without running any of its code,
 `GET /extensions/preview?id=<id>&path=<folder>` resolves the config with it added (`entry`, the rest of its config
-entry as JSON, laid over the entry its id has now) and answers its state and problems, and each extension already there whose state it would change.
+entry as JSON, laid over the entry its id has now) and answers its state and problems, and each extension already there whose state it would change. To learn what turning
+an extension off or on would do, bundled or your own, `GET /extensions/preview/toggle?id=<id>&off=<true|false>` answers
+the same way for its config entry with only `off` changed: what requires it stops, and what wants it runs without it,
+with an `unmet` note. Registries' Extensions view asks it for the extension you have open, and a worker or a hand editing the
+config can ask it too.
 
 ```json
 {
@@ -176,8 +180,8 @@ name, then the read whose path matches.
     "hire": { "input": { … }, "reply": { … }, "scope": "system",
               "cli": { "word": "review", "positional": ["of"] } }
   },
-  "reads": { "said/<project>": { "reply": { … }, "scope": "project",
-             "cli": { "word": "thread", "positional": ["checkout"], "print": "text" } } }
+  "reads": { "thread/<project>": { "reply": { … }, "scope": "project",
+             "cli": { "word": "thread", "positional": ["checkout"], "print": "said" } } }
   ```
 
   So a worker types `tower x reviews note --re 3 <<'EOF'` … `EOF`. A word's shape is its verb's: a word that needs a
@@ -235,6 +239,42 @@ const start: Start = (ctx) => {
 }
 ```
 
+**A message's extension data** (since 2.209). A message's `x.<capability>` is that capability's, and only
+its own code writes it: a post by hand, by a script or by another extension's code that carries it is refused
+(`refused`), naming the verbs that write it. Each call an extension's code makes carries where that code runs,
+`ctx.caller.as` (`{cap, at, writer}`), set by the tower and never taken from a request, `writer` the implementation
+that runs it (`<extension id>@<version>`), recorded with the message so it says whose it was after a replacement: `at` is the manifest's place of the
+handler (`verbs.<name>`, `reads.<path>`, `answers.<hook>`, `around.<target>`, `triggers.board`, `slots.<name>`), or
+`start` for start code and what it registers (`on`, `every`), a `call` captured at start included. That place
+declares the block's shape as `message`, a JSON Schema, and the root's `message` is start code's:
+
+```json
+"verbs": { "verdict": { "message": { "type": "object", "required": ["verdict"], "properties": { "verdict": { "enum": ["ship", "rethink"] } } }, … } },
+"triggers": { "board": { "message": { "type": "object", "required": ["moved"], "properties": { "moved": { "type": "string" } } } } },
+"message": { "type": "object", "properties": { "phase": { "type": "string" } } }
+```
+
+A block off its place's shape, or written where none is declared, is refused (`invalid`) once the manifest requires
+this tower or a later one; below that it is a warning on the extension, at the place's `message`, and the write goes
+through. A link around `messaging/post` or `messaging/reply` that changes the `x` it passes on, in place or by a new
+object, adding, changing or dropping a block, wrote it: the post then runs as the link's code
+(`around.<target>`), so a message holds one capability's block, and a link that adds its own beside another's has
+the whole post refused, said on the link's extension too. A link passes `x` on as it was given; data of its own
+about a message is published keyed by the message. So a reader of `x.<capability>` reads data its capability wrote, in a shape it declared, and a verb that
+declares a note's shape can't write a verdict's. The message records the place as `as`; one written before the rule
+has none, and a reader that trusted such a block by its `via` keeps that check for it. Each place's shape is served at
+`/schema` as `<capability>/message.<at>` (`reviews/message.verbs.verdict`, `<capability>/message.start` for the root's)
+and frozen in the contract like a stream's facts: a place's name is as permanent as a stream's, since the messages
+stored name it, and a block written at a place its manifest no longer declares reads as ignored. A place's shape is
+open, as a stream fact's is, by the same version gate: one that closes an object is `invalid` once the manifest
+requires this tower, a warning below it. A block is read by the members its place declares, so a member its place
+doesn't declare is carried and never read as that place's data. A read of messages serves the ruling on each
+block as `blocks` (`checked`, `unchecked` for a message from before the rule, or `ignored` with why), and the fields of
+`message:<n>` (`GET /fields?subject=message:<n>`, `tower fields message:<n>`) hold the message's own checked blocks
+beside what others publish about it, through `messageFields` in `/lib/board.js`. A ruling is the read's: it moves when its capability's
+manifest does, with no new message, so a surface that keeps message views reads them again when that capability's
+`shapesFingerprint` moves.
+
 To catch up after time offline, keep the last `n` you read in a stream of your own and read `messaging/facts` past it
 on `ctx.every`: `through` is your next cursor, the home filter (`home: 'channel:'`) narrowing the facts and not the
 cursor. Derive what you already did from the log, not your cursor: your own messages are `messaging/sent` (a reply's
@@ -243,7 +283,11 @@ cursor. Derive what you already did from the log, not your cursor: your own mess
 **Stores** are declared in the manifest and named by the capability. `collections` join the floors the extension is
 on, or with `"scope": "system"` are one tower-wide collection that `ctx.collections` reaches with the project
 `_tower`. One on floors may ask for `"palette": true`, its items listed in a renderer's palette by title, and an `order`,
-where its tray sorts among the floor's (both since 2.85). One marked `owned` declares its five `doors`, each a verb or read of its own manifest, not deprecated, a read
+where its tray sorts among the floor's (both since 2.85). A collection the config already keeps may be declared too, when
+it is named by the capability: its declaration merges with the config's, and its items are read in place, never copied,
+each parsed by the extension's `parse` and given an `x` by its `item.<collection>` fold. A board over a floor's own
+collection is such an extension: one providing `ideas` declares a floor's `ideas` collection and folds what it parsed
+of each item into its `x`. One marked `owned` declares its five `doors`, each a verb or read of its own manifest, not deprecated, a read
 of the core's such as `tower/board`, or `{ "none": "<why the domain has no such act>" }`; the generic writes
 (`collection/*`, `tower keep`) are refused there, naming its create door. `streams` live at
 `streams/{system|projects/<p>}/<cap>.<name>/`, written only by the extension. `facts` are session facts logged as
@@ -252,6 +296,37 @@ of the core's such as `tower/board`, or `{ "none": "<why the domain has no such 
 them, read-only. A `reduce`'s `step` gets the state frozen and returns a new one; a step that throws stops the fold
 before that fact, and an item whose `parse` throws is held with `parsed` undefined until it changes, each said in the
 tower's log.
+
+**A stream is its capability's,** not one implementation's: a replacement reads what the extension before it wrote,
+and what it writes is read by the next. Since 2.208, a `reduce`'s `step` gets only the facts that hold to its
+own manifest's schema for their code. The rest are read past, never edited, and counted on the extension as a
+`read-past` problem: a note at `streams.<name>` for a code its manifest doesn't declare, and a warning at
+`streams.<name>.facts.<code>`, with the first place that fails, for a fact off that code's schema. So a major that narrows a code's schema reads past its own older
+facts: keep the old code readable with a schema at least as wide, or write the narrower shape under a new code.
+A stream's name is permanent: a capability's facts stay in the stream they were first written to, and a new stream
+holds only new codes. (The tower holds itself to the same: when `probe.quota` became `quota.reads`, its facts stayed
+in the old folder for good.) A version that writes its old kind of fact to a new stream leaves it where every other
+implementation still reads the old one and finds nothing new; `tower extensions replay` says it as "declares no
+stream <name>". A capability that keeps tasks and lets one move writes a new code, `moved`, in the stream that holds
+them, not a new stream.
+For the same reason a fact's schema is open (since 2.208): one that closes an object anywhere in it to the
+keys it names (`additionalProperties` or `unevaluatedProperties` false) is `invalid` at that object's path, since a
+fact another implementation writes with one more field would be read past whole: an error that refuses the extension
+once its `requires.tower` reaches that version, and a warning naming the same fix below it. A reader that
+wants strictness keeps it in its fold. zod's `toJSONSchema` writes `additionalProperties: false` for a `z.object`: write
+a fact's schema from `z.looseObject`, or drop the key. A session fact's schema (`facts.<name>.schema`) and a spawn
+field's (`spawn.fields.<name>.schema`, whose value is logged as a session fact) are open by the same rule, for the same
+reason (since 2.209): a closed object there is `invalid` once `requires.tower` reaches that version, and a
+warning below it. A plain value, such as a string or a number, is no object and is never closed; widening one (one value to
+one or many, by `anyOf`) is how a field grows. A member an appended fact holds that its schema doesn't name
+is written, and said once until the extension restarts, as a note naming the members of its first such fact (`contract`, at that code's schema, since 2.209): declare it, so its type is
+fixed by the first implementation to name it, before another writes it as something else.
+
+**Each fact names its writer** (since 2.209). The tower stamps every line `ctx.streams.append` writes with the
+extension that wrote it and its version, `<id>@<version>` from its manifest (`triage-pro@1.2`), so who wrote a fact
+outlives the writer once another implementation replaces it or it is removed. A `step` and `ctx.streams.read` get it as
+the fact's fourth element, `[at, code, fact, writer]`; a line written before writers were stamped has none, and its
+writer is unknown. A `read-past` problem names the writer of the first stamped fact it read past.
 
 **Folders.** Two folders of the system root are named on the ctx (since 2.139), and the tower makes
 neither: create one before writing to it. `ctx.cacheDir`, `<root>/cache/x/<cap>/`, is the extension's own cache: what
@@ -289,7 +364,8 @@ restart.
 puts one line on the card, the newest value of that fact over the worker's lineage, wherever a renderer draws a
 card's `lines`. The projection also publishes those values as its part, by their facts' names, each by its fact's
 schema (since 2.193): tabline's card holds `x.tabline = { line: "…" }`, none while the line is blank. A value logged under an older,
-wider schema still shows, and stays out of the part. An
+wider schema still shows, and stays out of the part, said as a `shape` warning at `facts.<name>.schema` (since
+2.209): one per fact, counting the cards whose newest value it doesn't take, the first of them its subject. An
 extension that declares `requires` or `wants` on it reads that in its own card fold, as it reads any part, so a
 manifest-only extension's facts are open to others with no server code; renaming a fact changes that part, so it moves
 the provider's major. A projection's `title` puts the fact's newest value as the card's title, with who set it
@@ -361,6 +437,55 @@ doesn't declare costs its part on that subject, and its dependents' there, as a 
 extension whose folds take over 50 ms of one board is `slow`. Calling `ctx.board()` inside a fold throws: the fold
 has its `ctx.board`.
 
+**The shapes of its data** (since 2.209) are served to any reader, so a renderer or a worker that knows
+nothing of an extension can still label, type and draw what it writes. `GET /schema`'s `shapes` holds, for each
+running extension, the JSON Schema of each stream fact (`<cap>/streams.<stream>.<code>`), session fact
+(`<cap>/facts.<name>`), spawn field (`<cap>/spawn.<field>`) and top-level property of the `x` its folds make
+(`<cap>/x.<kind>.<property>`, a projection's facts included), each named as `tower extensions freeze` names it in the
+contract. A kind may hold dots (`item.asks`), so a reader splits such a name on the kinds it knows (`card`, `floor`,
+`board`, `item.<collection>`), never at a dot. Each shape is served alone: one that refers to its manifest's root
+(`$ref`) can't be resolved. Each entry of `board.extensions` carries `shapesFingerprint`, which moves when any of its
+shapes does, and
+`GET /schema/shapes/<cap>` gives one capability's: a reader keeps what it fetched by capability and fingerprint, and
+refetches only the capability whose fingerprint moved, so restarting one extension never makes a reader drop
+another's.
+
+**Fields** (since 2.209) are one extension's data about subjects it may not own, a priority on another's
+task, read by renderers and workers that know neither. The contributor keeps them in its own floor or board part, never
+in the owner's entries: a top-level property of its fold's `x` marked `"x-tower-fields": true` is an object keyed by
+subject key, each entry's members the fields, typed and labelled (`title`) by the entry's schema.
+
+```json
+"folds": { "floor": { "x": { "type": "object", "properties": { "ranks": {
+  "type": "object", "x-tower-fields": true,
+  "additionalProperties": { "type": "object", "properties": { "priority": { "type": "integer", "title": "Priority" } } }
+} } } } }
+```
+
+Its fold publishes `{ "ranks": { "tasks.task:floor:lab/T-12": { "priority": 1, "@": { "priority": { "writer": "rank@1.0", "at": 1767225600000 } } } } }`.
+`@` is each entry's provenance: for each field, the writer the stream line it took names and that line's time, so a
+screen can say who set a value after its writer is replaced or gone. A value the fold computes names its own
+capability, at the time of the latest fact it read. Leave a field out of `@` when the line names no writer: it reads as
+"writer unknown". The loader refuses a marked map anywhere but a floor or the board, one that isn't an object of open
+object entries, and a field named `@`. A fold whose map holds a key that isn't a subject key, or a provenance of
+another shape, fails its part on that floor as any other bad shape does, and so does a key spelled otherwise than its
+subject's key is written (`keyOf`, `doc:lab/lab/my%20plan.md`, never with a raw space). Keep a subject's fields on one
+floor: a subject keyed in two floors' maps of one capability shows a row from each. Keep a map an object, never an array of rows:
+the board's changes then carry the one entry that moved.
+
+`@` is most of what a field map weighs on the board. Measured with 3 contributors of 5,000 entries each on one floor,
+every field from a stamped line: the first board is 2.59 MB with `@` and 936 KB without it. The tower gzips the board
+stream, which brings the maps to roughly 230 KB and 65 KB. A field's change is a patch of about 350 B with `@` and 270 B without.
+At a few hundred subjects a floor, the cost is small: 300 subjects with 3 contributors make about 150 KB raw, roughly 15 KB gzipped.
+
+`fieldsOf(board, shapes)` in `/lib/board.js` reads every field, `fieldsAt` one subject's, as
+`{ subject, capability, member, label, schema, value, writer?, at? }`. `shapes` is what `shapesLoader(tower.get)`
+gives for the board, which refetches only the capability whose fingerprint moved. Fields of two capabilities are never
+merged, even under one name: draw a column as `fieldColumn` names it, `Priority · triage`. Workers read the same
+through `GET /fields?subject=<key>` and `tower fields [subject]`. A fold that depends on a contributor reads its part
+directly, through `requires` or `wants`, as it reads any part. A message holds only its writer's own block, so a third
+party's data about a message goes in its own fields map, keyed by the message's key (`message:412`).
+
 **Links a message makes** (since 2.196) can be an extension's subjects. An own kind that declares `links`,
 URLs with `:name` segments (`"pr": { "in": "board", "links": ["https://github.com/:owner/:repo/pull/:n"] }`),
 claims every URL a message's words link or its sources name that matches one, query and fragment aside: it reads as
@@ -375,7 +500,9 @@ lamp and its label (`subjectBadgeHtml`), and `tower m read` prints it as `↳ <k
 left out of the answer, or a view that throws (a `threw` problem at `subjects.<kind>`), draws the link as written.
 Such a kind needs no `list` (since 2.198): without one the board holds none of its subjects, nothing of it
 is folded and `subjectAt` finds none, and a `tower:` key of it is named and badged by its `views` as a link is. A kind
-may declare both, and one that declares neither is refused when its manifest is read.
+may declare both, and one that declares neither is refused when its manifest is read. A kind with a `list` may answer
+`views` too (since 2.207): a key it names is drawn by that name and its badges over the board entry's, and
+not as gone when the board holds no entry for it, as a review home with no thread file of its own.
 A markdown document a worker showed or a shelf keeps draws its links the same way: once per draw, its frame asks
 `GET /messaging/subjects?links=…` (URLs, and `keys=` for subject keys, each newline-separated) for the web links it
 drew, which calls `views` as a message read does and answers one subject per claimed URL, and `claimDrawnLinks`
@@ -454,7 +581,7 @@ declarations:
 | `collection` | `floor.trays`, a floor's row of trays in the sidebar, one view for each of its collections: the id names where it sits, its subject is the collection: views | not drawn | not drawn | not drawn | not drawn |
 | `shelf` | not drawn | not drawn | not drawn | not drawn | not drawn |
 | `limits` | `limits.foot`, under each command's rate limits, opened from the sidebar's head: every view offered, stacked: views | `limits.foot`, at the end of the HUD's rate limits, the default command's: every view offered, each a chip: views | not drawn | not drawn | not drawn |
-| `board` | `board.main`, the main pane (a worker, the skyline, a floor's archive, a collection, a shelf entry): views<br>`board.dialog`, over the page, modal: a view to read or act in while the page goes on behind it, opened by display with that view, closed by its close button, Escape or a press outside: views<br>`board.glance`, a block a view asks for to show the top of a subject it is about, a picture with nothing to press: the document or image at the top of its discussion in Messages: views<br>`board.strip`, a strip at the top of the sidebar, its view mounted for as long as the page is open: what an extension keeps in sight, or plays, whatever the main pane shows: views<br>`board.sections`, the sidebar's sections, between the limits and the floors: every view offered, each under a heading with its tally, folded to it or open, in the layout's order: views<br>`board.nav`, the sidebar's row above the floors: Floors first, then an entry per view on the board the main pane draws that asks for the row, each opening it there, marked while it is open; past its budget or its one line, the rest behind More…: views<br>`board.rail`, the rail, the column beside the sidebar that picks what it and the main pane hold: Floors first, then each view that asks for the rail, drawn in the sidebar while its entry is open and opening its places in the main pane, then every renderer listed, framed over both; the entry open is the one the location names: views<br>`board.sign`, at the end of the sidebar's entries row, and the palette: commands about no one floor, such as a new floor, each its icon alone, its label and hint the tip: commands<br>`board.skyline`, in the skyline's greeting, the welcome on a new tower included: commands about no one floor, each its icon and label: commands<br>`board.notes`, the notes at the top of the sidebar, for asks about no floor: asks | `board.dialog`, a view a command opens over the desk: views | not drawn | `board.main`, the screen a shown file or a shelf entry opens on, in the view the tower picks for its type: a document, an image, a page: views<br>`board.dialog`, a tall sheet over the screen, from its foot: a view to read or act in while the screen stays behind it, opened by display with that view, closed by Back, a swipe down or a press outside: views<br>`board.glance`, a block a view asks for to show the top of a subject it is about, a picture with nothing to press: the document or image at the top of its discussion in Messages: views | not drawn |
+| `board` | `board.main`, the main pane (a worker, the skyline, a floor's archive, a collection, a shelf entry): views<br>`board.dialog`, over the page, modal: a view to read or act in while the page goes on behind it, opened by display with that view, closed by its close button, Escape or a press outside: views<br>`board.glance`, a block a view asks for to show the top of a subject it is about, a picture with nothing to press: the document or image at the top of its discussion in Messages, a review's glance at its review home: views<br>`board.strip`, a strip at the top of the sidebar, its view mounted for as long as the page is open: what an extension keeps in sight, or plays, whatever the main pane shows: views<br>`board.sections`, the sidebar's sections, between the limits and the floors: every view offered, each under a heading with its tally, folded to it or open, in the layout's order: views<br>`board.nav`, the sidebar's row above the floors: Floors first, then an entry per view on the board the main pane draws that asks for the row, each opening it there, marked while it is open; past its budget or its one line, the rest behind More…: views<br>`board.rail`, the rail, the column beside the sidebar that picks what it and the main pane hold: Floors first, then each view that asks for the rail, drawn in the sidebar while its entry is open and opening its places in the main pane, then every renderer listed, framed over both; the entry open is the one the location names: views<br>`board.sign`, at the end of the sidebar's entries row, and the palette: commands about no one floor, such as a new floor, each its icon alone, its label and hint the tip: commands<br>`board.skyline`, in the skyline's greeting, the welcome on a new tower included: commands about no one floor, each its icon and label: commands<br>`board.notes`, the notes at the top of the sidebar, for asks about no floor: asks | `board.dialog`, a view a command opens over the desk: views | not drawn | `board.main`, the screen a shown file or a shelf entry opens on, in the view the tower picks for its type: a document, an image, a page: views<br>`board.dialog`, a tall sheet over the screen, from its foot: a view to read or act in while the screen stays behind it, opened by display with that view, closed by Back, a swipe down or a press outside: views<br>`board.glance`, a block a view asks for to show the top of a subject it is about, a picture with nothing to press: the document or image at the top of its discussion in Messages, a review's glance at its review home: views | not drawn |
 <!-- /regions -->
 
 An extension's own kinds are drawn by none of them (`subjectAt` finds one, for a renderer of your own). A renderer

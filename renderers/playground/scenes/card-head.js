@@ -20,7 +20,7 @@ export const scene = {
   size: [1180, 550],
   css: '.worker { position: relative; display: flex; flex-direction: column; height: 170px; } .worker:not(:nth-child(2)) { width: 390px; }',
   html: () => cards.map(({ id }) => `<div class="worker" id="${id}"></div>`).join(''),
-  async wire(doc) {
+  async wire(doc, win) {
     const { viewHost, panelsCss, rendererLayer, tabRegions, tabRegionsCss, contributionRegions, contributionsCss, componentsLayer } = await import('/lib/view.js')
     const { viewsOf } = await import('/lib/layout.js')
     const { cardSubject } = await import('/lib/board.js')
@@ -30,7 +30,7 @@ export const scene = {
     const board = /** @type {import('/lib/board.js').Board} */ (/** @type {unknown} */ ({
       floors: [{ id: 'lab', name: 'Lab', hub: '/lab', collections: [], cards }], keys: {}, adds: Object.fromEntries(cards.map(({ id }) => ['card:' + id, {
         actions: ['Review', 'Export', 'Pin to sidebar'].map((label) => ({ cap: 'lab', verb: 'lab/' + label, words: { label }, call: {} })),
-      }])), themes: {}, offeredThemes: {}, runtimes: {},
+      }])), themes: {}, offeredThemes: {}, openWith: {}, runtimes: {},
       extensions: [{ provides: 'lab', commands: [], verbs: [{ name: 'lab/Review', words: { label: 'Review', icon: 'thread' } }, { name: 'lab/Export', words: { label: 'Export', icon: 'export' } }] }],
     }))
     const root = (/** @type {string} */ id) => /** @type {HTMLElement} */ (doc.getElementById(id))
@@ -49,7 +49,7 @@ export const scene = {
     const tabs = (/** @type {string} */ id) => rows.at(root(id))
     const menu = subjectMenus(/** @type {HTMLElement & {items:unknown}} */ (root(SUBJECT_MENU)), {
       board: () => board, opened: () => cards.flatMap(({ id }) => tabs(id)?.tabs().at ?? []),
-      origins: () => ({}), beside: (_, place, menu) => place ? regions.beside(place, menu) : {}, display: noop, file: noop, dir: noop, unkeep: noop, copy: noop, pick: noop, pin: noop, screen: noop,
+      origins: () => ({}), beside: (_, place, menu) => place ? regions.beside(place, menu) : {}, display: noop, file: noop, dir: noop, unkeep: noop, copy: noop, call: noop, pick: noop, pin: noop, screen: noop,
       pane: (id, view) => tabs(id)?.toPane(view),
     })
     const closed = new Set()
@@ -84,10 +84,13 @@ export const scene = {
       closed.add(key)
       for (const card of cards) tabs(card.id)?.update(cardSubject(/** @type {any} */ (card)))
     })
+    /** The page's tower as far as the worker's details read it: the board, whose extensions publish no fields. */
+    Object.assign(win, { tower: { subscribe: (/** @type {(board: any) => void} */ fn) => (fn(board), noop), get: async () => fail('the details read shapes, though no extension declares any', null) } })
     const view = /** @type {import('/lib/view.js').View} */ (viewsOf(board).find((v) => v.id === 'tower/card'))
     await Promise.all(cards.map((card) => host.mountView(view, root(card.id), cardSubject(/** @type {any} */ (card)), { scale: 'pane', options: {} }).settled()))
     const drawAll = () => cards.forEach((card) => tabs(card.id)?.update(cardSubject(/** @type {any} */ (card))))
     const scroller = () => /** @type {HTMLElement} */ (root('worker-2').querySelector('.tab-scroll'))
+    await host.settled()
     return {
       scrollForm: () => ((layout = { 'card.panes': { overflow: 'scroll' } }), drawAll(), Boolean(scroller())),
       /** The crowded row fades the edges `want` names (`before`, `after`), as its scroll and its tabs have it now. */

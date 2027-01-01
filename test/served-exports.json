@@ -305,9 +305,11 @@
     "extension.json": [
       "$schema",
       "answers",
+      "answers.*.message",
       "around",
       "around.*.after",
       "around.*.before",
+      "around.*.message",
       "checks",
       "checks.*.fix",
       "checks.*.read",
@@ -381,6 +383,7 @@
       "hooks.*.payload",
       "id",
       "items",
+      "message",
       "meta",
       "provides",
       "reads",
@@ -395,6 +398,7 @@
       "reads.*.deprecated.use",
       "reads.*.deprecated.why",
       "reads.*.description",
+      "reads.*.message",
       "reads.*.query",
       "reads.*.reply",
       "reads.*.scope",
@@ -424,6 +428,7 @@
       "shelf",
       "skills",
       "slots",
+      "slots.*.message",
       "slots.*.scope",
       "slots.*.when",
       "slots.*.when.cron",
@@ -465,6 +470,7 @@
       "title",
       "triggers",
       "triggers.board",
+      "triggers.board.message",
       "verbs",
       "verbs.*.cli",
       "verbs.*.cli.positional",
@@ -478,6 +484,7 @@
       "verbs.*.deprecated.why",
       "verbs.*.description",
       "verbs.*.input",
+      "verbs.*.message",
       "verbs.*.reply",
       "verbs.*.scope",
       "verbs.*.words",
@@ -510,6 +517,7 @@
       "wants"
     ],
     "ctx": [
+      "call.caller.as",
       "call.caller.id",
       "call.caller.of",
       "call.caller.t",
@@ -616,6 +624,7 @@
       "problem.mismatch",
       "problem.not-yet",
       "problem.paused",
+      "problem.read-past",
       "problem.shape",
       "problem.skipped",
       "problem.slow",
@@ -776,6 +785,12 @@
     "/lib/board.js": {
       "runtime": "generic",
       "values": {
+        "FIELDS_MARK": {
+          "since": "2.209"
+        },
+        "PROVENANCE": {
+          "since": "2.209"
+        },
         "REF_SCHEME": {
           "since": "2.193"
         },
@@ -846,6 +861,15 @@
           "since": "2.0",
           "stability": "provisional"
         },
+        "fieldColumn": {
+          "since": "2.209"
+        },
+        "fieldsAt": {
+          "since": "2.209"
+        },
+        "fieldsOf": {
+          "since": "2.209"
+        },
         "fileSubject": {
           "since": "2.0"
         },
@@ -865,6 +889,9 @@
         "goneHomeLine": {
           "since": "2.0",
           "stability": "provisional"
+        },
+        "heldSubjectHome": {
+          "since": "2.207"
         },
         "hiresBy": {
           "since": "2.0",
@@ -918,6 +945,9 @@
         "linkedFile": {
           "since": "2.0",
           "stability": "provisional"
+        },
+        "messageFields": {
+          "since": "2.209"
         },
         "messageSubject": {
           "since": "2.190"
@@ -975,6 +1005,9 @@
         "settingsSubject": {
           "since": "2.47",
           "stability": "provisional"
+        },
+        "shapesLoader": {
+          "since": "2.209"
         },
         "shownSubject": {
           "since": "2.0",
@@ -1082,6 +1115,12 @@
         "Draft": {
           "since": "2.201"
         },
+        "Field": {
+          "since": "2.209"
+        },
+        "FieldSchema": {
+          "since": "2.209"
+        },
         "FinishedWait": {
           "since": "2.194"
         },
@@ -1123,6 +1162,9 @@
         },
         "Passage": {
           "since": "2.0"
+        },
+        "Provenance": {
+          "since": "2.209"
         },
         "RateLimit": {
           "since": "2.0"
@@ -2609,6 +2651,9 @@
         "extensionAnchor": {
           "since": "2.9"
         },
+        "extensionProblemsHtml": {
+          "since": "2.%NEXT:tower%"
+        },
         "extensionsAttention": {
           "since": "2.9"
         },
@@ -2623,6 +2668,9 @@
         },
         "extensionsSummary": {
           "since": "2.9"
+        },
+        "toggleLine": {
+          "since": "2.%NEXT:tower%"
         }
       },
       "types": {}
@@ -2928,6 +2976,9 @@
           "since": "2.0",
           "stability": "provisional"
         },
+        "openWithChoices": {
+          "since": "2.209"
+        },
         "openable": {
           "since": "2.0",
           "stability": "provisional"
@@ -2951,6 +3002,9 @@
         "pickView": {
           "since": "2.0",
           "stability": "provisional"
+        },
+        "pickedFor": {
+          "since": "2.209"
         },
         "placedEntries": {
           "since": "2.35",
@@ -3090,6 +3144,9 @@
         },
         "LayoutEntry": {
           "since": "2.0"
+        },
+        "OpenWith": {
+          "since": "2.209"
         },
         "Overflow": {
           "since": "2.0",
@@ -3384,6 +3441,9 @@
           "since": "2.20",
           "stability": "provisional"
         },
+        "openWithCall": {
+          "since": "2.209"
+        },
         "paletteEntries": {
           "since": "2.0",
           "stability": "provisional"
@@ -3445,6 +3505,9 @@
         "MenuSub": {
           "since": "2.16",
           "stability": "provisional"
+        },
+        "OpenWithPick": {
+          "since": "2.209"
         },
         "Openable": {
           "since": "2.0",
@@ -4042,6 +4105,9 @@
         },
         "drawnHueText": {
           "since": "2.203"
+        },
+        "extensionProblemsCss": {
+          "since": "2.%NEXT:tower%"
         },
         "failedHtml": {
           "since": "2.0"
@@ -4824,6 +4890,26 @@
           }
         },
         "states": {}
+      }
+    },
+    "/lib-ui/fields.js": {
+      "tower-fields": {
+        "attributes": {
+          "subject": {
+            "since": "2.209"
+          }
+        },
+        "properties": {
+          "fields": {
+            "since": "2.209"
+          }
+        },
+        "events": {},
+        "states": {
+          "empty": {
+            "since": "2.209"
+          }
+        }
       }
     },
     "/lib-ui/listbox.js": {
