@@ -14,23 +14,23 @@
           "text": "Brief"
         },
         {
-          "until": "[data-chat-text]"
+          "until": "tower-composer textarea"
         },
         {
-          "click": "[data-chat-text]"
+          "click": "tower-composer textarea"
         },
         {
           "type": "Add a line about the new export to the README."
         },
         {
-          "until": "[data-chat-send]:not(:disabled)"
+          "until": "tower-composer:not([disabled])"
         }
       ],
       "crop": "[data-view=\"tower/brief\"]",
       "pad": 0
     },
     {
-      "name": "working",
+      "name": "queued",
       "open": "#$WORKER_2",
       "size": "1180x620",
       "steps": [
@@ -39,8 +39,19 @@
           "text": "Brief"
         },
         {
-          "until": "[data-view=\"chat/input\"] .say",
-          "text": "working on it"
+          "until": "tower-composer textarea"
+        },
+        {
+          "click": "tower-composer textarea"
+        },
+        {
+          "type": "Then add the new export to the changelog too."
+        },
+        {
+          "key": "Meta+Enter"
+        },
+        {
+          "until": "[data-view=\"chat/input\"] .queued:not([hidden])"
         }
       ],
       "crop": ".brief-foot",
@@ -48,6 +59,7 @@
     },
     {
       "name": "holds",
+      "refused": ["/submit/at-prompt"],
       "open": "#$WORKER_1",
       "size": "1180x620",
       "steps": [
@@ -56,20 +68,22 @@
           "text": "Brief"
         },
         {
-          "until": "[data-chat-text]"
+          "until": "tower-composer textarea"
         },
         {
-          "click": "[data-chat-text]"
+          "click": "tower-composer textarea"
         },
         {
           "type": "And the changelog too."
         },
         {
-          "eval": "fetch('/keys', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: '$WORKER_1', data: 'half a thought' }) })"
+          "eval": "(async () => { const keys = (data) => fetch('/keys', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: '$WORKER_1', data }) }); await keys('\\u0003'); await keys('half a thought') })()"
         },
         {
-          "until": "[data-view=\"chat/input\"] .say",
-          "text": "holding text"
+          "key": "Meta+Enter"
+        },
+        {
+          "until": "[data-chat-clear]"
         }
       ],
       "crop": ".brief-foot",

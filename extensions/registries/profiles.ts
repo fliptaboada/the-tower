@@ -23,19 +23,19 @@ export const reviewerCommands = (review: string) => ({
 })
 
 /**
- * Claude: `--restricted` drops the user's, project's and local settings (so none of their allow rules), Bash and
- * WebFetch unless named, and confines file tools to the session's directories; `--strict-mcp-config` drops MCP servers;
- * `--tools Bash` leaves Bash alone; `dontAsk` denies every call no rule allows; the rules allow the review's own
- * commands. Claude parses a command before matching it, so a redirect, a pipe or a second command is not allowed by a
- * rule for the first. The report goes on stdin as a heredoc.
- */
-/**
  * What Claude's `dontAsk` would still allow a reviewer: read-only commands inside the session's directories (`cat`,
  * `ls`, `grep`, and git's `show`, `log -p` and `cat-file`). Denying every read by path and git as a whole leaves it
  * nothing to read but its review.
  */
 const CLAUDE_DENIED = ['Read(//**)', 'Bash(git *)']
 
+/**
+ * Claude: `--restricted` drops the user's, project's and local settings (so none of their allow rules), Bash and
+ * WebFetch unless named, and confines file tools to the session's directories; `--strict-mcp-config` drops MCP servers;
+ * `--tools Bash` leaves Bash alone; `dontAsk` denies every call no rule allows; the rules allow the review's own
+ * commands. Claude parses a command before matching it, so a redirect, a pipe or a second command is not allowed by a
+ * rule for the first. The report goes on stdin as a heredoc.
+ */
 export const claudeArgs = (review: string): string[] => {
   const { reads, verdict } = reviewerCommands(review)
   const rules = [...reads.map((r) => (r.endsWith(' ') ? `Bash(${r}*)` : `Bash(${r})`)), `Bash(${verdict}*)`]
@@ -80,12 +80,12 @@ export const codexArgs = (): string[] => ['--config=sandbox_mode="read-only"', '
 
 /** How a reviewer on Codex hands in its report: as one argument, so the command stays one a rule matches. */
 export const codexHandIn = (review: string): string =>
-  `Hand in your verdict this way, and no other: \`${reviewerCommands(review).verdict}<pass|concerns|block> --report '<your report>'\`, the report as one single-quoted argument (write each ' in it as '\\'').`
+  `Hand in your verdict this way, and no other: \`${reviewerCommands(review).verdict}<pass|concerns|block> --headline '<your finding in one line>' --report '<your report>'\`, each as one single-quoted argument (write each ' in them as '\\'').`
 
 /** How a reviewer on opencode hands in its report: written to its draft, then given on stdin from it. */
 export const opencodeHandIn = (review: string, draft: string): string =>
-  `Hand in your verdict this way, and no other: write your report with your file tool to ${draft} (the only file you may write), then run \`${reviewerCommands(review).verdict}<pass|concerns|block> < ${draft}\`.`
+  `Hand in your verdict this way, and no other: write your report with your file tool to ${draft} (the only file you may write), then run \`${reviewerCommands(review).verdict}<pass|concerns|block> --headline '<your finding in one line>' < ${draft}\`. Write each ' in the headline as '\\''.`
 
 /** How a reviewer on Claude hands in its report: on stdin, as a heredoc. */
 export const claudeHandIn = (review: string): string =>
-  `Hand in your verdict this way, and no other: \`${reviewerCommands(review).verdict}<pass|concerns|block> <<'REPORT'\`, your report, then a line \`REPORT\`.`
+  `Hand in your verdict this way, and no other: \`${reviewerCommands(review).verdict}<pass|concerns|block> --headline '<your finding in one line>' <<'REPORT'\`, your report, then a line \`REPORT\`. Write each ' in the headline as '\\''.`

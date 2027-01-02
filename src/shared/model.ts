@@ -22,6 +22,7 @@ export type Project = {
   extensions?: Record<string, FloorExtensionConfig>
   /** Capabilities turned off on this floor, whichever extension provides them; `tower`, the core, never is. */
   capabilities?: Record<string, CapabilityConfig>
+  context?: { budget?: number }
   /** What this project's sessions of each runtime start with, beside what every session of it does (`Config.runtimes`). */
   runtimes?: Partial<Record<Runtime, ProjectRuntimeConfig>>
 }
@@ -58,7 +59,7 @@ export type CollectionType = { label: string; description?: string; palette?: bo
 
 /**
  * The folder under the collections root that holds the tower-wide collections, those of no one floor. It is never a
- * floor's id: a floor named so would share the folder with them.
+ * floor's id: a floor named so would share the folder with them. @since 2.188
  */
 export const TOWER_WIDE = '_tower'
 
@@ -168,10 +169,12 @@ export const briefConfig = (config: Config, projectId: string): Required<BriefCo
 
 /**
  * How long a session's log stays plain: `days` after its worker ended, Tidy offers to archive it (gzip it in place),
- * and a stream's month file, an extension's or a policy's, `days` after its month closed.
- * Unset: never offered.
+ * and a stream's month file, an extension's or a policy's, `days` after its month closed. `screenDays` after its
+ * worker ended, Tidy offers to trim an archived session's screen recording to its last frame. Unset: never offered.
+ * `finishedDays` after a worker went home, an answer of it the user hasn't seen is no longer finished (`Board.finished`),
+ * 3 when left out.
  */
-export type RetentionConfig = { days?: number }
+export type RetentionConfig = { days?: number; screenDays?: number; finishedDays?: number }
 
 /** The person running the tower, as renderers name them and review notes are signed: `name` is free text a message heading can carry. */
 export type UserConfig = { name?: string }
@@ -284,6 +287,22 @@ export const towerHosts = (config: Config): string[] => {
   return hosts
 }
 
+const MEDIA_TYPE = /^[a-z0-9][a-z0-9!#$&^_.+-]*\/[a-z0-9][a-z0-9!#$&^_.+-]*$/
+
+/**
+ * The view a file of each media type opens in, by its exact type, as the user picked it: the config's `openWith`, none
+ * when it names none. A key that isn't a lower case media type, or a value that isn't a view id, is a config error.
+ */
+export const openWithOf = (config: Config): Record<string, string> => {
+  const picks: unknown = config.openWith ?? {}
+  if (typeof picks !== 'object' || picks === null || Array.isArray(picks)) throw new ConfigError(`openWith in the config maps a media type to the view it opens in ({"text/markdown": "mdp/preview"}), not ${JSON.stringify(picks)}`)
+  for (const [type, view] of Object.entries(picks)) {
+    if (!MEDIA_TYPE.test(type)) throw new ConfigError(`openWith in the config can't hold ${JSON.stringify(type)}: a key is an exact media type in lower case, such as text/markdown`)
+    if (typeof view !== 'string' || !view.includes('/')) throw new ConfigError(`openWith.${type} in the config takes a view's id, <capability>/<view> such as tower/text, not ${JSON.stringify(view)}`)
+  }
+  return picks as Record<string, string>
+}
+
 /** Each session's callsign by its id, from the config's names (`configuredCallsigns`). */
 export const callsignsOf = (config: Config): ((id: string) => string) => callsigns(configuredCallsigns(config))
 
@@ -372,6 +391,9 @@ export type Config = {
   worktrees?: WorktreesConfig
   hiring?: HiringConfig
   brief?: BriefConfig
+  context?: Project['context']
+  /** Seconds between worker mail notices, 60 by default. */
+  messaging?: { cooldownSeconds?: number }
   retention?: RetentionConfig
   user?: UserConfig
   editor?: EditorConfig
@@ -390,6 +412,8 @@ export type Config = {
   keys?: Record<string, string | string[] | null>
   /** The extensions the system runs beside the bundled ones, and the bundled ones' overrides, by id. */
   extensions?: Record<string, ExtensionConfig>
+  /** The view a file of each media type opens in, the user's pick ahead of the tower's (`openWithOf`). @since 2.209 */
+  openWith?: Record<string, string>
 }
 
 /** One runtime's part of the config. */
@@ -424,17 +448,17 @@ const keysOf =
     keys as readonly string[]
 
 /** The keys the tower reads at the config's top level. */
-export const CONFIG_KEYS = keysOf<Config>()(['runtimes', 'env', 'projects', 'collections', 'worktrees', 'hiring', 'brief', 'retention', 'user', 'editor', 'callsigns', 'renderers', 'renderer', 'port', 'hosts', 'keys', 'extensions'])
+export const CONFIG_KEYS = keysOf<Config>()(['runtimes', 'env', 'projects', 'collections', 'worktrees', 'hiring', 'brief', 'context', 'messaging', 'retention', 'user', 'editor', 'callsigns', 'renderers', 'renderer', 'port', 'hosts', 'keys', 'extensions', 'openWith'])
 
 /** The keys the tower reads in a project. */
-export const PROJECT_KEYS = keysOf<Project>()(['name', 'hub', 'repos', 'color', 'shelf', 'collections', 'worktrees', 'hiring', 'brief', 'runtimes', 'extensions', 'capabilities'])
+export const PROJECT_KEYS = keysOf<Project>()(['name', 'hub', 'repos', 'color', 'shelf', 'collections', 'worktrees', 'hiring', 'brief', 'context', 'runtimes', 'extensions', 'capabilities'])
 
 /** The keys the tower reads in each object below the top level and a project's, by the type it is. */
 export const COLLECTION_KEYS = keysOf<CollectionType>()(['label', 'description', 'palette', 'order'])
 export const WORKTREES_KEYS = keysOf<WorktreesConfig>()(['branchPrefix', 'links', 'cutByDefault'])
 export const HIRING_KEYS = keysOf<HiringConfig>()(['depth', 'live'])
 export const BRIEF_KEYS = keysOf<BriefConfig>()(['pairs'])
-export const RETENTION_KEYS = keysOf<RetentionConfig>()(['days'])
+export const RETENTION_KEYS = keysOf<RetentionConfig>()(['days', 'screenDays', 'finishedDays'])
 export const USER_KEYS = keysOf<UserConfig>()(['name'])
 export const EDITOR_KEYS = keysOf<EditorConfig>()(['window', 'open', 'goto'])
 export const RUNTIME_KEYS = keysOf<RuntimeConfig>()(['argv', 'plugins', 'appServer'])
@@ -445,14 +469,11 @@ export const FLOOR_EXTENSION_KEYS = keysOf<FloorExtensionConfig>()(['settings'])
 export const CAPABILITY_KEYS = keysOf<CapabilityConfig>()(['off'])
 
 /**
- * A renderer: `root`, the absolute directory of its built files, all served below `/r/<name>/`; `entry`, its page in
- * it (`index.html` unless set); `settings`, its own configuration, which the core passes through unread.
- */
-/**
- * A renderer the config declares or overrides; `layout`, the default arrangement of its views, over its own
- * (`renderer.json`); `theme`, the id (`<provides>/<name>`) of the theme an accepted extension offers that its pages
- * load after their own; `themes`, the absolute paths of stylesheets its pages load after that one (`themesOf` in
- * src/renderers.ts).
+ * A renderer the config declares or overrides: `root`, the absolute directory of its built files, all served below
+ * `/r/<name>/`; `entry`, its page in it (`index.html` unless set); `settings`, its own configuration, which the core
+ * passes through unread; `layout`, the default arrangement of its views, over its own (`renderer.json`); `theme`, the id
+ * (`<provides>/<name>`) of the theme an accepted extension offers that its pages load after their own; `themes`, the
+ * absolute paths of stylesheets its pages load after that one (`themesOf` in src/renderers.ts).
  */
 export type RendererConfig = { root?: string; entry?: string; settings?: Record<string, unknown>; layout?: Layout; theme?: string; themes?: string[] }
 

@@ -18,6 +18,7 @@
  */
 
 import type { Board } from '../bridge/board.ts'
+import { esc } from './format.ts'
 
 export type Scope = 'global' | 'terminal' | 'field'
 
@@ -44,6 +45,7 @@ export const COMMANDS = [
   { id: 'home', label: 'Skyline', scope: 'global', group: 'Move', chords: ['Escape'], does: 'back to the skyline' },
   { id: 'sidebar', label: 'Sidebar', scope: 'global', group: 'Page', chords: ['Meta+B'], does: 'hide or show the sidebar' },
   { id: 'palette', label: 'Command palette', scope: 'global', group: 'Page', chords: ['Meta+K'], does: 'the command palette: go to a worker, a floor, a shelf entry or a draft, or run a command or what the selected worker offers, by typing' },
+  { id: 'note-passage', label: 'Note the picked passage', scope: 'global', group: 'Page', chords: ['Alt+Meta+M'], does: 'open the first view on the passage picked in a document' },
   { id: 'scheme', label: 'Light or dark', scope: 'global', group: 'Page', chords: [], does: 'the other scheme than the one drawn now, kept for this browser as the settings\' Scheme is; System stays a choice there' },
   { id: 'settings', label: 'Settings…', scope: 'global', group: 'Page', chords: [], does: 'the settings: every one in one place, a tab each for appearance, accessibility, alerts, layout and extensions' },
   { id: 'theme', label: 'Theme…', scope: 'global', group: 'Page', chords: [], does: 'the settings at Appearance: every theme drawn on real parts, to use on this screen or make the tower\'s, the scheme and the type' },
@@ -66,6 +68,7 @@ export const COMMANDS = [
   { id: 'word-right', label: 'Word right', scope: 'terminal', group: 'Terminal', chords: ['Alt+ArrowRight'], does: 'go forward one word' },
   { id: 'save-draft', label: 'Save the draft', scope: 'field', group: 'Fields', chords: ['Meta+S', 'Ctrl+S'], does: 'save the open draft' },
   { id: 'submit', label: 'Start or add', scope: 'field', group: 'Fields', chords: ['Meta+Enter', 'Ctrl+Enter'], does: 'start a session from the open draft or the new session dialog; add a review note' },
+  { id: 'start-again', label: 'Start and stay', scope: 'field', group: 'Fields', chords: ['Meta+Alt+Enter', 'Ctrl+Alt+Enter'], does: 'start a worker from the new-worker form and keep the form open on the same choices, its prompt emptied' },
   { id: 'cancel-pick', label: 'Drop the picked lines', scope: 'field', group: 'Fields', chords: ['Escape'], does: 'drop the lines picked for a review note' },
 ] as const satisfies readonly Command[]
 
@@ -343,8 +346,6 @@ export const keyshortcuts = (keys: Keys, id: string): string =>
       return [...MODIFIERS.filter((m) => c.mods.has(m)).map((m) => ARIA_MOD[m]), key].join('+')
     })
     .join(' ')
-
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
 
 const isPlain = (text: string): boolean => {
   const { mods } = parse(text) as Chord

@@ -11,12 +11,15 @@
 import { buildTopology, defineResource, reconcileSystem, toMermaid, topologicalSort, type Resource, type StartedResource, type StartedSystem, type SystemConfig } from 'braided'
 import { createHash } from 'node:crypto'
 import path from 'node:path'
-import { contributedRenderers, mismatchOf, NO_EXTENSIONS, PROBLEMS_SHOWN, registry, resolve, settingsOn, withProblem, withRendererLayouts, type Accepted, type CompiledField, type Found, type Outcome, type Refusal, type Registry, type Resolved } from '../bridge/extensions.ts'
-import type { Folder, FoldProblem, OwnAt, SubjectDecl } from '../bridge/folds.ts'
+import { contributedRenderers, mismatchOf, NO_EXTENSIONS, registry, withFoldProblems, resolve, settingsOn, withProblem, withRendererLayouts, type Accepted, type CompiledField, type Found, type Outcome, type Refusal, type Registry, type Resolved } from '../bridge/extensions.ts'
+import { BadgeShape, type Folder, type FoldProblem, type OwnAt, type SubjectDecl } from '../bridge/folds.ts'
+import { z } from 'zod'
 import { discover, folderStamp } from '../extensions.ts'
 import { skillsIn } from '../skills.ts'
 import { escapesIn, escapeWords, type OutsideError } from '../inside.ts'
 import type { Skill } from '../shared/skills.ts'
+import { claimOf, type Claim } from '../messaging/subjects.ts'
+import { blockRulings } from '../messaging/blocks.ts'
 import { importFresh } from '../fresh-imports.ts'
 import { rendererRegions } from '../renderers.ts'
 import '../lent-modules.ts'
@@ -27,6 +30,7 @@ import { stateName } from '../shared/extension-words.ts'
 import {
   nestedIn,
   qualifiedOf,
+  stampOf,
   type CallCtx,
   type Caller,
   type Client,
@@ -40,6 +44,7 @@ import {
   type Slot,
   type Start,
   type Started,
+  type SubjectViews,
   type StartCtx,
   type StreamFact,
 } from '../shared/extensions.ts'
@@ -51,9 +56,11 @@ import type { DispatchResource } from './dispatch.ts'
 import type { HttpResource } from './http.ts'
 import { PUBLISH_DEBOUNCE_MS, type PublisherResource } from './publisher.ts'
 import type { ConfigResource, SystemResource, TowerResources, TowerSystem } from './spine.ts'
+import type { PastTally } from '../bridge/streams.ts'
 import { storesOf } from './stores.ts'
 import { boardCaller, runBoardTrigger } from './triggers.ts'
 import { offOn } from '../bridge/stores.ts'
+import { readPastProblem } from '../bridge/own-facts.ts'
 import { readingStreams, streamLimitsStep, type LimitFacts } from '../bridge/rate-limits.ts'
 
 /** The resources as braided orders them, read from their dependencies alone: nothing needs to run. */
@@ -71,17 +78,21 @@ const compositesByVerb: Record<string, string[]> = Object.fromEntries(
 /** A started extension, as its resource holds it: its manifest, and its handlers, each run with a ctx for its caller. */
 export type Instance = {
   manifest: Manifest
-  /** Set once its halt begins: a call then answers that it is restarting. */
+  /** Set once its halt begins: a new call then waits for, or answers that it is restarting; the calls under way end first. */
   halting: boolean
   verb(name: string, input: unknown, caller: Caller): unknown
   read(name: string, req: { params: Record<string, string>; query: unknown }, caller: Caller): unknown
   /** Its folds by subject kind, and what each gets as `own` at a subject. */
   folds: Record<string, Fold>
+  /** Per own subject kind claiming links, what a read of messages says of its keys. */
+  views: Record<string, SubjectViews>
   foldOwn(at: OwnAt): FoldCtx['own']
-  /** Logs one of its facts on a session through the host, its value already checked: what a writable fact's door does. */
-  writeFact(session: string, name: string, value: unknown): Promise<void>
+  /** Logs one of its facts on a session through the host, its value already checked, `by` who wrote it: what a writable fact's door does. */
+  writeFact(session: string, name: string, value: unknown, by: string): Promise<void>
   /** Each of its stream folds stopped before a fact its step threw on, and why. */
   threw(): { stream: string; project?: string; message: string }[]
+  /** The facts each of its stream folds read past, by code: unknown to its manifest, or off its schema. */
+  readPast(): ({ stream: string; project?: string; code: string } & PastTally)[]
   /** Its link around `target`, a qualified verb or hook. */
   link(target: string, input: unknown, next: (input: unknown) => Promise<unknown>, caller: Caller): unknown
   /** Its answer to `hook`, qualified. */
@@ -99,8 +110,10 @@ export type Launcher = { id: string; cap: string; fields: Map<string, CompiledFi
 /** A capability as a call finds it: provided by nobody, provided and not running, being started or restarted, or running. */
 export type Live = { t: 'none' } | { t: 'down'; why: string } | { t: 'moving'; why: 'starting' | 'restarting' } | { t: 'up'; a: Accepted; instance: Instance }
 
-/** What the registry is computed over, and what runs: the latest resolve, how each start went (`at`, when), the resources and their instances. */
-/** `read`: the folder of each extension that has run and its stamp (`folderStamp`) when the tower last read it, by id. */
+/**
+ * What the registry is computed over, and what runs: the latest resolve, how each start went (`at`, when), the resources and their instances.
+ * `read`: the folder of each extension that has run and its stamp (`folderStamp`) when the tower last read it, by id.
+ */
 type Held = { resolved: Resolved; outcomes: Map<string, Outcome>; at: number; resources: SystemConfig; system: Record<string, unknown>; read: Map<string, { dir: string; stamp: string }> }
 
 const NO_RESOLVED: Resolved = { order: [], accepted: new Map(), refused: new Map() }
@@ -121,33 +134,37 @@ export const extensions = defineResource({
   dependencies: ['core:system'],
   start: ({ 'core:system': live }: { 'core:system': SystemResource }) => {
     let held: Held = { resolved: NO_RESOLVED, outcomes: new Map(), at: 0, resources: {}, system: {}, read: new Map() }
-    /** The core's fold of each stream of rate-limit readings the resolved manifests declare, by folder. */
-    const readingFolds = new Map<string, ReturnType<SystemResource['foldStream']>>()
+    /** The core's fold of each stream of rate-limit readings the resolved manifests declare, by folder, with the extension and stream it was declared by. */
+    const readingFolds = new Map<string, { fold: ReturnType<SystemResource['foldStream']>; id: string; stream: string }>()
     /** Folds what the manifests now declare, and stops folding what they no longer do. */
     const foldReadings = (resolved: Resolved) => {
       const streams = readingStreams(declaredBy(resolved))
-      for (const [folder, fold] of readingFolds) {
+      for (const [folder, { fold }] of readingFolds) {
         if (streams.some((s) => s.folder === folder)) continue
         fold.stop()
         readingFolds.delete(folder)
       }
-      for (const { folder, reading } of streams) {
+      for (const { folder, id, stream, reading, readsPast } of streams) {
         if (readingFolds.has(folder)) continue
         const step = (state: unknown, [at, code, fact]: StreamFact) => {
           const read = reading(code, fact)
           return read ? streamLimitsStep(state as LimitFacts[], at, read) : state
         }
-        readingFolds.set(folder, live.foldStream({ stream: folder, scope: 'system', init: [], step, label: 'tower/rate-limits' }))
+        readingFolds.set(folder, { fold: live.foldStream({ stream: folder, scope: 'system', init: [], step, readsPast, label: 'tower/rate-limits' }), id, stream })
       }
     }
     /** The capabilities the reconcile under way starts or restarts. */
     let moving = new Set<string>()
     /** The problems calls found, by extension id, newest first: kept until the extension starts again. */
     let calls = new Map<string, ExtensionProblem[]>()
+    /** The extensions whose undeclared members were said since they last started: each is said once. */
+    const undeclaredSaid = new Set<string>()
     let shown: Registry = NO_EXTENSIONS
     /** The problems the latest board's folds found, by extension id: each dated by the first build of a run that found it. */
     let folded = new Map<string, ExtensionProblem[]>()
     const listeners = new Set<() => void>()
+    /** The extension providing `cap` as the tower holds it now, running or restarting. */
+    const providerOf = (cap: string): Accepted | undefined => [...held.resolved.accepted.values()].find((a) => a.provides === cap)
     /** The running extensions, in resolved order, each with its instance. */
     const running = () =>
       held.resolved.order.flatMap((id) => {
@@ -156,9 +173,10 @@ export const extensions = defineResource({
         const started = shown.extensions.find((e) => e.id === id)?.state === 'started'
         return instance && started && !instance.halting && !moving.has(a.provides) ? [{ a, instance }] : []
       })
-    /** Every extension as the registry shows it, the latest board's fold problems first. */
-    const views = (): ExtensionView[] =>
-      shown.extensions.map((e) => (folded.has(e.id) ? { ...e, problems: [...folded.get(e.id)!, ...e.problems].slice(0, PROBLEMS_SHOWN) } : e))
+    /** Every extension as the board shows it: the latest board's fold problems before the registry's, ordered by level and cut again. */
+    const views = (): ExtensionView[] => shown.extensions.map((e) => (folded.has(e.id) ? withFoldProblems(e, folded.get(e.id)!) : e))
+    /** What runs a reconcile now, behind any under way: the extensions' runner, once it runs. */
+    let settler: (() => Promise<void>) | undefined
     /** What restarts an extension: the extensions' runner, once it runs. */
     let restarter: ((id: string) => Promise<ExtensionView | undefined>) | undefined
     /** The extensions of the capabilities moving that run now: they are restarting. */
@@ -222,10 +240,10 @@ export const extensions = defineResource({
           }))
       },
       /** Each stream of rate-limit readings the resolved manifests declare, folded per command, whether its extension runs or not. */
-      readings: (): LimitFacts[] => [...readingFolds.values()].flatMap((fold) => fold.state() as LimitFacts[]),
+      readings: (): LimitFacts[] => [...readingFolds.values()].flatMap(({ fold }) => fold.state() as LimitFacts[]),
       /** Stops folding the readings. */
       stop: () => {
-        for (const fold of readingFolds.values()) fold.stop()
+        for (const { fold } of readingFolds.values()) fold.stop()
         readingFolds.clear()
       },
       /** The running extensions' launch contributors on a floor where each is on, in resolved order. */
@@ -256,20 +274,68 @@ export const extensions = defineResource({
           for (const message of lacks) if (!a.problems.some((p) => p.message === message)) record(a.id, { lane: 'launch', level: 'warn', code: 'invalid', message, at: Date.now(), path: 'skills' })
           return skills.map((s) => ({ cap: a.provides, ...s }))
         }),
+      providerOf,
+      /**
+       * Why a message's extension data written by `caller` is refused, by the rule of `messaging/blocks.ts`, or
+       * `undefined` when it may be written: a warning the rule gives instead is recorded as its writer's problem.
+       */
+      messageBlocks: (x: Record<string, unknown>, caller: Caller): ApiError | undefined => {
+        const rulings = blockRulings(x, caller.as, providerOf)
+        for (const r of rulings) if (r.t === 'warned') record(r.id, { lane: laneAt(r.path), level: 'warn', code: 'invalid', message: r.message, path: r.path, at: Date.now() })
+        for (const r of rulings) {
+          const link = r.t === 'refused' && r.link && providerOf(r.link.cap)
+          if (link && r.t === 'refused') record(link.id, { lane: 'around', level: 'error', code: 'invalid', message: r.error.message, path: r.link!.path, at: Date.now() })
+        }
+        return rulings.find((r) => r.t === 'refused')?.error
+      },
+      /** The URLs the running extensions' own subject kinds claim, in resolved order. */
+      claims: (): Claim[] =>
+        running().flatMap(({ a }) =>
+          Object.entries(a.manifest.subjects ?? {}).flatMap(([kind, decl]) => (decl.links ?? []).map((link) => claimOf(`${a.provides}.${kind}`, decl.in, link))),
+        ),
+      /**
+       * What the running extension owning `kind` says of these keys through its `views`: none when it runs no view for the
+       * kind, or its view throws, which costs only the badges of that read and is recorded as its problem.
+       */
+      views: (kind: string, keys: string[]): ReturnType<SubjectViews> | undefined => {
+        const cap = kind.slice(0, kind.indexOf('.'))
+        const found = running().find(({ a }) => a.provides === cap)
+        const view = found?.instance.views[kind.slice(cap.length + 1)]
+        if (!found || !view) return undefined
+        const path = `subjects.${kind.slice(cap.length + 1)}`
+        let said: unknown
+        try {
+          said = view(keys)
+        } catch (err) {
+          record(found.a.id, { lane: 'fold', level: 'error', code: 'threw', message: (err as Error).message, path, at: Date.now() })
+          return undefined
+        }
+        const shaped = ViewsShape.safeParse(said)
+        if (shaped.success) return shaped.data
+        record(found.a.id, { lane: 'fold', level: 'error', code: 'invalid', message: `its views answered off their shape: ${z.prettifyError(shaped.error)}`, path, at: Date.now() })
+        return undefined
+      },
       /** Where each running extension's own subject kinds sit, by kind, `<cap>.<kind>`. */
       subjects: (): Map<string, SubjectDecl> =>
         new Map(running().flatMap(({ a }) => Object.entries(a.manifest.subjects ?? {}).map(([kind, decl]) => [`${a.provides}.${kind}`, decl] as const))),
       /**
        * Every extension as the board shows it once a build's folds found `problems` (`now`, when), with each stream fold
-       * stopped by a throwing step: a problem found by the build before keeps its date, and none of it notifies a change.
+       * stopped by a throwing step, the core's fold of its rate-limit readings too: a problem found by the build before
+       * keeps its date, and none of it notifies a change.
        */
       folded: (problems: FoldProblem[], now: number): ExtensionView[] => {
         const reduces = running().flatMap(({ a, instance }) =>
-          instance.threw().map(({ stream, project, message }): FoldProblem => ({ id: a.id, problem: { lane: 'fold', level: 'error', code: 'threw', message: project ? `on ${project}, ${message}` : message, path: `streams.${stream}` } })),
+          [
+            ...instance.threw().map(({ stream, project, message }): FoldProblem => ({ id: a.id, problem: { lane: 'fold', level: 'error', code: 'threw', message: project ? `on ${project}, ${message}` : message, path: `streams.${stream}` } })),
+            ...instance.readPast().map(({ stream, project, code, ...tally }): FoldProblem => ({ id: a.id, problem: readPastProblem(stream, project, code, tally) })),
+          ],
+        )
+        const limits = [...readingFolds.values()].flatMap(({ fold, id, stream }) =>
+          fold.threw().map(({ message }): FoldProblem => ({ id, problem: { lane: 'fold', level: 'error', code: 'threw', message: `the tower's rate limits from it stopped: ${message}. The step is the tower's own, so this is a tower bug to report`, path: `streams.${stream}` } })),
         )
         const same = (p: ExtensionProblem, q: FoldProblem['problem']) => p.code === q.code && p.path === q.path && p.subject === q.subject && (p.code === 'slow' || p.message === q.message)
         folded = new Map(
-          [...Map.groupBy([...problems, ...reduces], (p) => p.id)].map(([id, found]) => [
+          [...Map.groupBy([...problems, ...reduces, ...limits], (p) => p.id)].map(([id, found]) => [
             id,
             found.map(({ problem }) => ({ ...problem, at: folded.get(id)?.find((p) => same(p, problem))?.at ?? now, count: 1 })),
           ]),
@@ -288,6 +354,13 @@ export const extensions = defineResource({
         shown = { ...shown, extensions }
         for (const listener of listeners) listener()
       },
+      /** The extensions' runner reconciles through `settle`. */
+      settleWith: (settle: () => Promise<void>) => void (settler = settle),
+      /**
+       * Resolves once the extensions run what the config says now: a config written since the last reconcile is
+       * reconciled at once, and any reconcile under way, its restarts included, ends first.
+       */
+      settled: (): Promise<void> => settler?.() ?? Promise.resolve(),
       /** The extensions' runner restarts an extension through `restart`. */
       restartWith: (restart: (id: string) => Promise<ExtensionView | undefined>) => void (restarter = restart),
       /**
@@ -305,6 +378,7 @@ export const extensions = defineResource({
         foldReadings(next.resolved)
         moving = new Set()
         calls = new Map([...calls].filter(([id]) => !started.includes(id)))
+        for (const id of started) undeclaredSaid.delete(id)
         changed()
       },
       /** The extensions the latest reconcile accepted: what `/schema` lists. */
@@ -333,6 +407,20 @@ export const extensions = defineResource({
         if (!a || calls.get(a.id)?.some((p) => p.message === err.message)) return
         record(a.id, { lane: 'read', level: 'error', code: 'invalid', message: err.message, at: Date.now(), path: `items.${collection}` })
       },
+      /**
+       * Members a fact the extension providing `cap` appended to `stream` holds that its code's schema doesn't name: one
+       * note, naming those of the first such append, said once until it restarts, since every append may hold them and
+       * the problems shown are few. The schema is open, so the fact was written; naming a member reserves its type
+       * before another implementation types it otherwise.
+       */
+      undeclared: (cap: string, stream: string, code: string, members: string[]) => {
+        const a = [...held.resolved.accepted.values()].find((x) => x.provides === cap)
+        if (!a || undeclaredSaid.has(a.id)) return
+        undeclaredSaid.add(a.id)
+        const named = members.length === 1 ? members[0] : `${members.slice(0, -1).join(', ')} and ${members.at(-1)}`
+        const message = `writes ${named} in ${stream} ${code}, which its schema doesn't declare: declare ${members.length === 1 ? 'it' : 'them'}, so each type is fixed before another implementation of ${cap} gives it another. Said for its first such fact only, until it restarts`
+        record(a.id, { lane: 'load', level: 'info', code: 'contract', message, at: Date.now(), path: `streams.${stream}.facts.${code}.schema` })
+      },
       /** Calls `listener` after each `set` and each problem, until the returned function is called. */
       onChange: (listener: () => void) => {
         listeners.add(listener)
@@ -344,30 +432,39 @@ export const extensions = defineResource({
 })
 export type ExtensionsResource = StartedResource<typeof extensions>
 
+/** What an extension's `views` may answer: per key, its name and its badges, as a fold's part shapes badges. */
+const ViewsShape = z.record(z.string(), z.strictObject({ name: z.string().min(1).optional(), badges: z.array(BadgeShape).optional() }))
+
 /** How long a command `ctx.run` runs may take when it names no timeout. */
 const RUN_MS = 60_000
 
 /** How long `start` may take before the extension counts as failed, and a launch contributor before it counts as thrown. */
 export const SETTLE_MS = 10_000
 
+/** How long a halt waits for the calls an instance is answering to end before it halts the instance under them. */
+const DRAIN_MS = 10_000
+
 /** `start` returned something other than what the manifest declares. */
 export class MismatchError extends Error {}
 
 /** Something an extension was asked to do didn't settle in time: `ms`, how long it had. */
 export class UnsettledError extends Error {
-  constructor(what: string, readonly ms: number) {
+  readonly ms: number
+
+  constructor(what: string, ms: number) {
     super(`${what} didn't settle within ${ms / 1000} s`)
+    this.ms = ms
   }
 }
+
+/** The folds its manifest projects, by kind: each projection's part, which a board's fold reads with what it leaves out. */
+const projectedFolds = (a: Accepted): Record<string, Fold> =>
+  Object.fromEntries([...a.folds].flatMap(([kind, compiled]) => (compiled.projected ? [[kind, ((card, ctx) => compiled.projected!(card, ctx).part) satisfies Fold]] : [])))
 
 /**
  * The extension's `start`: its server module's default export, imported afresh for each hash with every module it
  * imports inside its folder; none without a server.
  */
-/** The folds its manifest projects, by kind. */
-const projectedFolds = (a: Accepted): Record<string, Fold> =>
-  Object.fromEntries([...a.folds].flatMap(([kind, compiled]) => (compiled.projected ? [[kind, compiled.projected]] : [])))
-
 const startOf = async (a: Accepted, hash: string): Promise<Start> => {
   if (!a.manifest.server) return () => ({})
   const module = await importFresh(a.dir, a.manifest.server, hash)
@@ -419,7 +516,7 @@ async function startExtension(a: Accepted, hash: string, deps: Deps): Promise<In
   const controller = new AbortController()
   const timers = new Set<NodeJS.Timeout>()
   const on = (project: string) => !offOn(config.read(), project, a.chain)
-  const stores = storesOf(a, config, live, on, () => holder.registry().stores, holder.itemOutside)
+  const stores = storesOf(a, config, live, on, () => holder.registry().stores, holder.itemOutside, holder.undeclared)
   let unheard = () => {}
   const dispose = () => {
     unheard()
@@ -456,10 +553,13 @@ async function startExtension(a: Accepted, hash: string, deps: Deps): Promise<In
     holder.problem(a.id, { lane, level: 'warn', code: 'deprecated', message, at: Date.now() })
   }
 
+  /** `caller` for a call its code makes at `at` of its manifest (`verbs.<name>`, `start`): the tower's, never a request's. */
+  const runAt = (caller: Caller, at: string): Caller => ({ ...caller, as: { cap: a.provides, at, writer: stampOf(a.id, a.manifest.version) } })
+
   /** The capability's jobs: always its own, whoever a handler answers, and nested in the caller's `within`. */
-  const jobsOf = (within: string[]): StartCtx['jobs'] => {
+  const jobsOf = (within: string[], at: string): StartCtx['jobs'] => {
     const job = async (verb: 'job/start' | 'job/cancel', input: unknown) => {
-      const answer = await dispatch.call(`tower/${verb}`, input, { t: 'extension', id: a.provides, via: 'ctx', within })
+      const answer = await dispatch.call(`tower/${verb}`, input, runAt({ t: 'extension', id: a.provides, via: 'ctx', within }, at))
       if (isApiError(answer)) throw Object.assign(new Error(answer.message), { code: answer.code })
       return answer
     }
@@ -516,13 +616,36 @@ async function startExtension(a: Accepted, hash: string, deps: Deps): Promise<In
       const [{ argv, env }] = runtimeCommands(config.read(), runtime)
       return { argv, env }
     },
-    ...callsOf({ t: 'extension', id: a.provides, via: 'ctx', within: [] }),
-    jobs: jobsOf([]),
+    ...callsOf(runAt({ t: 'extension', id: a.provides, via: 'ctx', within: [] }, 'start')),
+    jobs: jobsOf([], 'start'),
     ...stores.ctx,
   }
   /** The ctx a handler of `qualified` gets: its caller, and calls made one step deeper. */
   const cards = () => publisher.everyCard(Date.now())
-  const handlerCtx = (caller: Caller, qualified: string): CallCtx => ({ ...ctx, caller, cards, ...callsOf(nestedIn(caller, qualified)), jobs: jobsOf(nestedIn(caller, qualified).within) })
+  /** Reads of some cards (`card`, `cardsSince`), sharing what they build from a handler ctx's first read to its last. */
+  const cardReadsOnce = () => {
+    let reads: ReturnType<PublisherResource['cardsAt']> | undefined
+    const once = () => (reads ??= publisher.cardsAt(Date.now()))
+    return { card: (session: string) => once().card(session), cardsSince: (at: number) => once().cardsSince(at) }
+  }
+  const handlerCtx = (caller: Caller, qualified: string, at: string): CallCtx => ({ ...ctx, caller, cards, ...cardReadsOnce(), ...callsOf(runAt(nestedIn(caller, qualified), at)), jobs: jobsOf(nestedIn(caller, qualified).within, at) })
+  /** The calls its handlers are answering: a halt lets them end before it halts what they use. */
+  const answering = new Set<Promise<unknown>>()
+  const tracked = (handle: () => unknown): Promise<unknown> => {
+    const call = Promise.resolve().then(handle)
+    answering.add(call)
+    void call.then(
+      () => answering.delete(call),
+      () => answering.delete(call),
+    )
+    return call
+  }
+  /** Resolves once every call under way ended, or `DRAIN_MS` passed, said in the tower's log. */
+  const drained = async () => {
+    if (!answering.size) return
+    const left = await within('drain', DRAIN_MS, Promise.allSettled([...answering]).then(() => 0), () => {}).catch(() => answering.size)
+    if (left) console.error(`${a.id}: halted with ${left} call(s) still running after ${DRAIN_MS / 1000} s`)
+  }
   /** What a start returned, halted: it started something, and won't run. */
   const haltLate = (started: Started) =>
     void Promise.resolve()
@@ -544,7 +667,7 @@ async function startExtension(a: Accepted, hash: string, deps: Deps): Promise<In
             const now = config.read()
             return new Set(Object.keys(now.projects).filter((project) => offOn(now, project, a.chain)))
           },
-          call: callsOf(boardCaller(a.provides)).call,
+          call: callsOf(runAt(boardCaller(a.provides), 'triggers.board')).call,
           problem: (problem) => holder.problem(a.id, { ...problem, lane: 'trigger', at: Date.now(), path: 'triggers.board' }),
         }),
       )
@@ -553,27 +676,32 @@ async function startExtension(a: Accepted, hash: string, deps: Deps): Promise<In
       manifest: a.manifest,
       halting: false,
       folds: { ...projectedFolds(a), ...started.folds },
+      views: started.views ?? {},
       foldOwn: stores.foldOwn,
       writeFact: stores.writeFact,
       threw: stores.threw,
+      readPast: stores.readPast,
       ...(started.launch && {
         launch: (request: LaunchRequest) =>
-          within(
+          tracked(() => within(
             'launch',
             SETTLE_MS,
             Promise.resolve().then(() =>
               started.launch!(request, { settings: ctx.settingsOf(request.project), read: ctx.read, collections: { list: ctx.collections.list, read: ctx.collections.read } }),
             ),
             () => {},
-          ),
+          )),
       }),
-      verb: (name, input, caller) => started.verbs![name](input, handlerCtx(caller, `${a.provides}/${name}`)),
-      read: (name, req, caller) => started.reads![name](req, handlerCtx(caller, `${a.provides}/${name}`)),
-      link: (target, input, next, caller) => started.around![target](input, next, handlerCtx(caller, target)),
-      answer: (hook, payload, caller) => started.answers![hook](payload, handlerCtx(caller, hook)),
-      slot: async (name, slot, caller) => started.slots![name](slot, { ...ctx, caller, cards, ...callsOf(caller) }),
+      verb: (name, input, caller) => tracked(() => started.verbs![name](input, handlerCtx(caller, `${a.provides}/${name}`, `verbs.${name}`))),
+      read: (name, req, caller) => tracked(() => started.reads![name](req, handlerCtx(caller, `${a.provides}/${name}`, `reads.${name}`))),
+      link: (target, input, next, caller) => tracked(() => started.around![target](input, next, handlerCtx(caller, target, `around.${target}`))),
+      answer: (hook, payload, caller) => tracked(() => started.answers![hook](payload, handlerCtx(caller, hook, `answers.${hook}`))),
+      slot: async (name, slot, caller) =>
+        void (await tracked(() => started.slots![name](slot, { ...ctx, caller, cards, ...cardReadsOnce(), ...callsOf(runAt(caller, `slots.${name}`)), jobs: jobsOf(caller.within, `slots.${name}`) }))),
       halt: async () => {
         instance.halting = true
+        controller.abort()
+        await drained()
         try {
           await started.halt?.()
         } catch (err) {
@@ -588,6 +716,12 @@ async function startExtension(a: Accepted, hash: string, deps: Deps): Promise<In
     dispose()
     throw asError(err)
   }
+}
+
+/** The lane of a problem with the `message` declared at `path` of a manifest: of the place whose code writes it. */
+const laneAt = (path: string): ProblemLane => {
+  const lanes: Record<string, ProblemLane> = { verbs: 'verb', reads: 'read', answers: 'hook', around: 'around', triggers: 'trigger', slots: 'trigger' }
+  return path === 'message' ? 'start' : lanes[path.slice(0, path.indexOf('.'))]!
 }
 
 /**
@@ -737,6 +871,7 @@ export const runExtensions = async (core: TowerResources, started: TowerSystem) 
   await enqueue()
   const rechecks = setInterval(holder.recheck, ON_DISK_CHECK_MS)
 
+  holder.settleWith(enqueue)
   holder.restartWith(async (id) => {
     if (!discover(config.read()).some((found) => found.id === id)) return undefined
     rereads.add(id)

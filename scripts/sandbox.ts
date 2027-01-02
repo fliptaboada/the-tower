@@ -14,16 +14,23 @@
  *                                        `renderers/playground`, at /r/playground/); only --port is written into it,
  *                                        and a later `up` without --port keeps the port. A config from an older script
  *                                        keeps its old shape otherwise: delete the root to get the current one. `up` refuses a port another tower holds,
- *                                        and a root inside a git repository
+ *                                        and a root inside a git repository. A daemon already up that runs other code
+ *                                        than this checkout holds (a commit, a rebase, an edit since it started) is
+ *                                        restarted, and `up` says so and what that ended: the host's sessions, the
+ *                                        terms' shells, the jobs' running jobs
  *   npm run sandbox -- down              stop this sandbox's three, and no other's, then remove the `tower` floor's clone
  *   npm run -s sandbox -- run <cmd…>     run a command against the sandbox: TOWER_CONFIG names its config, so `tower`
  *                                        reads it; TOWER_URL is its URL; this checkout's `tower` is first on PATH; and
  *                                        TOWER_SESSION_ID and TOWER_HOOKS_SOCKET are unset, so a worker's own session
- *                                        doesn't reach the real tower. When the sandbox can't be named, nothing runs;
+ *                                        doesn't reach the real tower: they pass on as TOWER_SANDBOX_CALLER_SESSION
+ *                                        and _HOOKS, for the tools that act on its own things (tool:ios's device). When the sandbox can't be named, nothing runs;
  *                                        nor when this checkout has no node_modules of its own (`npm ci`), which its
  *                                        `tower` runs from; nor when the `tower` floor's clone is broken or isn't
  *                                        its hub: `up` mends both
  *   npm run -s sandbox -- env            the same environment as `export` lines, for a shell of your own to `eval`
+ *
+ * Run by a worker, the sandbox's daemons and everything they start carry TOWER_FOR_SESSION, the worker's session id,
+ * which the parent-session scrub keeps: the real tower's `tower machine` counts the sandbox toward the worker.
  *
  * Outside `run`, `tower` reads the real system: the sandbox's root names it only to these scripts and to `tool:frames`
  * and `tool:tour`, which find it as `up` does.
@@ -82,60 +89,28 @@
 import { execFileSync, spawnSync, type ExecFileSyncOptions } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
+import { text } from 'node:stream/consumers'
+import { isatty } from 'node:tty'
 import { parseArgs } from 'node:util'
 import { initialConfig } from '../src/init.ts'
-import { bringAllDown, bringAllUp, daemons } from '../src/machine.ts'
-import { CLAUDE_TESTED } from '../src/shared/claude.ts'
+import { bringAllDown, bringAllUp, bringDown, bringUp, daemons, RESTART_ENDS, staleCode, staleWords, type Daemon } from '../src/machine.ts'
+import { CREDIT } from '../src/bridge/resources.ts'
 import { towerPort } from '../src/shared/model.ts'
 import { systemPaths } from '../src/shared/paths.ts'
 import { readConfig } from '../src/system.ts'
-import { freePort } from './drive.ts'
+import { freePort } from '../src/headless.ts'
+import { SESSION } from './sandbox-session.ts'
+import { SANDBOX_CALLER_HOOKS, SANDBOX_CALLER_SESSION, worker } from './caller.ts'
 import { SANDBOX_CONFIG as CONFIG, SANDBOX_ROOT as ROOT, SHARED_SANDBOX, sandboxUrl } from './sandbox-root.ts'
 
 const REPO = path.join(import.meta.dirname, '..')
 const BIN = path.join(REPO, 'src', 'mod', 'bin')
 
 process.env.TOWER_CONFIG = CONFIG
+/** The sandbox's daemons and all they start count toward the worker's memory and CPU, and are none of its leftovers. */
+if (process.env.TOWER_SESSION_ID !== undefined) process.env[CREDIT] ??= process.env.TOWER_SESSION_ID
 /** Claude appends the mod's bin to PATH, behind any global `tower`: a sandbox's sessions run this checkout's first. */
 process.env.PATH = `${BIN}${path.delimiter}${process.env.PATH}`
-
-/**
- * A session that prints a line, reports the newest tested Claude release and one saved conversation with a prompt and an answer as Claude's hooks and mod
- * would (or continues the one `--resume` names, on the prompt after `--` when one is given), its step on the model and
- * effort its flags ask for (`claude-<model>-9-9`, else the made-up defaults `claude-opus-9-9` and `medium`), then takes each prompt
- * typed into it up to Enter, its bracketed pastes unwrapped, as a prompt it submits and answers at once, until it is killed,
- * exiting 143 on SIGTERM as Claude does: Claude's flags land in `$@`.
- */
-const SESSION = String.raw`post() { curl -sS -m 2 --unix-socket "$TOWER_HOOKS_SOCKET" -H 'content-type: application/json' --data-binary "$1" "http://host/hooks/$TOWER_SESSION_ID" >/dev/null; }
-conv=$(uuidgen | tr A-Z a-z); source=startup; prompt='Say hello from the sandbox.'; model=claude-opus-9-9; effort=medium
-while [ $# -gt 0 ]; do [ "$1" = --resume ] && conv=$2 && source=resume; [ "$1" = --model ] && model=claude-$2-9-9; [ "$1" = --effort ] && effort=$2; [ "$1" = -- ] && prompt=$2; shift; done
-prompt=$(node -e 'process.stdout.write(JSON.stringify(process.argv[1]))' "$prompt")
-printf "sandbox session %s in %s\n" "$$" "$PWD"
-post '{"hook_event_name":"tower.claude","version":"${CLAUDE_TESTED.highest}"}'
-post '{"hook_event_name":"SessionStart","source":"'$source'","session_id":"'$conv'"}'
-post '{"hook_event_name":"UserPromptSubmit","session_id":"'$conv'","prompt":'"$prompt"'}'
-post '{"hook_event_name":"prompt.submit","origin":{"kind":"composer"},"text":'"$prompt"'}'
-post '{"hook_event_name":"turn.step","model":"'$model'","effort":"'$effort'","result":{}}'
-post '{"hook_event_name":"turn.complete","answer":"Hello from the sandbox, session '$$'.\n\n- a list\n- of things"}'
-trap 'exit 143' TERM
-exec 3<&0
-node -e '
-process.stdin.setRawMode(true)
-let typed = ""
-process.stdin.on("data", (data) => {
-  typed += data.toString()
-  for (let enter = typed.indexOf("\r"); enter !== -1; enter = typed.indexOf("\r")) {
-    const prompt = typed.slice(0, enter).replace(/\x1b\[20[01]~/g, "")
-    typed = typed.slice(enter + 1)
-    if (prompt.trim()) process.stdout.write(JSON.stringify(prompt) + "\n")
-  }
-})' <&3 | while IFS= read -r typed; do
-  post '{"hook_event_name":"prompt.submit","origin":{"kind":"composer"},"text":'"$typed"'}'
-  post '{"hook_event_name":"UserPromptSubmit","session_id":"'$conv'","prompt":'"$typed"'}'
-  post '{"hook_event_name":"turn.step","model":"'$model'","effort":"'$effort'","result":{}}'
-  post '{"hook_event_name":"turn.complete","answer":"Taken by the sandbox."}'
-done &
-wait`
 
 const GIT_OUTPUT: ExecFileSyncOptions = { stdio: ['ignore', 'ignore', 'pipe'] }
 const git = (dir: string, ...args: string[]) => execFileSync('git', ['-C', dir, ...args], GIT_OUTPUT)
@@ -271,15 +246,30 @@ function checkFloorClone() {
 
 /**
  * What a command run against the sandbox has in its environment: the sandbox's config for `tower`, this checkout's
- * `tower` first, the sandbox's URL as TOWER_URL, and no worker's session, so nothing it runs reaches the real tower.
+ * `tower` first, the sandbox's URL as TOWER_URL, and no worker's session, so nothing it runs reaches the real tower:
+ * the worker's session only under other names, for the tools that look up what is its own (`caller.ts`).
  */
 const sandboxEnv = (): NodeJS.ProcessEnv => {
-  /** `bin/tower` runs the checkout's own tsx, which node's lookup up the tree doesn't stand in for. */
+  /** The tower runs the checkout's own packages, which node's lookup up the tree would quietly take from another checkout. */
   if (!existsSync(path.join(REPO, 'node_modules', '.bin', 'tsx'))) throw new Error(`${REPO} has no node_modules of its own, which its tower runs from: npm ci there first`)
   const TOWER_URL = sandboxUrl()
   checkFloorClone()
   const { TOWER_SESSION_ID, TOWER_HOOKS_SOCKET, ...env } = process.env
-  return { ...env, TOWER_SANDBOX: ROOT, TOWER_CONFIG: CONFIG, TOWER_URL }
+  const caller = worker && { [SANDBOX_CALLER_SESSION]: worker.session, [SANDBOX_CALLER_HOOKS]: worker.hooks }
+  return { ...env, TOWER_SANDBOX: ROOT, TOWER_CONFIG: CONFIG, TOWER_URL, ...caller }
+}
+
+/**
+ * A daemon already up, restarted when it runs other code than this checkout holds: each reads its code once, as it
+ * starts, so after a commit, a rebase or an edit it would keep running the code before (`staleCode`). The sandbox is
+ * throwaway, so what a restart ends is said, not asked.
+ */
+async function current(daemon: Daemon): Promise<string> {
+  const stale = await staleCode(daemon, REPO)
+  if (!stale) return 'already up'
+  await bringDown(daemon)
+  await bringUp(daemon)
+  return `restarted, since it ran other code than this checkout (${staleWords(stale)}), which ended ${RESTART_ENDS[daemon.name]}`
 }
 
 const RUN_LINE = `npm run -s sandbox -- run <command>    one command, or several as a script: run sh <<'SH' … SH`
@@ -289,13 +279,17 @@ const [command, ...rest] = process.argv.slice(2)
 if (command === 'run') {
   const [program, ...args] = rest[0] === '--' ? rest.slice(1) : rest
   if (!program) throw new Error('usage: npm run -s sandbox -- run <command>')
-  const run = spawnSync(program, args, { stdio: 'inherit', env: sandboxEnv() })
+  const env = sandboxEnv()
+  // A shell reading its script on fd 0 lets commands that read stdin consume the rest of the script.
+  const run = program === 'sh' && !args.length && !isatty(0)
+    ? spawnSync(program, ['-c', '--', await text(process.stdin)], { stdio: ['ignore', 'inherit', 'inherit'], env })
+    : spawnSync(program, args, { stdio: 'inherit', env })
   if (run.error) throw run.error
   process.exitCode = run.status ?? 1
 } else if (command === 'env') {
   const env = sandboxEnv()
   const quote = (value: string) => `'${value.replaceAll("'", `'\\''`)}'`
-  for (const key of ['TOWER_SANDBOX', 'TOWER_CONFIG', 'TOWER_URL']) console.log(`export ${key}=${quote(env[key]!)}`)
+  for (const key of ['TOWER_SANDBOX', 'TOWER_CONFIG', 'TOWER_URL', CREDIT, SANDBOX_CALLER_SESSION, SANDBOX_CALLER_HOOKS]) if (env[key] !== undefined) console.log(`export ${key}=${quote(env[key]!)}`)
   console.log(`export PATH=${quote(BIN)}:"$PATH"`)
   console.log('unset TOWER_SESSION_ID TOWER_HOOKS_SOCKET')
 } else if (command === 'up') {
@@ -308,7 +302,8 @@ if (command === 'run') {
   const brought = await bringAllUp(daemons(paths, port)).catch((err: Error) => {
     throw new Error(`${err.message}. ${OWN_SANDBOX}`)
   })
-  const answers = brought.map(([daemon, answer]) => `${daemon.name}: ${answer}`)
+  const answers: string[] = []
+  for (const [daemon, answer] of brought) answers.push(`${daemon.name}: ${answer === 'already up' ? await current(daemon) : answer}`)
   answers.push(`${URL}/ · ${URL}/r/tower3d/`, '', `${ROOT}: run anything against it, never the real tower, as`, `  ${RUN_LINE}`, '  npm run sandbox -- down                stops it, and only it')
   console.log(answers.join('\n'))
   if (ROOT === SHARED_SANDBOX && answers.some((a) => a.includes('already up'))) console.log(`\n${ROOT} was already up: another worker may be using it, and its down stops yours. ${OWN_SANDBOX}`)

@@ -1,27 +1,27 @@
 ---
 {
+  "reviewed": "2027-01-02",
   "type": "decision",
   "name": "Open any file the tower names: Finder and the user's editor",
   "summary": "Two generic verbs, `reveal` (Finder) and `edit` (the user's editor, at a line), take any path the system names: inside a project's dirs or the system root, or a file a worker showed. Quiet Finder and editor buttons sit wherever a renderer names a file, drawn once in the shared panels. The editor is the config's `editor`: argv templates, VS Code's `code` unless set.",
   "in": "tower-core",
   "status": "accepted",
   "date": "2026-10-07",
-  "reviewed": "2026-12-22",
   "refs": [
     "hub/src/shared/api.ts#VERBS",
-    "hub/src/tower/dispatch.ts#onPath",
-    "hub/src/tower/dispatch.ts#unnamed",
+    "hub/src/tower/files.ts#onPath",
+    "hub/src/tower/files.ts#unnamed",
     "hub/src/machine.ts#reveal",
     "hub/src/machine.ts#runEditor",
     "hub/src/shared/model.ts#editorArgv",
-    "hub/src/tower/dispatch.ts#inEditor",
+    "hub/src/tower/files.ts#inEditor",
     "hub/src/shared/file-acts.ts#fileButtonsHtml",
     "hub/src/shared/file-acts.ts#fileSpansHtml",
     "hub/src/shared/file-acts.ts#fileCall",
-    "hub/extensions/reviews/client/panel.ts#threadItemFiles",
     "hub/src/bridge/board.ts#Board",
     "hub/src/cli-verbs.ts#CLI_VERBS",
-    "hub/renderers/page/index.html", "hub/renderers/page/page.js",
+    "hub/renderers/page/index.html",
+    "hub/renderers/page/page.js",
     "hub/extensions/tower3d/renderer/src/ui.ts#pictureHeadHtml",
     "hub/extensions/tower3d/renderer/src/ui.ts#draftHeadHtml"
   ],
@@ -48,10 +48,10 @@ for the user.
   template, each placeholder anywhere in an argument, and a placeholder the action doesn't take is a `config`
   error. With no `editor` the three are VS Code's (`code --new-window {dir}`, `code {path}`, `code --goto {path}:{line}`);
   a set `editor` needs all three, and one missing is a `config` error naming it, so one editor never mixes with another.
-  [`inEditor`](ref:hub/src/tower/dispatch.ts#inEditor) runs it with no shell
+  [`inEditor`](ref:hub/src/tower/files.ts#inEditor) runs it with no shell
   ([`runEditor`](ref:hub/src/machine.ts#runEditor)); a command not on the tower's PATH is a `config` error naming
   the key, or saying the command is the default. The floor verb that offers `open` is `editor`.
-- *Paths the system names* ([`onPath`](ref:hub/src/tower/dispatch.ts#onPath)): the path must be absolute (`invalid`
+- *Paths the system names* ([`onPath`](ref:hub/src/tower/files.ts#onPath)): the path must be absolute (`invalid`
   otherwise), is resolved (`..` can't climb out) and compared with its links followed (`/tmp` is `/private/tmp`
   on macOS; a missing path through its nearest existing folder), and must be inside a project's dirs (their worktrees are below
   them), inside the system root (the config's directory: the config, logs and collections), or exactly a file a
@@ -66,8 +66,7 @@ for the user.
   file's pair as its subject menu's `reveal` and `edit` lines instead, pinned by default, [[region-overflow]]);
   [`fileCall`](ref:hub/src/shared/file-acts.ts#fileCall) turns a click into the call. Each renderer wires it once, as a
   capturing click listener on the document, so a button inside a file header or an anchor never also folds the
-  file or jumps to Changes. The shared panels draw them on changed files, a thread's file and each note's anchor (the
-  editor at its first line, the anchor's repo found by [`threadItemFiles`](ref:hub/extensions/reviews/client/panel.ts#threadItemFiles)), and
+  file or jumps to Changes. The shared panels draw them on changed files, and
   each renderer wherever else it names a file: a showing, a draft, the config ([[shared-panels]], [[corkboard]]).
 - *The CLI*: `tower reveal <path>` and `tower edit <path> [line]` ([[agent-directory]]).
 

@@ -1,12 +1,13 @@
 import type { Board, Card } from '../bridge/board.ts'
-import type { ExtensionViewEntry, Words } from './extensions.ts'
+import { findCard } from './crews.ts'
+import type { ExtensionView, ExtensionViewEntry, Words } from './extensions.ts'
 import type { Renderer } from './model.ts'
 import type { Tower } from './shelf-page.ts'
 import type { TermViewHandle } from './term-view.ts'
 import type { Notice } from './toasts.ts'
 import { PANES } from './keymap.ts'
 import { accepted } from './media.ts'
-import { overflowOf, type KitMember, type Layout, type LayoutEntry, type Overflow, type Region, type Scale } from './regions.ts'
+import { fitsRegion, overflowOf, type KitMember, type Layout, type LayoutEntry, type Overflow, type Region, type Scale } from './regions.ts'
 import { ADDRESS_TYPE, SETTINGS_TABS, onKind, parentOf, shownSubject, subjectAt, type SettingsTab, type Subject, type Text } from './subjects.ts'
 
 export * from './fill.ts'
@@ -115,8 +116,11 @@ export type Bus = {
   onMark(kind: string, fn: (key: string) => void): () => void
 }
 
-/** What a capability says is happening to a viewer subject now, drawn by the view that draws it: "Listening". @since 1.128 */
-export type Mark = { label: string }
+/**
+ * What a capability says is happening to a viewer subject now, drawn by the view that draws it: "Listening". `hot`, the
+ * user points at it now, drawn stronger where the view draws a mark on its words (a passage's, @since 2.180). @since 1.128
+ */
+export type Mark = { label: string; hot?: boolean }
 
 /**
  * A renderer page's one bus: a map of keys to subjects, and listeners. Each `publish` is cleared once: a subject two
@@ -182,13 +186,24 @@ export const busOf = (): Bus => {
  * epoch, which a view stamps what it reads with, so a renderer whose clock is pinned (a fixture, a page opened at an
  * instant) shows how long ago it read the same on every load (@since 2.8); `displays`, whether `display` with the same
  * arguments would show the subject here, for a view that offers a way somewhere only where the renderer has it (a
- * worker's terminal: a phone has none) (@since 2.67). A renderer lends what its `renderer.json`
- * kit names; a view uses `href`, `showing`, `location`, `spawn`, `now` and `displays` when they are lent, so a renderer without
+ * worker's terminal: a phone has none) (@since 2.67); `menuArea`, a subject's markup made the place its menu opens (a
+ * right-click, the context-menu key on what is focused in it, a long press), `place` naming where it is drawn, lent by a
+ * renderer that draws subject menus (@since 2.188); `menuButton`, the ⋯ that opens the subject menu for `key` on a press or
+ * the keyboard, named `label`, `place` naming where it is drawn, lent by the same renderers (@since 2.190); `close`, closing
+ * the region over the page that holds the view (`board.dialog`), for a view that finishes what it was opened for (a form
+ * saved), lent only to a view that region holds (@since 2.193). A renderer lends what its `renderer.json` kit
+ * names; a view uses `href`, `showing`, `location`, `spawn`, `now`, `displays`, `menuArea`, `menuButton` and `close`
+ * when they are lent, so a renderer without
  * them still hosts the views that do.
  */
 export type Kit = {
   /** `job/<id>`: a job's screen, read only, following the job's size (@since 1.150). */
   terminal(host: HTMLElement, path: `terminal/${string}` | `shell/${string}` | `job/${string}`): TermViewHandle
+  /**
+   * The region `id` drawn in `host` on `subject`. In a region holding one view, what `host` holds as it is asked for is
+   * its fallback: drawn while no view is offered there, set aside while one is, and left in `host` as the region closes
+   * (@since 2.209).
+   */
   region(host: HTMLElement, id: string, subject: Subject, options?: RegionOptions): RegionHandle
   run(command: string, on?: Subject): Promise<boolean>
   display(subject: Subject | string, opts?: DisplayOpts): void
@@ -203,6 +218,9 @@ export type Kit = {
   location?(): Readonly<Location> | undefined
   spawn?(on: Subject): Promise<string | undefined>
   now?(): number
+  menuArea?(place: string, key: string, html: string): string
+  menuButton?(place: string, key: string, label: string): string
+  close?(): void
 }
 
 /**
@@ -241,11 +259,11 @@ export const rendererLocation = (name: string, hash = ''): Location => ({ view: 
 /** A core view whose module the tower serves at `/x/tower/<name>.js`, its export `mount`, lent the kit members it `needs`. */
 const served = (view: View, needs: KitMember[]): View => ({ ...view, module: `${view.id.slice('tower/'.length)}.js`, export: 'mount', needs })
 
-/** The kinds the core's views by type draw: what a worker showed, a file of its checkout and every collection's item. */
-const BY_TYPE_ON = ['shown', 'file', 'item.*']
+/** The kinds the core's views by type draw: what a worker showed, a document by home, a file of its checkout and every collection's item. */
+const BY_TYPE_ON = ['shown', 'file', 'doc', 'item.*']
 
-/** A core view on what a worker showed and every collection's item that draws the media types it `accepts`. */
-const byType = (name: string, accepts: string[], words: Words): View => served({ ...core(`tower/${name}`, BY_TYPE_ON, ['pane'], words), accepts }, ['region', 'display', 'toast', 'confirm'])
+/** A core view on what a worker showed and every collection's item that draws the media types it `accepts`, in a pane and at a glance. */
+const byType = (name: string, accepts: string[], words: Words): View => served({ ...core(`tower/${name}`, BY_TYPE_ON, ['pane', 'glance'], words), accepts }, ['region', 'display', 'toast', 'confirm'])
 
 /** A core view drawn in a worker's tabs, on its card, handed the kinds in `shows`. */
 const pane = (name: string, shows: string[], words: Words, needs: KitMember[]): View => served({ ...core(`tower/${name}`, ['card'], ['pane'], words), ...(shows.length && { shows }) }, needs)
@@ -275,11 +293,17 @@ const SETTINGS_SECTIONS: View[] = [
     optsInto: ['settings.appearance'],
   },
   setting('access', 'access', { label: 'Motion, contrast and waits', hint: "over this computer's settings" }),
+  {
+    ...setting('context', 'alerts', { label: 'Context budget', hint: 'the share of its context window a worker is meant to use' }),
+    needs: ['toast'],
+  },
   setting('notifications', 'alerts', { label: 'Notifications', hint: 'what this browser shows while the tower is out of sight' }),
   setting('sound', 'alerts', { label: 'Sound', hint: 'when a worker waits on you, or a policy offers a slot' }),
   setting('tips', 'alerts', { label: 'Tips', hint: 'what the tower can do, one at a time' }),
   setting('sections', 'layout', { label: 'Sections', hint: 'choose which sections to open, collapse or hide' }),
   setting('screen', 'layout', { label: 'Buttons on screen', hint: "the rest stay in each ⋯ and ⌘K" }),
+  setting('menus', 'layout', { label: 'Menus', hint: 'where each action says what it does' }),
+  setting('workers', 'layout', { label: 'Workers open on', hint: 'the tab a worker opens on when you go to it' }),
   setting('brief', 'layout', { label: 'Brief', hint: 'prompts and answers rendered, or as written' }),
   setting('changes', 'layout', { label: 'Changes', hint: 'files beside the diffs' }),
   setting('documents', 'layout', { label: 'Documents', hint: "the sides of a document's contents and section actions" }),
@@ -301,7 +325,7 @@ export const CORE_VIEWS: readonly View[] = [
   { ...served(core('tower/skyline', ['board'], ['pane'], { label: 'Skyline', hint: 'every floor and who works on it' }), ['region', 'display', 'run']), regions: ['board.skyline'] },
   served({ ...core('tower/card', ['card'], ['pane', 'cell'], { label: 'Worker', hint: "the worker's head and its tabs" }), regions: ['card.panes'] }, ['region', 'run', 'display', 'toast', 'confirm']),
   pane('terminal', [], { label: 'Terminal', hint: 'the session in its terminal' }, ['terminal']),
-  { ...pane('brief', ['conversation', 'said'], { label: 'Brief', hint: 'the last prompts and answers of each conversation, in full' }, ['region', 'bus', 'toast']), regions: ['card.composer'], tab: 'tab' },
+  { ...pane('brief', ['conversation', 'said'], { label: 'Brief', hint: 'the last prompts and answers of each conversation, in full' }, ['region', 'bus', 'toast']), regions: ['card.composer', 'passage.acts'], tab: 'tab' },
   { ...pane('shown', [], { label: 'Shown', hint: 'everything the worker showed, each once, as a list or a grid' }, ['display']), tab: 'tab' },
   { ...pane('changes', ['lines'], { label: 'Changes', hint: "what changed in the worker's repos, as git reads it" }, ['region', 'toast']), regions: ['lines.acts'], tab: 'tab' },
   served(core('tower/archive', ['floor'], ['pane'], { label: 'Past workers', hint: "the floor's past workers" }), ['display', 'toast']),
@@ -313,17 +337,30 @@ export const CORE_VIEWS: readonly View[] = [
   { ...served(core('tower/stats', ['board', 'floor'], ['pane'], { label: 'Stats', hint: 'spend, work and waits, from the logs' }), ['display', 'toast']), optsInto: ['board.nav'] },
   served(core('tower/collection', ['collection'], ['pane'], { label: 'Collection', hint: "a collection's items" }), ['display']),
   served(core('tower/tray', ['collection'], ['row'], { label: 'Tray', hint: "open to see the latest items in this collection" }), ['display']),
-  { ...served(core('tower/shelf', ['shelf'], ['pane'], { label: 'Shelf', hint: 'a shelf entry' }), ['region', 'bus', 'display', 'go', 'toast']), shows: ['section', 'subsection'], regions: ['section.acts', 'subsection.acts', 'passage.acts'] },
-  { ...byType('document', ['text/markdown'], { label: 'Document', hint: 'the markdown drawn as a document' }), shows: ['section', 'subsection'], regions: ['section.acts', 'subsection.acts', 'passage.acts'], needs: ['region', 'bus', 'display', 'toast', 'confirm'] },
-  { ...byType('html', ['text/html'], { label: 'Page', hint: 'the page, running framed at an origin of its own' }), regions: ['passage.acts'] },
+  { ...served(core('tower/shelf', ['shelf'], ['pane'], { label: 'Shelf', hint: 'a shelf entry' }), ['region', 'bus', 'display', 'go', 'toast']), shows: ['section', 'subsection', 'passage'], regions: ['document.head', 'document.foot', 'section.acts', 'subsection.acts', 'passage.acts'] },
+  { ...byType('document', ['text/markdown'], { label: 'Document', hint: 'the markdown drawn as a document' }), shows: ['section', 'subsection', 'passage'], regions: ['document.head', 'document.foot', 'section.acts', 'subsection.acts', 'passage.acts'], needs: ['region', 'bus', 'display', 'toast', 'confirm'] },
+  { ...byType('html', ['text/html'], { label: 'Page', hint: 'the page, running framed at an origin of its own' }), shows: ['passage'], regions: ['document.head', 'document.foot', 'passage.acts'], needs: ['region', 'bus', 'display', 'toast', 'confirm'] },
   byType('image', ['image/*'], { label: 'Image', hint: 'the image' }),
   byType('video', ['video/*'], { label: 'Video', hint: 'the video, playing' }),
   byType('pdf', ['application/pdf'], { label: 'PDF', hint: "the document in the browser's viewer" }),
-  { ...byType('text', ['text/*', 'application/json', 'application/x-ndjson'], { label: 'Text', hint: 'its text as written' }), regions: ['passage.acts'] },
+  { ...byType('text', ['text/*', 'application/json', 'application/x-ndjson'], { label: 'Text', hint: 'its text as written' }), shows: ['passage'], regions: ['document.foot', 'passage.acts'], needs: ['region', 'bus', 'display', 'toast', 'confirm'] },
   byType('file', [], { label: 'File', hint: 'the file, left to Finder and the editor' }),
   served({ ...core('tower/link', ['shown', 'web'], ['pane'], { label: 'Link', hint: 'the address the worker showed, framed, or a page to open it from' }), accepts: [ADDRESS_TYPE] }, []),
   served(core(RENDERER_VIEW, ['renderer'], ['pane'], { label: 'Renderer', hint: 'another renderer of the tower, framed where the page shows it' }), ['display', 'go', 'showing']),
 ]
+
+/**
+ * The view a renderer opens where it offers core view `id` as a place to go: the one view of a started extension that
+ * replaces it (`replaces`), else `id` itself. When the tower found claimants in conflict, each carries a `conflict`
+ * problem at that view's `replaces`, and `id` opens whatever state each claimant is in now, so the page never opens
+ * what the board says nothing opens. @since 2.144
+ */
+export const replacingView = (extensions: readonly Pick<ExtensionView, 'state' | 'views' | 'problems'>[], id: string): string => {
+  const claims = extensions.flatMap((e) => e.views.filter((v) => v.replaces === id).map((v) => ({ e, v })))
+  const conflict = claims.some(({ e, v }) => e.problems.some((p) => p.code === 'conflict' && p.path === `views.${v.id.slice(v.id.indexOf('/') + 1)}.replaces`))
+  const started = claims.filter(({ e }) => e.state === 'started')
+  return !conflict && started.length === 1 ? started[0]!.v.id : id
+}
 
 /** The core's view by type for a subject of `kind` of type `type`: the most specific `accepts`, else the fallback. */
 const coreViewOn = (kind: string, type: string): View => {
@@ -458,11 +495,8 @@ export const offeredIn = (views: View[], region: Region, layout: Layout, kit: re
   views.filter(
     (v) =>
       viewOn(v.on, subject) &&
-      (!region.scale || v.scales.includes(region.scale)) &&
-      (v.needs ?? []).every((m) => (kit as readonly string[]).includes(m)) &&
-      (!region.optIn || !!v.optsInto?.includes(region.id)) &&
+      fitsRegion(v, region, kit) &&
       !layout[region.id]?.hidden?.includes(v.id) &&
-      !v.regions?.includes(region.id) &&
       !(subject.project !== undefined && v.off?.includes(subject.project)),
   )
 
@@ -510,9 +544,34 @@ const fit = (accepts: string[] | undefined, type: string) => (accepts?.includes(
 /** The view among `views` whose `accepts` fits `type` most specifically, the first in order among equals. */
 const bestFit = (views: View[], type: string) => [...views].sort((a, b) => fit(b.accepts, type) - fit(a.accepts, type))[0]
 
+/** The view the user picked to open files of `type` in (`board.openWith`), among `views`: none while they picked none, or `views` lacks it. @since 2.209 */
+export const pickedFor = (board: Board, views: View[], type: string): View | undefined => {
+  const id = board.openWith[type]
+  return id === undefined ? undefined : views.find((v) => v.id === id)
+}
+
+/**
+ * A choice "Open with…" offers on a subject bearing a type: `view`, a view on its kind that accepts the type at `pane`
+ * scale; `picked`, whether it is the user's pick for the type. @since 2.209
+ */
+export type OpenWith = { view: View; picked: boolean }
+
+/**
+ * What "Open with…" offers on `subject`: every view on its kind that draws its type at `pane` scale, on its floor, in
+ * `viewsOf` order; none for a subject bearing no type, or with fewer than two to choose between. @since 2.209
+ */
+export const openWithChoices = (board: Board, views: View[], subject: Subject): OpenWith[] => {
+  const type = (subject.value as Text).type
+  if (type === undefined) return []
+  const drawing = views.filter((v) => viewOn(v.on, subject) && v.scales.includes('pane') && fit(v.accepts, type) && !(subject.project !== undefined && v.off?.includes(subject.project)))
+  if (drawing.length < 2) return []
+  return drawing.map((view) => ({ view, picked: board.openWith[type] === view.id }))
+}
+
 /**
  * The view that draws `subject` among those a region offers (`offered`, in `viewsOf` order), by `order`, the region's
- * layout order. A subject bearing a type: the first in order that accepts it; else the view of the extension declaring
+ * layout order. A subject bearing a type: the view the user picked for that type (`pickedFor`), when the region offers
+ * it and it accepts the type; else the first in order that accepts it; else the view of the extension declaring
  * the subject's collection, on that exact kind; else the core view accepting it most specifically; else the most specific `accepts`; else
  * a fallback, a view accepting nothing. One bearing none (a floor, a collection): the first in order; the owner's on its exact kind (`exactKind`); the first.
  */
@@ -524,6 +583,7 @@ export const pickView = (board: Board, offered: View[], order: string[] | undefi
   if (type === undefined) return firstIn(offered) ?? owned ?? offered[0]
   const accepting = offered.filter((v) => fit(v.accepts, type))
   return (
+    pickedFor(board, accepting, type) ??
     firstIn(accepting) ??
     (owned && fit(owned.accepts, type) ? owned : undefined) ??
     bestFit(accepting.filter((v) => v.cap === 'tower'), type) ??
@@ -671,7 +731,7 @@ const PANE_VIEWS: Record<string, string> = Object.fromEntries(PANES.map((p) => [
 
 /** The latest showing of `target` on the card `id`, as the board holds it. */
 const latestShown = (board: Board, id: string, target: string) => {
-  const card = board.floors.flatMap((f) => f.cards).find((c) => c.id === id)
+  const card = findCard(board, id)
   const shown = card?.shown.filter((s) => s.target === target).at(-1)
   return card && shown && shownSubject(card, shown)
 }

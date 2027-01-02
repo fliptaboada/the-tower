@@ -15,7 +15,7 @@ import path from 'node:path'
 import { apiError, isApiError, type ApiError, type CallCtx, type Config, type StartCtx } from '/lib/extension.js'
 import { manifestRead, pathsIn } from './copy.ts'
 import {
-  baseOf, dependenciesOf, reviewerActRefusal, givenOf, installOf, lockedLine, lockedOf, lockProblem, managedOf, missingFolders, needsPrepare, preparingOf, REGISTRY, reviewerChain,
+  baseOf, dependenciesOf, isAlias, misstated, reviewerActRefusal, givenOf, installOf, lockedLine, lockedOf, lockProblem, managedOf, missingFolders, needsPrepare, preparingOf, REGISTRY, reviewerChain,
   type Act, type Dependencies, type InstallFact, type InstallsState, type Listed, type Origin, type Preparing,
 } from './installs.ts'
 import { coveringVerdict, type Given, type ReviewsState } from './reviews.ts'
@@ -186,12 +186,18 @@ export const installer = ({ ctx, sources, seenNow, reviewsNow, installsNow, appe
     return { manifest: view.manifest, ...(dependencies && { dependencies }) }
   }
 
-  /** The refusal of content whose dependencies the caller didn't acknowledge: their code is never reviewed. */
+  /**
+   * The refusal of content whose dependencies the caller didn't acknowledge: their code is never reviewed. Every alias
+   * is named, however many packages there are, since a package under another's name is what a short list would hide.
+   */
   const unacknowledged = (id: string, dependencies: Dependencies): ApiError => {
-    const named = dependencies.packages.slice(0, 8).map(({ at, ...l }) => oneLine(lockedLine(at, l), 160)).join('; ')
+    const { packages } = dependencies
+    const aliases = packages.filter(({ at, ...l }) => isAlias(at, l)).length
+    const shown = packages.slice(0, Math.max(8, packages.filter(({ at, ...l }) => misstated(at, l) > 0).length))
+    const named = shown.map(({ at, ...l }) => oneLine(lockedLine(at, l), 160)).join('; ')
     return apiError(
       'refused',
-      `blocked: npm would install ${dependencies.packages.length} package${dependencies.packages.length === 1 ? '' : 's'} for ${id} whose code no review read (${named}${dependencies.packages.length > 8 ? '; …' : ''}). The verdict covers its own folder only. --acceptDependencies is the caller's acknowledgement that this code is not reviewed, recorded with who gave it: give it once the list was read (the review's summary, under Dependencies), and a worker on the user's word`,
+      `blocked: npm would install ${packages.length} package${packages.length === 1 ? '' : 's'} for ${id} whose code no review read${aliases ? `, ${aliases} of them under another package's name` : ''} (${named}${packages.length > shown.length ? '; …' : ''}). The verdict covers its own folder only. --acceptDependencies is the caller's acknowledgement that this code is not reviewed, recorded with who gave it: give it once the list was read (the review's summary, under Dependencies), and a worker on the user's word`,
     )
   }
 

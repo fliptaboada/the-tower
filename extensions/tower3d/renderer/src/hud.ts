@@ -1,16 +1,12 @@
 import '/lib-ui/choice.js'
-import { heldWhy } from './acts.ts'
 import { briefCss, briefNewCss } from '/lib/brief.js'
 import { markdownCss } from '/lib/markdown.js'
 import { changesSection, faceInstalled, keepingTyped, markdownSection, prefSections, settingsCss, settingsHtml, soundSection, wirePrefs } from '/lib/settings.js'
 import { closePopoversOnFramePress, placeOnOpen, watchTips, toastsCss, ask } from '/lib/chrome.js'
-import { componentsLayer, ICON, morphPanel, panelsCss, itemsCss } from '/lib/view.js'
-import { sawAll, seenOf } from '/lib/viewer.js'
-import { isFresh as isNewAction, offeredIds } from '/lib/layout.js'
+import { componentsLayer, contributionsCss, ICON, morphPanel, panelsCss, itemsCss, rendererLayer, tabRegionsCss } from '/lib/view.js'
 import { defaultLimits, limitsSubject } from '/lib/board.js'
-import { deskVerbs } from './desk-verbs.ts'
-import type { Board, Card, Tower } from './api.ts'
-import { untestedHtml, heededWaits, heededAsks, type Ring, type Sound, type DaemonVerb } from './cards.ts'
+import type { Tower } from './api.ts'
+import { heldWhy, pluginUnloadedHtml, untestedHtml, heededWaits, needsCount, waitsOnYouOf, type Ring, type Sound, type DaemonVerb } from './cards.ts'
 import { ring } from './life.ts'
 import { sharing } from './tv.ts'
 import { carBox, inside } from './layout.ts'
@@ -31,13 +27,13 @@ import type { Port } from './port.ts'
 import type { WalkerCell } from './walker.ts'
 
 /** What the hud resource is started with. */
-export type HudDeps = { walker: WalkerCell; clock: Clock; tower: Tower; lighting: Lighting; clients: Clients; stage: Stage; music: Music; port: Port; toasts: Toasts; world: World; views: Views; spawn: Spawn }
+type HudDeps = { walker: WalkerCell; clock: Clock; tower: Tower; lighting: Lighting; clients: Clients; stage: Stage; music: Music; port: Port; toasts: Toasts; world: World; views: Views; spawn: Spawn }
 
 export type Hud = ReturnType<typeof startHud>
 
 /**
  * What is drawn over the world outside the panels: the HUD, the elevator's panel, the pause card, the settings, the
- * music and frame-rate toggles, and the viewer's record of what was seen.
+ * music and frame-rate toggles.
  */
 export function startHud(started: HudDeps) {
   const { me } = started.walker
@@ -50,10 +46,10 @@ export function startHud(started: HudDeps) {
   const { boardNow, captured, unlock, panelNow, viewNow, motionNow, heed } = nowOf(port)
   const { toast } = started.toasts
   const { here, freshShown, planNow } = started.world
-  const { deskNow, foot } = started.views
+  const { foot } = started.views
   const { spawn } = started.spawn
 
-  document.head.append(Object.assign(document.createElement('style'), { textContent: componentsLayer(panelsCss + briefCss + briefNewCss + markdownCss + settingsCss + toastsCss + itemsCss) }))
+  document.head.append(Object.assign(document.createElement('style'), { textContent: componentsLayer(contributionsCss + panelsCss + briefCss + briefNewCss + markdownCss + settingsCss + toastsCss + itemsCss) + rendererLayer(tabRegionsCss) }))
 
   watchTips(document)
   closePopoversOnFramePress(window)
@@ -79,14 +75,14 @@ export function startHud(started: HudDeps) {
   const turnMusic = (on: boolean) => void (on ? startMusic() : pause())
 
   function renderHud() {
-    const waits = heededWaits(boardNow()!, heed())
-    const asks = heededAsks(boardNow()!, heed())
-    document.title = waits.length + asks.length ? `(${waits.length + asks.length}) The Tower` : 'The Tower'
+    const onYou = waitsOnYouOf(boardNow()!)
+    const needs = needsCount(onYou)
+    document.title = needs ? `(${needs}) The Tower` : 'The Tower'
     const limits = limitsSubject(defaultLimits(boardNow()!))
-    morphPanel($('hud'), hudHtml(boardNow()!, here(), { music: !port.state().muted, sharing: sharing(), fresh: freshShown().length, waits, asks: asks.length, foot: foot.slotHtml(limits), now: wallNow() }))
+    morphPanel($('hud'), hudHtml(boardNow()!, here(), { music: !port.state().muted, sharing: sharing(), fresh: freshShown().length, onYou, foot: foot.slotHtml(limits), now: wallNow() }))
     foot.place($('hud'), limits)
     drawSettings()
-    const notes = untestedHtml(boardNow()!) ?? ''
+    const notes = `${untestedHtml(boardNow()!) ?? ''}${pluginUnloadedHtml(boardNow()!) ?? ''}`
     if (notes !== $('hud-notes').innerHTML) $('hud-notes').innerHTML = notes
   }
 
@@ -114,61 +110,20 @@ export function startHud(started: HudDeps) {
     if (document.pointerLockElement) document.exitPointerLock()
   }
 
-  /**
-   * The actions seen as `read` from the store, with what this page saw (`here`) kept: the set only grows, and a read
-   * sent before this page's last write may answer without it.
-   */
-  const seenSince = (read: string[] | null, here: string[] | null) => (read && here ? (sawAll(read, here) ?? read) : (read ?? here))
-
-  /** The actions you have seen, by `actionId`, across every renderer of yours. */
-  const seenNow = (board: Board) => seenOf(port.state().viewer.seen, offeredIds(board))
-
-  /** The actions the open desk drew with a "new" dot: drawn so until its panel closes, though seen once drawn. */
-  const dotted = new Set<string>()
-
-  /** The open desk's dots forgotten, as its panel closes. */
-  const clearDots = () => dotted.clear()
-
-  /** Whether the open desk draws an action's "new" dot: while it is new to you, and until the panel closes once it drew it so. */
-  const dottedNow = (board: Board) => {
-    const offered = offeredIds(board)
-    const seen = seenNow(board)
-    return (id: string) => dotted.has(id) || isNewAction(offered, seen, id)
-  }
-
-  /** `ids` seen by you, kept for every renderer of yours when that adds any. */
-  function sawActions(board: Board, ids: string[]) {
-    const seen = sawAll(seenNow(board), ids)
-    if (seen) port.dispatch({ type: 'viewer/kept', field: 'seen', value: seen })
-  }
-
-  /**
-   * The verbs new to you that worker `c`'s desk draws count as seen once drawn in a focused window; the desk keeps their
-   * dots until its panel closes, so you see them. Run at every paint of the desk and when the window gains focus.
-   */
-  function sawDesk(board: Board, c: Card) {
-    if (!document.hasFocus()) return
-    const offered = offeredIds(board)
-    const seen = seenNow(board)
-    const fresh = deskVerbs(board, c, deskNow(board)).map((r) => r.id).filter((id) => isNewAction(offered, seen, id))
-    for (const id of fresh) dotted.add(id)
-    sawActions(board, fresh)
-  }
-
   function chooseRing(ring: Ring) {
     port.dispatch({ type: 'ring', ring })
     drawSettings()
   }
 
-  /**
-   * The settings popover: how waits ring, the viewer's appearance and the building's lighting. Notifications are the tower page's, so it offers none. It
-   * stands by the button that opened it, in the HUD or on the pause card.
-   */
   /** The lighting setting as last chosen, kept in `tower.store` under `LIGHTING_KEY`: the page draws what it started with (`lit`). */
   let chosen = lit
 
   let settingsBy: Element = $('hud')
 
+  /**
+   * The settings popover: how waits ring, the viewer's appearance and the building's lighting. Notifications are the tower page's, so it offers none. It
+   * stands by the button that opened it, in the HUD or on the pause card.
+   */
   const settingsEl = $('settings')
 
   const drawSettings = () => settingsEl.matches(':popover-open') && paintSettings()
@@ -235,5 +190,5 @@ export function startHud(started: HudDeps) {
     setInterval(() => boardNow() && renderHud(), 30_000)
   }
 
-  return { listen, held, answered, startMusic, toggleMusic, renderHud, renderElevator, showPaused, lock, unlocked, seenSince, dottedNow, clearDots, sawActions, sawDesk, drawSettings, toggleFps, turnMusic, showMeter }
+  return { listen, held, answered, startMusic, toggleMusic, renderHud, renderElevator, showPaused, lock, unlocked, drawSettings, toggleFps, turnMusic, showMeter }
 }

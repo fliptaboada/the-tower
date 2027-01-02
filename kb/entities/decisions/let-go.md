@@ -1,18 +1,18 @@
 ---
 {
+  "reviewed": "2027-01-01",
   "type": "decision",
   "name": "Letting a stranded worker go is a fact the host appends",
   "summary": "A stranded worker (stopped with the host, lost, or killed from outside the tower: carry-on) leaves duty when the user lets it go: the tower asks the host, the single writer of every log, to append a tower.letGo hook event to the session's log through a control message that takes any tower.* fact, for a running session or one an earlier host ran; the board folds it as card.letGoAt, the card goes to the archive with its conversation still resumable, and a floor's stranded workers can be resumed at once.",
   "in": "host",
   "status": "accepted",
   "date": "2026-10-08",
-  "reviewed": "2026-12-22",
   "refs": [
     "hub/src/host/main.ts#appendFact",
     "hub/src/shared/log-file.ts#wholeLinesLength",
     "hub/src/shared/protocol.ts#ToHost",
     "hub/src/shared/protocol.ts#HOST_PROTOCOL",
-    "hub/src/bridge/facts.ts#LET_GO",
+    "hub/src/bridge/events.ts#LET_GO",
     "hub/src/bridge/facts.ts#factsAfter",
     "hub/src/bridge/board.ts#Card",
     "hub/src/bridge/verbs.ts#CardVerb",

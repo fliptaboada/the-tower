@@ -1,6 +1,8 @@
 /**
  * Markdown as html, two ways. `markdownHtml` is for words nobody vetted (Claude's answers, prompts, what workers
- * write): raw HTML shows as text, links go only where `safeHref` lets them, images come only from the tower. Its html
+ * write): raw HTML shows as text, links go only where `safeHref` lets them, images come only from the tower, and an
+ * inline reference, a `tower:` link (`subject-keys.ts`), is its words in a span carrying its key, `data-subject-ref`,
+ * which a reader that knows the key draws as a link (`linkSubjects`) and any other shows as words. Its html
  * is safe in any element, drawn inside an element of class `md` (`markdownCss`). Each fence in it is a
  * `<figure class="code">`, its syntax marked, with a button a renderer wires to copy the code:
  *
@@ -17,7 +19,9 @@ import { Marked, Renderer, type MarkedExtension, type Token, type Tokens, type T
 import { esc } from './format.ts'
 import { fenceLang, highlightCss, highlightLines } from './highlight.ts'
 import { mentionExtension, type MentionToken } from './mentions.ts'
+import { keepNewest } from './newest.ts'
 import { sourceMark, type SourceLines } from './source-lines.ts'
+import { keyOfHref } from './subject-keys.ts'
 
 /** Where a relative URL is resolved for checking: a path of the tower's, whatever origin the tower answers at. */
 const TOWER = 'http://tower.invalid/'
@@ -47,16 +51,20 @@ const linkHtml = ({ href, title }: Tokens.Link | Tokens.Image, inner: string, at
 /** Words drawn inside a page open their links in a tab of their own. */
 const AWAY = ' target="_blank" rel="noopener noreferrer"'
 
-const imageHtml = ({ href, title, text }: Tokens.Image) => `<img src="${esc(href)}" alt="${esc(text)}"${titled(title)}>`
+/** An image loads as it nears the view and decodes off the main thread: a long document or conversation holds many. */
+const LAZY = ' loading="lazy" decoding="async"'
+
+const imageHtml = ({ href, title, text }: Tokens.Image) => `<img src="${esc(href)}"${LAZY} alt="${esc(text)}"${titled(title)}>`
 
 const fenceHtml = ({ text, lang }: Tokens.Code) =>
   `<figure class="code"><button type="button" data-copy-code aria-label="copy the code">copy</button><pre><code>${highlightLines(text.split('\n'), fenceLang(lang)).join('\n')}</code></pre></figure>\n`
 
-const tables = new Renderer()
+/** Marked's own drawing, for what a renderer here wraps. */
+const plainly = new Renderer()
 
 /** A table in a box of its own that scrolls sideways when the table is wider than the text, the table itself left a table. */
 function tableHtml(this: Renderer, token: Tokens.Table) {
-  return `<div class="table-scroll">${tables.table.call(this, token)}</div>\n`
+  return `<div class="table-scroll">${plainly.table.call(this, token)}</div>\n`
 }
 
 const wordsOptions: MarkedExtension = {
@@ -64,9 +72,15 @@ const wordsOptions: MarkedExtension = {
   renderer: {
     table: tableHtml,
     html: ({ text, block }) => (block ? `<p>${esc(text.trim())}</p>\n` : esc(text)),
+    // After a raw `<code>`, `<kbd>`, `<pre>` or `<script>`, marked calls every text that follows escaped and would write it as it is.
+    text(token) {
+      return plainly.text.call(this, 'escaped' in token ? { ...token, escaped: false } : token)
+    },
     code: fenceHtml,
     link(token) {
-      return linkHtml(token, this.parser.parseInline(token.tokens), AWAY)
+      const inner = this.parser.parseInline(token.tokens)
+      const key = keyOfHref(token.href)
+      return key === undefined ? linkHtml(token, inner, AWAY) : `<span data-subject-ref="${esc(key)}">${inner}</span>`
     },
     image(token) {
       return towerImage(token.href) ? imageHtml(token) : linkHtml(token, esc(token.text || token.href), AWAY)
@@ -97,17 +111,231 @@ const documents = new Marked({
 export const markdownHtml = (text: string) => words.parse(text, { async: false })
 
 /**
+ * Where a README's images and links go, as its caller resolves each `href` as written: an image drawn from `src`, or
+ * shown as a link to `href` (a remote image the user keeps unloaded), or as its words alone (`undefined`, such as a
+ * file it names that isn't there); a link followed at the address returned, or its words alone. @since 2.148
+ */
+export type ReadmeRefs = {
+  image: (href: string) => { src: string } | { href: string } | undefined
+  link: (href: string) => string | undefined
+}
+
+/** The raw HTML a README may use, each tag with the attributes it keeps: the common layout of a README on a forge. */
+const README_TAGS: Record<string, readonly string[]> = {
+  p: ['align'], div: ['align'], h1: ['align'], h2: ['align'], h3: ['align'], h4: ['align'], h5: ['align'], h6: ['align'],
+  img: ['src', 'alt', 'title', 'width', 'height', 'align'], a: ['href', 'title'], picture: [], source: ['srcset', 'media'],
+  br: [], hr: [], b: [], strong: [], i: [], em: [], code: [], kbd: [], sub: [], sup: [], details: ['open'], summary: [],
+}
+
+const ALIGNS = new Set(['left', 'center', 'right'])
+const SIZE = /^\d{1,4}%?$/
+
+/** An attribute's value as the browser reads it: the entities a README uses decoded, so it is checked as it would act. */
+const decoded = (v: string) =>
+  v.replace(/&(#x[\da-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (_, e: string) =>
+    e[0] === '#' ? String.fromCodePoint(e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : Number(e.slice(1))) : ({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" })[e.toLowerCase()]!,
+  )
+
+/**
+ * A tag or a comment. An attribute's name holds no `<`, so a run of `<` that never closes a tag fails at the next `<`:
+ * a scan is linear in the text, never quadratic, whatever a README holds.
+ */
+const TAG = /<!--[\s\S]*?-->|<(\/?)([a-zA-Z][a-zA-Z\d]*)((?:\s+[^\s"'<>/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*)\s*\/?>/g
+const ATTR = /([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g
+
+/** The kept tags that hold no content, so none is ever left open. */
+const VOID = new Set(['img', 'br', 'hr', 'source'])
+
+/** Text between tags: `<` and `>` escaped, and a `&` unless it starts an entity, which is safe as it is. */
+const textOf = (t: string) => t.replace(/&(?![a-z][a-z\d]*;|#\d+;|#x[\da-f]+;)/gi, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+
+/** One allowed tag's attributes, each kept only as its tag allows and as the caller resolves an address. */
+const attrsOf = (tag: string, raw: string, refs: ReadmeRefs): string | undefined => {
+  const kept: string[] = []
+  for (const [, name, ...vs] of raw.matchAll(ATTR)) {
+    const key = name!.toLowerCase()
+    if (!README_TAGS[tag]!.includes(key)) continue
+    const value = decoded(vs.find((v) => v !== undefined) ?? '')
+    if (key === 'align' && !ALIGNS.has(value.toLowerCase())) continue
+    if ((key === 'width' || key === 'height') && !SIZE.test(value)) continue
+    if (key === 'src' || key === 'srcset') {
+      const image = refs.image(key === 'srcset' ? value.trim().split(/\s+/)[0]! : value)
+      if (!image || !('src' in image)) return undefined
+      kept.push(`${key}="${esc(image.src)}"`)
+      continue
+    }
+    if (key === 'href') {
+      const href = refs.link(value)
+      if (href) kept.push(`href="${esc(href)}"${AWAY}`)
+      continue
+    }
+    kept.push(key === 'open' ? 'open' : `${key}="${esc(value)}"`)
+  }
+  return kept.length ? ` ${kept.join(' ')}` : ''
+}
+
+/**
+ * A README's raw HTML made safe: a tag of `README_TAGS` kept with the attributes it allows, an image or a source the
+ * caller won't draw dropped, a comment dropped, every other tag shown as its text, and the text between them escaped.
+ * `open` holds the kept tags left open across the README's pieces of raw HTML: a closing tag closes the newest of its
+ * name and any opened after it, and one that closes nothing is dropped.
+ */
+const readmeTagsHtml = (html: string, refs: ReadmeRefs, open: string[]): string => {
+  let out = ''
+  let last = 0
+  for (const m of html.matchAll(TAG)) {
+    out += textOf(html.slice(last, m.index))
+    last = m.index + m[0].length
+    if (m[0].startsWith('<!--')) continue
+    const [, close, name, raw] = m
+    const tag = name!.toLowerCase()
+    if (!(tag in README_TAGS)) {
+      out += textOf(m[0])
+      continue
+    }
+    if (close) {
+      const at = open.lastIndexOf(tag)
+      if (at >= 0) out += open.splice(at).reverse().map((t) => `</${t}>`).join('')
+      continue
+    }
+    const attrs = attrsOf(tag, raw!, refs)
+    if (attrs === undefined) continue
+    out += `<${tag}${attrs}${tag === 'img' ? LAZY : ''}>`
+    if (!VOID.has(tag)) open.push(tag)
+  }
+  return out + textOf(html.slice(last))
+}
+
+/** Every address a README's raw HTML names, as written: each image's `src`, the first of a source's `srcset`, each link's `href`. */
+const readmeTagRefs = (html: string): { images: string[]; links: string[] } => {
+  const images: string[] = []
+  const links: string[] = []
+  for (const m of html.matchAll(TAG)) {
+    const tag = m[2]?.toLowerCase()
+    if (m[1] || (tag !== 'img' && tag !== 'source' && tag !== 'a')) continue
+    for (const [, name, ...vs] of m[3]!.matchAll(ATTR)) {
+      const key = name!.toLowerCase()
+      const value = decoded(vs.find((v) => v !== undefined) ?? '')
+      if ((tag === 'img' && key === 'src') || (tag === 'source' && key === 'srcset')) images.push(value.trim().split(/\s+/)[0]!)
+      if (tag === 'a' && key === 'href') links.push(value)
+    }
+  }
+  return { images, links }
+}
+
+/** Marked as a README is drawn: soft breaks as whitespace, its raw HTML through `readmeTagsHtml`, its addresses through `refs`. */
+const readmeMarked = (refs: ReadmeRefs, open: string[]) =>
+  new Marked({
+    renderer: {
+      ...wordsOptions.renderer,
+      html: ({ text }) => readmeTagsHtml(text, refs, open),
+      link(token) {
+        const href = refs.link(token.href)
+        const inner = this.parser.parseInline(token.tokens)
+        return href ? `<a href="${esc(href)}"${titled(token.title)}${AWAY}>${inner}</a>` : inner
+      },
+      image(token) {
+        const image = refs.image(token.href)
+        if (!image) return esc(token.text || token.href)
+        if ('href' in image) return `<a href="${esc(image.href)}"${AWAY}>${esc(token.text || token.href)}</a>`
+        return `<img src="${esc(image.src)}"${LAZY} alt="${esc(token.text)}"${titled(token.title)}>`
+      },
+    },
+  })
+
+/**
+ * An unvetted README as HTML safe in any element of class `md`, with soft breaks flowing as spaces and explicit
+ * hard breaks preserved. Every tag left open is closed at the end, so the HTML is safe beside other HTML.
+ * A short list of raw HTML a README on a forge opens with (`p` and headings by `align`, `img`,
+ * `a`, `picture`, `br`, `b`, `kbd`, `details` and `summary`, `sub` and `sup`) is kept with only the attributes each
+ * allows; every other tag shows as text, so no script, style, frame or event attribute runs. Each image and link goes
+ * where `refs` resolves it. @since 2.148
+ */
+export const readmeHtml = (text: string, refs: ReadmeRefs): string => {
+  const open: string[] = []
+  const html = readmeMarked(refs, open).parse(text, { async: false })
+  return html + open.reverse().map((t) => `</${t}>`).join('')
+}
+
+/**
+ * Every address a README names, as written, in the order it names them: its images (markdown and raw HTML) and its
+ * links, as `readmeHtml` hands them to its `refs`. @since 2.148
+ */
+export function readmeRefs(text: string): { images: string[]; links: string[] } {
+  const images: string[] = []
+  const links: string[] = []
+  const lexer = new Marked()
+  lexer.walkTokens(lexer.lexer(text), (t) => {
+    if (t.type === 'image') images.push((t as Tokens.Image).href)
+    else if (t.type === 'link') links.push((t as Tokens.Link).href)
+    else if (t.type === 'html') {
+      const found = readmeTagRefs((t as Tokens.HTML).text)
+      images.push(...found.images)
+      links.push(...found.links)
+    }
+  })
+  return { images, links }
+}
+
+/**
  * A message's words as `markdownHtml` draws them, each mention as `mention` draws it: an `@` starting a word outside
  * code and links and naming a callsign, `user` or a worker key, which messaging reads as an address. `mention` gets the word named
  * (`HERMES-43` for `@HERMES-43`) and the mention as written (`raw`), and the html it returns is put in as it is. @since 2.117
  */
-export const markdownMentions = (text: string, mention: (word: string, raw: string) => string): string => {
+export const markdownMentions = (text: string, mention: (word: string, raw: string) => string): string => messages.parser(mentionTokens(text, mention))
+
+/** Tokens drawn as something other than words a reader links in: code, a fence, a link, an image, a mention, a break. */
+const UNPROSE = new Set(['code', 'codespan', 'link', 'image', 'mention', 'br'])
+
+/**
+ * A message's prose as `markdownMentions` draws it: each run of words a reader sees as one text, outside code spans,
+ * fences, links and mentions, each formatted span (`**m412**`) and each table cell a run of its own. What a reader links
+ * in the words (`m412`, `#releases`) is read from these runs, the page's drawing and the tower's reads alike, so the two
+ * agree. @since 2.206
+ */
+export const proseOf = (text: string): string[] => {
+  const runs: string[] = []
+  let run = ''
+  const end = () => {
+    if (run) runs.push(run)
+    run = ''
+  }
+  const walk = (tokens: readonly Token[]) => {
+    for (const t of tokens) {
+      if (t.type === 'text' || t.type === 'escape' || (t.type === 'html' && !(t as Tokens.HTML).block)) {
+        const inner = (t as Tokens.Text).tokens
+        if (inner?.length) walk(inner)
+        else run += (t as Tokens.Text).text
+        continue
+      }
+      end()
+      if (UNPROSE.has(t.type)) continue
+      if (t.type === 'html') run = (t as Tokens.HTML).text.trim()
+      else if (t.type === 'table') for (const cell of [...(t as Tokens.Table).header, ...(t as Tokens.Table).rows.flat()]) (walk(cell.tokens), end())
+      else if (t.type === 'list') for (const item of (t as Tokens.List).items) (walk(item.tokens), end())
+      else if ('tokens' in t && t.tokens) walk(t.tokens)
+      end()
+    }
+  }
+  walk(messages.lexer(text))
+  end()
+  return runs
+}
+
+/** A message's words lexed, each mention's html as `mention` draws it set on its token. */
+const mentionTokens = (text: string, mention: (word: string, raw: string) => string): TokensList => {
   const tokens = messages.lexer(text)
   messages.walkTokens(tokens, (token) => {
     if (token.type === 'mention') (token as DrawnMention).html = mention((token as MentionToken).word, token.raw)
   })
-  return messages.parser(tokens)
+  return tokens
 }
+
+/**
+ * A message's words as `markdownMentions` draws them, each top-level block after a mark naming the source lines it
+ * was written on, as `markdownLined` marks them. @since 2.190
+ */
+export const markdownMentionsLined = (text: string, mention: (word: string, raw: string) => string): string => linedHtml(messages, mentionTokens(text, mention))
 
 /** How many texts' markdown a page keeps drawn: a brief at work is drawn on every event, its words mostly the same. */
 const MARKDOWN_KEPT = 500
@@ -115,13 +343,68 @@ const markdowns = new Map<string, string>()
 
 /** A text as `markdownHtml` draws it, a pure function of the text, kept for the texts this page drew most lately. @since 2.22 */
 export function markdownKept(text: string) {
-  const kept = markdowns.get(text)
-  markdowns.delete(text)
-  const html = kept ?? markdownHtml(text)
-  markdowns.set(text, html)
-  if (markdowns.size > MARKDOWN_KEPT) markdowns.delete(markdowns.keys().next().value!)
-  return html
+  return keepNewest(markdowns, text, markdowns.get(text) ?? markdownHtml(text), MARKDOWN_KEPT)
 }
+
+const lineds = new Map<string, string>()
+
+/**
+ * A text as `markdownKept` draws it, each top-level block after a mark naming the source lines it was written on, so
+ * the lines of what is picked in it can be read back (`sourceLinesIn`, `/lib/view.js`). What a mark is otherwise is
+ * unspecified and may change in any version. Kept as `markdownKept` keeps its texts. @since 2.190
+ */
+export function markdownLined(text: string) {
+  return keepNewest(lineds, text, lineds.get(text) ?? linedHtml(words, words.lexer(text)), MARKDOWN_KEPT)
+}
+
+/**
+ * A block of markdown as plain words, for a renderer that sets the text itself (on a canvas): a heading by its depth, a
+ * paragraph with the images it holds by `href` as written, a quote, a code block as written, a list's items, its `start`
+ * as the list says it. The words are the text a reader sees: emphasis and code marks and escapes dropped, a link by its
+ * words, a task's box as ☐ or ☑ before its words, images and raw HTML left out, entities as written. Blocks of other kinds (rules, tables, raw HTML) are left out.
+ */
+export type MarkdownBlock =
+  | { t: 'heading'; depth: number; text: string }
+  | { t: 'paragraph'; text: string; images: string[] }
+  | { t: 'quote'; text: string }
+  | { t: 'code'; text: string }
+  | { t: 'list'; ordered: boolean; start: number; items: string[] }
+
+const plainLexer = new Marked()
+
+/** Tokens whose children are blocks, a line apart; any other's children are inline, run together. */
+const BLOCKS_WITHIN = new Set(['blockquote', 'list_item'])
+
+/** A token's words as a reader sees them, from its tokens: a nested list's items included, images and raw HTML left out. */
+const plainOf = (t: Token): string => {
+  if (t.type === 'image' || t.type === 'html' || t.type === 'space' || t.type === 'def') return ''
+  if (t.type === 'br') return '\n'
+  if (t.type === 'checkbox') return (t as Tokens.Checkbox).checked ? '☑ ' : '☐ '
+  if (t.type === 'list') return (t as Tokens.List).items.map(plainOf).join('\n')
+  if ('tokens' in t && t.tokens) {
+    const tokens = t.tokens
+    const apart = BLOCKS_WITHIN.has(t.type) ? '\n' : ''
+    return tokens.map((c, i) => (i && tokens[i - 1].type !== 'checkbox' ? apart : '') + plainOf(c)).join('')
+  }
+  return 'text' in t ? String(t.text) : ''
+}
+
+/** `text`'s blocks in reading order, as `MarkdownBlock` says them. @since 2.188 */
+export const markdownBlocks = (text: string): MarkdownBlock[] =>
+  plainLexer.lexer(text).flatMap((t): MarkdownBlock[] => {
+    if (t.type === 'heading') return [{ t: 'heading', depth: (t as Tokens.Heading).depth, text: plainOf(t) }]
+    if (t.type === 'paragraph' || t.type === 'text') {
+      const images = ('tokens' in t ? (t.tokens ?? []) : []).flatMap((i) => (i.type === 'image' ? [(i as Tokens.Image).href] : []))
+      return [{ t: 'paragraph', text: plainOf(t), images }]
+    }
+    if (t.type === 'blockquote') return [{ t: 'quote', text: plainOf(t) }]
+    if (t.type === 'code') return [{ t: 'code', text: (t as Tokens.Code).text }]
+    if (t.type === 'list') {
+      const list = t as Tokens.List
+      return [{ t: 'list', ordered: list.ordered, start: list.start === '' ? 1 : Number(list.start), items: list.items.map(plainOf) }]
+    }
+    return []
+  })
 
 /** A markdown file served at `url` as html for a frame without scripts: raw HTML kept as written, markdown links `safeHref`, relative images read beside it. */
 export function documentHtml(text: string, url: string) {
@@ -258,6 +541,12 @@ const linesOf = (lexed: TokensList): Map<Token, SourceLines> => {
 /** Tokens that draw nothing: no mark goes before them. */
 const UNDRAWN = new Set(['space', 'def'])
 
+/** `tokens`, lexed by `m`, drawn a top-level block at a time, each after the mark naming its source lines (`sourceMark`). */
+const linedHtml = (m: Marked, tokens: TokensList): string => {
+  const lines = linesOf(tokens)
+  return tokens.map((t) => (UNDRAWN.has(t.type) ? '' : sourceMark(lines.get(t)!)) + m.parser(Object.assign([t], { links: tokens.links }))).join('')
+}
+
 /**
  * Each section of a markdown file served at `url` as html for a frame without scripts, as `documentHtml` draws the
  * whole, in `sectionsOf`'s order. Every section reads the document's link definitions, so a reference link resolves
@@ -308,11 +597,11 @@ export const markdownCss = `.md { overflow-wrap: anywhere; }
 .md .table-scroll { max-width: 100%; overflow-x: auto; } .md table { border-collapse: collapse; }
 .md th, .md td { border: 1px solid var(--line); padding: var(--sp-xs) var(--sp-m); text-align: left; } .md th { background: var(--sunk); }
 .md code { font: .88em var(--mono); background: var(--sunk); padding: .1em .35em; border-radius: var(--radius); overflow-wrap: anywhere; }
-.md figure.code { position: relative; margin-inline: 0; }
-.md figure.code pre { margin: 0; padding: var(--sp-m) var(--sp-l); padding-right: 52px; overflow-x: auto; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius);
+.md figure.code { display: flex; align-items: flex-start; margin-inline: 0; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
+.md figure.code pre { order: -1; flex: 1; min-width: 0; margin: 0; padding: var(--sp-m) var(--sp-l); overflow-x: auto; color: var(--ink);
   font: var(--fs-m)/1.5 var(--mono); font-variant-ligatures: none; }
 .md figure.code pre code { background: none; padding: 0; font: inherit; overflow-wrap: normal; }
-.md figure.code > button { position: absolute; top: 5px; right: 5px; padding: 1px var(--sp-m); font: 700 var(--fs-xs)/1.5 var(--ui); color: var(--muted); background: var(--panel-2);
+.md figure.code > button { flex: none; margin: var(--sp-xs); padding: 1px var(--sp-m); font: 700 var(--fs-xs)/1.5 var(--ui); color: var(--muted); background: var(--panel-2);
   border: 1px solid var(--line); border-radius: var(--radius-control); cursor: pointer; opacity: .6; }
 .md figure.code:hover > button, .md figure.code > button:focus-visible { opacity: 1; }
 ${highlightCss('.md')}`

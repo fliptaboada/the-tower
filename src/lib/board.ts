@@ -1,4 +1,4 @@
-/** The library's `/lib/board.js`: the board's types and pure readings of it: subjects, what is offered and its calls, crews, checkouts, a change applied. */
+/** The library's `/lib/board.js`: the board's types and pure readings of it: subjects and their keys, messaging's shared homes, what is offered and its calls, crews, checkouts, a change applied. */
 export {
   checkoutLanded,
   checkoutsOn,
@@ -21,6 +21,20 @@ export {
   settingsOf,
 } from '../shared/extensions.ts'
 export {
+  fieldColumn,
+  fieldsAt,
+  fieldsOf,
+  FIELDS_MARK,
+  messageFields,
+  PROVENANCE,
+  shapesLoader,
+} from '../shared/fields.ts'
+export type {
+  Field,
+  FieldSchema,
+  Provenance,
+} from '../shared/fields.ts'
+export {
   defaultLimits,
   limitsOf,
 } from '../shared/command-limits.ts'
@@ -40,6 +54,7 @@ export {
   /** @provisional */ goneHome,
   /** @provisional */ goneHomeLine,
   /** @provisional */ hiresBy,
+  /** @provisional */ jobsLeftBy,
   /** @provisional */ orderMoving,
   sentHome,
   /** @provisional */ workerCardOf,
@@ -59,6 +74,11 @@ export {
   /** @provisional */ boardSubject,
   cardSubject,
   conversationSubject,
+  directSubject,
+  threadSubject,
+  messageSubject,
+  composerSubject,
+  documentSubject,
   fileSubject,
   floorSubject,
   itemKey,
@@ -83,9 +103,12 @@ export {
 } from '../shared/subjects.ts'
 export type {
   Board,
+  BoardMail,
   CommandLimits,
   Card,
   CardShown,
+  FinishedWait,
+  SnoozedWorker,
   Floor,
   FloorCollection,
   FloorItem,
@@ -124,11 +147,19 @@ export type {
   Status,
 } from '../bridge/status.ts'
 export type {
+  ContextChange,
+  SessionTimeline,
+  StatusChange,
+} from '../bridge/timeline.ts'
+export type {
   CheckoutTip,
   FloorBranch,
   FloorWorktree,
   LandingRead,
 } from '../bridge/worktrees.ts'
+export {
+  TOWER_WIDE,
+} from '../shared/model.ts'
 export type {
   Renderer,
   ShelfEntry,
@@ -138,8 +169,31 @@ export type {
 } from '../shared/passage.ts'
 export type {
   /** @provisional */ CheckoutFile,
+  Draft,
   Lines,
   /** @provisional */ SettingsTab,
   Subject,
   /** @provisional */ WebPage,
 } from '../shared/subjects.ts'
+export {
+  heldSubjectHome,
+  isSharedHome,
+  isSubjectHome,
+  threadKinds,
+} from '../shared/homes.ts'
+export type {
+  ThreadKinds,
+} from '../shared/homes.ts'
+export {
+  inlineRef,
+  isBadKey,
+  keyOf,
+  keyOfHref,
+  placeWords,
+  REF_SCHEME,
+  subjectKey,
+} from '../shared/subject-keys.ts'
+export type {
+  BadKey,
+  SubjectKey,
+} from '../shared/subject-keys.ts'

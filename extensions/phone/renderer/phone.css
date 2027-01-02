@@ -7,16 +7,16 @@ button.primary { background: var(--primary); color: var(--on-primary); border-co
 /* One step larger than the tower's desktop scale: body text at 16 px, and no field under 16 px, which iOS zooms into
    on focus. */
 :root { --fs-xs: .75rem; --fs-s: .8125rem; --fs-m: .9375rem; --fs-l: 1rem; --fs-xl: 1.125rem; --fs-2xl: 1.375rem;
-  --tap: 44px; --bar-h: 52px; --vvh: 100dvh; }
+  --tap: 44px; --bar-h: 52px; }
 /* The page never scrolls: its screens scroll inside the fixed app, and a document scrolled by a swipe over the keyboard would leave them. */
 html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; }
 body { background: var(--wall); color: var(--ink); font: var(--fs-l)/1.45 var(--ui); -webkit-font-smoothing: antialiased; -webkit-text-size-adjust: 100%; }
-#app { position: fixed; inset: 0 0 auto 0; height: var(--vvh); display: flex; flex-direction: column; background: var(--panel); }
+#app { position: fixed; inset: var(--visual-viewport-top, 0px) 0 auto 0; height: var(--visual-viewport-height, 100dvh); display: flex; flex-direction: column; background: var(--panel); }
 /* No pinch or double-tap zoom anywhere: the phone's screens are laid out for its width. */
 #app, tower-drawer, dialog { touch-action: pan-x pan-y; }
 textarea, input { font-size: max(16px, 1em); }
 
-#bar { flex: none; display: flex; align-items: center; gap: var(--sp-s); min-height: var(--bar-h); padding: env(safe-area-inset-top) var(--sp-s) 0; border-bottom: 1px solid var(--line); background: var(--panel-2); }
+#bar { flex: none; display: flex; align-items: center; gap: var(--sp-s); min-height: var(--bar-h); padding: env(safe-area-inset-top) var(--sp-s) 0; border-bottom: 1px solid var(--line); --hue-under: var(--panel-2); background-color: var(--hue-under); }
 #bar .back { flex: none; width: var(--tap); height: var(--tap); display: grid; place-items: center; padding: 0; border: 0; background: none; color: var(--accent); font-size: 1.75rem; line-height: 1; border-radius: var(--radius-control); cursor: pointer; }
 #bar .title { flex: 1; min-width: 0; display: grid; }
 body[data-tabs] #bar .title:first-child { padding-left: var(--sp-m); }
@@ -30,6 +30,12 @@ body[data-tabs] #bar .title:first-child { padding-left: var(--sp-m); }
 #bar .title small .lamp { margin-right: 6px; vertical-align: 1px; }
 
 #screen { flex: 1; min-height: 0; position: relative; overflow: hidden; }
+/* A board error stands between the header and the screen, over the last board drawn, dimmed, until a board comes again. */
+#board-error { flex: none; padding: var(--sp-s) var(--sp-xl); border-bottom: 1px solid var(--broken); background: color-mix(in oklab, var(--broken) 7%, var(--panel)); color: var(--ink); font-size: var(--fs-s); }
+#board-error:empty { display: none; }
+#board-error b { display: block; font-size: var(--fs-m); }
+#board-error small { display: block; margin-top: var(--sp-2xs); color: var(--muted); font-size: var(--fs-xs); }
+body.lost :is(#screen, #tabs) { filter: grayscale(1); opacity: .55; }
 .scroll { position: absolute; inset: 0; overflow-y: auto; padding-bottom: env(safe-area-inset-bottom); }
 
 .group-h { display: flex; align-items: baseline; gap: var(--sp-m); margin: 0; padding: var(--sp-xl) var(--sp-xl) var(--sp-s); color: var(--muted); font-size: var(--fs-s); font-weight: 700; }
@@ -44,8 +50,12 @@ body[data-tabs] #bar .title:first-child { padding-left: var(--sp-m); }
 .row .age { margin-left: auto; color: var(--faint); font-size: var(--fs-s); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .row .why { color: var(--muted); font-size: var(--fs-m); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .row.waits .why { color: var(--c-text, var(--muted)); font-weight: 600; }
+.row .title { font: 600 var(--fs-l)/1.25 var(--ui); color: var(--ink); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.row:has(.title) .call { font: 600 var(--fs-s)/1.2 var(--display); color: var(--muted); }
+.row .line { color: var(--ink); font-size: var(--fs-m); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .row .gist { color: var(--muted); font-size: var(--fs-m); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .row .chev { flex: none; color: var(--faint); }
+.row.past { padding-left: calc(var(--sp-xl) + var(--depth, 0) * var(--sp-xl)); }
 .row .count { flex: none; color: var(--faint); font-size: var(--fs-s); font-variant-numeric: tabular-nums; }
 .row .icon { flex: none; width: 36px; height: 36px; display: grid; place-items: center; border-radius: var(--radius-control); background: var(--panel-2); color: var(--muted); border: 1px solid var(--line); }
 .row .icon svg { width: 22px; height: 22px; }
@@ -61,6 +71,7 @@ body[data-tabs] #bar .title:first-child { padding-left: var(--sp-m); }
 /* The Brief's frame on a phone: narrower gutters, and a foot that may take more room while the keyboard is up. */
 .worker [data-view="tower/brief"] .brief { padding: 0 var(--sp-l) var(--sp-2xl); }
 .worker [data-view="tower/brief"] .brief-foot { padding: var(--sp-s) var(--sp-l) calc(var(--sp-s) + env(safe-area-inset-bottom)); max-height: 45%; }
+:root[data-keyboard] .worker [data-view="tower/brief"] .brief-foot { max-height: 65%; }
 
 /* The form that answers a worker, at its Brief's foot and in its sheet: sized for a finger. */
 .answer-form { --answer-press: 52px; }
@@ -88,6 +99,9 @@ body[data-tabs] .scroll { padding-bottom: 0; }
 .need .head .lamp { align-self: center; width: 10px; height: 10px; background: var(--needs); }
 .need.broken .head .lamp { background: var(--broken); }
 .need .call { font: var(--name-weight, 700) var(--fs-l)/1.2 var(--display); letter-spacing: var(--name-tracking); }
+.need .head.titled { flex-wrap: wrap; row-gap: var(--sp-2xs); }
+.need .head .title { flex-basis: 100%; font: 600 var(--fs-l)/1.25 var(--ui); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.need .head.titled .call { font: 600 var(--fs-s)/1.2 var(--display); color: var(--muted); }
 .need .floor, .row .floor { color: color-mix(in oklab, var(--p, var(--ink)) var(--p-text-mix, 70%), var(--ink)); font-size: var(--fs-s); white-space: nowrap; }
 .need .age { margin-left: auto; color: var(--faint); font-size: var(--fs-s); font-variant-numeric: tabular-nums; }
 .need .why { margin: 0; color: var(--muted); font-size: var(--fs-s); }
@@ -97,6 +111,20 @@ body[data-tabs] .scroll { padding-bottom: 0; }
 .need .what { margin: 0; color: var(--ink); font-size: var(--fs-m); overflow-wrap: anywhere; }
 .need .code { margin: 0; padding: var(--sp-s) var(--sp-m); border-radius: var(--radius-control); background: var(--panel); border: 1px solid var(--line); font: var(--fs-s)/1.45 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 7.5em; overflow: auto; }
 .need .acts { display: flex; flex-wrap: wrap; gap: var(--sp-s); }
+.need { position: relative; }
+.need:has(> .card-more) .head { padding-right: var(--tap); }
+.card-more { flex: none; width: var(--tap); height: var(--tap); display: grid; place-items: center; padding: 0; border: 0; background: none; color: var(--muted); border-radius: var(--radius-control); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.need > .card-more { position: absolute; top: var(--sp-xs); right: var(--sp-xs); }
+.snoozed summary { list-style: none; cursor: pointer; }
+.snoozed summary::-webkit-details-marker { display: none; }
+.snoozed summary::before { content: '›'; display: inline-block; width: 1ch; }
+.snoozed[open] summary::before { transform: rotate(90deg); }
+.snoozed ul { list-style: none; margin: 0; padding: 0 var(--sp-l) var(--sp-s); }
+.snoozed-row { display: flex; align-items: center; min-height: var(--tap); }
+.snoozed-row a { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--sp-m); padding-left: var(--sp-xs); color: var(--muted); text-decoration: none; }
+.snoozed-row .call { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.snoozed-row .who { flex: none; color: var(--faint); font: 600 var(--fs-xs)/1.2 var(--display); }
+.snoozed-row .until { margin-left: auto; flex: none; color: var(--faint); font-size: var(--fs-s); font-variant-numeric: tabular-nums; }
 .need .acts.pair { display: grid; grid-template-columns: 1fr 1fr; }
 .act { min-height: var(--tap); min-width: var(--tap); padding: 0 var(--sp-l); border-radius: var(--radius-control); border: 1px solid var(--line-strong, var(--line)); background: var(--panel); color: var(--ink); font-weight: 700; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .act.wide { flex: 1; }
@@ -104,14 +132,12 @@ body[data-tabs] .scroll { padding-bottom: 0; }
 .act.deny { color: var(--needs-text, var(--needs)); }
 .act:disabled { opacity: .55; }
 
-/* New: a row each, with Done; Clear all at its head. */
-.group-head { display: flex; align-items: center; padding-right: var(--sp-s); }
-.group-head .group-h { flex: 1; }
-.group-head .clear { min-height: var(--tap); margin-top: var(--sp-s); padding: 0 var(--sp-m); border: 0; background: none; color: var(--accent); font-size: var(--fs-m); font-weight: 700; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.news { display: flex; align-items: stretch; border-bottom: 1px solid color-mix(in oklab, var(--line) 60%, transparent); }
-.news .row { flex: 1; min-width: 0; border-bottom: 0; padding-right: 0; }
-.news .done { flex: none; width: 56px; border: 0; background: none; color: var(--muted); font-size: 1.25rem; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.news .done:active { background: var(--hover); }
+/* The Inbox: what needs you, then the messages for you in Messages' view, a screen tall, flush with the phone's edges. */
+.scroll.inbox { display: flex; flex-direction: column; }
+.inbox .needs .group-h { align-items: center; min-height: 52px; padding: var(--sp-s) var(--sp-l) var(--sp-s) var(--sp-xl); color: var(--ink); font: var(--display-weight) var(--fs-xl)/1.2 var(--display); }
+.inbox .needs .group-h .count { font: var(--fs-m)/1 var(--ui); }
+.inbox > .messages { flex: none; height: 100%; display: flex; flex-direction: column; --pane-pad: 0px; }
+.inbox > .messages > .view-root { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 
 /* Workers: the floor shown and New worker, a row's unread count. */
 .workers-head { display: flex; gap: var(--sp-s); padding: var(--sp-l) var(--sp-l) 0; }
@@ -119,7 +145,7 @@ body[data-tabs] .scroll { padding-bottom: 0; }
 .new-worker { flex: none; display: inline-flex; align-items: center; gap: var(--sp-xs); min-height: var(--tap); padding: 0 var(--sp-l) 0 var(--sp-m); border-radius: var(--radius-control);
   border: 1px solid var(--line); background: none; color: var(--ink); font: inherit; font-weight: 700; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .new-worker svg { width: 16px; height: 16px; color: var(--accent); }
-.row .unread { min-width: 20px; height: 20px; padding: 0 6px; box-sizing: border-box; border-radius: var(--radius-pill); display: inline-grid; place-items: center; align-self: center; background: var(--accent); color: var(--on-primary, #fff); font-size: .6875rem; font-weight: 700; }
+.row .unread { min-width: 20px; height: 20px; padding: 0 6px; box-sizing: border-box; border-radius: var(--radius-pill); display: inline-grid; place-items: center; align-self: center; background: var(--accent); color: var(--panel); font-size: .6875rem; font-weight: 700; }
 .row .shown { color: var(--faint); font-size: var(--fs-s); white-space: nowrap; }
 .row .gist { overflow-wrap: anywhere; }
 
@@ -148,6 +174,7 @@ tower-drawer[data-shutting] :is(.opt, .act).primary { visibility: hidden; }
 /* A worker's ⋯ menu: a row per entry, its icon and label, what it acts on below. */
 #menu-drawer [data-tower-drawer="body"] { padding: 0 0 calc(var(--sp-m) + env(safe-area-inset-bottom)); }
 #menu-drawer .menu { display: grid; }
+#menu-drawer tower-fields { padding: var(--sp-s) var(--sp-xl) var(--sp-l); }
 #menu-drawer .entry { display: flex; align-items: center; gap: var(--sp-l); min-height: 56px; padding: var(--sp-s) var(--sp-xl); border: 0; border-top: 1px solid var(--line); background: none; color: var(--ink); text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 #menu-drawer .entry:active { background: var(--hover); }
 #menu-drawer .entry .icon { flex: none; width: 22px; height: 22px; color: var(--accent); }
@@ -156,14 +183,18 @@ tower-drawer[data-shutting] :is(.opt, .act).primary { visibility: hidden; }
 #menu-drawer .entry b { font-size: var(--fs-l); font-weight: 600; }
 #menu-drawer .entry small { color: var(--muted); font-size: var(--fs-s); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #menu-drawer .entry small.code { font-family: var(--mono); }
+:root[data-hints='hide'] #menu-drawer .entry small { display: none; }
 
 /*
  * The sheet over the screen (board.dialog): nearly the whole screen, its view filling it under the title. Its height
- * follows the visual viewport (--vvh), so a field in it keeps above the keyboard.
+ * follows the visual viewport (`--visual-viewport-height`), so a field in it keeps above the keyboard.
  */
-#dialog-drawer [data-slot="drawer-content"] { height: calc(var(--vvh, 100dvh) - var(--sp-3xl) - var(--sp-l)); max-height: none; }
+#dialog-drawer [data-slot="drawer-content"] { height: calc(var(--visual-viewport-height, 100dvh) - var(--sp-3xl) - var(--sp-l)); max-height: none; }
 #dialog-drawer [data-tower-drawer="body"] { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0 var(--sp-m) var(--sp-s); }
 #dialog-drawer .view-root { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+/* A view sized to fit (its manifest's `size`): the sheet as tall as what it holds, still above the keyboard. */
+#dialog-drawer[data-size="fit"] [data-slot="drawer-content"] { height: auto; max-height: calc(var(--visual-viewport-height, 100dvh) - var(--sp-3xl) - var(--sp-l)); }
+#dialog-drawer[data-size="fit"] [data-tower-drawer="body"] { padding-bottom: calc(var(--sp-l) + env(safe-area-inset-bottom)); }
 
 /* A confirm: its question the sheet's title, what it means below, Cancel beside the verb that goes ahead. */
 #confirm-drawer [data-tower-drawer="body"] { padding: 0 var(--sp-l) calc(var(--sp-l) + env(safe-area-inset-bottom)); }
@@ -183,43 +214,25 @@ tower-drawer[data-shutting] :is(.opt, .act).primary { visibility: hidden; }
 .worker .seg .n { color: var(--faint); font-weight: 600; font-variant-numeric: tabular-nums; }
 .worker .seg .n.unseen { min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: var(--radius-pill); display: inline-grid; place-items: center; background: var(--needs); color: #fff; font-size: .6875rem; }
 /* While a field has the keyboard up, the screen is the field's. */
-body[data-keyboard] .worker .segs { display: none; }
+:root[data-keyboard] .worker .segs { display: none; }
 }
 
 /* The new-worker form in its sheet: one column at the sheet's width, its buttons kept at the sheet's foot. */
 #spawn-drawer [data-tower-drawer="body"] { padding: 0; }
-#spawn-drawer .spawn-form, #spawn-drawer .spawn-form * { box-sizing: border-box; }
-#spawn-drawer .spawn-form { display: block; width: auto; height: auto; min-height: 0; max-height: none; overflow: visible; font-size: var(--fs-m); }
-#spawn-drawer .spawn-form header { gap: var(--sp-m); padding: 0 var(--sp-l) var(--sp-m); border-bottom: 0; flex-wrap: wrap; }
-#spawn-drawer .spawn-form h2 { display: none; }
-#spawn-drawer .spawn-form .opened-on { margin-left: 0; white-space: normal; }
-#spawn-drawer .spawn-form .cols { display: block; overflow: visible; }
-#spawn-drawer .spawn-form .task { padding: 0 var(--sp-l) var(--sp-l); border: 0; }
-#spawn-drawer .spawn-form textarea { min-height: 140px; font-size: max(16px, var(--fs-m)); padding: var(--sp-m); }
-#spawn-drawer .spawn-form :is(input:not([type=radio]), select) { font-size: max(16px, 1em); min-height: var(--tap); }
-#spawn-drawer .spawn-form .setup { padding: 0 var(--sp-l) var(--sp-l); overflow: visible; }
-#spawn-drawer .spawn-form .fields { grid-template-columns: 1fr; }
-#spawn-drawer .spawn-form .choice { min-height: var(--tap); }
-#spawn-drawer .spawn-form :is(footer button, .attach-btn) { min-height: var(--tap); padding: 0 var(--sp-l); border-radius: var(--radius-control); border: 1px solid var(--line-strong, var(--line)); background: var(--panel); color: var(--ink); font: inherit; font-weight: 700; -webkit-tap-highlight-color: transparent; }
-#spawn-drawer .spawn-form .pick { min-height: var(--tap); align-items: center; }
-#spawn-drawer .spawn-form .spawn-error { padding: var(--sp-m) var(--sp-l); }
-#spawn-drawer .spawn-form footer { position: sticky; bottom: 0; flex-wrap: wrap; padding: var(--sp-m) var(--sp-l) calc(var(--sp-m) + env(safe-area-inset-bottom)); }
-#spawn-drawer .spawn-form .summary { flex-basis: 100%; margin-bottom: var(--sp-xs); font-size: var(--fs-xs); }
-#spawn-drawer .spawn-form footer button { flex: 1; min-height: var(--tap); }
-#spawn-drawer .spawn-form footer kbd { display: none; }
-#spawn-drawer .spawn-form footer .primary { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
-#spawn-drawer .spawn-head { padding: 0 var(--sp-l) var(--sp-m); }
-#spawn-drawer .spawn-head .floor-pick { min-height: var(--tap); border-radius: var(--radius-control); font-size: var(--fs-m); }
-#spawn-drawer .spawn-form header .sign { display: none; }
-#spawn-drawer .spawn-form header:not(:has(.opened-on)) { display: none; }
-#spawn-drawer .spawn-form .floorless-note { margin: 0; color: var(--muted); font-size: var(--fs-s); }
+#spawn-drawer .spawn-form { display: grid; width: auto; max-height: none; overflow: visible; padding: 0 var(--sp-l) calc(var(--sp-l) + env(safe-area-inset-bottom)); font-size: var(--fs-m); }
+#spawn-drawer .spawn-form header { flex-wrap: wrap; }
+#spawn-drawer .spawn-form :is(h2, header .close) { display: none; }
+#spawn-drawer .spawn-form header:not(:has(.opened-on, .draft)) { display: none; }
+#spawn-drawer .spawn-form .opened-on { white-space: normal; }
+#spawn-drawer .spawn-form tower-composer .composer-text { font-size: max(16px, var(--fs-m)); }
+#spawn-drawer .spawn-chips { margin: 0; }
+/* A sheet stacked on the form's: the form's grip can't be dragged under it, and would show as a second grip. */
+#spawn-drawer[data-stacked] [data-tower-drawer="grip"] { visibility: hidden; }
 /* The floors' sheet: its search stays at the top as the floors scroll under it. */
 .floor-sheet [data-tower-drawer="body"] { padding: 0 0 env(safe-area-inset-bottom); --item-list-bg: var(--panel); }
 .floor-sheet .item-search { position: sticky; top: 0; z-index: 2; margin: 0 var(--sp-l) var(--sp-s); min-height: 44px; box-shadow: 0 0 0 var(--sp-s) var(--panel); }
 .floor-sheet .item-search input { align-self: stretch; font-size: 16px; }
 .floor-sheet .item-row { padding: var(--sp-m) var(--sp-l); font-size: var(--fs-m); min-height: 52px; }
 .floor-sheet .item-row .line { font-size: var(--fs-s); }
-tower-drawer[data-shutting] .spawn-form footer .primary { visibility: hidden; }
-/* With the keyboard up a sheet fits above it, and the form's summary gives its room to the field typed in. */
-body[data-keyboard] tower-drawer [data-slot="drawer-content"] { max-height: calc(var(--vvh) - env(safe-area-inset-top) - var(--sp-l)); }
-body[data-keyboard] #spawn-drawer .spawn-form .summary { display: none; }
+/* With the keyboard up a sheet fits above it. */
+:root[data-keyboard] tower-drawer [data-slot="drawer-content"] { max-height: calc(var(--visual-viewport-height) - env(safe-area-inset-top) - var(--sp-l)); }

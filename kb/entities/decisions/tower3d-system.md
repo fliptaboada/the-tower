@@ -1,12 +1,12 @@
 ---
 {
+  "reviewed": "2026-12-31",
   "type": "decision",
   "name": "Tower 3D starts as a braided system of its long-lived resources",
   "summary": "Tower 3D's long-lived pieces (the tower's API, the wall and simulated clocks, the walker, its lighting setting, the extension clients, the stage, input, music, the terminal, the asset loads, the port its reads send their events through, the titles read from items' texts and the archive's reads) are braided resources: plain start and stop functions in their own modules, wired in one record (system.ts) that boot.ts starts, each once its dependencies have. The page itself is resources too, each in its module and handed what it reads, started in this order: the views, the world, hiring (spawn), the HUD, navigation, the panels, the app loop, the controls, the frames, the feed of boards, the door and the keeper of your spot. The modules below them read nothing as they load: what they draw by is handed to them, as arguments or a start's dependencies, and system.ts imports every module statically. A resource that fails, and each one skipped for it, is said on the loading screen by name. No module imports itself through others, and test:tower3d-boot fails on a cycle. Inside the page, one app loop holds what it has decided (app.ts): panels move by a `go` event whose pure handler returns leave, enter and draw effects at once, re-frame style, and a draw only writes the DOM.",
   "in": "tower3d",
   "status": "accepted",
   "date": "2026-11-16",
-  "reviewed": "2026-12-21",
   "refs": [
     "hub/extensions/tower3d/renderer/src/system.ts",
     "hub/extensions/tower3d/renderer/src/sim.ts#startSim",
@@ -133,7 +133,7 @@ of tolerating it, and gives later passes a place to put what `main.ts` holds tod
   ([[machines]]). The frames never add one.
 - *A fixture page is a record, not a mode.* `system.ts` exports the live record (`liveTower3d`) and
   `fixtureTower3d(name)`, the live one with the resources that differ swapped: a `fixture` resource that reads the
-  file ([`startFixture`](ref:hub/extensions/tower3d/renderer/src/fixtures.ts#startFixture)), the `tower` that answers from it
+  file ([`startFixture`](ref:hub/extensions/tower3d/renderer/src/fixture-file.ts#startFixture)), the `tower` that answers from it
   with the live one's interface ([`fixtureTower`](ref:hub/extensions/tower3d/renderer/src/fixtures.ts#fixtureTower)), a clock
   pinned at the instant it was built at ([`fixtureClock`](ref:hub/extensions/tower3d/renderer/src/clock.ts#fixtureClock)), the
   lighting `?lighting=off` gives, and a feed that delivers its boards
@@ -217,7 +217,7 @@ do in its `page` loop ([[web-tower]]). Its pure part is [`app.ts`](ref:hub/exten
 `app` resource ([`startAppLoop`](ref:hub/extensions/tower3d/renderer/src/app-loop.ts#startAppLoop)) runs it with executors that call
 the resources started before it, where the DOM and the building are. Every panel kind moves through it; a filing
 cabinet's drawer still opens through a bridge (`openSide`), which shows the side its enter doesn't.
-- *The db* ([`Db`](ref:hub/extensions/tower3d/renderer/src/app.ts#Db)): what the building took (below), the panel open, attention, the view, the desk's tab,
+- *The db* ([`Db`](ref:hub/extensions/tower3d/renderer/src/app.ts#Db)): what the building took (below), the panel open, attention, the view, the desk's open tab (`deskPane`, as its tab row last picked it),
   what is pending for the next board (a desk or shell to go to, the tab or showing a desk opens on), a replay, and
   what moves on its own (`motion`), what is aimed at and held (`aim`), whether walking has the mouse (`capture`), each
   below, the board waiting for its floors' archives (`waiting`), the Stats panel's read (`stats`), and the view
@@ -243,7 +243,7 @@ cabinet's drawer still opens through a bridge (`openSide`), which shows the side
   new; the db holds them before `world/apply` dresses the galleries. Opening a showing dispatches `seen/saw` from the
   panel's enter, which moves it last and returns `sides` (each desk's second monitor and every gallery dressed again)
   and `hud`, so the dressing runs once the db holds it.
-  Readers call `app.state()`, through the port (`panelNow`, `viewNow`, `deskTabNow`, `replayNow` in `now.ts`; the door through
+  Readers call `app.state()`, through the port (`panelNow`, `viewNow`, `deskPaneNow`, `replayNow` in `now.ts`; the door through
   [`Engine.app`](ref:hub/extensions/tower3d/renderer/src/door.ts#Engine)). Three.js objects, DOM handles, the walker and
   anything written every frame stay out of it.
 - *`go` moves a panel* ([`went`](ref:hub/extensions/tower3d/renderer/src/app.ts#went)), the page's `go` over Tower 3D's
@@ -253,9 +253,10 @@ cabinet's drawer still opens through a bridge (`openSide`), which shows the side
   that doesn't walks again, with a `fly-home`. Two names for two things: a game focuses the view but shares no
   room, so a game is left when you go to any other panel. `go` is a transition: a change to the
   open panel's own data (a read landing, a filter typed, a tray unfolded) is `panel`, which patches it and draws,
-  never leaving or entering, and throws for a panel that isn't the open one's kind. A desk opens on its screen, then on the
-  tab and the showing pending for it, all in the same transition. A desk's tabs move the same way inside it (`tab`,
-  with `tab/leave` and `tab/enter`); a tab entered again is entered again, so the logbook is read again.
+  never leaving or entering, and throws for a panel that isn't the open one's kind. A desk opens on the tab and the showing
+  pending for it, its pane named in the same transition, else on whatever its tab row opens by default. A tab asked
+  for at a desk (`tab`) names its pane and asks the row to open it (`tab/enter`); a pick in the row is told back as
+  `desk/pane`.
 - *Leave and enter are tables by kind* ([`LEAVE`](ref:hub/extensions/tower3d/renderer/src/panels.ts#LEAVE),
   [`ENTER`](ref:hub/extensions/tower3d/renderer/src/panels.ts#ENTER), [`TAB_ENTER`](ref:hub/extensions/tower3d/renderer/src/panels.ts#TAB_ENTER)),
   total over `Panel['kind']`. An opener is a check and a `go`; a closer is a `go(undefined)`. The drawer's enter

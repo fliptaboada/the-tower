@@ -1,12 +1,12 @@
 ---
 {
+  "reviewed": "2026-12-31",
   "type": "decision",
   "name": "Every press is answered: busy controls, toasts with an action, undo by putting back",
   "summary": "A control that asks the tower something is aria-busy until the reply (pressing in press.ts), found again by its identity through redraws; every button's pressed, held and busy states are drawn by design.css; toasts stack, time out, pause under the pointer or focus and may carry one action (toasts.ts); sending one worker home offers Resume, and deleting a draft is done at once with an Undo that puts its file back under its id (collection/restore).",
   "in": "tower",
   "status": "accepted",
   "date": "2026-10-08",
-  "reviewed": "2026-12-21",
   "refs": [
     "hub/src/shared/press.ts#pressing",
     "hub/renderers/page/dialogs.js#dialogs",
@@ -16,7 +16,7 @@
     "hub/src/shared/toasts.ts#toaster",
     "hub/src/shared/toasts.ts#sameToast",
     "hub/src/shared/toasts.ts#toastsCss",
-    "hub/extensions/tower3d/renderer/src/panels.ts#sendHome",
+    "hub/src/shared/send-home.ts#sendHome",
     "hub/src/shared/design.ts#designCss",
     "hub/extensions/drafts/client/drafts.ts#discard",
     "hub/extensions/drafts/client/drafts.ts#restore",
@@ -54,7 +54,7 @@ them.
 - The new-worker form ([`spawnFormHtml`](ref:hub/src/shared/spawn-form.ts#spawnFormHtml)) stays open while Start is busy,
   closes on a new worker and shows a refusal in its own alert line with the prompt still in place, so a prompt a
   worker already has is never kept as a draft. Starting is a state of its machine
-  ([`spawnHandlers`](ref:hub/src/shared/spawn.ts#spawnHandlers)), and Start's `aria-busy` is drawn from it; a start
+  ([`spawnHandlers`](ref:hub/src/shared/spawn.ts#spawnHandlers)), and the composer's `disabled` is drawn from it; a start
   that fails after the browser closed the form anyway (a second Esc) opens it again on its error.
 - [`designCss`](ref:hub/src/shared/design.ts#designCss) draws every button's states whatever the renderer's look:
   pressed, held (`disabled` or `aria-disabled`, which stays focusable) and busy, still under reduced motion; an
@@ -78,7 +78,7 @@ them.
 - The tower page asks in a dialog of its own, drawn from the design's tokens, never the browser's `confirm()`
   ([`dialogs`](ref:hub/renderers/page/dialogs.js#dialogs)), its go-ahead button named for the verb.
 - Tower 3D's panels ask in the library's dialog ([`ask`](ref:hub/src/shared/ask.ts#ask), `/lib/chrome.js`), the same
-  one the page opens, found by its mark. A button that asks carries its question and go-ahead verb as it was drawn
+  one the page opens, found by its mark. Send home and destructive extension actions ask in their shared flows. A panel button with a fixed question carries its question and go-ahead verb as it was drawn
   ([`askingButton`](ref:hub/extensions/tower3d/renderer/src/ui.ts#askingButton)), and each panel's press asks it before
   anything else runs ([`answered`](ref:hub/extensions/tower3d/renderer/src/hud.ts#answered)), so no verb can skip it. While
   the dialog is open the building takes no key, and its Escape stays in the page: framed, the tower would hear it and

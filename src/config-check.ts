@@ -37,6 +37,7 @@ import {
   RENDERER_KEYS,
   RETENTION_KEYS,
   towerHosts,
+  openWithOf,
   towerPort,
   TOWER_WIDE,
   USER_KEYS,
@@ -100,6 +101,21 @@ const counts = (at: string, value: unknown, keys: readonly string[]): ConfigProb
           ...unknownKeys(`${at}.`, value, keys),
           ...keys.filter((key) => value[key] !== undefined && !(Number.isInteger(value[key]) && (value[key] as number) >= 0)).map((key) => fail(`${at}.${key}`, `${JSON.stringify(value[key])} is no whole number of 0 or more`)),
         ]
+
+const contextProblems = (at: string, value: unknown): ConfigProblem[] => {
+  const problems = counts(at, value, ['budget'])
+  if (isObject(value) && typeof value.budget === 'number' && Number.isInteger(value.budget) && value.budget > 100)
+    problems.push(fail(`${at}.budget`, 'takes a percentage from 0 to 100'))
+  return problems
+}
+
+/** Only an archive has a screen part to trim, so `screenDays` needs `days`. */
+const retentionProblems = (at: string, value: unknown): ConfigProblem[] => {
+  const problems = counts(at, value, RETENTION_KEYS)
+  if (isObject(value) && value.screenDays !== undefined && value.days === undefined)
+    problems.push(fail(`${at}.screenDays`, 'trims the screen recordings of archived logs only: set retention.days too, or remove it'))
+  return problems
+}
 
 /** A set of collections by id, each with the `label` it is shown by and an optional `description`, `palette` and `order`. */
 const collections = (at: string, value: unknown): ConfigProblem[] => {
@@ -188,7 +204,6 @@ const folderProblems = (at: string, found: Found, dir: unknown): ConfigProblem[]
   return found.text === undefined ? [fail(`${at}.path`, `${dir} holds no extension.json`)] : []
 }
 
-/** The system's extensions by id: a new one's folder, and each one's settings by its manifest. */
 /** A collection the config declares that an accepted extension keeps tower-wide: the two would name one id twice. */
 const towerClashes = (config: Config, { resolved }: Extensions): ConfigProblem[] => {
   const wide = new Map([...resolved.accepted.values()].flatMap((a) => Object.entries(a.manifest.collections ?? {}).flatMap(([id, c]) => (c.scope === 'system' ? [[id, a.provides] as const] : []))))
@@ -201,6 +216,7 @@ const towerClashes = (config: Config, { resolved }: Extensions): ConfigProblem[]
   return declared.flatMap(({ id, at }) => (wide.has(id) ? [fail(at, `"${id}" is ${wide.get(id)}'s tower-wide collection, kept for every floor alike: drop this one`)] : []))
 }
 
+/** The system's extensions by id: a new one's folder, and each one's settings by its manifest. */
 const extensionEntries = (config: Config, { found }: Extensions): ConfigProblem[] => {
   if (config.extensions === undefined) return []
   if (!isObject(config.extensions)) return [fail('extensions', 'takes an object of extensions by id, such as { "roles": { "path": "/an/absolute/folder" } }')]
@@ -336,6 +352,7 @@ const projectProblems = (config: Config, id: string, project: Project, renderers
     ...worktrees(`${at}.worktrees`, project.worktrees),
     ...counts(`${at}.hiring`, project.hiring, HIRING_KEYS),
     ...counts(`${at}.brief`, project.brief, BRIEF_KEYS),
+    ...contextProblems(`${at}.context`, project.context),
     ...runtimesIn(`${at}.runtimes`, project.runtimes, PROJECT_RUNTIME_KEYS, (key, r, id) => [
       ...directories(`${key}.plugins`, r.plugins, 'absolute plugin directories'),
       ...codexPlugins(key, id, r.plugins),
@@ -384,12 +401,20 @@ const themeProblems = (config: Config, offered: Record<string, OfferedTheme[]>, 
   return [...unread, ...unoffered, ...missing]
 }
 
+/**
+ * The extension folders a config names, the bundled ones with them, as they are on disk now: what its problems are
+ * checked against. Read from `config.extensions` alone.
+ */
+export const extensionsFound = (config: Config): Found[] => discover(isObject(config.extensions) ? config : { ...config, extensions: undefined })
+
 /** Every problem of a config read from its file, each at the key it is at. */
-export const configProblems = (config: Config): ConfigProblem[] => {
+export const configProblems = (config: Config): ConfigProblem[] => configProblemsAmong(config, extensionsFound(config))
+
+/** Every problem of `config`, its extensions as `found` (`extensionsFound`) has them. */
+export const configProblemsAmong = (config: Config, found: Found[]): ConfigProblem[] => {
   const moved = movedKeys(config)
   const isMoved = (p: ConfigProblem) => p.level === 'warn' && moved.some((m) => m.key === p.key)
   const projects = isObject(config.projects) ? Object.entries(config.projects) : []
-  const found = discover(isObject(config.extensions) ? config : { ...config, extensions: undefined })
   const extensions: Extensions = { found, resolved: resolve(found, { ...config, projects: Object.fromEntries(projects) }, API_VERSION) }
   const contributed = contributedRenderers(extensions.resolved.accepted.values())
   const held = heldRenderers(extensions.resolved.refused.values())
@@ -420,6 +445,7 @@ export const configProblems = (config: Config): ConfigProblem[] => {
     ...checked('callsigns', () => callsignsOf(config)),
     ...checked('port', () => towerPort(config)),
     ...checked('hosts', () => towerHosts(config)),
+    ...checked('openWith', () => openWithOf(config)),
     ...checked('renderers', () => renderersOf(config, contributed)),
     ...unknownKeysEach('renderers', config.renderers, RENDERER_KEYS),
     ...checked('renderers', () => themesOf(config, {})),
@@ -438,7 +464,9 @@ export const configProblems = (config: Config): ConfigProblem[] => {
     ...worktrees('worktrees', config.worktrees),
     ...counts('hiring', config.hiring, HIRING_KEYS),
     ...counts('brief', config.brief, BRIEF_KEYS),
-    ...counts('retention', config.retention, RETENTION_KEYS),
+    ...contextProblems('context', config.context),
+    ...counts('messaging', config.messaging, ['cooldownSeconds']),
+    ...retentionProblems('retention', config.retention),
     ...(config.keys === undefined ? [] : keysProblems(config.keys, addedIds(extensions.resolved)).map(({ level, at, problem }) => ({ level, key: `keys${at}`, problem }))),
     ...extensionEntries(config, extensions),
     ...towerClashes(config, extensions),

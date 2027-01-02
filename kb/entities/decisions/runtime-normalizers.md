@@ -1,12 +1,12 @@
 ---
 {
+  "reviewed": "2027-01-01",
   "type": "decision",
   "name": "Runtime normalizers: logs stay native, folds read what a line means",
   "summary": "A session's log stays as its runtime wrote it. Every fold reads it through a pure per-line normalizer chosen by the header's runtime, which turns each hook line into tagged plain data (neutral events, the tower's own facts, and the runtime's extras) in log order; a runtime's raw field names are read only inside its normalizer.",
   "in": "bridge",
   "status": "accepted",
   "date": "2026-11-15",
-  "reviewed": "2026-12-20",
   "refs": [
     "hub/src/bridge/events.ts#NormalEvent",
     "hub/src/bridge/events.ts#Happening",
@@ -63,7 +63,8 @@ running total).
 events. How a tool call reads in words is presentation, not what happened, so the normalizer leaves it out: a
 `tool.call` carries its tool and input, and the runtime's [`ToolFormat`](ref:hub/src/bridge/events.ts#ToolFormat)
 ([`claudeTools`](ref:hub/src/bridge/runtimes/claude.ts#claudeTools)) words it where it is drawn, the brief's line in
-`stepsOf` and the card's label in the facts fold. A shape the line can't word costs only the brief. How a call reads
+`stepsOf` (with `arg`, the call's own argument beside the description a runtime gave: a shell call's command, a
+subagent's type) and the card's label in the facts fold. A shape the line can't word costs only the brief. How a call reads
 as the ask about it is the runtime's too: its reader's `askCall` ([`claudeAskCall`](ref:hub/src/bridge/runtimes/claude.ts#claudeAskCall))
 fills one [`AskCall`](ref:hub/src/bridge/asks.ts#AskCall) from its own input fields (`multiSelect`, `file_path`), so
 the tool-call read's `ask` names none of them ([[ask-by-keys]]).
@@ -89,7 +90,7 @@ keyed by the call's tool and input. Only `blocked` naming a permission (`kind=pe
 check an ask, the oldest still pending, since automatic review can settle it without a dialog. Any other state is `ask.closed`,
 which answers the oldest ask that shows a dialog as it closes, before the call ends. Codex raises no extras.
 
-The tail's skim of a `PostToolUse` line, read
+The tail's skim of a `PostToolUse` line (in logs the Claude mod wrote before it posted `tower.tool.ran`), read
 by its bytes without parsing its tool's input, is Claude's line format too, kept apart in
 [`skimClaude`](ref:hub/src/bridge/runtimes/claude-lines.ts#skimClaude) because the bridge also runs in the browser.
 

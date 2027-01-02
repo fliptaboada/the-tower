@@ -44,13 +44,10 @@ struct WorkerActions: View {
   let card: Worker
 
   var body: some View {
-    if let wait = space.board?.waiting.first(where: { $0.id == card.id }) {
-      let hidden = space.store?.dismissed?.contains(wait.key) == true
-      Button(hidden ? "Restore to Waiting on You" : "Dismiss This Wait") {
-        space.setWait(wait, dismissed: !hidden)
-      }
-      .disabled(space.store?.dismissed == nil)
-      .help("This only changes the inbox. \(card.callsign) stays on duty.")
+    if let wait = space.board?.wait(of: card.id) {
+      Button(wait.needs ? "Dismiss This Wait" : "Mark This Answer Seen") { space.dismiss(wait) }
+        .disabled(!space.online)
+        .help("On every device. \(card.callsign) keeps running.")
       Divider()
     }
     if !card.actions.isEmpty {

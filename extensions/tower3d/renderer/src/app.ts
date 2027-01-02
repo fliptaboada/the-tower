@@ -11,9 +11,9 @@
  */
 import { attendNext, type AttendEvent, type AttendOut, type Attending } from '/lib/attend.js'
 import type { Handlers, StateEffect, TimerEffect } from '/lib/machine.js'
-import { subjectAt, type Lines, type Subject } from '/lib/board.js'
+import { shownSubject, subjectAt, type Lines, type Subject } from '/lib/board.js'
 import { STATS_ALL, type Stats } from '/lib/stats.js'
-import { askTransitions, cardsOf, findCard, pictureOf, shownKey, transitions } from './cards.ts'
+import { askTransitions, cardsOf, dismissedOn, findCard, pictureOf, shownKey, transitions } from './cards.ts'
 import { gameItem } from './games.ts'
 import { cabinetOf, deskOf, kioskOf, type Plan } from './layout.ts'
 import type { Board, Brief, Card, Floor, ShelfSelf, Tower } from './api.ts'
@@ -22,7 +22,8 @@ import type { Act, Held, Verb } from './acts.ts'
 import type { Pet } from './pet.ts'
 import type { Layout } from '/lib/layout.js'
 import { VIEWER_DEFAULT, type Viewer } from '/lib/viewer.js'
-import { shownTab, type DeskTab, type LogbookTab } from './ui.ts'
+import type { LogbookTab } from './ui.ts'
+import type { Pane } from '/lib/view.js'
 
 export type View = 'walk' | 'focus' | 'overview' | 'pet'
 /** Where to stand: `y` is how high over the level's floor, on a stair or the loft's deck, 0 unless given. */
@@ -63,13 +64,13 @@ export type Panel =
   | { kind: 'stats' }
   | GamePanel
 /** A verb whose key or button is held: it runs once held for long enough, `by` the key code, `mouse` or `door`. */
-export type Hold = { act: Act; verb: Verb; start: number; by: string }
+type Hold = { act: Act; verb: Verb; start: number; by: string }
 
 /** The tab a desk opens on once it opens: its brief, its review thread, or lines of its Changes. */
-export type PendingTab = { id: string; tab: 'brief' | 'reviews' } | { id: string; tab: 'changes'; lines: Lines }
+type PendingTab = { id: string; tab: 'brief' | 'reviews' } | { id: string; tab: 'changes'; lines: Lines }
 
 /** Where to go once the board shows it, and what a desk opens on once it opens. */
-export type Pending = {
+type Pending = {
   /** A desk or shell just spawned or resumed. */
   desk: string | undefined
   shell: string | undefined
@@ -79,7 +80,7 @@ export type Pending = {
 }
 
 /** A past session of a worker at a desk replayed on its monitor, and in its desk panel: its last screen, until back to live. */
-export type Replay = { id: string; session: string }
+type Replay = { id: string; session: string }
 
 /** A desk's tab to show: Changes scrolled to `lines` when given, a showing by itself. */
 export type TabTo = { tab: 'screen' } | { tab: 'brief' } | { tab: 'reviews' } | { tab: 'changes'; lines: Lines | undefined } | { tab: 'shown'; target: string }
@@ -91,9 +92,9 @@ export type Quat = readonly [number, number, number, number]
 /** The car riding from level `from` to `to` since `start`, in simulated ms: its doors shut, then it moves for `move` seconds. */
 export type Ride = { from: number; to: number; start: number; move: number }
 /** The camera flying from where it was to `to` over `ms` from `start`, in simulated ms, `then` fired once it lands. */
-export type Flight = { from: Vec3; to: Vec3; fromQ: Quat; toQ: Quat; start: number; ms: number; then: AppEvent | undefined }
+type Flight = { from: Vec3; to: Vec3; fromQ: Quat; toQ: Quat; start: number; ms: number; then: AppEvent | undefined }
 /** A cut to elsewhere in the building: out to black, there once `at` has passed, back in, `then` fired. */
-export type Cut = { at: number; level: number; spot: Standing; then: AppEvent }
+type Cut = { at: number; level: number; spot: Standing; then: AppEvent }
 
 /**
  * What moves on its own until it is done, each from when it started: the frames derive how far along it is and
@@ -124,7 +125,7 @@ export const actKey = (a: Act | undefined) => JSON.stringify(a ?? null)
  * elsewhere, the prompt emptied and the act last aimed at kept. Each act is kept with its key, so a frame compares keys
  * and dispatches only when one changes. What the prompt offers is derived (`offersOf`).
  */
-export type Aim = {
+type Aim = {
   aimed: Act | undefined
   aimedKey: string
   offered: Act | undefined
@@ -141,7 +142,7 @@ export const markedIn = (aim: Aim, count: number) => Math.min(aim.marked, Math.m
  * Whether walking has the mouse, as the page and the door report it: pointer lock, or the door's capture standing in
  * for it. `still`: the mouse let go with P, the view holding as it was, without the pause card, until it is taken again.
  */
-export type Capture = { locked: boolean; door: boolean; still: boolean }
+type Capture = { locked: boolean; door: boolean; still: boolean }
 
 /** Whether walking has the mouse. */
 export const captured = (c: Capture) => c.locked || c.door
@@ -153,16 +154,16 @@ export const captured = (c: Capture) => c.locked || c.door
 export type Building = { board: Board; self: ShelfSelf | undefined; archived: Archived; at: number }
 
 /** A board arrived and waiting for its floors' archives to be read at its keys, and the shelf entry this page is with it. */
-export type Waiting = { board: Board; self: ShelfSelf | undefined }
+type Waiting = { board: Board; self: ShelfSelf | undefined }
 
 /**
  * The Stats panel's read: the last read over the viewer's range and when, why it failed while none is held, the scope
  * shown, and the number of the read whose answer is taken; an answer to an earlier one lands on nothing.
  */
-export type StatsRead = { read: Stats | undefined; failed: string | undefined; at: number | undefined; scope: string; reading: number }
+type StatsRead = { read: Stats | undefined; failed: string | undefined; at: number | undefined; scope: string; reading: number }
 
 /** Which titles arrived: notes' (drafts), kept items', games'. */
-export type Titles = 'notes' | 'kept' | 'games'
+type Titles = 'notes' | 'kept' | 'games'
 
 export type Db = {
   building: Building | undefined
@@ -172,7 +173,8 @@ export type Db = {
   /** Whether the window has your eye, and what asks for you, said and rung as every renderer does (`attend.ts`). */
   attending: Attending
   view: View
-  deskTab: DeskTab
+  /** The desk's open tab as its tab row last picked it: none yet, the row's own default. */
+  deskPane: Pane | undefined
   pending: Pending
   replay: Replay | undefined
   motion: Motion
@@ -205,7 +207,7 @@ export type Db = {
   seen: readonly string[] | undefined
 }
 
-export type Hand = { t: 'empty' } | { t: 'note'; held: Held } | { t: 'beer' }
+type Hand = { t: 'empty' } | { t: 'note'; held: Held } | { t: 'beer' }
 
 /** The showings you have seen: known once the first board is taken, which primes them when nothing was kept. */
 export function seenIn(db: Db) {
@@ -219,7 +221,7 @@ export const heldIn = (hand: Hand) => (hand.t === 'note' ? hand.held : undefined
 const EMPTY: Hand = { t: 'empty' }
 
 /** A field of your record and its value, as it is kept. */
-export type Kept = { [K in keyof Viewer]: { field: K; value: Viewer[K] } }[keyof Viewer]
+type Kept = { [K in keyof Viewer]: { field: K; value: Viewer[K] } }[keyof Viewer]
 
 export type AppEvent =
   | AttendEvent
@@ -231,6 +233,8 @@ export type AppEvent =
   /** The open panel's own data changed, the same panel still open: a read landed, a filter typed, a tray unfolded. */
   | { type: 'panel'; to: Panel }
   | { type: 'tab'; to: TabTo }
+  /** The desk's tab row opened `pane`. */
+  | { type: 'desk/pane'; pane: Pane }
   | { type: 'replay'; id: string; session: string | undefined }
   | { type: 'pend'; pending: Partial<Pending> }
   /** The view, set by what isn't a panel: the overview, petting. */
@@ -316,7 +320,7 @@ export type AppEvent =
   /** A beer from the roof's bar in your hand. */
   | { type: 'hand/beer' }
 
-export type AppEffect =
+type AppEffect =
   | AttendOut
   /** A field of your record written to `tower.store`. */
   | ({ type: 'keep' } & Kept)
@@ -328,7 +332,7 @@ export type AppEffect =
   | TimerEffect<AppEvent>
   | { type: 'leave'; panel: Panel }
   | { type: 'enter'; panel: Panel; from: Panel | undefined }
-  | { type: 'tab/leave'; tab: DeskTab }
+  /** A tab asked for at the open desk, which its tab row opens. */
   | { type: 'tab/enter'; id: string; to: TabTo }
   /** The desk's screen mounted again: live, or the replay of its worker's session. */
   | { type: 'desk/screen'; id: string }
@@ -402,7 +406,7 @@ export const startingDb = (attending: Attending): Db => ({
   panel: undefined,
   attending,
   view: 'walk',
-  deskTab: 'screen',
+  deskPane: undefined,
   pending: { desk: undefined, shell: undefined, tab: undefined, shown: undefined },
   replay: undefined,
   motion: { ride: undefined, flight: undefined, cut: undefined, pet: undefined },
@@ -456,7 +460,6 @@ function stored(db: Db, read: Extract<AppEvent, { type: 'stored' }>['viewer']): 
     ...told,
     ...fire(viewer.statsRange === was.statsRange ? undefined : { type: 'stats/range' }),
     ...(viewer.briefMarkdown === was.briefMarkdown ? [] : [{ type: 'brief/redraw' } as const]),
-    ...(String(viewer.dismissed) === String(was.dismissed) ? [] : [{ type: 'waits/redraw' } as const]),
   ]
 }
 
@@ -473,12 +476,18 @@ const focuses = (p: Panel | undefined) => p !== undefined && FOCUSES.has(p.kind)
 const FOCUS_ON: Partial<Record<Panel['kind'], string>> = { 'shell-pick': '#shell-pick [data-shell-dir]', archive: '#archive-filter', draft: '#draft-text' }
 
 /** The worker whose desk is open. */
-export const atDesk = (db: Db) => (db.panel?.kind === 'desk' ? db.panel.id : undefined)
+const atDesk = (db: Db) => (db.panel?.kind === 'desk' ? db.panel.id : undefined)
 
-const tabName = (to: TabTo): DeskTab => (to.tab === 'shown' ? shownTab(to) : to.tab)
+/** The core's views a desk's tabs show, by the tab asked for. */
+const TAB_VIEWS = { screen: 'tower/terminal', brief: 'tower/brief', reviews: 'reviews/thread', changes: 'tower/changes' } as const
 
-/** The desk's tab `from` left for `to`, unless it is `to`, and `to` entered, even when it is: a tab entered again is read again. */
-const tabbed = (from: DeskTab, id: string, to: TabTo): AppEffect[] => [...(tabName(to) === from ? [] : [{ type: 'tab/leave', tab: from } as const]), { type: 'tab/enter', id, to }]
+/** The pane a tab asked for at the desk of `id` names, the one its tab row then opens: a showing by its subject alone. */
+function paneTo(db: Db, id: string, to: TabTo): Pane | undefined {
+  if (to.tab !== 'shown') return { view: TAB_VIEWS[to.tab] }
+  const c = db.building && findCard(db.building.board, id)
+  const sh = c?.shown.find((s) => s.target === to.target)
+  return sh && { view: 'tower/shown', subject: shownSubject(c!, sh).key }
+}
 
 /** The tabs a desk opens on: the one pending for it, then a showing pending for it. */
 const tabsPending = (pending: Pending, id: string): TabTo[] => {
@@ -501,13 +510,15 @@ function went(db: Db, to: Panel | undefined): AppEffect[] {
   const unfocuses = !stays && focuses(from) && !enters && db.view === 'focus'
   const view = enters ? 'focus' : unfocuses ? 'walk' : db.view
   const tabs = to?.kind === 'desk' ? tabsPending(db.pending, to.id) : []
-  const steps = to?.kind === 'desk' ? tabs.reduce<{ at: DeskTab; effects: AppEffect[] }>((t, next) => ({ at: tabName(next), effects: [...t.effects, ...tabbed(t.at, to.id, next)] }), { at: 'screen', effects: [] }) : undefined
+  const opens = to?.kind === 'desk' && !(from?.kind === 'desk' && from.id === to.id)
   const next: Db = {
     ...db,
     panel: to,
     view,
     ...(to && { capture: { ...db.capture, still: false } }),
-    ...(steps && { deskTab: steps.at, pending: { ...db.pending, tab: undefined, shown: undefined } }),
+    ...(opens && { deskPane: undefined }),
+    ...(to?.kind === 'desk' && tabs.length && { deskPane: tabs.reduce<Pane | undefined>((pane, next) => paneTo(db, to.id, next) ?? pane, undefined) }),
+    ...(to?.kind === 'desk' && { pending: { ...db.pending, tab: undefined, shown: undefined } }),
   }
   const [state, ...told] = attend(next, { type: 'watch', at: to?.kind === 'desk' ? to.id : undefined })
   return [
@@ -516,7 +527,7 @@ function went(db: Db, to: Panel | undefined): AppEffect[] {
     ...(!stays && from ? [{ type: 'leave', panel: from } as const] : []),
     ...(unfocuses ? [{ type: 'fly-home' } as const] : []),
     ...(to ? [UNLOCK, { type: 'enter', panel: to, from } as const] : []),
-    ...(steps?.effects ?? []),
+    ...(to?.kind === 'desk' ? tabs.map((next) => ({ type: 'tab/enter', id: to.id, to: next }) as const) : []),
     DRAW,
     ...(to && FOCUS_ON[to.kind] ? [{ type: 'focus', selector: FOCUS_ON[to.kind]! } as const] : []),
   ]
@@ -526,7 +537,7 @@ function went(db: Db, to: Panel | undefined): AppEffect[] {
  * What the handlers read of a board through an extension's client, and the building's plan, handed in once: pure reads
  * of the board's data.
  */
-export type AppReads = {
+type AppReads = {
   /** The building's plan, derived from what it took (memoized on it). */
   planOf: (b: Building) => Plan
   /** Whether the wall clock moves: a pinned one (`?at=`, a fixture) never replans. */
@@ -537,8 +548,8 @@ export type AppReads = {
   archivedAt: (board: Board) => Archived
   /** A floor's filing cabinet's drawers, as its archive's latest read holds them; `undefined` until one lands. */
   drawersAt: (project: string) => Drawer[] | undefined
-  /** A floor's review threads, by checkout and the key their subject is named by. */
-  threadsOf: (f: Floor) => { checkout: string; key: string }[]
+  /** A floor's review homes, by checkout and the key their subject is named by. */
+  homesOf: (f: Floor) => { checkout: string; key: string }[]
   /** Whether a floor keeps drafts: the drafts extension is on there. */
   keepsDrafts: (f: Floor) => boolean
   /** Whether `held` is still among its floor's drafts on `board`. */
@@ -568,7 +579,7 @@ function subjectLeft(panel: Panel | undefined, board: Board, plan: Plan, reads: 
     }
     case 'thread': {
       const f = floor(panel.project)
-      const t = f && reads.threadsOf(f).find((t) => t.checkout === panel.checkout)
+      const t = f && reads.homesOf(f).find((t) => t.checkout === panel.checkout)
       return !t || !subjectAt(board, threadSubjectKey(panel.project, t.key))
     }
     default: return false
@@ -634,7 +645,7 @@ function shownArrived(db: Db, was: Board | undefined, next: Board): AppEffect[] 
   return steps(db, ...arrived.map(({ id, target }) => (db: Db): AppEffect[] => {
     const here = atDesk(db) === id
     const said: AppEffect = { type: 'shown/arrived', id, target, atDesk: here }
-    return here ? [said, ...tabTo(db, id, { tab: 'shown', target })] : [said]
+    return here ? [said, { type: 'tab/enter', id, to: { tab: 'shown', target } }] : [said]
   }))
 }
 
@@ -721,11 +732,9 @@ function replanAt(building: Building, plan: Plan, reads: AppReads): AppEffect[] 
  */
 const limitsDue = (reads: AppReads): AppEffect[] => (reads.clockMoves ? [{ type: 'timer/start', id: 'limits', ms: 60_000, fire: { type: 'limits-due' } }] : [])
 
-/** The desk's tab goes to `to`. */
-const tabTo = (db: Db, id: string, to: TabTo): AppEffect[] => [into({ ...db, deskTab: tabName(to) }), ...tabbed(db.deskTab, id, to), DRAW]
-
 export const appHandlers = (reads: AppReads): Handlers<Db, AppEvent, AppEffect> => ({
-  board: attend,
+  /** A board on which what is out of the user's way moved, by a dismissal or a snooze on any device, draws what counts the waits again. */
+  board: (db, e) => [...attend(db, e), ...(db.building && String(db.attending.board && [...dismissedOn(db.attending.board)]) !== String([...dismissedOn(e.board)]) ? [{ type: 'waits/redraw' } as const] : [])],
   lost: attend,
   stored: (db, { viewer }) => stored(db, viewer),
   'viewer/kept': (db, kept) => [into({ ...db, viewer: { ...db.viewer, [kept.field]: kept.value } }), { ...kept, type: 'keep' }],
@@ -743,13 +752,14 @@ export const appHandlers = (reads: AppReads): Handlers<Db, AppEvent, AppEffect> 
   tab: (db, { to }) => {
     const id = atDesk(db)
     if (id === undefined) throw new Error(`a desk's ${to.tab} tab opens only at a desk; the panel is ${db.panel?.kind ?? 'none'}`)
-    return tabTo(db, id, to)
+    return [into({ ...db, deskPane: paneTo(db, id, to) ?? db.deskPane }), { type: 'tab/enter', id, to }, DRAW]
   },
   replay: (db, { id, session }) => {
     const replay = session === undefined ? undefined : { id, session }
     if (atDesk(db) !== id) return [into({ ...db, replay }), { type: 'replays' }]
-    return [into({ ...db, replay, deskTab: 'screen' }), { type: 'replays' }, { type: 'desk/screen', id }, ...tabbed(db.deskTab, id, { tab: 'screen' }), DRAW]
+    return [into({ ...db, replay, deskPane: { view: 'tower/terminal' } }), { type: 'replays' }, { type: 'desk/screen', id }, DRAW]
   },
+  'desk/pane': (db, { pane }) => [into({ ...db, deskPane: pane }), DRAW],
   pend: (db, { pending }) => [into({ ...db, pending: { ...db.pending, ...pending } })],
   view: (db, { view }) => [into({ ...db, view })],
   'board/arrived': (db, { board, self }) => [into({ ...db, waiting: { board, self } }), { type: 'archives/read', board }],

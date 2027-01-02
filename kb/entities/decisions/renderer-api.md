@@ -1,13 +1,28 @@
 ---
 {
+  "reviewed": "2027-01-02",
   "type": "decision",
   "name": "The tower's routes are the renderer API",
   "summary": "Every renderer drives the system through the tower server's HTTP routes, versioned major.minor by API_VERSION: framed shelf pages reach them over a postMessage tunnel, pages at the tower's origin call them directly, and streams share one multiplexed connection.",
   "in": "tower",
   "status": "accepted",
   "date": "2026-10-03",
-  "reviewed": "2026-12-22",
-  "refs": ["hub/src/shared/api.ts", "hub/src/shared/api.ts#QUERIES", "hub/src/shared/shelf-page.ts", "hub/src/tower/tower.js", "hub/src/tower/http.ts#openMux", "hub/src/tower/http.ts#run", "hub/src/tower/tower.js#relay", "hub/renderers/page/index.html", "hub/renderers/page/page.js", "hub/src/tower/publisher.ts#streamChanges", "hub/src/shared/board-patch.ts#change", "hub/src/shared/board-patch.ts#changedBoard"]
+  "refs": [
+    "hub/src/shared/api.ts",
+    "hub/src/shared/api.ts#QUERIES",
+    "hub/src/shared/shelf-page.ts",
+    "hub/src/tower/tower.js",
+    "hub/src/tower/http-streams.ts#openMux",
+    "hub/src/tower/http-shelf.ts#run",
+    "hub/src/tower/tower.js#relay",
+    "hub/renderers/page/index.html",
+    "hub/renderers/page/page.js",
+    "hub/src/tower/publisher.ts#streamChanges",
+    "hub/src/tower/publisher.ts#firstEvents",
+    "hub/src/tower/board-resume.ts#advanced",
+    "hub/src/shared/board-patch.ts#change",
+    "hub/src/shared/board-patch.ts#changedBoard"
+  ]
 }
 ---
 **Context.** Shelf pages and renderers need to read the system and act on it, or no renderer could ever do what
@@ -44,8 +59,14 @@ then each change from the board before it, in the shape of [`board-patch.ts`](re
 data, so the board's shape can grow without the format changing. It folds each change into the board it holds
 ([`changedBoard`](ref:hub/src/shared/board-patch.ts#changedBoard)) and freezes what is new, so a part a change didn't
 touch is the same object in every board after it and no consumer can write to one; `tower.onChange` hands the change
-itself to a page that wants it. A whole board on that stream (the first, after an error, a reconnect, or once a client
-that fell behind drained) starts the chain again: the tower keeps only the last board, nothing per client. `/board`
+itself to a page that wants it. A whole board on that stream (the first, after an error, a reconnect the tower can't
+resume, or once a client that fell behind drained) starts the chain again. Every event that brings a board carries
+`id: <run>.<version>`, and `tower.js` reopens the stream itself with `?since=` the id of the board it holds
+([`firstEvents`](ref:hub/src/tower/publisher.ts#firstEvents)): the tower sends the changes since that board while it
+keeps them, else the whole board. It keeps the changes it sent, never more text than one board and nothing per client
+([`board-resume.ts`](ref:hub/src/tower/board-resume.ts#advanced)), and the board at the last of them, whose gap to the
+published board is taken as one change when a change stream next needs it. `tower.js` publishes the board once for the
+events that arrived together, so a resume of twenty changes is one render. `/board`
 stays as it was, whole on every change, for any client that reads it directly; a framed page's relay sends whole
 boards, a structured clone apiece.
 
@@ -57,6 +78,25 @@ boards, a structured clone apiece.
   losing their identity; its paths mean nothing without the board they were taken against); whole cards and floors
   replaced (twice the bytes, and says only "card X changed"); negotiating on `/board` or named events on it (an
   `onmessage` reader would stop seeing changes).
+- **Why resume:** a phone reopens its stream on every app switch or unlock, a few times a minute in use, and each
+  reopen was the whole board, about 100 KB gzipped on a large tower. Resumed, a reopen after a few seconds is a few
+  hundred bytes to a few KB; on a slow link, the bytes are most of the wait.
+- **Rejected for resume:** `Last-Event-ID` (never sent on `tower.js`'s own reopens, and a browser resends it after a
+  change that failed to apply, resuming onto a board the page no longer holds: only the reader knows what it holds); a
+  ring of whole boards (most of a megabyte apiece in memory); a board pinned per closed viewer (a TTL and memory per
+  viewer, for a case the `resumed` field of `GET /perf/streams` has yet to show matters); composing the changes into
+  one (a new pure function every change shape must respect, for little at the gaps measured).
+- **A grain for `heardAt`:** most of the boards a busy floor publishes moved nothing but one card's `heardAt` (and
+  the inbox's answer item that copies it), and every one is redrawn by every open page, which on a phone costs main
+  thread and battery. So a card's `heardAt` moves at most once per 5 s grain: the start of the grain it was heard in,
+  then its end once that grain is over ([`heardGrain`](ref:hub/src/bridge/board.ts#heardGrain)). The second move is
+  what keeps an open brief, read again as `heardAt` moves, from missing the last steps of a grain until the next event:
+  the publisher arms one timer for the end of the current grain when a card was heard in it
+  ([`heardMovesAt`](ref:hub/src/bridge/board.ts#heardMovesAt)), replaced by each publish. Stuck detection and stats
+  read the fact, never the card. On a busy floor's recording the grain cut about 40% of the boards; on a quiet one,
+  a few percent. *Rejected:* a plain floor, as `typedAt` has, which leaves an open brief without a grain's last
+  steps until the worker is heard again, through a long build; leaving it, which keeps the phone redrawing on each
+  heartbeat.
 
 A renderer relays a page it frames with [`tower.relay`](ref:hub/src/tower/tower.js#relay), part of `tower.js`: the
 framed page's requests go to the routes they name, its watches through the framing page's own `tower.watch`, and
@@ -69,10 +109,10 @@ document left can't echo a nonce sent after it went. WebKit fires `load` on a sa
 framed renderer moving its own hash stays paired there. A frame that doesn't answer within a second has its watches
 closed and the relay ended until a page says hello, so a page followed by a link neither reads the board nor drives
 the routes. Streams are multiplexed on one SSE connection per client
-([`openMux`](ref:hub/src/tower/http.ts#openMux)): a browser holds at most six connections to a host, and a
+([`openMux`](ref:hub/src/tower/http-streams.ts#openMux)): a browser holds at most six connections to a host, and a
 renderer with a live screen per desk would otherwise starve. The tower page itself streams through
 `tower.js`. A declared renderer runs at the tower's origin at `/r/<name>/` ([[renderers-in-config]]), and
-[`/run/<project>/<n>`](ref:hub/src/tower/http.ts#run) serves a shelf's `html` entry there too, so it runs on its
+[`/run/<project>/<n>`](ref:hub/src/tower/http-shelf.ts#run) serves a shelf's `html` entry there too, so it runs on its
 own, full screen. [[tower3d]] is a full-parity renderer.
 
 `get` answers JSON as data and anything else as text, `text` reads any read as text and `blob` as a `Blob` of its
@@ -99,4 +139,4 @@ appearance and colour scheme, `prefs` and `scheme`, are [[viewer-prefs]].
 *page* is a disposable renderer. A page's remote scripts can type into PTYs. Both transports carry the API version
 `v`, checked by `tower.js`, and a breaking change to the routes or the board moves its major ([[renderer-api-contract]]).
 A framed page sits at an opaque origin, where modules load only with CORS: the tower serves its shared modules,
-stylesheet and faces to any origin ([`ANY_ORIGIN`](ref:hub/src/tower/http.ts#ANY_ORIGIN)).
+stylesheet and faces to any origin ([`ANY_ORIGIN`](ref:hub/src/tower/http-replies.ts#ANY_ORIGIN)).

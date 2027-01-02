@@ -1,17 +1,84 @@
 ---
 {
+  "reviewed": "2027-01-01",
   "type": "library",
   "name": "The tower's elements (/lib-ui/)",
   "summary": "The tower-* custom elements a page or an extension's client draws as tags, served at /lib-ui/<module>.js: each builds the UI SDK's ui-* parts inside itself, so menus, comboboxes, the dialog, the drawer, the split, popovers, the toolbar and the collapsible get the SDK's keyboard, focus, placement and dismissal while views keep drawing html as strings through the morph; the markdown editor stands on an engine of its own, CodeMirror, bundled the same way.",
   "in": "tower-core",
-  "reviewed": "2026-12-22",
-  "refs": ["hub/src/lib-ui/menu.ts#elements", "hub/src/lib-ui/zoom.ts#elements", "hub/renderers/playground/scenes/zoom.js", "hub/src/lib-ui/combobox.ts#elements", "hub/src/lib-ui/trigger-menu.ts#elements", "hub/extensions/comms/client/model.ts#mentionablesOf", "hub/renderers/playground/scenes/trigger-menu.js", "hub/src/lib-ui/dialog.ts#elements", "hub/src/lib-ui/drawer.ts#elements", "hub/renderers/playground/scenes/drawer.js", "hub/renderers/playground/scenes/menu-in-dialog.js", "hub/src/lib-ui/split.ts#elements", "hub/src/lib-ui/popover.ts#elements", "hub/src/lib-ui/worker-card.ts#elements", "hub/src/shared/past.ts#pastReadsOf", "hub/src/shared/past.ts#archivedWorker", "hub/renderers/playground/scenes/worker-card.js", "hub/src/lib-ui/toolbar.ts#elements", "hub/src/shared/elements.ts#toolbarHtml", "hub/src/shared/elements.ts#toolbarButtonHtml", "hub/src/lib-ui/collapsible.ts#elements", "hub/src/lib-ui/sdk.ts#relay", "hub/src/lib-ui/contract.d.ts#ElementContract", "hub/src/lib-ui/look.css", "hub/src/tower/served.ts#bundledModule", "hub/src/tower/served.ts#LIB_UI_BUNDLES", "hub/src/lib-ui/markdown-editor.ts#elements", "hub/src/lib-ui/markdown-engine.ts#createEditor", "hub/renderers/playground/scenes/markdown-editor.js", "hub/src/tower/served.ts#servedModule", "hub/src/tower/served.ts#libUiUrls", "hub/src/shared/elements.ts#subjectHtml", "hub/src/shared/elements.ts#comboboxHtml", "hub/src/shared/elements.ts#subjectAreaHtml", "hub/src/shared/elements.ts#subjectButtonHtml", "hub/src/shared/elements.ts#popoverHtml", "hub/src/shared/elements.ts#popoverButtonHtml", "hub/src/shared/elements.ts#menuHtml", "hub/src/shared/dom-id.ts#domId", "hub/src/lib/elements.ts", "hub/test/lib-ui.test.ts", "hub/test/library.ts#elementsOf", "hub/scripts/lib-ui-check.ts", "hub/renderers/playground/scenes.js#SCENES", "hub/renderers/playground/playground.js", "hub/docs/extending/library.md", "hub/src/lib-ui/choice.ts#elements", "hub/src/shared/elements.ts#choiceHtml", "hub/src/lib-ui/tabs.ts#elements", "hub/src/shared/elements.ts#tabsHtml", "hub/src/lib-ui/listbox.ts#elements", "hub/src/shared/elements.ts#listboxHtml", "hub/renderers/playground/scenes/listbox.js"]
+  "refs": [
+    "hub/renderers/playground/scenes/card-head.js",
+    "hub/src/lib-ui/picker.ts#elements",
+    "hub/src/shared/pickable.ts#pickable",
+    "hub/renderers/playground/scenes/picker.js",
+    "hub/src/lib-ui/composer.ts#elements",
+    "hub/renderers/playground/scenes/composer.js",
+    "hub/src/lib-ui/menu.ts#elements",
+    "hub/src/lib-ui/zoom.ts#elements",
+    "hub/src/lib-ui/viewport.ts#followViewport",
+    "hub/renderers/playground/scenes/viewport.js",
+    "hub/renderers/playground/scenes/zoom.js",
+    "hub/src/lib-ui/combobox.ts#elements",
+    "hub/src/lib-ui/trigger-menu.ts#elements",
+    "hub/src/shared/mention-offers.ts#offerMentions",
+    "hub/renderers/playground/scenes/trigger-menu.js",
+    "hub/src/lib-ui/dialog.ts#elements",
+    "hub/src/lib-ui/drawer.ts#elements",
+    "hub/renderers/playground/scenes/drawer.js",
+    "hub/renderers/playground/scenes/menu-in-dialog.js",
+    "hub/src/lib-ui/split.ts#elements",
+    "hub/src/lib-ui/popover.ts#elements",
+    "hub/renderers/playground/scenes/popover-sheet.js",
+    "hub/src/lib-ui/worker-card.ts#elements",
+    "hub/src/lib-ui/fields.ts#elements",
+    "hub/src/shared/past.ts#pastReadsOf",
+    "hub/src/shared/past.ts#archivedWorker",
+    "hub/renderers/playground/scenes/worker-card.js",
+    "hub/src/lib-ui/toolbar.ts#elements",
+    "hub/src/shared/elements.ts#toolbarHtml",
+    "hub/src/shared/elements.ts#toolbarButtonHtml",
+    "hub/src/lib-ui/collapsible.ts#elements",
+    "hub/src/lib-ui/sdk.ts#relay",
+    "hub/src/lib-ui/contract.d.ts#ElementContract",
+    "hub/src/lib-ui/look.css",
+    "hub/src/tower/served.ts#bundledModule",
+    "hub/src/tower/served.ts#LIB_UI_BUNDLES",
+    "hub/src/lib-ui/markdown-editor.ts#elements",
+    "hub/src/lib-ui/markdown-engine.ts#createEditor",
+    "hub/renderers/playground/scenes/markdown-editor.js",
+    "hub/src/tower/served.ts#servedModule",
+    "hub/src/tower/served.ts#libUiUrls",
+    "hub/src/shared/elements.ts#subjectHtml",
+    "hub/src/shared/elements.ts#comboboxHtml",
+    "hub/src/shared/elements.ts#subjectAreaHtml",
+    "hub/src/shared/elements.ts#subjectButtonHtml",
+    "hub/src/shared/elements.ts#popoverHtml",
+    "hub/src/shared/elements.ts#popoverButtonHtml",
+    "hub/src/shared/elements.ts#menuHtml",
+    "hub/src/shared/dom-id.ts#domId",
+    "hub/src/lib/elements.ts",
+    "hub/test/lib-ui.test.ts",
+    "hub/test/library.ts#elementsOf",
+    "hub/scripts/lib-ui-check.ts",
+    "hub/scripts/playground-check.ts",
+    "hub/renderers/playground/scenes.js#SCENES",
+    "hub/renderers/playground/playground.js",
+    "hub/docs/extending/library.md",
+    "hub/src/lib-ui/choice.ts#elements",
+    "hub/src/shared/elements.ts#choiceHtml",
+    "hub/src/lib-ui/tabs.ts#elements",
+    "hub/src/shared/elements.ts#tabsHtml",
+    "hub/src/lib-ui/listbox.ts#elements",
+    "hub/src/shared/elements.ts#listboxHtml",
+    "hub/renderers/playground/scenes/listbox.js"
+  ]
 }
 ---
 Each module of `src/lib-ui/` is served at `/lib-ui/<module>.js`
 ([`servedModule`](ref:hub/src/tower/served.ts#servedModule)); importing it defines its elements:
 [`/lib-ui/menu.js`](ref:hub/src/lib-ui/menu.ts#elements) `<tower-menu>`, `<tower-menu-button>` and
 `<tower-menu-area>`, [`/lib-ui/combobox.js`](ref:hub/src/lib-ui/combobox.ts#elements) `<tower-combobox>`,
+[`/lib-ui/picker.js`](ref:hub/src/lib-ui/picker.ts#elements) `<tower-picker>`,
+[`/lib-ui/composer.js`](ref:hub/src/lib-ui/composer.ts#elements) `<tower-composer>`,
 [`/lib-ui/trigger-menu.js`](ref:hub/src/lib-ui/trigger-menu.ts#elements) `<tower-trigger-menu>`,
 [`/lib-ui/dialog.js`](ref:hub/src/lib-ui/dialog.ts#elements) `<tower-dialog>`,
 [`/lib-ui/drawer.js`](ref:hub/src/lib-ui/drawer.ts#elements) `<tower-drawer>`,
@@ -19,6 +86,7 @@ Each module of `src/lib-ui/` is served at `/lib-ui/<module>.js`
 [`/lib-ui/rail.js`](ref:hub/src/lib-ui/rail.ts#elements) `<tower-rail>`,
 [`/lib-ui/popover.js`](ref:hub/src/lib-ui/popover.ts#elements) `<tower-popover>` and `<tower-popover-button>`,
 [`/lib-ui/worker-card.js`](ref:hub/src/lib-ui/worker-card.ts#elements) `<tower-worker-card>` and `<tower-worker-card-trigger>`,
+[`/lib-ui/fields.js`](ref:hub/src/lib-ui/fields.ts#elements) `<tower-fields>`, the fields extensions publish about one subject, wrapping no SDK part since it draws a list and takes no input,
 [`/lib-ui/toolbar.js`](ref:hub/src/lib-ui/toolbar.ts#elements) `<tower-toolbar>` and `<tower-toolbar-button>`,
 [`/lib-ui/collapsible.js`](ref:hub/src/lib-ui/collapsible.ts#elements) `<tower-collapsible>` and `<tower-collapsible-button>`,
 [`/lib-ui/choice.js`](ref:hub/src/lib-ui/choice.ts#elements) `<tower-choice>`,
@@ -49,7 +117,7 @@ wrap the SDK this way is [[tower-elements-wrap-the-sdk]].
   refuses it there. The events keep bubbling, since
   views, renderers and extensions delegate them (`valuechange` on a view's host, the phone's `opened` and `closed` on
   its screen), and each holding element's events say so in its contract.
-- **One subject menu per page.** `<tower-menu>` holds the SDK's data menu; each subject's area and ⋯ button name it by
+- **One subject menu per page.** The [worker heads scene](ref:hub/renderers/playground/scenes/card-head.js) shares one across three mounts of `tower/card` with the library’s contributions and tabs fills. `<tower-menu>` holds the SDK's data menu; each subject's area and ⋯ button name it by
   `for` and the subject by `payload`, and its owner sets `items` on `payloadchange`, which it fires on every opening:
   the SDK says a payload only when it changes, so an opening for the subject it was last filled for is said too, before
   its `openchange`, and the menu is filled as the page stands then. The area handles `contextmenu`
@@ -77,7 +145,17 @@ bubble either, is fired again on the menu with the item chosen; the owner writes
   name; a close button after its body closes it. The page puts what it shows in its `body` property, which scrolls
   inside a box sized for reading beside an index and never past the window, or, with `size="fit"`, a narrower one as
   tall as what it holds, for a short question such as a confirm; `open` opens and closes it, and its
-  `openchange` is fired again on it. The page's `board.dialog` region draws in it ([[ui-model]]).
+  `openchange` is fired again on it. The page's `board.dialog` region draws in it ([[ui-model]]). Under 640 px the
+  document and image dialog (`image-preview`) is the whole screen, and while the keyboard is open the part of it above
+  the keyboard where the renderer follows the viewport, so a composer at its foot stays in view as one types on a
+  phone; only then, so a page that can be pinch-zoomed zooms the dialog with the rest of it.
+- **The part of the screen above the keyboard.** [`followViewport`](ref:hub/src/lib-ui/viewport.ts#followViewport) on a
+  renderer's root keeps there the visual viewport's height (`--visual-viewport-height`) and how far iOS pans the page
+  (`--visual-viewport-top`), the keyboard's inset (`--keyboard-inset`) and `data-keyboard` while it is open, measured by
+  the SDK's `bindViewport`. A layer fixed to the screen that holds a field is that height from that top: the phone's
+  frame and the whole-screen dialog. The phone calls it, and the page
+  while it is narrower than 640 px, the only width that reads it; its [playground scene](ref:hub/renderers/playground/scenes/viewport.js) draws a phone-width page
+  in a frame.
 - **A drawer the page fills.** `<tower-drawer>` holds the SDK's drawer: a modal sheet from the edge its `side` names
   (bottom by default, top, left or right), dragged and flung back to that edge by the SDK's spring, its backdrop, focus
   taken onto the sheet as it opens (so a touch raises no keyboard), Escape, a press outside and the page made inert
@@ -97,10 +175,12 @@ bubble either, is fired again on the menu with the item chosen; the owner writes
   78px), so no entry's name is cut. A tally past 99 says "99+", so a badge stays the size of the mark it sits on.
 - **A split that holds pixels.** `<tower-split>` moves its two element children into the SDK's resizable group at
   connect, one of them sized. The SDK's model is percent of the space the panels share, so the element keeps px as its
-  contract: `size`, `default-size`, `min` and `max` are CSS lengths, resolved by an inline-styled probe inside it (its
-  `%` of the whole split), and on every resize of the group, before the frame is painted, it hands the SDK the bounds,
-  the arrow keys' step (24px, Shift ten) and the layout, all in percent of the space measured then: the SDK converts px
-  with the space it measured last, which can be a frame old. The layout is set in a microtask, after the SDK has taken
+  contract: `size`, `default-size`, `min` and `max` are CSS lengths, resolved together by inline-styled probes inside it, one
+  layout for all three (their `%` of the whole split), and on every resize of the group, before the frame is painted,
+  it hands the SDK the bounds, the arrow keys' step (24px, Shift ten) and the layout, all in percent of the space its
+  ResizeObserver entry reports: the SDK converts px with the space it measured last, which can be a frame old. The
+  space is kept from that entry, so the grip's ARIA, rewritten on every move of a drag, reads no layout, and the first
+  layout waits for the first entry rather than measuring at connect. The layout is set in a microtask, after the SDK has taken
   the new bounds. Only a viewer's changes (`drag`, `step-key`) fire `sizechange` and `sizecommit`; a double-click
   returns to `default-size` and commits `null`. `disabled` hides the grip and gives the sized pane its content's size
   over the SDK's inline flex, for layouts that size it themselves. The SDK makes every frame pointer-transparent while
@@ -125,7 +205,13 @@ bubble either, is fired again on the menu with the item chosen; the owner writes
   back to the button are all the SDK's. With no button, `openAt(anchor)` opens it beside an element or anything with a `getBoundingClientRect()`
   (a text selection's place: [[passage-picks]]), which the SDK reads every frame while open, so it follows what
   moves; it shares its core with `openFrom`. `initial-focus="none"` opens it without taking the focus, and `offset`
-  sets its gap.
+  sets its gap. `presentation`, passed to the SDK's root, makes it a bottom sheet: `sheet` always, `auto` on a small
+  touch screen, decided each time it opens. The sheet is modal and swiped down to close, and it looks as a bottom
+  `<tower-drawer>` does, its grip and its title (its `label`) drawn only then. One opened inside a drawer stacks on it,
+  its fields still the form's, and Escape or a swipe closes it alone. Like the drawer it fires a bubbling `opened` or
+  `closed` once it has opened or closed as a sheet however, from the SDK's `openchangecomplete`, so a renderer with
+  history gives its sheet an entry too; beside its button it says neither, so a popover a phone view shows (a reaction
+  picker, a held passage) takes no Back entry ([playground scene](ref:hub/renderers/playground/scenes/popover-sheet.js)).
 - **A card about a worker beside its name.** `<tower-worker-card>` holds the SDK's hover card, one for every name on
   a page: each `<tower-worker-card-trigger>`, the SDK's hover-card trigger defined through `createParts` with the
   card among its owners as the popover's button is, names its worker by key in the SDK's own `payload` attribute
@@ -133,7 +219,9 @@ bubble either, is fired again on the menu with the item chosen; the owner writes
   the SDK root inside. It reads the board from `window.tower`, as the rail does, and draws what the worker's head
   says: callsign, status, the badges extensions give the worker (`rankedBadges` of `/lib/layout.js`: its role, whose
   work it reviews), where it works, what it runs (its runtime's mark from `runtimeIcon` of `/lib/view.js`, its label, the
-  model and effort), who hired it (`pairLineOf`, on a line of its own), what it is on, its context. The
+  model and effort), who hired it (`pairLineOf`, on a line of its own), what it is on, its context. Past the
+  floor's effective `context.budget`, the card names the budget and colours the excess in the meter. Settings →
+  Alerts sets the tower-wide percentage, which a project can override in the config. The
   badges are drawn by `badgeHtml` and `badgeCss`, the same ones the page's rows and heads use, so the card names no
   extension. Pressing the callsign copies it and briefly shows the result. While the worker waits on a permission it holds
   the shared answer form (`answerIn` of `/lib/answer.js`), so Allow and Deny are `ask/answer` with the form's own
@@ -188,7 +276,8 @@ bubble either, is fired again on the menu with the item chosen; the owner writes
   bundled once as `/lib-ui/markdown-engine.js`, the second of `LIB_UI_BUNDLES` (CodeMirror's state package must be
   one instance on a page), and loaded only by a page importing the element. The document is the markdown text, so an
   untouched text comes back byte for byte and an edit changes only what was typed; the language is `@lezer/markdown`
-  with GitHub's extensions, no languages embedded in code blocks. It is styled in place, Obsidian's live preview: the
+  with GitHub's extensions, no languages embedded in code blocks. `appendText` (API 2.166) adds text as a separate
+  undo step without moving the caret, so a completed upload leaves intervening edits intact. It is styled in place, Obsidian's live preview: the
   markers (`#`, `**`, backticks, a link's url) hidden off the lines the selection touches, held as they are while a
   mouse button is down so a drag doesn't move the text under it. Where the selection doesn't touch them, a bullet
   list's mark draws as a bullet and a task's as a box whose click changes the one character inside its brackets (one
@@ -246,15 +335,50 @@ bubble either, is fired again on the menu with the item chosen; the owner writes
   its cleanup, so a viewer taken out of the page and put back drives its new instance; the bar redraws on each change
   of the view and as the frame resizes, which moves the zoom's bounds. `tower/image` draws its image in one, and so does
   Messages' attachment dialog.
+- **One search box for several choices.** `<tower-picker>` builds the SDK's multiple combobox with filtering off.
+  Its host frames it, writes the chosen keys and supplies a search function. [`pickable`](ref:hub/src/shared/pickable.ts#pickable)
+  in `/lib/elements.js` puts the host's context first and groups the requested kinds from board cards, archives and
+  messaging reads. Only the latest search draws. A paste adds unambiguous ids in a single `pick`, leaving unmatched
+  words and reply numbers for the viewer. Private conversations require an explicit choice. A host with tokens
+  handles Backspace and Left through `boundary` ([playground scene](ref:hub/renderers/playground/scenes/picker.js)).
+- **One composer.** Messages and the Brief draw `<tower-composer data-owned="children">`. The host can supply the addressee
+  (`slot="head"`), a row of removable items (`slot="items"`) and optionally the audience (`slot="hint"`).
+  The shortcut beside the audience switches between Command+Enter and Enter through `tower.store` (`composer.enterSends`).
+  On a coarse pointer without hover the shortcut is hidden and plain Return always adds a line, so the on-screen
+  keyboard cannot send a partial draft even when Enter sends on desktop. A hardware keyboard still sends with Command or Control plus Enter.
+  A host that must hold the send sets `held` to the reason: the reason is said beside Send in place of the shortcut,
+  Send is `aria-disabled` and described by it, so it stays reachable and says why it does nothing (API 2.180).
+  The shortcut names the action in the button's words (`⌘↩ to reply`, `Enter to start`). `allow-empty` lets Send go
+  with no words and no items, for a form whose prompt is optional.
+  The element reports picked, pasted and dropped files through `attach`. Its `send` event pairs the words with
+  the host's items. The host knows where to keep files and when to clear the draft
+  ([playground scene](ref:hub/renderers/playground/scenes/composer.js)). The Brief uses temporary uploads, keeping
+  numbered markers in the draft at the caret and resolving them to paths before the plain text check and submission
+  ([[prompt-images]]). Messages keeps its files in Attachments. A named button in the items slot with
+  `data-preview-src` opens that image in the same `tower-dialog` and `tower-zoom` as a posted image, titled by
+  the button's `title`. Messages supplies the local object URL. The Brief reads `upload/<name>` by the basename
+  of the temporary path (API 2.176), so a restored draft can preview the image without storing its bytes twice.
+  The read accepts only completed image files in the user's private upload directory, excluding links.
+  Beside Attach sit its tools, the `composer.tools` region every host mounts on its draft through `composerTools`; a
+  tool hands text back with `insertText`, and the composer makes the edit in the draft the tool was started in, never
+  the one focused when it arrives ([[composer-tools]]).
 - **Suggestions at the caret.** `<tower-trigger-menu>` goes around a page's own `<textarea>` or `<input>` and moves it
   into the SDK's trigger menu as it is put in the page. Its `char` typed where a word starts opens a list at the caret,
   its `items` (each a label, a quieter hint and keywords) narrowed as the viewer types. A field with several triggers
   can declare `chars` and assign each item to a trigger; choosing one replaces the char
   and what was typed with the char, the label and a space. The SDK binds its keys on the field, so an Enter or a Tab the
-  list takes has its default prevented there: a page that sends on Enter listens on the field's form and skips one
-  whose `defaultPrevented` is set, whichever listener was added first. Messages' composer offers the workers to
-  mention after `@` this way, ranking thread participants, on-duty workers who follow the channel or work on the
-  floor, then past channel authors ([`mentionablesOf`](ref:hub/extensions/comms/client/model.ts#mentionablesOf)).
+  list takes has its default prevented there. The composer listens above the field and skips one
+  whose `defaultPrevented` is set, whichever listener was added first. Every composer that writes a message or a
+  prompt (Messages' boxes, a worker's Brief, Quote's notes) offers the workers to mention after `@` and the channels
+  after `#` this way, through one library function, `/lib/mentions.js`'s
+  [`offerMentions`](ref:hub/src/shared/mention-offers.ts#offerMentions): it ranks thread participants, on-duty workers
+  who follow the place or work on its floor, then past authors there, reads the channels itself and ranks them by
+  their latest message once `#` opens, so a worker or a channel is found the same way wherever it is named. The words
+  of a worker's badges, which any extension gives its card through a card fold (the roles extension its role), are its
+  item's `keywords`, so `@reviewer` lists the reviewers without Messages naming roles; while what was typed matches a
+  keyword and no part of the callsign, the list leads that item's hint with the keyword (`reviewer · the-tower`). Each
+  composer says only where it writes: Messages its place and open thread, the Brief the worker's floor, Quote the
+  document's.
   The popup scrolls after about eight rows, and items marked `queryOnly` appear only once a query is typed
   ([playground scene](ref:hub/renderers/playground/scenes/trigger-menu.js)).
 - **A combobox named from outside.** `labelledby` names a label the form draws itself (an eyebrow, an optional mark, a
@@ -299,10 +423,16 @@ playground ([`renderers/playground`](ref:hub/renderers/playground/scenes.js#SCEN
 the tower that draws every element and shared behavior from fixtures in each theme and scheme the page is offered, with
 a door for agents (`window.playground`); a sandbox serves it at `/r/playground/`, no user's tower does. It passes the
 morph proof: [`tool:lib-ui`](ref:hub/scripts/lib-ui-check.ts) serves the playground alone (the default look, no tower)
-and runs its menu, combobox, trigger-menu, split, popover, toolbar, collapsible, escape-out, menu-in-dialog, toasts, choice, tabs, markdown-editor and defined scenes' steps, the
+and runs its menu, combobox, trigger-menu, split, popover, toolbar, collapsible, escape-out, menu-in-dialog, toasts, choice, tabs, markdown-editor, defined and viewport scenes' steps, the
 page redrawn every 100 ms while typing and while open, a check failing when it finds nothing drawn to check, in Chrome
 and WebKit, on every SDK bump, which is its own commit with the pins exact. CI runs its Chrome half on every pull
 request as the `lib-ui` job, allowed to fail so it warns without blocking a merge; WebKit needs a Mac and is run by hand.
+Every scene, those `tool:lib-ui` never opens included, must draw: [`test:playground`](ref:hub/scripts/playground-check.ts)
+opens the whole grid alone in headless Chrome, as the `boots` job's blocking step, and fails naming each scene whose
+frames `playground.ready()` names, that threw, or that show a view that couldn't draw, so a fixture that falls behind
+what its view reads fails CI. A scene that hosts views awaits its view host's `settled()` (every view it mounted,
+inner regions' included, mounted or failed) before its wire answers, so `ready()` resolves once each frame has drawn
+and the check reads the frames then, with no quiet window to time.
 
 The SDK's own docs and skill ship in `node_modules` at the pinned version (AGENTS.md says where); their rules on
 tests, JSDoc and agent-readiness yield to PRINCIPLES.md. Not yet tried: a touch device's long press, VoiceOver, the

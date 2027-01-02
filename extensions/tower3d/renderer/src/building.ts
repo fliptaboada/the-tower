@@ -5,7 +5,7 @@ import { sessionWhen } from '/lib/brief.js'
 import { reducedMotion } from '/lib/viewer.js'
 import { defaultLimits } from '/lib/board.js'
 import { shelfFiles, type Board, type Card, type Tower } from './api.ts'
-import { cardsOf, heededWaits, findCard, shownTitle, shownKey } from './cards.ts'
+import { cardsOf, drawnTitle, headOf, heededWaits, findCard, shownTitle, shownKey } from './cards.ts'
 import { type Building, type AppEvent, type Quat, type Ride, type Vec3 } from './app.ts'
 import { hueOf } from './avatar.ts'
 import { besideOf, deskSlots, dressBinder, dressPapers, dressSide, holdUp, showOnMonitor } from './desk.ts'
@@ -66,12 +66,12 @@ const NO_ROOMS = roomsOf(NO_PLATE)
 const NO_PLAN: Plan = { ...NO_PLATE, levels: [], galleries: [], loft: NO_LOFT, rooms: NO_ROOMS, anchors: anchorsOf(NO_PLATE, NO_LOFT, NO_ROOMS, 0, { x: 0, first: 0, last: 0 }, { x: 0, z: 0 }), until: Infinity }
 
 /** What the world is started with. */
-export type WorldDeps = { walker: WalkerCell; clock: Clock; sim: Sim; tower: Tower; assets: Assets; screens: Screens; pictures: Pictures; clients: Clients; titles: Titles; archive: Archive; stage: Stage; port: Port; toasts: Toasts }
+type WorldDeps = { walker: WalkerCell; clock: Clock; sim: Sim; tower: Tower; assets: Assets; screens: Screens; pictures: Pictures; clients: Clients; titles: Titles; archive: Archive; stage: Stage; port: Port; toasts: Toasts }
 
 export type World = ReturnType<typeof startWorld>
 
 /** The world's keyed layers, by worker, workstation, level, draft or showing, kept across boards in step with the plan; and the cats, made with the first board. */
-export type Layers = {
+type Layers = {
   desks: Map<string, Desk>
   stations: Map<string, Station>
   walls: Map<string, WallItem>
@@ -110,7 +110,7 @@ export function startWorld(started: WorldDeps) {
   const { tower } = started
   const { isScreenTexture, keepScreens, replayTexture, screenPathOf, screenTexture, monitorOf } = started.screens
   const { isPosterTexture, keepPosters, pictured, posterOf } = started.pictures
-  const { draftItem, draftsOf, cardReviews, floorThreadsOf, keepsThreads: floorKeepsThreads, reviewerOf } = started.clients
+  const { draftItem, draftsOf, cardReviews, floorHomesOf, keepsThreads: floorKeepsThreads, reviewerOf } = started.clients
   const { camera, scene } = started.stage
   const { noteTitle, pruneNoteTitles, pruneKeptTitles, gameTitle, pruneGameTitles } = started.titles
   const { readArchives, drawersAt } = started.archive
@@ -309,7 +309,7 @@ export function startWorld(started: WorldDeps) {
   function planOf({ board, archived, at }: Building): Plan {
     if (planned?.board === board && planned.archived === archived && planned.at === at) return planned.plan
     const prefabs = loaded().kit.prefabs
-    const reads = { draftsOf, keepsThreads: floorKeepsThreads, floorThreadsOf, ...historyReads(board, archived) }
+    const reads = { draftsOf, keepsThreads: floorKeepsThreads, floorHomesOf, ...historyReads(board, archived) }
     const p = furnish(plan(board, at, (author) => besideOf(slotsAt(loaded().kit, author, wallNow())), meetingKit(prefabs), (room) => standingIn(room, prefabs), reads), prefabs, tintsOf(board), new Date(at).getMonth())
     planned = { board, archived, at, plan: p }
     return p
@@ -415,7 +415,7 @@ export function startWorld(started: WorldDeps) {
     if (key !== builtShape) (builtShape = key, builtLimits = limitsKey(next), rebuildWorld())
     limitsRedrawn()
     setShellTitles(building!, next.shells)
-    reconcile(desksAfter(was, hang, { reviewerOf, monitorOf }, wallNow(), loaded(), people), layers.desks)
+    reconcile(desksAfter(was, hang, { reviewerOf, monitorOf, headOf: (c) => headOf(next, c), titleOf: (c, head) => drawnTitle(next, c, head) }, wallNow(), loaded(), people), layers.desks)
   }
 
   function worldFurnished(was: Board | undefined, hires: Hiring<Held>) {

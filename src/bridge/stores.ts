@@ -7,7 +7,7 @@ import { projectCollections, TOWER_WIDE, type CollectionItem, type CollectionTyp
 import { EXTENSION_FACTS, type Session } from './facts.ts'
 
 /** A file an extension contributes to a collection, as discovery read it: `modifiedAt` epoch ms. */
-export type ItemRead = { id: string; size: number; modifiedAt: number }
+type ItemRead = { id: string; size: number; modifiedAt: number }
 
 /**
  * The items an extension contributes, by collection: the folder each is read from (absolute), the extension's folder
@@ -119,7 +119,7 @@ export const extensionFactName = (cap: string, name: string): string => `${EXTEN
 /** A capability's session facts over a worker's `lineage` (oldest first), in order, each session's once. */
 export const sessionFacts = (cap: string, lineage: Session[]): SessionFact[] =>
   [...new Map(lineage.map((s) => [s.header.id, s])).values()].flatMap((s) =>
-    s.facts.extensionFacts.flatMap(([at, of, name, value]) => (of === cap ? [{ name, value, at, session: s.header.id }] : [])),
+    s.facts.extensionFacts.flatMap(([at, of, name, value, by]) => (of === cap ? [{ name, value, at, session: s.header.id, ...(by !== undefined && { by }) }] : [])),
   )
 
 /**

@@ -7,6 +7,7 @@ private let actsHere: [String: String] = [
   "scheme": "Tower Native and the pages in its windows.",
   "type": "Code draws Tower Native’s terminals too. Text and headings draw the pages in its windows: native’s own text follows macOS.",
   "size": "The pages in Tower Native’s windows. Native’s own text follows macOS.",
+  "menus": "The menus of the pages in Tower Native’s windows. Native’s own menus follow macOS.",
   "access": "Motion moves Tower Native too. Contrast and waits change the pages in its windows.",
 ]
 

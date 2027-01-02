@@ -9,10 +9,8 @@
  * changed so and it runs no job, since a restart ends every running job; while one runs, the update says so instead.
  */
 import { execFileSync } from 'node:child_process'
-import { statSync } from 'node:fs'
-import path from 'node:path'
 import { updateRefusal } from './checkouts.ts'
-import { bringDown, bringUp, checkoutHere, daemonsNamed, heldJobs, hostLive, JOBS_SCRIPT, REPO, runningCheckouts, startedPid, type Daemon } from './machine.ts'
+import { bringDown, bringUp, checkoutHere, changedSince, daemonsNamed, heldJobs, hostLive, REPO, runningCheckouts, startedPid, type Daemon } from './machine.ts'
 import { towerPort } from './shared/model.ts'
 import type { SystemPaths } from './shared/model.ts'
 import { readConfig } from './system.ts'
@@ -21,9 +19,11 @@ import { git, run, wholeTree } from './git.ts'
 import { CliError } from './cli-error.ts'
 
 const RELEASE = 'v*.*.*'
+// PENDING from shared/versions.ts in git grep's extended regular expressions.
+const PENDING_STAMP = String.raw`(^|[^0-9.])(0|[1-9][0-9]*)\.%NEXT:[a-z][a-z0-9-]*%`
 
 /** The releases after `from` up to `to`, oldest first, out of `tags` sorted as versions; every one up to `to` without `from`. */
-export const releasesBetween = (tags: string[], from: string | undefined, to: string): string[] =>
+const releasesBetween = (tags: string[], from: string | undefined, to: string): string[] =>
   tags.slice(from === undefined ? 0 : tags.indexOf(from) + 1, tags.indexOf(to) + 1)
 
 /** A release's tag, and its notes: empty for a tag whose message is one line, or that has no message of its own. */
@@ -33,13 +33,13 @@ export type Release = { tag: string; notes: string }
 const RELEASE_FORMAT = '%(refname:lstrip=2)%00%(if:equals=tag)%(objecttype)%(then)%(contents:body)%(end)%00'
 
 /** `git for-each-ref` output in `RELEASE_FORMAT`, in its order. */
-export const releasesOf = (refs: string): Release[] => {
+const releasesOf = (refs: string): Release[] => {
   const fields = refs.split('\0')
   return Array.from({ length: (fields.length - 1) / 2 }, (_, i) => ({ tag: fields[2 * i].trim(), notes: fields[2 * i + 1].trim() }))
 }
 
 /** What the update shows of `releases`, given oldest first: newest first, each under its tag. */
-export const notesFor = (releases: Release[]): string =>
+const notesFor = (releases: Release[]): string =>
   releases
     .toReversed()
     .map(({ tag, notes }) => `## ${tag}\n\n${notes || `Notes in CHANGELOG.md at this tag: git show ${tag}:CHANGELOG.md`}`)
@@ -62,32 +62,15 @@ export const moveTo = (branch: string | undefined, sha: string, ahead: number): 
     : { t: 'checkout', leftBehind: ahead === 0 ? undefined : branch === undefined ? { t: 'detached', sha, ahead } : { t: 'branch', branch, ahead } }
 
 /** What a checkout that leaves commits behind tells the user, so they can find them again. */
-export const leftBehindNote = (left: LeftBehind, release: string): string =>
+const leftBehindNote = (left: LeftBehind, release: string): string =>
   left.t === 'branch'
     ? `${left.branch} has ${left.ahead} commit(s) ${release} lacks, so it was not moved: they stay on ${left.branch}, which this checkout left. Merge or rebase it onto ${release} to bring them along.`
     : `HEAD was detached at ${left.sha}, ${left.ahead} commit(s) ahead of ${release}: they are on no branch now. Keep them with \`git branch <name> ${left.sha}\`.`
 
-/** Every file a daemon's code is built from, relative to the checkout, read from the imports of its `script`. */
-const sourcesOf = async (script: string): Promise<string[]> => {
-  const { build } = await import('esbuild')
-  const { metafile } = await build({
-    entryPoints: [script],
-    absWorkingDir: REPO,
-    bundle: true,
-    platform: 'node',
-    format: 'esm',
-    packages: 'external',
-    write: false,
-    metafile: true,
-    logLevel: 'silent',
-  })
-  return Object.keys(metafile.inputs)
-}
-
 const npm = (...args: string[]) => execFileSync('npm', args, { cwd: REPO, stdio: 'inherit', env: withoutParentSession(process.env) })
 
 export async function update(paths: SystemPaths): Promise<void> {
-  const [jobs, tower] = daemonsNamed(paths, towerPort(readConfig(paths.config)), ['jobs', 'tower'])
+  const [host, jobs, tower] = daemonsNamed(paths, towerPort(readConfig(paths.config)), ['host', 'jobs', 'tower'])
   const refusal = updateRefusal(await runningCheckouts([jobs, tower]), checkoutHere())
   if (refusal) throw new CliError(refusal.message, refusal.fix)
   // From origin by name: a bare fetch reads the branch's upstream, which may be a fork without the releases' tags.
@@ -98,7 +81,11 @@ export async function update(paths: SystemPaths): Promise<void> {
   const tags = releases.map((release) => release.tag)
   const newest = tags.at(-1)
   if (newest === undefined) throw new CliError(`No release tag (${RELEASE}) in ${REPO} or on origin`)
-  if ((await run(REPO, ['merge-base', '--is-ancestor', newest, 'HEAD'])).code === 0) return console.log(`Up to date: this checkout has ${newest}, the newest release.`)
+  const tag = `refs/tags/${newest}`
+  if ((await run(REPO, ['merge-base', '--is-ancestor', tag, 'HEAD'])).code === 0) return console.log(`Up to date: this checkout has ${newest}, the newest release.`)
+  const pending = await run(REPO, ['grep', '-qIE', PENDING_STAMP, tag, '--'])
+  if (pending.code === 0) throw new CliError(`Refusing to update to ${newest}: the tag contains a pending version stamp`, 'Run tower update again when a newer release is available')
+  if (pending.code !== 1) throw new CliError(`Could not check ${newest} for pending version stamps: ${pending.stderr.trim()}`)
   const described = await run(REPO, ['describe', '--tags', '--abbrev=0', '--match', RELEASE])
   const from = described.code === 0 ? described.stdout.trim() : undefined
   const passed = releasesBetween(tags, from, newest)
@@ -106,17 +93,17 @@ export async function update(paths: SystemPaths): Promise<void> {
   if ((await git(REPO, ['status', '--porcelain', '--untracked-files=no'])).trim()) throw new CliError(`${REPO} has uncommitted changes: commit or stash them, then update again`)
 
   const branch = await run(REPO, ['symbolic-ref', '--short', '--quiet', 'HEAD'])
-  const ahead = Number(await git(REPO, ['rev-list', '--count', `${newest}..HEAD`]))
+  const ahead = Number(await git(REPO, ['rev-list', '--count', `${tag}..HEAD`]))
   const move = moveTo(branch.code === 0 ? branch.stdout.trim() : undefined, (await git(REPO, ['rev-parse', '--short', 'HEAD'])).trim(), ahead)
 
   const towerUp = (await tower.holder()).t === 'ours' || (await startedPid(tower)) !== undefined
   if (towerUp) console.log(`tower: ${await bringDown(tower)}`)
   try {
     if (move.t === 'fast-forward') {
-      await wholeTree(REPO, ['merge', '--ff-only', '--quiet', newest])
+      await wholeTree(REPO, ['merge', '--ff-only', '--quiet', tag])
       console.log(`fast-forwarded ${move.branch} to ${newest}`)
     } else {
-      await wholeTree(REPO, ['checkout', '--quiet', newest])
+      await wholeTree(REPO, ['checkout', '--quiet', tag])
       console.log(`checked out ${newest}`)
     }
     npm('ci')
@@ -129,24 +116,18 @@ export async function update(paths: SystemPaths): Promise<void> {
   if (move.t === 'checkout' && move.leftBehind) console.log(`\n${leftBehindNote(move.leftBehind, newest)}`)
   await updateJobs(paths, jobs)
   if (!(await hostLive(paths))) return
-  const changed = await changedSince(paths.control, 'src/host/main.ts')
+  const changed = await changedSince(host, REPO)
   if (changed.length)
     console.log(
       `\nThe running host is older than this checkout (${changed.join(', ')}): it updates when restarted (tower down, then tower up), which ends every session and shell. Restart it when no session is mid-turn; sessions can be resumed.`,
     )
 }
 
-/** The files `script` is built from that changed after the daemon serving at `socket` started, when it made the socket. */
-const changedSince = async (socket: string, script: string): Promise<string[]> => {
-  const started = statSync(socket).birthtimeMs
-  return (await sourcesOf(script)).filter((file) => statSync(path.join(REPO, file)).mtimeMs > started)
-}
-
 /** Restarts the jobs daemon when its code changed since it started and it runs no job; says why not otherwise. */
 const updateJobs = async (paths: SystemPaths, jobs: Daemon) => {
   const held = await heldJobs(paths)
   if (!held) return console.log(`jobs: not running · tower up starts it`)
-  const changed = await changedSince(jobs.where, JOBS_SCRIPT)
+  const changed = await changedSince(jobs, REPO)
   if (!changed.length) return
   const running = held.filter((job) => job.endedAt === undefined)
   if (!running.length) {

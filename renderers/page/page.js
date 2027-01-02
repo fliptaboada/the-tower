@@ -1,11 +1,12 @@
+import { otherScheme } from '/lib/design.js'
 import { attending, attendNext, watchedIn } from '/lib/attend.js'
-import { boardSubject, callOf, can, cardSubject, limitsSubject, rendererSubject, noLongerOffered, offeredCall, parentOf, projectOfKey, runVerb, sentHome, shownSubject, subjectAt } from '/lib/board.js'
+import { boardSubject, callOf, can, cardSubject, limitsSubject, rendererSubject, noLongerOffered, offeredCall, parentOf, projectOfKey, shownSubject, subjectAt } from '/lib/board.js'
 import { briefCss } from '/lib/brief.js'
 import { CAPABILITIES } from '/lib/capabilities.js'
-import { addedTidyOf, ATTENTION_MEANS, ATTENTION_NAME, attentionOrder, boardErrorTitle, untestedHtml, discardAsk, discardedLine, DISMISS_TITLE, heededAsks, heededWaits, heldActions, HOST_ATTENTION, HOST_MEANS, HOST_NAME, hostState, isAsk, keptLine, killShellAsk, letGoAsk, letGoneLine, loudest, neighboursIn, nextAttended, offDutyVerb, ON_DUTY_MEANS, reapAsk, rendererUrl, resumeAllAsk, resumeStranded, sendHomeAsk, shownKey, SOUNDS, strandedOf, tidiedLine, tidyAllAsk, verbLabel, WAITING_MEANS, WAITING_NAME, WORKTREE_ASK, WORKTREE_DONE, WORKTREE_VERB_NAME } from '/lib/cards.js'
+import { addedTidyOf, ATTENTION_MEANS, ATTENTION_NAME, attentionOrder, boardErrorHtml, pluginUnloadedHtml, untestedHtml, discardAsk, discardedLine, DISMISS_TITLE, heededAsks, heededWaits, HOST_ATTENTION, HOST_MEANS, HOST_NAME, hostState, isAsk, keptLine, killShellAsk, letGoAsk, letGoneLine, loudest, needsCount, stoppedTurnLine, neighboursIn, nextAttended, offDutyVerb, ON_DUTY_MEANS, reapAsk, rendererUrl, resumeAllAsk, resumeStranded, shownKey, snoozeCall, snoozeHeadHtml, snoozeSaid, SOUNDS, strandedOf, tidiedLine, tidyAllAsk, verbLabel, WAKE, wakeCall, WAITING_MEANS, WAITING_NAME, waitsOnYouOf, washing, WORKTREE_ASK, WORKTREE_DONE, WORKTREE_VERB_NAME } from '/lib/cards.js'
 import { ask, asking, closePopoversOnFramePress, toastsCss, watchTips } from '/lib/chrome.js'
 import { addedCommandOf, commandOf, COMMANDS, DEFAULT_KEYS, frameCommandOf, isAddedId, MOVE_COMMAND, PANES, panesOf, typedInto } from '/lib/keys.js'
-import { actionId, actionWords, addedActions, busOf, railCurrent, railEntries, declaredLayout, displayed, heldIn, offeredIn, drawnEntry, isOnScreen, exemptionsOf, fill, headRanked, isCommand, isFresh, layoutKey, layoutOf, lineId, offeredIds, openable, overflowOf, rankedActions, rankedBadges, rankedLines, regionsOf, runCommandWith, usableConfigLayout, viewOn, viewsOf, withFolded, withOnScreen } from '/lib/layout.js'
+import { busOf, railCurrent, railEntries, declaredLayout, displayed, offeredIn, isOnScreen, fill, layoutKey, layoutOf, offeredIds, openable, rankedLines, regionsOf, replacingView, runAdded as runExtension, runCommandWith, usableConfigLayout, viewOn, viewsOf, withFolded, withOnScreen } from '/lib/layout.js'
 import { loop, timers } from '/lib/machine.js'
 import { markdownCss } from '/lib/markdown.js'
 import { settingsCss } from '/lib/settings.js'
@@ -17,13 +18,14 @@ import '/lib-ui/popover.js'
 import '/lib-ui/collapsible.js'
 import '/lib-ui/choice.js'
 import '/lib-ui/rail.js'
+import { followViewport } from '/lib-ui/viewport.js'
 import { loadTerminalFont } from '/lib/terminal.js'
-import { ICON, pressOf, componentsLayer, copyTelling, fileButtonsHtml, fileCall, itemPath, itemsCss, keptTitles, morphPanel, panelsCss, pressing, pressingAs, traysInOrder, writeSince } from '/lib/view.js'
+import { chooseSnooze, sendHome as sendWorkerHome, contributionRegions, contributionsCss, tabRegionsCss, pinsForLines, FIT_MARGIN, gapBeside, isDrawn, lineWidth, ICON, passageKey, pressOf, componentsLayer, rendererLayer, copyTelling, deleteAsk, fileButtonsHtml, fileCall, itemPath, itemsCss, keptTitles, morphPanel, panelsCss, pressing, pressingAs, traysInOrder, writeSince } from '/lib/view.js'
 import { readViewer, seenMarker, seenOf, VIEWER_KEYS } from '/lib/viewer.js'
 import { esc, plural } from '/lib/words.js'
 import { domId } from '/lib/morph.js'
-import { subjectButtonHtml } from '/lib/elements.js'
-import { menuPins, subjectMenu as menuOf } from '/lib/palette.js'
+import { menuHtml, SUBJECT_MENU, subjectAreaHtml, subjectButtonHtml, subjectMenuHtml } from '/lib/elements.js'
+import { subjectMenus, menuPins } from '/lib/palette.js'
 import { HOME, SKYLINE, cardIdOf, floorOfView, hashOf, isHome, located, mainClass, mainViewOf, sameRoom, viewOf } from './view.js'
 import { regions } from './regions.js'
 import { dialogs } from './dialogs.js'
@@ -34,14 +36,13 @@ import { shells } from './shells.js'
 import { tipStrip } from './tip.js'
 import { screen } from './screen.js'
 import { alerting } from './alerts.js'
-import { placedKey, subjectMenus } from './subject-menus.js'
+import '/lib-ui/menu.js'
 import { archive } from './archive.js'
 import { EXTENSIONS_VIEW, extensionsEntry } from './extensions-entry.js'
 import { boardKit } from './board.js'
 import { onDuty, $, signHtml, sightAnchorOf, holdRow, announce, toast, notice, closableNotice, told } from './kit.js'
 import { palette } from './palette.js'
-import { asksHtml, badgeHtml, drawCount, regionActionHtml, tuckableBadgeHtml } from './added.js'
-import { gapBeside, isCut, lineWidth, roomOf } from './fit.js'
+import { asksHtml } from './added.js'
 
 /**
  * @import { AttendEffect, AttendEvent, Attending } from '/lib/attend.js'
@@ -49,19 +50,35 @@ import { gapBeside, isCut, lineWidth, roomOf } from './fit.js'
  * @import { Capability } from '/lib/capabilities.js'
  * @import { Attended, Heed, Move } from '/lib/cards.js'
  * @import { BoardError, FromPage } from '/lib/client.js'
- * @import { Action, Added, AddedLine, Badge, BoardAsk, Call } from '/lib/extension.js'
+ * @import { Action, Added, BoardAsk, Call } from '/lib/extension.js'
  * @import { KeyPress } from '/lib/keys.js'
- * @import { HeadItem, KitMember, Layout, Overflow, Ranked, Region } from '/lib/layout.js'
+ * @import { KitMember, Layout, Overflow, Region } from '/lib/layout.js'
  * @import { Executors, Handlers, Loop, StateEffect, TimerEffect } from '/lib/machine.js'
- * @import { MenuLine, MenuPick, Opened, Openable, Pick, SubjectMenu } from '/lib/palette.js'
+ * @import { Opened, Openable, Pick, SubjectMenu } from '/lib/palette.js'
  * @import { SpawnEvent, Spawning, SpawnSource } from '/lib/spawn.js'
- * @import { Press, CommandKit, Placing } from '/lib/view.js'
+ * @import { Press, CommandKit, PlacedRegion, Placing } from '/lib/view.js'
  * @import { Viewer } from '/lib/viewer.js'
- * @import { AsideGroup, AsideLine, Beside, Pinning } from './subject-menus.js'
+ * @import { SubjectMenusDeps } from '/lib/palette.js'
+ * @typedef {ReturnType<SubjectMenusDeps['beside']>} Beside
+ * @typedef {NonNullable<Beside['pinning']>} Pinning
+ * @typedef {NonNullable<Beside['first']>[number]} AsideGroup
  * @import { MainView } from './view.js'
  */
 
-document.head.append(Object.assign(document.createElement('style'), { textContent: componentsLayer(panelsCss + settingsCss + itemsCss + briefCss + markdownCss + toastsCss) }))
+/**
+ * A dialog drawn as the whole screen of a narrow window (a phone, an iPad's split) keeps its foot above the keyboard:
+ * the page follows the viewport while it is that narrow, the only width that reads it.
+ */
+const narrow = matchMedia('(max-width: 639px)')
+let unfollow = () => {}
+const followWhileNarrow = () => {
+  unfollow()
+  unfollow = narrow.matches ? followViewport(document.documentElement) : () => {}
+}
+narrow.addEventListener('change', followWhileNarrow)
+followWhileNarrow()
+
+document.head.append(Object.assign(document.createElement('style'), { textContent: componentsLayer(contributionsCss + panelsCss + settingsCss + itemsCss + briefCss + markdownCss + toastsCss) + rendererLayer(tabRegionsCss) }))
 watchTips(document)
 closePopoversOnFramePress(window)
 
@@ -108,11 +125,14 @@ function render() {
   const duty = all.filter(onDuty)
   /** @param {Attention} a */
   const count = (a) => duty.filter((c) => c.attention === a).length
-  const waiting = heededWaits(board(), heed()).length
-  const offered = heededAsks(board(), heed()).length
-  document.title = waiting + offered ? `(${waiting + offered}) The Tower` : 'The Tower'
+  const onYou = waitsOnYouOf(board())
+  const needs = needsCount(onYou)
+  const offered = onYou.asks.length
+  const waiting = needs - offered
+  document.title = needs ? `(${needs}) The Tower` : 'The Tower'
+  const holding = [...onYou.waits, ...onYou.stranded].map((w) => /** @type {Card} */ (findCard(w.id)))
   morphPanel($('tally'), [
-    tallyChipHtml(`waits ${loudest(waitsOnYou()) ?? 'quiet'} some`, 'waits', waiting, WAITING_NAME, `${waiting} ${WAITING_NAME}: ${WAITING_MEANS}`),
+    tallyChipHtml(`waits ${loudest(holding) ?? (onYou.mail.length ? 'needs' : 'quiet')} some`, 'waits', waiting, WAITING_NAME, `${waiting} ${WAITING_NAME}: ${WAITING_MEANS}`),
     tallyChipHtml('offered some', 'offered', offered, 'Requests', withKeys('Requests to review. Visit workers waiting on you first, with questions at the front, then requests.', 'next-waiting')),
     .../** @type {Attention[]} */ (['needs', 'ready', 'working', 'quiet', 'broken'])
       .map((a) => tallyChipHtml(a, a, count(a), ATTENTION_NAME[a], `${count(a)} ${ATTENTION_NAME[a]}: ${ATTENTION_MEANS[a]}\n\n${ON_DUTY_MEANS}`)),
@@ -121,12 +141,14 @@ function render() {
   morphPanel($('host'), `<span class="host-state ${HOST_ATTENTION[host]}" tabindex="0" data-tip="${esc(HOST_MEANS[host])}"><span class="lamp"></span><span class="host-word">${HOST_NAME[host]}</span></span>`)
   paintStrip()
   paintSections()
-  morphPanel($('notes'), `${untestedHtml(board()) ?? ''}${layoutNoteHtml()}${asksHtml(board(), heededAsks(board(), heed()).filter((a) => !projectOfKey(board(), a.subject)), pageNow())}`)
+  morphPanel($('notes'), `${untestedHtml(board()) ?? ''}${pluginUnloadedHtml(board()) ?? ''}${layoutNoteHtml()}${asksHtml(board(), heededAsks(board(), heed()).filter((a) => !projectOfKey(board(), a.subject)), pageNow())}`)
   paintKeys()
   morphPanel($('board-sign'), boardSignHtml())
   paintLimits()
   limitsFoot.place($('limits'), board().limits.map(limitsSubject))
   const floors = $('floors')
+  floors.classList.toggle('hue-washing', washing(board()))
+  document.body.classList.toggle('crew-dragging', draggingCrew())
   // The selected worker's row stays where a move or a click left it while in sight, so a move key's target stays in view.
   const anchor = sightAnchorOf(floors, selected())
   morphPanel(floors, floorsTopDown().map(floorHtml).join(''))
@@ -153,7 +175,7 @@ function tick() {
  * The page's machine: the board drawn, why there is none live and since when the tower is lost, the viewer's record,
  * what the main pane shows, what the viewer is told about waits and offers (`/lib/attend.js`, which also holds whether the
  * window has their eye and the worker the view is on, told by the `focus`, `visible` and `watch` events) and the waits
- * and offers N visited this round (`Heed` in cards.ts), and the workers it started that the board doesn't carry yet
+ * and offers N visited this round (`Heed` in waits.ts), and the workers it started that the board doesn't carry yet
  * (`started`), which it waits for as they arrive, and the viewer's own layout of this renderer's regions as `tower.store`
  * keeps it (`layout`). The view and the rings follow one selection because every handler that sets `view` does it
  * through `viewed`, which tells attention and says the selection to the tower (`tower.select`, the board's
@@ -271,6 +293,17 @@ const pageHandlers = {
   'looked-up': (s, { id, found }) => lookedUp(s, id, found),
 }
 
+/**
+ * Who waits on the next board the page takes. A worker found in no archive may be one another client just started:
+ * the reply to its spawn comes before the board that carries it, so the page looks once more on that board before it
+ * says the worker is gone. A quiet tower may send no board for minutes, so the wait ends after `NEW_WORKER_WAIT_MS`.
+ * @type {(() => void)[]}
+ */
+const boardWaits = []
+const NEW_WORKER_WAIT_MS = 2000
+/** @returns {Promise<void>} */
+const nextBoard = () => new Promise((resolve) => (boardWaits.push(resolve), setTimeout(resolve, NEW_WORKER_WAIT_MS)))
+
 /** @type {Loop<PageState, PageEvent>} */
 const page = loop({
   state: { board: undefined, error: undefined, lostAt: undefined, viewer: await readViewer(tower.store.get), layout: undefined, view: HOME, attending: attending({ focused: document.hasFocus(), visible: document.visibilityState === 'visible' }), visited: new Set(), started: new Set(), looking: undefined },
@@ -284,6 +317,8 @@ const page = loop({
     unnotify: ({ key }) => (alerts.get(key)?.close(), alerts.delete(key)),
     sound: ({ sound }) => playSound(SOUNDS[sound]),
     keep: ({ field, value }) => tower.store.set(VIEWER_KEYS[field], value),
+    mark: ({ keys }) => void tower.call('marks/dismiss', { keys }).catch((/** @type {Error & { code?: string }} */ err) => err.code === 'not_found' || toast(err.message)),
+    see: ({ session, turns }) => void tower.call('marks/seen', { session, turns }).catch((/** @type {Error} */ err) => toast(err.message)),
     'attend-to': ({ to }) => (isAsk(to) ? openAsk(to) : attendTo(/** @type {Wait} */ (to).id)),
     toast: ({ message }) => toast(message),
     leave: ({ view: v }) => {
@@ -301,9 +336,24 @@ const page = loop({
     hash: ({ hash }) => location.hash !== hash && history.replaceState(null, '', hash || location.pathname),
     select: ({ id }) => tower.select(id),
     draw: () => render(),
-    'look-up': ({ id }) => void lookUp(id).then((c) => page.dispatch({ type: 'looked-up', id, found: c !== undefined })),
+    'look-up': ({ id }) => void lookUp(id).then((c) => c ?? nextBoard().then(() => findCard(id))).then((c) => page.dispatch({ type: 'looked-up', id, found: c !== undefined })),
   },
 })
+/**
+ * The notice that says which worker the page is looking up, standing while `looking` names one the view isn't on: a
+ * fresh load of a past worker's link reads every floor's archive first, which takes a while on a slow link. A worker
+ * the viewer watches that leaves the board is looked up too, the view staying on it, and needs no notice.
+ * @type {{ id: string, shown: import('/lib/chrome.js').Notice } | undefined}
+ */
+let lookingNotice
+page.subscribe(() => {
+  const { looking, view } = page.state()
+  const id = looking && cardIdOf(view) !== looking.id ? looking.id : undefined
+  if (lookingNotice?.id === id) return
+  lookingNotice?.shown.close()
+  lookingNotice = id === undefined ? undefined : { id, shown: notice(`Looking up worker ${id}…`) }
+})
+
 /** The main pane goes to `view`: the view open is left, unless `view` is the same place, and `view` entered. @param {MainView} view */
 const go = (view) => page.dispatch({ type: 'go', view })
 /** The main pane opens `view` afresh, even where it already is. @param {MainView} view */
@@ -346,7 +396,7 @@ const WORKER = 'tower/card'
 
 page.dispatch({ type: 'stored', viewer: viewer() })
 
-const { callsign, cards, paint, waitsOnYou, floorsTopDown, unresumableHtml, heldWhy, heldHtml, withKeys, floorOf } = boardKit({ findCard: (id) => findCard(id), board, heed, lostAt })
+const { callsign, cards, paint, floorsTopDown, unresumableHtml, heldWhy, withKeys, floorOf } = boardKit({ findCard: (id) => findCard(id), board, lostAt })
 
 /** The colour of the floor `v` is on, for the element it draws in. @param {MainView} v @returns {string} */
 const floorPaint = (v) => paint(floorOfView(v, projectOfCard))
@@ -360,7 +410,7 @@ const SHELF_VIEW = 'tower/shelf'
 /** A floor's past workers in the main pane. @param {string} project */
 const openArchive = (project) => goTo({ view: ARCHIVE_VIEW, subject: `floor:${project}` })
 /** The foot's Extensions entry, opening every extension's status in the main pane, on one extension from its list. */
-const extensionsFoot = extensionsEntry({ board, open: (location) => openFresh(mainViewOf(location, has)), isOpen: () => at(EXTENSIONS_VIEW) !== undefined })
+const extensionsFoot = extensionsEntry({ board, open: (location) => openFresh(mainViewOf(location, has)), isOpen: () => at(replacingView(board().extensions, EXTENSIONS_VIEW)) !== undefined })
 /** A wait's notification. @param {Wait} w */
 const showWaitAlert = (w) => showAlert(/** @type {Card} */ (findCard(w.id)), w)
 
@@ -384,13 +434,11 @@ const { showLanding, showKeys } = dialogs({ board })
 
 const { alerts, playSound, showShownAlert, showAskAlert, showAlert } = alerting({ callsign, attend: attendTo, openShown: (c, s) => display(shownSubject(c, s)), floorOf, board, openAsk })
 
-/** The scheme a press of the brand row's button draws: the other one than drawn now. */
-const otherScheme = () => (tower.scheme() === 'dark' ? 'light' : 'dark')
-const flipScheme = () => tower.prefs.set({ scheme: otherScheme() })
+const flipScheme = () => tower.prefs.set({ scheme: otherScheme(tower.scheme()) })
 
 /** The button shows the scheme a press gives, and says so; its words are the shared tips'. */
 function paintSchemeFlip() {
-  const to = otherScheme()
+  const to = otherScheme(tower.scheme())
   const button = $('scheme-flip')
   button.innerHTML = ICON[to]
   button.setAttribute('aria-label', `${to} scheme`)
@@ -408,7 +456,7 @@ const floorInView = () => floorOfView(view(), (id) => findCard(id)?.project) ?? 
 
 const { showMode, termFont, applyTermFont, leaveTerminal } = screen({ board, refont: () => (mainRegion.refont(), refontShell()) })
 
-const { shellFloor, renderDock, refontShell, reschemeShell, toggleShell, spawnShell, spawnShellAt, focusShell, focusedShell, openShellId, closeShell } = shells({ board, floorInView, paint, floorOf, termFont, run, showMode, unstage: () => { unstage(); closeWeb() } })
+const { shellFloor, renderDock, refontShell, reschemeShell, toggleShell, spawnShell, spawnShellAt, focusShell, focusedShell, openShellId, closeShell } = shells({ board, floorInView, selectedCard: () => findCard(selected()), paint, floorOf, termFont, run, showMode, unstage: () => { unstage(); closeWeb() } })
 const { closeWeb } = browser({ closeShell })
 const { paintTip } = tipStrip({ viewer, keys: () => board().keys, now: pageNow })
 
@@ -442,7 +490,7 @@ function noticeShown(all) {
   shownPrimed = true
 }
 
-const { origins, wireCrewGrips, toggleSection, toggleCrewFold, forgetFold, toggleFloor, floorHtml, boardSignHtml, paintLimits, paintKeys, closeDrawer, toggleSide, fitSplit } = await sidebar({ render, selected, callsign, heldWhy, heldHtml, unresumableHtml, board, pageNow, floorOf, paint, viewer, keepViewer, findCard, at, trayRowsHtml: (f) => trayRowsHtml(f), limitsFootHtml: (limits) => limitsFoot.slotHtml(limitsSubject(limits)), heed, withKeys, opensHtml: (subject) => opensHtml(subject), holdsOf: (region) => placing().regions.find((r) => r.id === region)?.holds ?? [], regionLayout: (region) => { const p = placing(); return { region: p.regions.find((r) => r.id === region), entry: p.layout[region] } } })
+const { origins, wireCrewGrips, draggingCrew, toggleSection, toggleCrewFold, forgetFold, toggleFloor, floorHtml, boardSignHtml, paintLimits, paintKeys, closeDrawer, toggleSide, fitSplit } = await sidebar({ render, selected, callsign, heldWhy, unresumableHtml, board, pageNow, floorOf, paint, viewer, keepViewer, findCard, at, trayRowsHtml: (f) => trayRowsHtml(f), limitsFootHtml: (limits) => limitsFoot.slotHtml(limitsSubject(limits)), heed, withKeys, opensHtml: (subject) => opensHtml(subject), holdsOf: (region) => placing().regions.find((r) => r.id === region)?.holds ?? [], regionLayout: (region) => { const p = placing(); return { region: p.regions.find((r) => r.id === region), entry: p.layout[region] } } })
 watchCalls(/** @type {HTMLElement} */ (document.querySelector('.side')))
 wireCrewGrips($('floors'))
 
@@ -476,7 +524,7 @@ function doPick(does, press) {
       const entry = /** @type {Floor} */ (floorOf(to.project)).shelf?.[to.n]
       return entry && 'link' in entry ? void window.open(entry.link, '_blank', 'noreferrer') : openShelf(to.project, to.n)
     }
-    return to.t === 'item' ? display(to.subject) : undefined
+    return to.t === 'item' || to.t === 'shown' ? display(to.subject) : undefined
   }
   if (does.subject === 'floor') {
     const f = /** @type {Floor} */ (floorOf(does.project))
@@ -510,33 +558,8 @@ function doPick(does, press) {
   if (verb === 'reap') return void reapAll(press, c)
   if (verb === 'let-go') return void letGo(press, c)
   if (verb === 'send-home') return void sendHome(press, c)
+  if (verb === 'interrupt') return void stopTurn(press, c)
 }
-
-/**
- * The runner of each kind of line a subject menu holds (`subjectMenu` of `/lib/palette.js`), by its `t`: the menu's
- * own here, a palette entry's through `doPick`. A worker's terminal and brief open on that worker, whichever is
- * selected. A kind with no runner fails the typecheck.
- * @type {{ [T in MenuPick['t']]: (does: Extract<MenuPick, { t: T }>, press: Press) => void }}
- */
-const MENU_PICKS = {
-  display: (does) => display(does.subject),
-  link: (does) => void window.open(does.href, '_blank', 'noreferrer'),
-  file: (does) => void told(tower.run([does.verb, { path: does.path }])),
-  dir: (does, press) => {
-    const f = /** @type {Floor} */ (floorOf(does.project))
-    return does.verb === 'shell' ? void spawnShellAt(f.id, does.dir) : void openInEditor(press, f, does.dir)
-  },
-  action: (does, press) =>
-    does.subject === 'card' && (does.verb === 'drive' || does.verb === 'brief')
-      ? goTo({ view: WORKER, subject: `card:${does.id}`, pane: { view: does.verb === 'drive' ? 'tower/terminal' : 'tower/brief' } })
-      : doPick(does, press),
-  added: doPick,
-  open: doPick,
-  go: doPick,
-}
-
-/** Runs what a line of a subject menu does, by its runner (`MENU_PICKS`). @param {MenuPick} does @param {Press} press */
-const doMenuPick = (does, press) => /** @type {(does: MenuPick, press: Press) => void} */ (MENU_PICKS[does.t])(does, press)
 
 /** The views open in the main pane, each on its subject: the main view, and the tab open in it. @returns {Opened[]} */
 function openedViews() {
@@ -546,16 +569,13 @@ function openedViews() {
   return [{ view: v.location.view, subject: v.location.subject ?? 'board' }, ...(tab ? [tab] : [])]
 }
 
-/** What each region drawn in its `menu` form adds to its subject's menu opened from its ⋯, by its place (`placedKey`). @type {Map<string, (m: SubjectMenu) => Beside>} */
-const besides = new Map()
-
 /**
  * What the page adds to the menu of the subject `key`: from a region's ⋯, what that region adds (`besides`); from
  * anywhere else, the pins of the region drawn beside the subject's own ⋯, an open shown tab's or a worker's row's.
  * @param {string} key @param {string | undefined} place @param {SubjectMenu} m @returns {Beside}
  */
 const menuBeside = (key, place, m) => {
-  if (place) return besides.get(place)?.(m) ?? {}
+  if (place) return fills.beside(place, m)
   if (key.startsWith('floor:')) return { first: floorAside(key) }
   return { pinning: key.startsWith('shown:') ? tabPinning(m) : key.startsWith('card:') ? rowPinning(key) : undefined }
 }
@@ -584,8 +604,8 @@ const tabPinning = (m) => {
  * @param {string} key @returns {Pinning}
  */
 const rowPinning = (key) => {
-  const lines = firstOfEach(rankedLines(board(), key.slice('card:'.length), undefined), lineId)
-  const pins = lines.length ? [{ pins: pinChecks('card.row', lines.map((l) => ({ pin: lineId(l), label: `${l.text} · ${l.cap}` }))) }] : []
+  const lines = pinsForLines(rankedLines(board(), key.slice('card:'.length), undefined))
+  const pins = lines.length ? [{ pins: pinChecks('card.row', lines) }] : []
   return { region: 'card.row', label: 'Pin to the row', groups: pins, screens: screensOf(['card.row', 'card.row-verbs']) }
 }
 
@@ -596,7 +616,29 @@ const screensOf = (ids) =>
     return label ? [{ region: id, label, on: isOnScreen(layout()[id]) }] : []
   })
 
-const subjectMenu = subjectMenus({ board, opened: openedViews, origins, pick: doMenuPick, beside: menuBeside, pin: pinIn, screen: screenIn })
+document.body.insertAdjacentHTML('beforeend', subjectMenuHtml() + menuHtml('snooze-menu'))
+/** The menu a worker's head snoozes it from. */
+const snoozeMenu = /** @type {import('/lib/view.js').SnoozeMenu} */ (document.getElementById('snooze-menu'))
+const subjectMenu = subjectMenus(/** @type {HTMLElement & { items: unknown }} */ (document.getElementById(SUBJECT_MENU)), {
+  board, opened: openedViews, origins, display, pick: doPick, beside: menuBeside, pin: pinIn, screen: screenIn, held: (key) => bus.at(key),
+  pane: (id, view) => goTo({ view: WORKER, subject: `card:${id}`, pane: { view } }),
+  file: (does) => void told(tower.run([does.verb, { path: does.path }])),
+  copy: (does) => void copyTelling(does.text, does.what, toast),
+  call: (write, press) => void told(pressingAs(press, () => tower.run(write))),
+  unkeep: async (does, press) => {
+    const c = floorOf(does.project)?.collections.find((d) => d.id === does.collection)
+    const item = c?.items.find((i) => i.id === does.id)
+    if (!c || !item) return toast('That item is no longer kept')
+    const titles = await told(tower.get(/** @type {'titles/collection/<project>/<collection>'} */ (`titles/collection/${does.project}/${c.id}`)))
+    if (!titles) return
+    const title = titles.find((t) => t.id === item.id)?.title ?? item.tag
+    if (await ask(deleteAsk(c, item, title), 'Delete')) told(pressingAs(press, () => tower.call('collection/delete', { project: does.project, collection: c.id, id: item.id })))
+  },
+  dir: (does, press) => {
+    const f = /** @type {Floor} */ (floorOf(does.project))
+    return does.verb === 'shell' ? void spawnShellAt(f.id, does.dir) : void openInEditor(press, f, does.dir)
+  },
+})
 
 /** A capability shown: its words, with the verb it names on the selected worker's floor when that floor offers it. @param {string} id */
 function learnPick(id) {
@@ -618,26 +660,43 @@ const RENDERER = /^\/r\/([^/]+)\//.exec(location.pathname)?.[1] ?? renderers.def
 const declared = /** @type {import('/lib/board.js').Renderer} */ (renderers.renderers.find((r) => r.name === RENDERER))
 /** Where `tower.store` keeps the viewer's own layout of this renderer's regions. */
 const LAYOUT_KEY = layoutKey(RENDERER)
+/**
+ * This renderer as `GET /renderers` last served it, for what the config says of it: read again when the board's
+ * `renderersAt` moves, so an edit of its layout in the config is drawn without a reload.
+ */
+let listed = declared
+/** The board's `renderersAt` as `listed` was last read for, none before the first board. @type {string | undefined} */
+let listedAt
+/** Reads this renderer from `GET /renderers` again for the board's `renderersAt`, then draws by it, unless a later stamp came meanwhile. @param {string} at */
+const relist = async (at) => {
+  listedAt = at
+  const read = /** @type {import('/lib/board.js').Renderer | undefined} */ ((await tower.get('renderers')).renderers.find((r) => r.name === RENDERER))
+  if (listedAt !== at || !read) return
+  listed = read
+  render()
+}
 /** What is wrong with the config's layout for this renderer, against the regions it and the extensions that would start declare. */
-const LAYOUT_PROBLEMS = declared.layoutProblems ?? []
+const layoutProblems = () => listed.layoutProblems ?? []
 /** The config's layout for this renderer, less the regions whose layout fails its check. */
-const CONFIG_LAYOUT = usableConfigLayout(declared)
+const configLayout = () => usableConfigLayout(listed)
 /** The regions whose layout in the config fails its check: each is drawn by its default, as the check says. */
-const LAYOUT_FAILED = Object.keys(declared.configLayout).filter((id) => !(id in CONFIG_LAYOUT))
+const layoutFailed = () => Object.keys(listed.configLayout).filter((id) => !(id in configLayout()))
 /**
  * The config's layout problems for this renderer, on the board: the regions drawn by their default when any fails, else
  * how many warnings, each problem in the tip as `tower config check` lists it.
  */
 const layoutNoteHtml = () => {
-  if (!LAYOUT_PROBLEMS.length) return ''
-  const line = LAYOUT_FAILED.length
-    ? `${LAYOUT_FAILED.join(', ')} drawn by default: the config's layout of ${LAYOUT_FAILED.length === 1 ? 'it' : 'them'} fails its check`
-    : `the config's layout for ${RENDERER}: ${plural(LAYOUT_PROBLEMS.length, 'warning')}`
-  const tip = [...LAYOUT_PROBLEMS.map((p) => `${p.level} · ${p.key}: ${p.problem}`), 'tower config check lists the same'].join('\n')
+  const problems = layoutProblems()
+  if (!problems.length) return ''
+  const failed = layoutFailed()
+  const line = failed.length
+    ? `${failed.join(', ')} drawn by default: the config's layout of ${failed.length === 1 ? 'it' : 'them'} fails its check`
+    : `the config's layout for ${RENDERER}: ${plural(problems.length, 'warning')}`
+  const tip = [...problems.map((p) => `${p.level} · ${p.key}: ${p.problem}`), 'tower config check lists the same'].join('\n')
   return `<span class="layout-problems" tabindex="0" data-tip="${esc(tip)}">${esc(line)}</span>`
 }
 /** The layout the page draws by: the renderer's own, under the config's, under the viewer's (`layoutOf`). */
-const layout = () => layoutOf(declaredLayout(board(), declared.layout ?? {}), CONFIG_LAYOUT, page.state().layout)
+const layout = () => layoutOf(declaredLayout(board(), declared.layout ?? {}), configLayout(), page.state().layout)
 const KIT = /** @type {readonly KitMember[]} */ (declared.kit ?? [])
 const MAIN = /** @type {Region} */ ((declared.regions ?? []).find((r) => r.id === 'board.main'))
 const DIALOG = /** @type {Region} */ ((declared.regions ?? []).find((r) => r.id === 'board.dialog'))
@@ -692,14 +751,20 @@ function shownAt(key) {
 const has = (key) => subjectOf(key) !== undefined
 
 /**
- * The subject in focus: that of the innermost region holding the document's focus, else the main pane's; the board
- * when what either names has left it.
+ * The subject in focus: that of the innermost element naming one (`data-subject`) that holds the document's focus, a
+ * region or a composer, else the main pane's; the board when what it names has left it.
  */
 function focusedSubject() {
-  const region = /** @type {HTMLElement | null | undefined} */ (document.activeElement?.closest('[data-region]'))
-  const key = region?.dataset.subject ?? subjectKeyOf(view())
+  const named = /** @type {HTMLElement | null | undefined} */ (document.activeElement?.closest('[data-subject]'))
+  const key = named?.dataset.subject ?? subjectKeyOf(view())
   return subjectOf(key) ?? boardSubject(board())
 }
+
+/**
+ * `subject`, else the nearest subject up its chain that `fits`, as the page holds it; none when none does.
+ * @param {Subject | undefined} subject @param {(s: Subject) => boolean} fits @returns {Subject | undefined}
+ */
+const upTo = (subject, fits) => (!subject || fits(subject) ? subject : upTo(subjectOf(parentOf(subject) ?? ''), fits))
 
 /**
  * Shows `target`, a subject or its key, where the layout puts it (`displayed`, `/lib/layout.js`): a view given that the
@@ -772,20 +837,20 @@ function awaitCard(id) {
 }
 
 /**
- * Runs an extension's command or view by its id, `<cap>/<name>`, on `subject`: a view displays it with that view; a
- * command runs on the nearest subject up its chain of a kind the command is on, the board for one on none. Returns
- * whether something ran.
+ * Runs an extension's command or view by its id, `<cap>/<name>`, on `subject`: a view displays the nearest subject up
+ * its chain of a kind the view is on with that view, `subject` itself when none is; a command runs on the nearest
+ * subject up its chain of a kind the command is on, the board for one on none. Returns whether something ran.
  * @param {string} id @param {Subject} subject
  */
 function runAddedId(id, subject) {
-  if (viewsOf(board()).some((v) => v.id === id)) return (display(subject, { view: id }), true)
+  const view = viewsOf(board()).find((v) => v.id === id)
+  if (view) return (display(upTo(subject, (s) => viewOn(view.on, s)) ?? subject, { view: id }), true)
   const cap = id.slice(0, id.indexOf('/'))
   const name = id.slice(cap.length + 1)
   const command = board().extensions.find((e) => e.provides === cap && e.state === 'started')?.commands.find((c) => c.name === name)
   if (!command) return false
-  /** @type {(s: Subject | undefined) => Subject | undefined} */
-  const on = (s) => (!command.on ? boardSubject(board()) : !s ? undefined : command.on.includes(s.kind) || (s.kind.startsWith('item.') && command.on.includes('item.*')) ? s : on(subjectAt(board(), parentOf(s) ?? '')))
-  const target = on(subject)
+  const kinds = command.on
+  const target = !kinds ? boardSubject(board()) : upTo(subject, (s) => kinds.includes(s.kind) || (s.kind.startsWith('item.') && kinds.includes('item.*')))
   if (!target) return (toast(`${command.words.label} isn't offered on ${subject.key}`), true)
   markSeen([id])
   void told(runCommandWith(board(), { command: name, cap }, target, commandKit))
@@ -824,10 +889,27 @@ const commandKit = {
   run: async (command, on) => (isAddedId(command) ? runAddedId(command, on ?? focusedSubject()) : command === 'spawn' ? spawnIn(on ?? focusedSubject()) : run(command, { repeat: false })),
 }
 
-/** Dismiss, beside a worker's status while it waits on you and you heed it. @param {string} key */
+/** Snooze, or until when it is snoozed, and dismiss while it waits on you and you heed it, beside a worker's status. @param {string} key */
 function dismissHtml(key) {
-  const wait = key.startsWith('card:') && heededWaits(board(), heed()).find((w) => `card:${w.id}` === key)
-  return wait ? `<button class="dismiss" data-dismiss="${esc(wait.key)}" data-tip="${DISMISS_TITLE}">dismiss</button>` : ''
+  const card = key.startsWith('card:') ? findCard(key.slice('card:'.length)) : undefined
+  if (!card) return ''
+  const wait = heededWaits(board(), heed()).find((w) => w.id === card.id)
+  return `${snoozeHeadHtml(board(), card, Date.now())}${wait ? `<button class="dismiss" data-dismiss="${esc(wait.key)}" data-tip="${DISMISS_TITLE}">dismiss</button>` : ''}`
+}
+
+/** Opens the menu of how long to snooze the worker `id` under `anchor`, and snoozes or wakes it as chosen, on every device. @param {string} id @param {HTMLElement} anchor */
+async function snoozeFrom(id, anchor) {
+  const chosen = await chooseSnooze(snoozeMenu, board(), id, anchor, Date.now())
+  const card = findCard(id)
+  if (chosen === undefined || !card) return
+  if (chosen === WAKE) return wakeWorker(id)
+  const [route, body] = snoozeCall(card, /** @type {import('/lib/cards.js').SnoozeChoice} */ (chosen), Date.now())
+  tower.call(route, body).then(() => toast(`${card.callsign} snoozed ${snoozeSaid(body, Date.now())}`, { label: 'Wake', run: () => wakeWorker(id) }), (/** @type {Error} */ err) => toast(err.message))
+}
+
+/** Wakes the worker `id` on every device. @param {string} id */
+function wakeWorker(id) {
+  tower.call(...wakeCall({ id })).catch((/** @type {Error & { code?: string }} */ err) => err.code === 'not_found' || toast(err.message))
 }
 
 /**
@@ -844,7 +926,7 @@ const markSeen = seenMarker(tower.store.get, () => offeredIds(board()), (seen) =
 let pinWrites = Promise.resolve()
 
 /** What the layers under the viewer's pin in region `id`: the renderer's own and the config's. @param {string} id */
-const pinsBelow = (id) => layoutOf(declaredLayout(board(), declared.layout ?? {}), CONFIG_LAYOUT, undefined)[id]?.pinned ?? []
+const pinsBelow = (id) => layoutOf(declaredLayout(board(), declared.layout ?? {}), configLayout(), undefined)[id]?.pinned ?? []
 
 /**
  * Pins `pin` (an action's or a line's id) in region `id` for the viewer, or unpins it: their layer of the layout
@@ -870,30 +952,23 @@ function pinIn(id, pin, on) {
 
 /**
  * Each of `items` as a pin of region `id`, checked where the layout pins it, saying who pinned it when it isn't the
- * viewer, and that the viewer unpinned it when they did (decision `region-overflow`).
+ * viewer, and that the viewer unpinned it when they did (decision `region-overflow`): after its label, and as `by` for
+ * a pin drawn without one.
  * @param {string} id @param {{ pin: string, label: string }[]} items
  */
 const pinChecks = (id, items) => {
   const pins = layout()[id]?.pinned ?? []
   const theirs = page.state().layout?.[id]?.pinned ?? []
   const below = pinsBelow(id)
-  const config = CONFIG_LAYOUT[id]?.pinned ?? []
+  const config = configLayout()[id]?.pinned ?? []
   return items.map(({ pin, label }) => {
     const checked = pins.includes(pin)
     if (theirs.includes(pin) || !below.includes(pin)) return { pin, label, checked }
     const who = config.includes(pin) ? 'your config' : RENDERER
-    return { pin, label: `${label} (${checked ? `pinned by ${who}` : `pinned by ${who}, unpinned here`})`, checked }
+    const by = checked ? `pinned by ${who}` : `pinned by ${who}, unpinned here`
+    return { pin, label: `${label} (${by})`, checked, by }
   })
 }
-
-/** The first of `all` of each id. @template T @param {T[]} all @param {(item: T) => string} idOf */
-const firstOfEach = (all, idOf) => all.filter((item, n) => all.findIndex((other) => idOf(other) === idOf(item)) === n)
-
-/** Every line of a subject's menu, its submenus' included. @param {SubjectMenu} m @returns {MenuLine[]} */
-const menuLines = (m) => m.groups.flatMap((g) => g.lines.flatMap((l) => ('lines' in l ? l.lines : [l])))
-
-/** A badge as a menu says it: its label, its hint beside it. @param {Added<Badge>} b */
-const badgeLabel = (b) => (b.hint ? `${b.label} (${b.hint})` : b.label)
 
 /**
  * Keeps region `id`'s buttons on screen for the viewer, or in the menu only (`LayoutEntry.onScreen`): their layer of the
@@ -908,7 +983,7 @@ function screenIn(id, on) {
 }
 
 /** What the layers under the viewer's lay out in region `id`: the renderer's own and the config's. @param {string} id */
-const laidBelow = (id) => layoutOf(declaredLayout(board(), declared.layout ?? {}), CONFIG_LAYOUT, undefined)[id]
+const laidBelow = (id) => layoutOf(declaredLayout(board(), declared.layout ?? {}), configLayout(), undefined)[id]
 
 /**
  * Folds the section of view `view` in region `id` to its heading for the viewer, or opens it (`LayoutEntry.folded`):
@@ -923,504 +998,10 @@ function foldIn(id, view, on) {
   })
 }
 
-/** What a region draws among its badges and never tucks, marked so: a worker's Dismiss and its exemptions. @param {string} dismiss @param {Added<Badge>[]} exemptions */
-const keptHtml = (dismiss, exemptions) => (dismiss || exemptions.length ? `<span class="region-keep" data-keep>${dismiss}${exemptions.map(badgeHtml).join('')}</span>` : '')
-
-/** An extension's line on a worker. @param {AddedLine} line */
-const lineHtml = (line) => `<span class="adds-line" data-tip="${esc(line.text)}">${esc(line.text)}</span>`
-
-/** Whether `el` can be seen now, or the nearest element holding it that has a box can: a `display: contents` slot has none. @param {Element} el @returns {boolean} */
-const isDrawn = (el) => (getComputedStyle(el).display === 'contents' && el.parentElement ? isDrawn(el.parentElement) : el.checkVisibility({ visibilityProperty: true }))
-
-/**
- * A region of contributions as each frame reads it: `prepare` writes what must be drawn before it is measured, `read`
- * reads it and answers the write that follows, which answers the actions new to the viewer it drew in place while the
- * window has focus; `remeasure` forgets what it measured, its room or the type having changed, and reads it next frame.
- * @typedef {{ prepare(): void, read(): (focused: boolean) => string[], remeasure(): void }} PlacedRegion
- */
-
-/** The regions of contributions mounted now. @type {Set<PlacedRegion>} */
-const placedRegions = new Set()
-/** The regions drawn since the last frame. @type {Set<PlacedRegion>} */
-const unread = new Set()
-let reading = 0
-
-/** Reads `region` in the next frame, with every other region drawn meanwhile. @param {PlacedRegion} region */
-const readNext = (region) => {
-  unread.add(region)
-  reading ||= requestAnimationFrame(readAll)
-}
-
-/**
- * One frame's pass over the regions drawn since the last: every region prepared, then read, then written, so many
- * regions cost two layouts at most. An action new to the viewer that a region draws in place while the window has focus
- * is seen (decision `region-overflow`).
- */
-function readAll() {
-  reading = 0
-  const regions = [...unread]
-  unread.clear()
-  regions.forEach((r) => r.prepare())
-  const writes = regions.map((r) => r.read())
-  const focused = document.hasFocus()
-  markSeen(writes.flatMap((write) => write(focused)))
-}
-
-/** The inline size each measured row was last seen at, so its own height changing as it tucks is no reason to fit again. @type {WeakMap<Element, number>} */
-const widthSeen = new WeakMap()
-/** The region each measured row is the row of. @type {WeakMap<Element, PlacedRegion>} */
-const rowOf = new WeakMap()
-/** A region measured by its row's width fits again in the next frame once that width changes: the room it has did. */
-const resized = new ResizeObserver((entries) => {
-  for (const { target, contentBoxSize } of entries) {
-    const width = contentBoxSize[0].inlineSize
-    if (widthSeen.get(target) === width) continue
-    widthSeen.set(target, width)
-    rowOf.get(target)?.remeasure()
-  }
+const fills = contributionRegions({
+  board, layout, declared: () => placing().regions, markSeen, seenAmong, dismissHtml, pinChecks, screensOf,
+  runAddedAt: (el, added) => runAddedAt(el, added),
 })
-
-/**
- * The region of the page's own buttons that names a view's own controls (`data-tuck`) where the region `id` is drawn:
- * a worker's Resume, Let go, Send home and details, kept on screen or in the menu only apart from what extensions add.
- */
-const OWN_BUTTONS = { 'card.head': 'card.head-verbs' }
-
-/** The px a region must have to spare before it draws one more item in place, so a region at its edge doesn't flicker. */
-const FIT_MARGIN = 24
-
-/** A subject by the name the page shows it by: a worker's callsign. @param {Subject} s */
-const subjectName = (s) => (s.kind === 'card' ? /** @type {Card} */ (s.value).callsign : s.key)
-
-/** Whether a badge is one that asks for attention. @param {Added<Badge>} b */
-const isSevere = (b) => b.tone === 'broken' || b.tone === 'needs'
-
-/** `label` with its first letter up, as a menu lists it. @param {string} label */
-const capitalized = (label) => label.replace(/^./, (l) => l.toUpperCase())
-
-/**
- * A form a region of contributions is drawn in (decision `region-overflow`): `actionsAt`, where its action buttons are;
- * `paint`, each hold's html morphed into its place (`morphPanel`), only where it changed, what is fresh and what is
- * tucked drawn in it; the frame's `prepare` and `read`, as for a `PlacedRegion`, `read`'s write answering the action
- * buttons drawn in place; `remeasure`; `close`, the form undone.
- * @typedef {{ badges: (tucked: (key: string) => boolean) => string, lines: AddedLine[], actions: (tucked: (key: string) => boolean) => string }} RegionParts
- *   What a region draws: its badges' and its actions' html, each item tucked where `tucked` says by its key in the
- *   menu, and its lines ranked for the form to place.
- * @typedef {{ name: Overflow, actionsAt: HTMLElement, paint(parts: RegionParts): void, prepare(): void, read(): () => HTMLElement[], remeasure(): void, close(): void }} RegionForm
- */
-
-/**
- * One of the page's regions inside a view that holds what extensions add, on `subject`: drawn the page's way, its
- * badges, lines and actions as its holds say, each in the element marked to hold it (`data-holds="badges"`, `lines`,
- * `actions`) when `el` has one, else together in `el`; their presses run by the page's own clicks. Its badges come by
- * severity and its actions and lines in the layout's order (`rankedBadges`, `rankedActions`, `rankedLines`), less the
- * commands its options `omit` (`<cap>/<name>`). A worker's head holds the page's own Dismiss beside its badges, with
- * its exemptions, both kept (`data-keep`). An action new to the viewer carries a dot; once it has been drawn in place in
- * a focused window it is seen, and the region keeps its dot until its view is hidden or it closes. It is drawn in the
- * form its layout picks among those the region offers: `wrap` (`drawWrap`), else `menu` (`drawMenu`).
- * @param {HTMLElement} el @param {string} id @param {Subject} subject @param {{ omit?: string[] }} options
- * @returns {import('/lib/view.js').RegionHandle}
- */
-function kitRegion(el, id, subject, options) {
-  let at = subject
-  let omit = options.omit ?? []
-  const declaredRegion = () => placing().regions.find((r) => r.id === id)
-  /** Whether the view's own controls here (`data-tuck`) are on screen: the region naming them, where there is one (`OWN_BUTTONS`). */
-  const ownOnScreen = () => !(id in OWN_BUTTONS) || isOnScreen(layout()[OWN_BUTTONS[/** @type {keyof typeof OWN_BUTTONS} */ (id)]])
-  const holds = declaredRegion()?.holds ?? []
-  const slots = { badges: heldIn(el, 'badges'), lines: heldIn(el, 'lines'), actions: heldIn(el, 'actions') }
-  /** Where the region is drawn, its actions' ids' place: inside a mounted view, its mount's scope first (`data-scope`), since a view can be mounted twice at once. */
-  const scope = /** @type {HTMLElement | null} */ (el.closest('[data-scope]'))?.dataset.scope
-  const place = scope ? `${scope}/${id}` : id
-  const marked = Object.values(slots).filter((s) => s !== undefined)
-  /** The actions as the last draw ranked them, one button each in the form's `actionsAt`. @type {Ranked[]} */
-  let ranked = []
-  /** The badges as the last draw ranked them. @type {Added<Badge>[]} */
-  let badges = []
-  /** The actions this region drew with a dot that the viewer has seen since: their dot stays until the region is hidden. @type {Set<string>} */
-  const dotted = new Set()
-  /** @param {HTMLElement} at @param {Subject} s */
-  const mark = (at, s) => ((at.dataset.region = id), (at.dataset.subject = s.key), regionSubjects.set(at, s))
-  /** The actions the region draws on `s`: those its holds take, as `landing` places them, less what its options omit. @param {Subject} s */
-  const shownActions = (s) => heldActions(holds, addedActions(board(), s)).filter((a) => !(isCommand(a) && omit.includes(`${a.cap}/${a.command}`)))
-  /** The form the layout picks: the region's default when the viewer's pick is one it no longer offers, `wrap` where it offers none. @returns {Overflow} */
-  const formName = () => {
-    const r = declaredRegion()
-    return r?.overflows?.length ? overflowOf(/** @type {Region & { overflows: Overflow[] }} */ (r), layout()[id]) : 'wrap'
-  }
-  /** The buttons of the ranked actions, in their order. */
-  const actionEls = () => /** @type {HTMLElement[]} */ ([...form.actionsAt.querySelectorAll(':scope > [data-added]')])
-  /** Whether the action ranked `r` carries the dot. @param {Ranked} r @param {readonly string[]} offered @param {readonly string[]} had */
-  const dotOn = (r, offered, had) => dotted.has(r.id) || isFresh(offered, had, r.id)
-  /** Each ranked action by its id, numbered among the actions of the same id: `reviews/hire#0`. */
-  const actionItems = () => {
-    const seen = new Map()
-    return ranked.map((r) => {
-      const n = seen.get(r.id) ?? 0
-      seen.set(r.id, n + 1)
-      return `${r.id}#${n}`
-    })
-  }
-  /** Each ranked action's key in the menu. */
-  const actionKeys = () => actionItems().map((item) => `${at.key} ${item}`)
-  /** The key in the menu of the badge ranked `n`th. @param {number} n */
-  const badgeKey = (n) => `${at.key} badge:${n}`
-  /** What the last draw drew: the region's kept html (Dismiss and the exemptions), then its badges, lines and actions as ranked. */
-  let kept = ''
-  /** @type {RegionParts} */
-  let parts = { badges: () => '', lines: [], actions: () => '' }
-  /** The parts as drawn now, each action with its dot while it is new to the viewer or the region keeps it. @returns {RegionParts} */
-  const partsNow = (/** @type {AddedLine[]} */ lines) => ({
-    badges: (tucked) => kept + badges.map((b, n) => tuckableBadgeHtml(b, tucked(badgeKey(n)))).join(''),
-    lines,
-    actions: (tucked) => {
-      const offered = offeredIds(board())
-      const had = seenAmong(offered)
-      const items = actionItems()
-      return ranked.map((r, n) => regionActionHtml(board(), place, items[n], at.key, r.action, { fresh: dotOn(r, offered, had), tucked: tucked(`${at.key} ${items[n]}`) })).join('')
-    },
-  })
-  const hide = () => (dotted.clear(), form.paint(parts))
-  /** Each hold's html written in its place: `into` names the element a slot's html goes in. @param {(html: string, slot: HTMLElement, name: string) => void} into @param {{ badges: string, lines: string, actions: string }} parts */
-  const paintParts = (into, parts) => {
-    if (!marked.length) return into(`${parts.badges}${parts.actions}`, el, 'actions')
-    for (const [name, slot] of Object.entries(slots)) if (slot) into(parts[/** @type {keyof typeof parts} */ (name)], slot, name)
-  }
-
-  /** The `wrap` form: every item drawn in place, the region growing as they wrap. @returns {RegionForm} */
-  function drawWrap() {
-    const none = () => false
-    return {
-      name: 'wrap',
-      actionsAt: slots.actions ?? el,
-      paint: (parts) => paintParts((html, slot) => morphPanel(slot, html), { badges: parts.badges(none), lines: parts.lines.map(lineHtml).join(''), actions: parts.actions(none) }),
-      prepare: () => {},
-      read: () => {
-        const shown = actionEls().filter((b) => b.checkVisibility({ visibilityProperty: true }))
-        return () => shown
-      },
-      remeasure: () => {},
-      close: () => {},
-    }
-  }
-  /**
-   * The `menu` form: the ranked items that fit drawn in place on one row, the rest tucked behind ⋯, which opens the
-   * subject's menu (`subjectMenus`): what it offers already lists every verb and action on the subject, and the region
-   * adds, from its place (`placedKey`, `besides`), what only it held: the actions new to the viewer as the menu opened,
-   * under New, this once; the view's tucked controls the menu doesn't list by name; the tucked badges, the lines past
-   * the budget and the text the view lets go, said, not picked; and "Pin to the head", what can be pinned in the region.
-   * ⋯ is drawn whenever the region holds an action or a line to pin, tucked or not, so its pins are always reachable and
-   * ⋯ keeps its place, and whenever something is tucked; its width is then taken from the room before the fill, and it
-   * shows a count only of what it hides. The row is the one the region's badges and actions share; everything on it the
-   * region didn't draw is protected, and so is what it draws marked `data-keep`. The view's own controls marked
-   * `data-tuck` rank ahead of every contribution, the highest rank first, so they leave last. Each item's width is read
-   * while it is drawn and remembered while tucked; the region forgets them all when its room or the type changes, draws
-   * everything once more and measures it again.
-   * @returns {RegionForm}
-   */
-  function drawMenu() {
-    const host = slots.actions ?? el
-    const items = document.createElement('span')
-    items.className = 'region-items'
-    const more = document.createElement('span')
-    more.className = 'region-more'
-    more.hidden = true
-    more.innerHTML = `${subjectButtonHtml(place, at.key, `More on ${subjectName(at)}`)}<span class="n" aria-hidden="true"></span>`
-    const button = /** @type {HTMLElement} */ (more.querySelector('tower-menu-button'))
-    button.setAttribute('payload', placedKey(at.key, place))
-    const count = /** @type {HTMLElement} */ (more.querySelector('.n'))
-    host.replaceChildren(items, more)
-    /** The last fit's fill order and what it tucked, the text it found cut, and the lines past the budget. */
-    /** @type {ReturnType<typeof fillOrder>} */
-    let tuckedNow = []
-    /** @type {string[]} */
-    let textsNow = []
-    /** @type {AddedLine[]} */
-    let linesLeft = []
-    /** Whether the region holds anything to pin: ⋯ is drawn while it does, in a place that doesn't move. */
-    let holding = false
-    besides.set(place, (m) => beside(m))
-    const held = [slots.badges, slots.actions].filter((s) => s !== undefined)
-    /** The row the region's items share: the nearest element holding both its badges and its actions, else the region. */
-    let row = /** @type {HTMLElement} */ (held[0]?.parentElement ?? el)
-    while (row !== el && !held.every((s) => row.contains(s))) row = /** @type {HTMLElement} */ (row.parentElement)
-    /** Each item's width on the row, its gap beside it included, read while it was drawn. @type {WeakMap<Element, number>} */
-    let widths = new WeakMap()
-    let stale = true
-    /** How many items the last fit drew in place, and of which list. */
-    let was = 0
-    let sig = ''
-    rowOf.set(row, placed)
-    resized.observe(row)
-    /** ⋯ is busy while something tucked is. */
-    const showBusy = () => {
-      if (el.querySelector('[data-tucked][aria-busy="true"]')) more.setAttribute('aria-busy', 'true')
-      else more.removeAttribute('aria-busy')
-    }
-    /** A control busy or done: ⋯ says so at once. A control marked busy again while it already is changes nothing. */
-    const busy = new MutationObserver((records) => {
-      if (records.every((r) => r.target === more || r.oldValue === /** @type {Element} */ (r.target).getAttribute('aria-busy'))) return
-      showBusy()
-    })
-    busy.observe(el, { subtree: true, attributeFilter: ['aria-busy'], attributeOldValue: true })
-    const badgesAt = () => slots.badges ?? items
-    /** The view's controls the region may tuck, the highest rank first. */
-    const tuckable = () => /** @type {HTMLElement[]} */ ([...row.querySelectorAll('[data-tuck]')]).sort((a, b) => Number(b.dataset.tuck) - Number(a.dataset.tuck))
-    /**
-     * What the region fills the row with, in rank order: the view's tuckable controls, then the badges and actions in
-     * the head's order (`headRanked`), each with its element and the key it is known by while tucked.
-     * @returns {({ el: HTMLElement, key: string } & ({ t: 'core' } | HeadItem))[]}
-     */
-    const fillOrder = () => {
-      const actionButtons = actionEls()
-      const badgeEls = /** @type {HTMLElement[]} */ ([...badgesAt().children].filter((c) => !c.matches('[data-keep], [data-added]')))
-      const keys = actionKeys()
-      return [
-        ...tuckable().map((c) => ({ t: /** @type {const} */ ('core'), el: c, key: `${at.key} tuck:${c.dataset.tuck}` })),
-        ...headRanked(badges, ranked).map((item) =>
-          item.t === 'badge'
-            ? { ...item, el: badgeEls[badges.indexOf(item.badge)], key: badgeKey(badges.indexOf(item.badge)) }
-            : { ...item, el: actionButtons[ranked.indexOf(item.ranked)], key: keys[ranked.indexOf(item.ranked)] },
-        ),
-      ]
-    }
-    /**
-     * The items the layout's budgets let be drawn in place, in rank order: the view's controls while the viewer keeps
-     * them on screen and the pinned actions always, then at most `badges` badges and `actions` actions; `0` leaves only
-     * the pinned, as the menu only does (`drawnEntry`, decision `region-overflow`).
-     * @param {ReturnType<typeof fillOrder>} order
-     */
-    const budgeted = (order) => {
-      const entry = drawnEntry(layout()[id])
-      const drawn = { badge: 0, action: 0 }
-      return order.filter((i) => {
-        if (i.t === 'core') return ownOnScreen()
-        if (i.t === 'action' && i.ranked.pinned) return true
-        const budget = i.t === 'badge' ? entry?.badges : entry?.actions
-        return budget === undefined || drawn[i.t]++ < budget
-      })
-    }
-    /**
-     * What the region adds to its subject's menu as it opens from its ⋯: the tucked actions new to the viewer, seen as
-     * they are listed, under New; the view's tucked controls under the subject's name, pressing the original, less those
-     * the menu lists by the same name, the dangerous last; then what is tucked that can't be pressed; and its pins.
-     * @param {SubjectMenu} m @returns {Beside}
-     */
-    const beside = (m) => {
-      const offered = offeredIds(board())
-      const had = seenAmong(offered)
-      const news = tuckedNow.flatMap((i) => (i.t === 'action' && isFresh(offered, had, i.ranked.id) ? [i.ranked] : []))
-      markSeen(news.map((r) => r.id))
-      const listed = new Set(menuLines(m).map((l) => l.label.toLowerCase()))
-      const core = tuckedNow
-        .flatMap((t) => (t.t === 'core' ? [t.el] : []))
-        .sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))
-        .filter((c) => !listed.has((c.getAttribute('aria-label') ?? c.textContent ?? '').trim().toLowerCase()))
-        .sort((a, b) => Number(a.classList.contains('danger')) - Number(b.classList.contains('danger')))
-      /** @param {Ranked} r @returns {AsideLine} */
-      const actionLine = (r) => ({ label: actionWords(board(), r.action).label, destructive: actionWords(board(), r.action).destructive, run: () => void runAddedAt(button, { subject: at.key, action: r.action }) })
-      /** @param {HTMLElement} c @returns {AsideLine} */
-      const proxy = (c) => ({ label: capitalized(c.getAttribute('aria-label') ?? c.textContent ?? ''), destructive: c.classList.contains('danger'), ...(c.getAttribute('aria-disabled') !== 'true' && { run: () => c.click() }) })
-      const said = [
-        ...tuckedNow.flatMap((t) => (t.t === 'badge' ? [badgeLabel(t.badge)] : [])),
-        ...linesLeft.map((l) => l.text),
-        ...textsNow,
-      ].map((label) => ({ label }))
-      return {
-        first: [
-          ...(news.length ? [{ label: 'New', lines: news.map(actionLine) }] : []),
-          ...(core.length + said.length ? [{ label: `On ${subjectName(at)}'s head`, lines: [...core.map(proxy), ...said] }] : []),
-        ],
-        omit: (line) => {
-          const does = line.does
-          return does.t === 'added' && news.some((r) => r.id === actionId(does.action))
-        },
-        pinning: headPinning(),
-      }
-    }
-    /**
-     * What can be pinned in the region: under Actions every action drawn, one per id; under Lines each extension's
-     * lines, one per capability, named by the line's text with its extension beside it, so a line never reads as that
-     * extension's action.
-     * @returns {Pinning}
-     */
-    const headPinning = () => {
-      const lines = holds.includes('lines') && at.kind === 'card' ? rankedLines(board(), /** @type {Card} */ (at.value).id, undefined) : []
-      const drawn = new Set(ranked.map((r) => r.id))
-      const actionPins = firstOfEach(shownActions(at).filter((a) => drawn.has(actionId(a))), actionId).map((a) => ({ pin: actionId(a), label: actionWords(board(), a).label }))
-      const linePins = firstOfEach(lines, lineId).map((l) => ({ pin: lineId(l), label: `${l.text} · ${l.cap}` }))
-      return {
-        region: id,
-        label: 'Pin to the head',
-        groups: [
-          ...(actionPins.length ? [{ label: 'Actions', pins: pinChecks(id, actionPins) }] : []),
-          ...(linePins.length ? [{ label: 'Lines', pins: pinChecks(id, linePins) }] : []),
-        ],
-        screens: screensOf([id, ...(id in OWN_BUTTONS ? [OWN_BUTTONS[/** @type {keyof typeof OWN_BUTTONS} */ (id)]] : [])]),
-      }
-    }
-    /** ⋯ for what `tucked` holds: its name says how much, its count what it hides, its dot what is severe or new. @param {ReturnType<typeof fillOrder>} tucked */
-    const summarize = (tucked) => {
-      const offered = offeredIds(board())
-      const had = seenAmong(offered)
-      const actionCount = tucked.filter((t) => t.t !== 'badge').length
-      const tuckedBadges = tucked.flatMap((t) => (t.t === 'badge' ? [t.badge] : []))
-      const severe = tuckedBadges.filter(isSevere).length
-      const said = [
-        actionCount ? plural(actionCount, 'action') : '',
-        tuckedBadges.length ? plural(tuckedBadges.length, 'badge') : '',
-        linesLeft.length ? plural(linesLeft.length, 'line') : '',
-        severe ? `${severe} ${severe === 1 ? 'needs' : 'need'} attention` : '',
-      ].filter(Boolean)
-      const label = `More on ${subjectName(at)}${said.length ? `: ${said.join(', ')}` : ''}`
-      button.setAttribute('label', label)
-      button.setAttribute('payload', placedKey(at.key, place))
-      more.dataset.tip = label
-      count.textContent = tucked.length + linesLeft.length ? String(tucked.length + linesLeft.length) : ''
-      const fresh = tucked.some((t) => t.t === 'action' && dotOn(t.ranked, offered, had))
-      if (severe || fresh) more.dataset.dot = severe ? 'severe' : 'new'
-      else delete more.dataset.dot
-      showBusy()
-    }
-    return {
-      name: 'menu',
-      actionsAt: items,
-      paint: (parts) => {
-        const pins = layout()[id]?.pinned ?? []
-        const budget = drawnEntry(layout()[id])?.lines ?? parts.lines.length
-        const { drawn } = drawCount(parts.lines, budget, { noun: 'line', say: (l) => l.text, pinned: (l) => pins.includes(lineId(l)) })
-        linesLeft = parts.lines.filter((l) => !drawn.includes(l))
-        holding = parts.lines.length > 0 || ranked.length > 0
-        const tucked = new Set(tuckedNow.map((i) => i.key))
-        const isTucked = (/** @type {string} */ key) => tucked.has(key)
-        paintParts((html, slot, name) => morphPanel(name === 'actions' ? items : slot, html), { badges: parts.badges(isTucked), lines: drawn.map(lineHtml).join(''), actions: parts.actions(isTucked) })
-      },
-      prepare: () => {
-        if (!stale) return
-        for (const t of row.querySelectorAll('[data-tucked]')) t.removeAttribute('data-tucked')
-        more.hidden = false
-      },
-      read: () => {
-        const order = fillOrder()
-        const allowed = budgeted(order)
-        for (const item of order) if (!item.el.hasAttribute('data-tucked')) widths.set(item.el, lineWidth(item.el) + gapBeside(item.el))
-        if (!more.hidden) widths.set(more, lineWidth(more) + gapBeside(more))
-        const drawn = new Set(/** @type {Element[]} */ (order.map((i) => i.el)))
-        const kept = lineWidth(row, (e) => drawn.has(e) || e === more)
-        const room = roomOf(row) - kept - 1
-        const texts = /** @type {HTMLElement[]} */ ([...el.querySelectorAll('[data-tuck-text]')]).filter(isCut).map((t) => (t.textContent ?? '').trim())
-        stale = false
-        return () => {
-          const keys = allowed.map((i) => i.key).join('\n')
-          if (keys !== sig) was = allowed.length
-          const always = holding || texts.length > 0
-          const menuWidth = /** @type {number} */ (widths.get(more))
-          const fits = fill(allowed.map((i) => /** @type {number} */ (widths.get(i.el))), always ? room - menuWidth : room, always ? 0 : menuWidth, was, FIT_MARGIN)
-          was = fits
-          sig = keys
-          const inPlace = new Set(allowed.slice(0, fits))
-          const tucked = order.filter((i) => !inPlace.has(i))
-          const focused = document.activeElement
-          order.forEach((item) => item.el.toggleAttribute('data-tucked', !inPlace.has(item)))
-          more.hidden = !tucked.length && !always
-          if (focused && tucked.some((i) => i.el.contains(focused))) button.querySelector('button')?.focus({ preventScroll: true })
-          tuckedNow = tucked
-          textsNow = texts
-          summarize(tucked)
-          return [...inPlace].flatMap((i) => (i.t === 'action' ? [i.el] : []))
-        }
-      },
-      remeasure: () => ((widths = new WeakMap()), (stale = true)),
-      close: () => {
-        besides.delete(place)
-        resized.unobserve(row)
-        rowOf.delete(row)
-        widthSeen.delete(row)
-        busy.disconnect()
-        for (const t of row.querySelectorAll('[data-tucked]')) t.removeAttribute('data-tucked')
-        host.replaceChildren()
-      },
-    }
-  }
-
-  /** @type {PlacedRegion} */
-  const placed = {
-    prepare: () => form.prepare(),
-    read: () => {
-      if (!isDrawn(el)) return () => (hide(), [])
-      const placing = form.read()
-      return (focused) => {
-        const shown = placing()
-        if (!focused) return []
-        const offered = offeredIds(board())
-        const had = seenAmong(offered)
-        const buttons = actionEls()
-        const seen = shown.flatMap((b) => {
-          const r = ranked[buttons.indexOf(b)]
-          return r && isFresh(offered, had, r.id) ? [r.id] : []
-        })
-        seen.forEach((i) => dotted.add(i))
-        return seen
-      }
-    },
-    remeasure: () => (form.remeasure(), readNext(placed)),
-  }
-  const FORMS = /** @type {Partial<Record<Overflow, () => RegionForm>>} */ ({ wrap: drawWrap, menu: drawMenu })
-  /** @param {Overflow} name */
-  const formOf = (name) => {
-    const make = FORMS[name]
-    if (!make) throw new Error(`the page draws ${id} as wrap or menu, not ${name}: its renderer.json offers a form the page doesn't draw`)
-    return make()
-  }
-  let form = formOf(formName())
-  const draw = (/** @type {Subject} */ s) => {
-    at = s
-    const entry = layout()[id]
-    const name = formName()
-    /** In the menu only, the `wrap` form draws the pins alone: the `menu` form's budgets do so already. */
-    const pinsOnly = name === 'wrap' && !isOnScreen(entry)
-    ranked = rankedActions(shownActions(s), entry).filter((r) => !pinsOnly || r.pinned)
-    badges = holds.includes('badges') ? rankedBadges(board(), s) : []
-    kept = holds.includes('badges') ? keptHtml(id === 'card.head' ? dismissHtml(s.key) : '', exemptionsOf(board(), s)) : ''
-    const lines = holds.includes('lines') && s.kind === 'card' ? rankedLines(board(), /** @type {Card} */ (s.value).id, entry) : []
-    parts = partsNow(pinsOnly ? lines.filter((l) => entry?.pinned?.includes(lineId(l))) : lines)
-    if (form.name !== name) (form.close(), (form = formOf(name)))
-    el.dataset.overflow = form.name
-    for (const slot of marked.length ? marked : [el]) mark(slot, s)
-    form.paint(parts)
-    if (form.name === 'wrap') tuckOwn(s)
-    readNext(placed)
-  }
-  /**
-   * In the `wrap` form, which has no ⋯ of its own, the view's controls leave the screen while the viewer keeps them in
-   * the menu only, but only those the subject's menu lists by the same name: one it doesn't, a worker's details, stays.
-   * @param {Subject} s
-   */
-  function tuckOwn(s) {
-    const m = menuOf(board(), s.key, { open: [], origins: {} })
-    const listed = new Set(m ? menuLines(m).map((l) => l.label.toLowerCase()) : [])
-    for (const c of /** @type {NodeListOf<HTMLElement>} */ (el.querySelectorAll('[data-tuck]'))) c.toggleAttribute('data-tucked', !ownOnScreen() && listed.has((c.getAttribute('aria-label') ?? c.textContent ?? '').trim().toLowerCase()))
-  }
-  placedRegions.add(placed)
-  draw(subject)
-  const clear = (/** @type {HTMLElement} */ at) => (at.replaceChildren(), delete at.dataset.region, delete at.dataset.subject)
-  return {
-    update: draw,
-    options: (next) => ((omit = /** @type {{ omit?: string[] }} */ (next).omit ?? []), draw(at)),
-    visible: (on) => (on ? readNext(placed) : hide()),
-    close: () => (form.close(), placedRegions.delete(placed), unread.delete(placed), delete el.dataset.overflow, (marked.length ? marked : [el]).forEach(clear)),
-  }
-}
-
-/** The subject each region of contributions is drawn on: a viewer subject (picked lines) is in no read but its region's. @type {WeakMap<HTMLElement, Subject>} */
-const regionSubjects = new WeakMap()
-
-/** The viewer subject `key` names, as the region holding `el` was drawn on it. @param {HTMLElement} el @param {string} key */
-const viewerSubjectAt = (el, key) => {
-  const at = regionSubjects.get(/** @type {HTMLElement} */ (el.closest('[data-region]')))
-  return at?.key === key ? at : undefined
-}
-
 /** The tower the page lends its views: a worker one starts is one the page started, awaited as it arrives. */
 const viewTower = /** @type {typeof tower} */ (Object.assign(Object.create(tower), {
   /** @type {typeof tower.run} */
@@ -1444,9 +1025,9 @@ const mainRegion = regions({
   kit: KIT,
   termFont,
   run,
-  commandKit: { ...commandKit, displays, go: (location) => void goTo(location), href: (to) => ('view' in to ? hashOf({ t: 'view', location: to }, board()) || '#' : linkHash(to)), location: () => viewing('view')?.location, spawn: (on, open) => spawnFor(on, open) },
+  commandKit: { ...commandKit, displays, go: (location) => void goTo(location), href: (to) => ('view' in to ? hashOf({ t: 'view', location: to }, board()) || '#' : linkHash(to)), location: () => viewing('view')?.location, spawn: (on, open) => spawnFor(on, open), menuArea: subjectAreaHtml, menuButton: subjectButtonHtml },
   tower: viewTower,
-  contributions: kitRegion,
+  contributions: fills.contributions,
   subjectOf,
   unshown: () => unshown,
   mainPane: () => viewing('view')?.location.pane,
@@ -1587,7 +1168,7 @@ const paintNav = () => {
   navPlaced = { ...sidebarEntries.placed(), shown, form: sidebarEntries.form() }
   navRow.dataset.overflow = navPlaced.form
   morphPanel($('nav-entries'), sidebarEntries.html(navPlaced.inPlace, shown))
-  readNext(navFitting)
+  fills.readNext(navFitting)
 }
 
 /**
@@ -1642,11 +1223,9 @@ const navFitting = {
       return []
     }
   },
-  remeasure: () => readNext(navFitting),
+  remeasure: () => fills.readNext(navFitting),
 }
-placedRegions.add(navFitting)
-rowOf.set(navRow, navFitting)
-resized.observe(navRow)
+fills.watch(navRow, navFitting)
 
 // A section's view says its tally changed.
 $('sections').addEventListener('tab', () => paintSections())
@@ -1678,12 +1257,14 @@ async function spawnTarget(on) {
 }
 
 /**
- * The new-worker form on `on`, the page going to the worker it starts. Answers whether `on` is of a floor it opens on.
+ * The new-worker form on `on`, else on the nearest subject up its chain of a floor (a composer's, what it writes to),
+ * the page going to the worker it starts. Answers whether that subject is of a floor it opens on.
  * @param {Subject} on
  */
 function spawnIn(on) {
-  if (on.project === undefined || !floorOf(on.project)) return false
-  void spawnTarget(on).then((at) => at && openSpawn(at.project, at.from))
+  const at = upTo(on, (s) => s.project !== undefined)
+  if (at?.project === undefined || !floorOf(at.project)) return false
+  void spawnTarget(at).then((to) => to && openSpawn(to.project, to.from))
   return true
 }
 
@@ -1705,10 +1286,15 @@ async function spawnFor(on, open) {
   })
 }
 
-/** The views this page offers to open where the viewer stands: on the subject in focus, and on each floor and the board. @returns {Openable[]} */
+/**
+ * The views this page offers to open where the viewer stands: on the subject in focus, else the nearest up its chain
+ * offering one (a composer's, what it writes to), and on each floor and the board.
+ * @returns {Openable[]}
+ */
 function opensHere() {
   const p = placing()
-  const subjects = [...new Map([focusedSubject(), boardSubject(board()), ...board().floors.map((f) => /** @type {Subject} */ (subjectAt(board(), `floor:${f.id}`)))].map((s) => [s.key, s])).values()]
+  const here = upTo(focusedSubject(), (s) => openable(p, s, besideOn(s)).length > 0) ?? focusedSubject()
+  const subjects = [...new Map([here, boardSubject(board()), ...board().floors.map((f) => /** @type {Subject} */ (subjectAt(board(), `floor:${f.id}`)))].map((s) => [s.key, s])).values()]
   const groupOf = (/** @type {Subject} */ s) =>
     s.kind === 'board' ? 'Every floor' : s.kind === 'floor' ? /** @type {Floor} */ (s.value).name : s.kind === 'card' ? /** @type {Card} */ (s.value).callsign : s.key
   return subjects.flatMap((s) => openable(p, s, besideOn(s)).map((v) => ({ subject: s.key, view: v.id, words: v.words, group: groupOf(s), ...(s.project !== undefined && { project: s.project }) })))
@@ -1742,7 +1328,7 @@ const LEAVE = {
   view: () => mainRegion.leave(),
 }
 
-addEventListener('focus', () => (page.dispatch({ type: 'focus', focused: true }), placedRegions.forEach(readNext)))
+addEventListener('focus', () => (page.dispatch({ type: 'focus', focused: true }), fills.refocus()))
 // The window blurs as focus moves into one of the page's own frames, where the document still has it once focus settles.
 addEventListener('blur', () => setTimeout(() => page.dispatch({ type: 'focus', focused: document.hasFocus() })))
 document.addEventListener('visibilitychange', () => page.dispatch({ type: 'visible', visible: document.visibilityState === 'visible' }))
@@ -1804,20 +1390,14 @@ function goToSubject(key) {
  * with its call, or its command run on `subject`, its subject as the page holds it now.
  * @param {Press} press @param {Subject | undefined} subject @param {Added<Action>} action
  */
-async function runAdded(press, subject, action) {
-  if (isCommand(action) && !subject) return toast('That is no longer on the board')
-  const words = actionWords(board(), action)
-  if (words.destructive && !(await ask(`${words.label}?`, words.label))) return
-  markSeen([actionId(action)])
-  await told(pressingAs(press, () => (isCommand(action) ? runCommandWith(board(), action, /** @type {Subject} */ (subject), commandKit) : runVerb(action))))
-}
+const runAdded = (press, subject, action) => runExtension({ board, kit: commandKit, markSeen }, press, subject, action)
 
 /**
  * Runs an action an extension added for a press of `el`: on its subject as the board holds it, else as the region
  * `el` is drawn in holds it.
  * @param {HTMLElement} el @param {{ subject: string, action: Added<Action> }} added
  */
-const runAddedAt = (el, { subject: key, action }) => runAdded(pressOf(el), subjectOf(key) ?? viewerSubjectAt(el, key), action)
+const runAddedAt = (el, { subject: key, action }) => runAdded(pressOf(el), subjectOf(key) ?? fills.viewerSubjectAt(el, key), action)
 
 /** The worker a key moved to, its sidebar row scrolled into view when it is out of sight. @param {string} id */
 function moveTo(id) {
@@ -1836,7 +1416,7 @@ function rowInView(id) {
   $('floors').querySelector(`.sess[data-id="${id}"]`)?.scrollIntoView({ block: 'nearest' })
 }
 
-/** To the worker a move key names, in the order every renderer moves in (src/shared/cards.ts). @param {Move | 'waiting'} move */
+/** To the worker a move key names, in the order every renderer moves in (src/shared/waits.ts). @param {Move | 'waiting'} move */
 function goMove(move) {
   if (move !== 'waiting') {
     const to = neighboursIn(board(), viewer().crewsOrder, selected(), heed())[move]
@@ -1879,9 +1459,16 @@ const spawning = wireSpawn(/** @type {HTMLDialogElement} */ ($('spawn')), {
     if (by?.open()) by.resolve(id)
     else (by?.resolve(undefined), goArriving(id))
   },
+  startedBehind: (id) => {
+    const by = answering()
+    page.dispatch({ type: 'started', id })
+    by?.resolve(by.open() ? id : undefined)
+  },
   dismissed: () => answering()?.resolve(undefined),
   toast,
   upload: (name, data) => tower.call('upload', { name, data }).then((r) => r.path),
+  region: mainRegion.region,
+  bus,
 })
 
 /** @param {string} project @param {SpawnSource} [from] */
@@ -1893,8 +1480,10 @@ async function resume(press, call) {
   if (reply?.t === 'spawned') selectArriving(reply.id)
 }
 
-/** Every stranded worker of a floor resumed, one after another, asked first with the list. */
-/** @param {Press} press @param {Floor} f */
+/**
+ * Every stranded worker of a floor resumed, one after another, asked first with the list.
+ * @param {Press} press @param {Floor} f
+ */
 async function resumeAll(press, f) {
   const stranded = strandedOf(f)
   if (!(await ask(resumeAllAsk(f, stranded), 'Resume all'))) return
@@ -1915,26 +1504,12 @@ async function tidyAll(press, f) {
 /** Opens one of a floor's dirs in the user's editor. @param {Press} press @param {Floor} f @param {string} dir */
 const openInEditor = (press, f, dir) => told(pressingAs(press, async () => tower.run(offeredCall(f, 'editor', f.name), { dir })))
 
-/**
- * Ends a worker with everyone under it that runs, asked first; the toast offers the resume of the one sent home when it
- * went alone, which is a hire of `c`'s when `c` is stranded. @param {Press} press @param {Card} c
- */
-async function sendHome(press, c) {
-  const sent = sentHome(cards(), c)
-  if (!(await ask(sendHomeAsk(c, sent), verbLabel('card', 'send-home')))) return
-  const ended = await pressingAs(press, async () => {
-    for (const call of callOf(c, 'send-home') ?? []) if (!(await told(tower.run(call)))) return false
-    return true
-  })
-  /** @param {Card} h */
-  const resumeIt = async (h) => {
-    const dead = cards().find((d) => d.id === h.id) ?? (await told(tower.archive(h.project)))?.find((d) => d.id === h.id)
-    const call = dead && callOf(dead, 'resume')
-    if (!call) return toast(`${h.callsign} can't be resumed now`)
-    const reply = await told(tower.run(call))
-    if (reply?.t === 'spawned') selectArriving(reply.id)
-  }
-  if (ended) toast(`Sent ${sent.map((h) => h.callsign).join(', ')} home`, sent.length === 1 ? { label: verbLabel('card', 'resume'), run: () => void resumeIt(sent[0]) } : undefined)
+/** @param {Press} press @param {Card} c */
+const sendHome = (press, c) => sendWorkerHome({ board, tower, confirm: ask, toast, arriving: selectArriving }, press, c)
+
+/** Stops a working worker's turn, said once its log shows the turn ended. @param {Press} press @param {Card} c */
+async function stopTurn(press, c) {
+  if (await told(pressingAs(press, async () => tower.run(offeredCall(c, 'interrupt', c.callsign))))) toast(stoppedTurnLine(c))
 }
 
 /** @param {Press} press @param {Card} c */
@@ -2018,6 +1593,10 @@ document.addEventListener('click', async (e) => {
   }
   const dismissed = target.closest('[data-dismiss]')?.dataset.dismiss
   if (dismissed) return dismissWait(dismissed)
+  const snoozing = target.closest('[data-snooze]')
+  if (snoozing) return void snoozeFrom(/** @type {string} */ (snoozing.dataset.snooze), snoozing)
+  const waking = target.closest('[data-wake]')?.dataset.wake
+  if (waking) return wakeWorker(waking)
   const worker = target.closest('[data-worker]')?.dataset.worker
   if (worker) return select(worker)
   const unshowKey = target.closest('[data-unshow]')?.dataset.unshow
@@ -2067,9 +1646,9 @@ function recolourTerminals() {
 }
 
 tower.onScheme(() => (recolourTerminals(), render()))
-tower.onThemes(() => (recolourTerminals(), placedRegions.forEach((r) => r.remeasure()), render()))
-tower.prefs.on(() => (applyTermFont(), recolourTerminals(), placedRegions.forEach((r) => r.remeasure()), render()))
-document.fonts.addEventListener('loadingdone', () => placedRegions.forEach((r) => r.remeasure()))
+tower.onThemes(() => (recolourTerminals(), fills.remeasure(), render()))
+tower.prefs.on(() => (applyTermFont(), recolourTerminals(), fills.remeasure(), render()))
+document.fonts.addEventListener('loadingdone', () => fills.remeasure())
 /** The keys of `tower.store` the page draws from: the viewer's record and their layout. A view's own keys, such as a draft saved as it is typed, never redraw the page. */
 const VIEWER_STORE_KEYS = new Set([...Object.values(VIEWER_KEYS), LAYOUT_KEY])
 // A view or a framed page set a key the viewer's record keeps, such as a dismissal.
@@ -2157,7 +1736,7 @@ document.addEventListener('keydown', (e) => {
  * @param {KeyPress & { repeat: boolean }} press @param {boolean} editable @param {(id: string) => boolean} reaches
  */
 function frameKey(press, editable, reaches) {
-  if (document.querySelector(':modal')) return false
+  if (document.querySelector(':modal, ui-dialog-content:not([hidden])')) return false
   const focus = editable ? 'field' : 'page'
   const id = frameCommandOf(board().keys, press, focus)
   if (id) return run(id, press)
@@ -2194,7 +1773,7 @@ addEventListener('message', (e) => {
   if (!(frame instanceof HTMLIFrameElement) || e.source !== frame.contentWindow || !frame.sandbox.contains('allow-scripts') || !document.hasFocus()) return
   const mods = new Set(msg.mods)
   const press = { key: msg.key, code: msg.code, altKey: mods.has('Alt'), ctrlKey: mods.has('Ctrl'), metaKey: mods.has('Meta'), shiftKey: mods.has('Shift'), repeat: false }
-  if (!frameKey(press, msg.editable, isViewId)) return
+  if (!passageKey(frame, press, msg.editable) && !frameKey(press, msg.editable, isViewId)) return
   const opened = document.activeElement
   enterGuard = opened && typesText(opened) ? opened : 'pending'
 })
@@ -2230,8 +1809,7 @@ await loadTerminalFont(termFont())
 function showBoardError() {
   const { error, lostAt } = page.state()
   document.body.classList.toggle('lost', lostAt !== undefined)
-  $('board-error').innerHTML = !error ? '' : `<b>${boardErrorTitle(error.code)}</b>${esc(error.message)}${
-    lostAt ? `<small>what you see is how it stood at ${new Date(lostAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</small>` : ''}`
+  $('board-error').innerHTML = error ? boardErrorHtml(error, lostAt) : ''
 }
 
 /** A lost tower leaves its board on screen, dimmed and with its times stopped, until it answers again. */
@@ -2266,8 +1844,11 @@ tower.onStale((served) => {
 
 tower.subscribe(async (next) => {
   await rereadViewer()
+  if (listedAt === undefined) listedAt = next.renderersAt
+  else if (next.renderersAt !== listedAt) void relist(next.renderersAt)
   const first = !opened()
   page.dispatch({ type: 'board', board: next })
+  for (const resolve of boardWaits.splice(0)) resolve()
   if (first && viewer().seen === null) keepViewer('seen', seenOf(null, offeredIds(board())))
   showBoardError()
   noticeShown(cards())

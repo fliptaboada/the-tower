@@ -49,7 +49,7 @@ export const endsDue = (state: State, sessions: Session[]): Session[] => {
 }
 
 /** The follows a session's end takes away: its worker's, made by a session of its lineage up to it, not renewed by a later one. */
-export const endsOf = (state: State, w: string, upTo: string[]): string[] =>
+const endsOf = (state: State, w: string, upTo: string[]): string[] =>
   [...(state.follows.get(w) ?? [])].filter(([, session]) => upTo.includes(session)).map(([on]) => on)
 
 /**
@@ -65,5 +65,7 @@ export const missingRetires = (state: State, endings: Ending[]): Ending[] => {
 /** The retire of an ending, its `ends` read from `state` as it stands when the retire is written. */
 export const retireOf = (state: State, { session, w, upTo, end }: Pick<Ending, 'session' | 'w' | 'upTo'> & { end: End }): Draft<RetireFact> => {
   const ends = endsOf(state, w, upTo)
-  return { t: 'retire', by: TOWER, w, session, end, ...(ends.length ? { ends } : {}) }
+  const cooldown = state.cooldowns.get(w)
+  const endsCooldown = cooldown && upTo.includes(cooldown.session)
+  return { t: 'retire', by: TOWER, w, session, end, ...(endsCooldown && { endsCooldown: true as const }), ...(ends.length ? { ends } : {}) }
 }

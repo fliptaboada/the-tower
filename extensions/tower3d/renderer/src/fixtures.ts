@@ -1,7 +1,7 @@
-import type { Board, Brief, Card, Tower } from './api.ts'
+import type { Brief, Card, Tower } from './api.ts'
 import type { Clients } from './clients.ts'
 import { bytesOf, FILM_FILE } from './files.ts'
-import type { FixtureFile } from './fixture-file.ts'
+import type { Fixture } from './fixture-file.ts'
 import { GAMES } from './games.ts'
 
 /**
@@ -10,29 +10,6 @@ import { GAMES } from './games.ts'
  * (scripts/tower3d-fixtures.ts holds the scenarios). A fixture page is its own record (`fixtureTower3d`, system.ts):
  * the file is its `fixture` resource, and the tower the page reads through answers from it.
  */
-
-export type Fixture = Awaited<ReturnType<typeof startFixture>>
-
-/** The fixture `name`'s file, and its boards as the door delivers them, one after another, the first on load. */
-export async function startFixture(name: string) {
-  const res = await fetch(new URL(`fixtures/${name}.json`, import.meta.url))
-  if (!res.ok) throw new Error(`no fixture board "${name}": fixtures/${name}.json answered ${res.status}. The fixtures are extensions/tower3d/renderer/fixtures/*.json, copied by npm run tower3d`)
-  const file = (await res.json()) as FixtureFile
-  let at = 0
-  return {
-    name,
-    file,
-    /** The board delivered last, with its floors' archived cards, newest first. */
-    delivered: () => file.boards[at],
-    /** The next board, delivered now. */
-    advance(): Board {
-      const next = file.boards[at + 1]
-      if (!next) throw new Error(`the ${name} fixture has ${file.boards.length} board${file.boards.length === 1 ? '' : 's'}, all delivered`)
-      at++
-      return next.board
-    },
-  }
-}
 
 /** A fixture tower's `tower.store`: kept in the page, so nothing the viewer's browser keeps reaches a fixture. */
 function storeInPage(): Tower['store'] {
@@ -88,17 +65,17 @@ function fixturePlot(): Promise<Blob> {
 
 /**
  * The tower a fixture page reads through, with the live one's interface: what the fixture holds it answers (a worker's
- * Changes and where its thread's anchors stand, the floors' origins as none, the review threads', drafts' and games'
- * texts, each board's archive and its workers' conversations), `store` is kept in the page, its streams never open,
- * every video it shows is the same test pattern and every image the same plot, a conversation, tool call or landing
- * read is refused, no key reaches a session, and nothing is written anywhere. Every member is named, so one the API
+ * Changes, the floors' origins as none, the drafts' and games' texts, each board's archive and its workers'
+ * conversations), `store` is kept in the page, its streams never open, every video it shows is the same test pattern
+ * and every image the same plot, a conversation, tool call or review read is refused, no key reaches a session, and
+ * nothing is written anywhere. Every member is named, so one the API
  * adds is a type error here until it is decided.
  */
 export function fixtureTower({ fixture, clients }: { fixture: Fixture; clients: Pick<Clients, 'DRAFTS'> }): Tower {
   const live = window.tower
   const { file } = fixture
   const film = bytesOf(FILM_FILE).then((bytes) => new Blob([bytes], { type: 'video/webm' }))
-  const texts: Record<string, Record<string, string>> = { reviews: file.threads, [clients.DRAFTS]: file.drafts, [GAMES]: file.games }
+  const texts: Record<string, Record<string, string>> = { [clients.DRAFTS]: file.drafts, [GAMES]: file.games }
   const missing: Record<string, string> = { [clients.DRAFTS]: 'draft', [GAMES]: 'game' }
 
   const get = (path: string): Promise<unknown> => {
@@ -106,8 +83,6 @@ export function fixtureTower({ fixture, clients }: { fixture: Fixture; clients: 
     if (path === 'origins') return Promise.resolve({})
     const changes = /^changes\/([^?]+)/.exec(path)?.[1]
     if (changes !== undefined) return Promise.resolve(file.changes[changes] ?? [])
-    const card = /^reviews\/anchors\/[^?]+\?card=([^&]+)$/.exec(path)?.[1]
-    if (card !== undefined) return Promise.resolve({ states: file.anchors[decodeURIComponent(card)] ?? {} })
     return answersNo(path)
   }
 
@@ -117,7 +92,6 @@ export function fixtureTower({ fixture, clients }: { fixture: Fixture; clients: 
     const id = decodeURIComponent(encoded)
     const found = texts[collection]?.[`${project}/${id}`]
     if (found !== undefined) return Promise.resolve(found)
-    if (collection === 'reviews') return answersNo(path)
     return notFound(`No ${missing[collection] ?? 'item'} "${id}"`)
   }
 

@@ -28,7 +28,7 @@ export const CLI_VERBS = {
   up: {
     of: 'user',
     usage: 'up [host|terms|jobs|tower...]',
-    help: 'start the host, the terms daemon, the jobs daemon and the tower in the background, each unless already running; only the ones named, when named. Says when any runs from another checkout',
+    help: 'start the host, the terms daemon, the jobs daemon and the tower in the background, each unless already running; only the ones named, when named. Says when any runs from another checkout, and when any running one runs other code than its checkout holds now, never restarting it',
   },
   down: {
     of: 'user',
@@ -51,6 +51,16 @@ export const CLI_VERBS = {
     help: "start a session that continues <id>'s conversation, print its id; through the tower's resume queue. --carry-on tells Claude it was cut off mid-turn by the host and to carry on (a card's `carry-on`)",
   },
   submit: { of: 'user', usage: 'submit <id> <text...>', help: "type a prompt and submit it, through the tower; refused while it asks you something or waits on a screen. A worker's prompt (TOWER_SESSION_ID) is named in its log first" },
+  'follow-up': {
+    of: 'user',
+    usage: 'follow-up <id|CALLSIGN> <text...>',
+    help: "type a prompt while the worker works, into its runtime's own queue or running turn (at its prompt, as a prompt), through the tower; refused while its composer holds text typed in its terminal. A worker's prompt (TOWER_SESSION_ID) is named in its log first",
+  },
+  interrupt: {
+    of: 'user',
+    usage: 'interrupt <id|CALLSIGN>',
+    help: "stop a worker's running turn by its runtime's interrupt keys, through the tower; answers once its turn ended. A worker's interrupt (TOWER_SESSION_ID) is named in its log first",
+  },
   kill: { of: 'user', usage: 'kill <id|CALLSIGN>', help: "end a session, by its id or its worker's callsign; a worker's kill (TOWER_SESSION_ID) is named in its log first" },
   live: { of: 'user', usage: 'live', help: 'ids of running sessions' },
   ls: { of: 'user', usage: 'ls', help: 'every session, with project, status and what it left running' },
@@ -91,10 +101,20 @@ export const CLI_VERBS = {
   },
   extensions: {
     of: 'worker',
-    usage: 'extensions [restart <id> | check <dir> | freeze <dir>]',
-    help: "every extension the tower found, bundled first: its state, the floors it is off on, its slots and each problem at its path; `restart` reads an extension's folder again and restarts it, with what depends on it; `check` reads a folder as the tower would, resolves it against the running tower and starts it in a throwaway process; `freeze` writes its contract.json",
+    usage: 'extensions [restart <id> | check <dir> | freeze <dir> | replay <dir> <other-dir> <streams-dir> | replies <dir> <other-dir> <streams-dir>]',
+    help: "every extension the tower found, bundled first: its state, the floors it is off on, its slots and each problem at its path; `restart` reads an extension's folder again and restarts it, with what depends on it; `check` reads a folder as the tower would, resolves it against the running tower and starts it in a throwaway process; `freeze` writes its contract.json and, beside it, its stored shapes' schemas (contract.schemas.json); `replay` reads a folder of streams through two implementations of one capability, from their manifests, and says what each no longer sees of the facts: a stream, a code, a fact off its schema, a member it doesn't declare, one it declares that the other's facts never hold; `replies` starts each in a throwaway process, folds the streams with its own reduce, asks its reads (and those replies.json beside the streams names) and says where their replies differ or miss what is expected",
   },
   show: { of: 'worker', usage: 'show <file|url> [title]', help: 'put a file this session wrote, or a web page, in front of the user beside this session' },
+  look: {
+    of: 'worker',
+    usage: 'look <file|url> [--size WxH] [--shot <file>]',
+    help: "render a page once in headless Chrome and print where its picture is, its size and every console message and page error: before `tower show` of an html page you wrote. Files and loopback URLs only; any other host is refused. Needs Chrome (CHROME, else the usual install: `tower doctor` says)",
+  },
+  'show-beside': {
+    of: 'worker',
+    usage: 'show-beside <CALLSIGN|session> <file|url> [title]',
+    help: "put a file or a web page in front of the user beside another running worker, as its own `show` does: a hired worker's brief beside its tab, where the user follows it. The worker's tab says who placed it",
+  },
   open: { of: 'worker', usage: 'open <url> [title]', help: "ask the user to open a page in a browser tab (one that can't be shown in place)" },
   reveal: { of: 'worker', usage: 'reveal <path>', help: 'show a file or folder to the user selected in a Finder window' },
   edit: { of: 'worker', usage: 'edit <path> [line]', help: "open a file or folder in the user's editor, a file at `line` if given" },
@@ -127,19 +147,39 @@ export const CLI_VERBS = {
   hire: {
     of: 'worker',
     usage: 'hire [<tag|id>] [floor <id>] [cwd <dir>] [runtime <id>] [model <m>] [effort <e>] [callsign <C>] [name <n>] [base origin/<b>] [x.<cap>.<field> <value>...]',
-    help: "start a worker on this floor, or the floor named, on a prompt: the text of an item of this floor's collections, or stdin. A draft is deleted once a worker takes it as its prompt, so to hire several on one draft, read it first (`tower read`) and give each its text on stdin. Refused past the hiring floor's `hiring` limits. `runtime` the runtime it starts on (Claude's unless named: `board.runtimes` lists those the config runs), `model` any id, said when it isn't in the runtime's list, `callsign` names the worker, `name` its new worktree, `cwd` an existing project directory or worktree (not with name/base), `x.<cap>.<field>` an extension's spawn field, its value a string parsed by the field's schema as a spawn form's is",
+    help: "start a worker on this floor, or the floor named, on a prompt: the text of an item of this floor's collections, or stdin. A draft is deleted once a worker takes it as its prompt, so to hire several on one draft, read it first (`tower read`) and give each its text on stdin. Refused past the hiring floor's `hiring` limits. `runtime` the runtime it starts on (Claude's unless named: `board.runtimes` lists those the config runs, and marks `unconfigured` one the config dropped that a worker still shows), `model` any id, said when it isn't in the runtime's list, `callsign` names the worker, `name` its new worktree, `cwd` an existing project directory or worktree (not with name/base), `x.<cap>.<field>` an extension's spawn field, its value a string parsed by the field's schema as a spawn form's is",
   },
   home: {
     of: 'worker',
     usage: 'home <CALLSIGN>',
-    help: "send a worker home with everyone under it: each that runs is killed, the deepest first (its card's `send-home`); naming this session's own callsign, it goes home once its turn ends (`tower.leave`)",
+    help: "send a worker home with everyone under it: each that runs is killed, the deepest first, except a worker whose crew edge stays, which moves up to the worker's own lead (its card's `send-home`); naming this session's own callsign, it goes home once its turn ends (`tower.leave`)",
+  },
+  crew: {
+    of: 'worker',
+    usage: 'crew move <CALLSIGN> <LEAD-CALLSIGN> [--stays]',
+    help: "move a running worker into another worker's crew (`crew/move`, named as your act in its log): it reports to that lead from then on, and its lead's send-home takes it. --stays: when that lead is sent home, it moves up to the lead's own lead instead of going home with it. A lead in the worker's own crew is refused",
   },
   'let-go': {
     of: 'worker',
     usage: 'let-go <CALLSIGN>',
     help: "take a stranded worker (stopped, killed or lost) off duty, still resumable (its card's `let-go`)",
   },
+  machine: {
+    of: 'worker',
+    usage: 'machine',
+    help: "the machine now: memory in use and swap, the kernel's memory pressure, free space on the volumes of the system root and the floors, and whose memory and CPU the processes are (each worker, its sandbox included; jobs, shells, the tower, the rest), heaviest first. Read it before hiring on a busy machine",
+  },
+  fields: {
+    of: 'worker',
+    usage: 'fields [subject]',
+    help: "every field the extensions publish about subjects (a task's priority from one, its estimate from another), or one subject's by its key, each as `<label> · <capability>` with who wrote it and when, as every screen reads them",
+  },
   api: { of: 'worker', usage: 'api [name]', help: "the API's verbs and reads, one line each, or one in full as JSON Schema" },
+  launch: {
+    of: 'worker',
+    usage: "launch [--runtime claude|codex|opencode] [--floor <project>] [--hire] [--x '<json>']",
+    help: "what a new worker on this session's floor (or --floor) is launched with, a Claude one unless --runtime names another, each part with its size in bytes: the instructions every request carries by who adds them, what extensions add after the first prompt, and each skill's description (on Codex, its entry in the instructions). --hire reads it as a hire's; --x gives its spawn fields as `tower x reviews review`'s --x takes them, such as '{\"roles\":{\"role\":\"reviewer\"}}' for that role's prompt",
+  },
   flows: {
     of: 'worker',
     usage: 'flows [verb] [--floor <project>]',

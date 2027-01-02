@@ -11,9 +11,6 @@ import type { Prefs } from './prefs.ts'
 /** A terminal's face and its size in px. */
 export type TermFont = { family: string; size: number }
 
-/** A cell's width and height per px of font size. */
-export type Cell = { width: number; height: number }
-
 type Box = { clientWidth: number; clientHeight: number }
 
 /** The smallest a watched terminal draws, however big its PTY. */
@@ -28,20 +25,6 @@ export const terminalFont = (prefs: Prefs): TermFont => ({
 /** Loads the face, regular and bold, before a terminal measures its cells: xterm measures once, as it opens or its font changes. */
 export const loadTerminalFont = ({ family, size }: TermFont) =>
   Promise.all([`${size}px ${family}`, `700 ${size}px ${family}`].map((font) => document.fonts.load(font)))
-
-/**
- * A cell of `family` per px of font size: a run of W in a span at 100 px, scaled. Not xterm's cell at a given size:
- * a face's ascent and descent round per size, so a scaled height overshoots. `fitSize` measures each size as xterm does.
- * @deprecated A watched terminal's size is `fitSize`'s.
- */
-export function cellOf(family: string): Cell {
-  const span = Object.assign(document.createElement('span'), { textContent: 'W'.repeat(32) })
-  span.style.cssText = `position: absolute; visibility: hidden; white-space: pre; font: 100px/normal ${family}`
-  document.body.append(span)
-  const { width, height } = span.getBoundingClientRect()
-  span.remove()
-  return { width: width / 32 / 100, height: height / 100 }
-}
 
 /**
  * The quiet between wheel events that ends a stroke: three display frames at 60 Hz. Inside a stroke, events come a
@@ -93,6 +76,46 @@ export function reportWheel(term: WheelTerm, send: (data: string) => void) {
     const row = cell(e.clientY, screen.top, rowPx, term.rows)
     send(`\x1b[<${rows < 0 ? 64 : 65};${col};${row}M`.repeat(Math.abs(rows)))
     return false
+  })
+}
+
+/**
+ * The text an OSC 52 asks to copy (`ESC ] 52 ; <selections> ; <base64> BEL`, its payload after `52;`), decoded as
+ * UTF-8, or undefined when it asks to read the clipboard (`?`), which no terminal of the tower answers.
+ */
+export function osc52Text(payload: string): string | undefined {
+  const data = payload.slice(payload.indexOf(';') + 1)
+  if (data === '?') return undefined
+  return new TextDecoder().decode(Uint8Array.from(atob(data), (c) => c.charCodeAt(0)))
+}
+
+/** The parts of an xterm `Terminal` a copy handler reads. */
+type CopyTerm = { textarea: HTMLTextAreaElement | undefined; parser: { registerOscHandler(ident: number, handler: (data: string) => boolean): unknown } }
+
+/**
+ * Writes what the program copies (OSC 52: Claude Code sends one on every copy, beside its `pbcopy` on the machine it
+ * runs on) to the clipboard of the viewer whose terminal has focus, so a copy reaches the device the user watches from.
+ * Every other view of the PTY ignores it. The browser allows the write only in a secure context (https or localhost),
+ * and Safari only shortly after a key or a press in the page (about 5 s), which a copy the user asked for falls within.
+ */
+export function copyToClipboard(term: CopyTerm, failed: (err: Error) => void) {
+  term.parser.registerOscHandler(52, (payload) => {
+    if (!document.hasFocus() || document.activeElement !== term.textarea) return true
+    Promise.resolve()
+      .then(() => {
+        const text = osc52Text(payload)
+        if (text === undefined) return
+        if (!navigator.clipboard) throw new Error('A copy from the terminal reaches no clipboard: the browser gives one only to a page at https or localhost.')
+        return navigator.clipboard.writeText(text)
+      })
+      .catch((err: Error) =>
+        failed(
+          err.name === 'NotAllowedError' ? new Error('A copy from the terminal did not reach your clipboard: the browser lets a page write it only shortly after a key or a click in it. Copy again.')
+          : err.name === 'InvalidCharacterError' ? new Error('A copy from the terminal did not reach your clipboard: its program sent text that is not base64 (OSC 52).')
+          : err,
+        ),
+      )
+    return true
   })
 }
 

@@ -9,6 +9,7 @@ export {
   faceInstalled,
   keepingTyped,
   /** @provisional */ markdownBody,
+  /** @provisional */ workersBody,
   markdownSection,
   /** @provisional */ playScore,
   /** @provisional */ BRIEF_CHOICES,

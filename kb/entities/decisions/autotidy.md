@@ -1,12 +1,12 @@
 ---
 {
+  "reviewed": "2027-01-02",
   "type": "decision",
   "name": "Autotidy: what a worker leaves applied by itself once it goes home, by a bundled extension, opted into by kind",
   "summary": "The bundled extension autotidy reads who is going home from the floor's cards (off duty for less than two minutes, continued by none, ended by the tower's kill (card.killed) or let go, never stranded nor exited by itself) and from the running cards a board stops carrying as they end, and its board trigger asks the core's tidy once for the part of the floor's Tidy that is theirs, as its settings say (reap, worktrees, branches, extensions, each off unless set): their worktrees and the kept branches the tower recorded as cut under their checkouts as Tidy lists them, their processes and the extensions' entries naming their checkout unless someone on duty works there. It keeps nothing; what isn't safe to remove as a worker goes is left for Tidy's press. The core keeps Tidy a press and learns only whose an extension's entry is (TidyEntry.checkout).",
   "in": "tower",
   "status": "accepted",
   "date": "2026-10-29",
-  "reviewed": "2026-12-22",
   "refs": [
     "hub/extensions/autotidy/extension.json",
     "hub/extensions/autotidy/server.ts",
@@ -21,20 +21,18 @@
     "hub/extensions/autotidy/plan.ts#partOf",
     "hub/extensions/autotidy/plan.ts#GOING_MS",
     "hub/src/shared/extensions.ts#TidyEntry",
-    "hub/extensions/reviews/filing.ts#tidyEntries",
     "hub/test/autotidy.test.ts"
   ],
   "links": [
     { "to": "tidy", "verb": "uses", "carries": "the floor's Tidy plan, and the tidy verb that applies any part of it" },
     { "to": "extensions", "verb": "uses", "carries": "a board trigger, a floor fold and settings" },
     { "to": "board-archive", "verb": "uses", "carries": "which cards the board carries, and so which leave it as they end" },
-    { "to": "crews", "verb": "extends", "carries": "what a crew sent home leaves" },
-    { "to": "review-threads", "verb": "uses", "carries": "a landed thread's tidy entry, naming its checkout" }
+    { "to": "crews", "verb": "extends", "carries": "what a crew sent home leaves" }
   ]
 }
 ---
 **Problem.** Sending a worker home ends its session and nothing else ([[crews]]): the processes it started, its
-worktree, its kept branch and its review thread wait for a press of Tidy ([[tidy]]), one floor at a time. A user who
+worktree and its kept branch wait for a press of Tidy ([[tidy]]), one floor at a time. A user who
 sends workers home all day wants that done without the press, and only for what those workers left.
 
 **Why.** Tidy is a press by decision: the user sees the whole list before anything goes. Doing it by itself is a policy

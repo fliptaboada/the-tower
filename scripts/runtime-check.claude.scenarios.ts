@@ -6,11 +6,8 @@
 import type { BlockedKind } from '../src/bridge/blocked.ts'
 import type { Ignore, On, Scenario as AnyScenario, Step } from './runtime-check.scenario.ts'
 
-/**
- * Claude's flags beyond the tower's own, and its environment: `tools` are allowed without asking, `argv` follows them,
- * `{root}` is the run's root.
- */
-export type ClaudeLaunch = { name: string; tools: string[]; argv?: string[]; env?: Record<string, string> }
+/** Claude's flags beyond the tower's own, and its environment: `tools` are allowed without asking, `{root}` is the run's root. */
+export type ClaudeLaunch = { name: string; tools: string[]; env?: Record<string, string> }
 
 type Scenario = AnyScenario<ClaudeLaunch>
 type Launch = ClaudeLaunch
@@ -18,6 +15,10 @@ type Launch = ClaudeLaunch
 const ESC = '\x1b'
 const ENTER = '\r'
 const DOWN = '\x1b[B'
+const LEFT = '\x1b[D'
+/** The prompts `composer-edited` sends, in order: the first at spawn, the second after a key typed and deleted, the third after a clear. */
+export const EDITED_PROMPTS = ['reply with exactly the word PONG and nothing else', 'reply with exactly the word PING and nothing else', 'reply with exactly the word PANG and nothing else']
+const BACKSPACE = '\x7f'
 /** What a terminal sends Claude as it loses focus: a question's labels are then drawn in its descriptions' grey. */
 const FOCUS_OUT = '\x1b[O'
 
@@ -27,13 +28,12 @@ const TOOLS = ['Bash', 'Monitor', 'CronCreate', 'CronDelete', 'CronList', 'Sched
 export const LAUNCHES = {
   plain: { name: 'plain', tools: TOOLS },
   /**
-   * Automatic compaction on a short window: 54% of 100k is just above Haiku's first-call prefix. `--debug-file` names
-   * each event Claude's built-in `sec-default` mod keeps from the tower's.
+   * Automatic compaction on a short window: 54% of 100k is just above Haiku's first-call prefix. `tower whoami` is the
+   * one command allowed, as the tower's brief asks every worker to run it as it starts: asked, it would hold the turn.
    */
   compaction: {
     name: 'compaction',
-    tools: ['Read'],
-    argv: ['--debug-file', '{root}/debug.log'],
+    tools: ['Read', 'Bash(tower whoami)'],
     env: { CLAUDE_CODE_AUTO_COMPACT_WINDOW: '100k', CLAUDE_AUTOCOMPACT_PCT_OVERRIDE: '54' },
   },
   /** Plain, with Read asking outside the folder. */
@@ -124,6 +124,51 @@ export const SCENARIOS: Scenario[] = [
       { pause: 1000, do: { keys: '\x03' } },
       { pause: 1000, do: { atPrompt: 'reply with exactly the word PANG and nothing else' } },
       { on: DONE, pause: 1500 },
+    ],
+  }),
+  /**
+   * The composer read off the screen once its text is edited: a key typed and deleted leaves it empty, so a prompt is
+   * sent at it; text with the caret moved into it is cleared by `submit/after-clear` with Delete and Backspace, never
+   * Ctrl+C. The report's `edited composer` check reads that each prompt was taken as sent, nothing left over before it.
+   */
+  one('composer-edited', {
+    fixture: false,
+    prompt: EDITED_PROMPTS[0],
+    steps: [
+      { on: DONE, pause: 1500, do: { keys: 'x' } },
+      { pause: 1000, do: { keys: BACKSPACE } },
+      { pause: 1000, do: { atPrompt: EDITED_PROMPTS[1] } },
+      { on: DONE, pause: 1500, do: { keys: 'half typed' } },
+      { pause: 1000, do: { keys: LEFT.repeat(4) } },
+      { pause: 1000, do: { afterClear: EDITED_PROMPTS[2] } },
+      { on: DONE, pause: 1500 },
+    ],
+  }),
+  /**
+   * Follow-ups typed while the worker works wait in Claude's queue: one while a command runs, taken at its result,
+   * which Claude reaches by moving the command to the background.
+   */
+  one('follow-up-tool', {
+    prompt: 'Run the shell command `sleep 20` in the foreground with your Bash tool, then reply with exactly the word FIRST.',
+    steps: [{ on: { event: 'tool.call' }, pause: 3000, do: { followUp: 'Also reply with exactly the word SECOND.' } }, { on: TURN, pause: 1500 }],
+  }),
+  /**
+   * Follow-ups typed while a turn streams with no tool call, taken once it ends by the turns Claude opens on them. A
+   * key typed and deleted is read off the screen, the composer empty; then the hint Claude draws over an empty composer
+   * while a prompt waits ("Press up to edit queued messages") reads empty too; text typed in the terminal is refused.
+   */
+  one('follow-up-queued', {
+    prompt: 'Write a 600-word story about a lighthouse keeper. Do not use any tools.',
+    steps: [
+      { on: { event: 'turn.start' }, pause: 1500, do: { keys: 'x' } },
+      { pause: 500, do: { keys: BACKSPACE } },
+      { pause: 500, do: { followUp: 'Then reply with exactly the word ONE.' } },
+      { pause: 1000, do: { keys: 'half' } },
+      { pause: 800, do: { followUp: 'And reply with exactly the word TWO.', refused: 'composer_holds' } },
+      { pause: 500, do: { keys: BACKSPACE.repeat(4) } },
+      { pause: 800, do: { followUp: 'And reply with exactly the word TWO.' } },
+      { on: { event: 'turn.start', where: { text: /TWO/ } } },
+      { on: TURN, pause: 1500 },
     ],
   }),
   one('escaped-prompt', {

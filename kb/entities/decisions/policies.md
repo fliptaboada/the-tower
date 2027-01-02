@@ -1,12 +1,12 @@
 ---
 {
+  "reviewed": "2027-01-02",
   "type": "decision",
   "name": "Policies: standing work kept as items, run at its slots by the bundled policies extension, its facts in project streams",
   "summary": "A policy is a markdown item of a floor's policies collection (a title, a strict json header, the prose a run's worker starts on); the bundled extension policies, fired at each slot by the core's slot loop, decides each due slot from the board alone (held, checked, run, offered) and writes one fact per slot it saw through policies/run or policies/pass, approvals, pauses and resumes through policies/approve, policies/pause and policies/resume, in the folders runs/ and approvals/ of streams/projects/<project>/; offers (as asks), approval, live runs, needs and a worker's run are its folds' part of the board, under floor.x.policies and card.x.policies.",
   "in": "tower",
   "status": "accepted",
   "date": "2026-10-13",
-  "reviewed": "2026-12-22",
   "refs": [
     "hub/extensions/policies/client/policies.ts#stepOf",
     "hub/src/shared/slots.ts#cronFields",
@@ -110,7 +110,8 @@ user may replace it by providing `policies`.
   runs, each worker as it is now, the archive included; `policies/list/<project>`, what `tower x policies list`
   prints, and `policies/run-lines/<project>`, what `tower x policies runs` prints, in the extension's words
   ([`policiesLines`](ref:hub/extensions/policies/cli.ts#policiesLines)). `run-now` and `approve-now` are the words a
-  worker types, naming a policy by its tag: `run` and `approve` take the slot or the hash a renderer holds.
+  worker types, naming a policy by its tag, its id or `policies/<id>` as the core's kept-item verbs do, a tag two
+  policies share naming neither: `run` and `approve` take the slot or the hash a renderer holds.
 - *The runner.* [`standing`](ref:hub/extensions/policies/client/policies.ts#standing) says where a policy stands, and
   [`decide`](ref:hub/extensions/policies/client/policies.ts#decide) what a runner does with a due slot, from the board
   alone: passed as `paused` while a pause holds when the slot is decided, its check not run; held while live is full; the check first; run when `auto` and approved; else offered. The core's slot loop
@@ -157,6 +158,7 @@ manifest slot ticking every 30 s in place of folded slots (the core's loop knows
 
 **Impact.** Project streams beside the system's ([[probes]]), kept in their old folders by `LEGACY` for good.
 A run that nobody watches ends itself with `tower home <own callsign>` ([[leave]]), its last answer kept for the
-next. The tower page draws policies with the extension's panel and
+next. What a run found for the user and other workers goes where its policy names, such as a channel, with a
+question in its message's thread: drafts are prompts kept for later, not findings. The tower page draws policies with the extension's panel and
 puts offers in the attention order as asks, with a sound of their own ([[attention-list]]). Tidy archives the
 project streams' months as any stream's.

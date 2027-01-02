@@ -25,6 +25,7 @@ import {
   soundBody,
   tipsBody,
   wirePrefs,
+  workersBody,
 } from '/lib/settings.js'
 import { morphPanel, viewCss, type Mount, type RegionHandle, type ViewCtx } from '/lib/view.js'
 import { readViewer, VIEWER_KEYS, type Viewer } from '/lib/viewer.js'
@@ -138,6 +139,52 @@ export const scheme = prefsView('scheme')
 export const type = prefsView('type')
 export const size = prefsView('size')
 export const access = prefsView('access')
+export const menus = prefsView('menus')
+
+export const context: Mount = (host, { board, tower, kit }) => {
+  host.innerHTML = section('Context budget', TOWER, `<label class="pref"><span class="size"><input type="number" min="0" max="100" aria-label="Context budget in percent"> %</span>
+    <span>The share of its context window a worker is meant to use. Past it, the ring around its avatar turns red.</span></label>`)
+  const input = host.querySelector('input')!
+  let budget = board.context?.budget
+  let requested = budget
+  let writing = false
+  const paint = () => { input.value = budget === undefined ? '' : String(budget) }
+  paint()
+  input.addEventListener('change', async () => {
+    if (!input.reportValidity()) return
+    requested = input.value === '' ? undefined : input.valueAsNumber
+    if (writing) return
+    writing = true
+    const key = ['context', 'budget']
+    try {
+      // Stepping can outrun both the write and its board update.
+      while (budget !== requested) {
+        const was = budget
+        const value = requested
+        if (value === undefined) await tower.call('config/remove', { key, was })
+        else if (was === undefined) await tower.call('config/add', { key, value })
+        else await tower.call('config/set', { key, was, value })
+        budget = value
+      }
+    } catch (err) {
+      kit.toast(`Context budget kept its value: ${(err as Error).message}`)
+      budget = (await tower.get('config')).context?.budget
+      paint()
+    } finally {
+      writing = false
+    }
+  })
+  return {
+    update(next) {
+      if (board.context?.budget === next.context?.budget) return
+      board = next
+      if (writing || budget === next.context?.budget) return
+      budget = next.context?.budget
+      paint()
+    },
+    close() {},
+  }
+}
 
 export const notifications = sectionView(
   () => section('Notifications', BROWSER, alertsBody(Notification.permission)),
@@ -181,6 +228,15 @@ export const brief = sectionView(
     host.addEventListener('valuechange', (e) => {
       const markdown = chosen(e, 'data-brief-markdown')
       if (markdown) d().ctx.tower.store.set(VIEWER_KEYS.briefMarkdown, markdown.value)
+    }),
+)
+
+export const workers = sectionView(
+  ({ viewer }) => section('Workers open on', BROWSER, workersBody(viewer.workerOpens)),
+  (host, d) =>
+    host.addEventListener('valuechange', (e) => {
+      const opens = chosen(e, 'data-worker-opens')
+      if (opens) d().ctx.tower.store.set(VIEWER_KEYS.workerOpens, opens.value)
     }),
 )
 

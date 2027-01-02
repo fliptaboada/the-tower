@@ -1,12 +1,12 @@
 ---
 {
+  "reviewed": "2027-01-02",
   "type": "decision",
   "name": "A worker's acts on another are named in the target's log before they land",
-  "summary": "submit, spawn, kill and keys take `by`, the requesting worker's session id; the tower has the host append tower.prompt, tower.kill or tower.keys to the target's log before the act, keys once per burst; every kill of a running session logs tower.kill, the user's without `by`. The fold counts the next composer prompt after a tower.prompt as `peer`, answering no wait, and keeps killedAt, killedBy and keyedBy. The user's acts pass no `by`. Attribution, not permission.",
+  "summary": "submit, spawn, kill, keys and interrupt take `by`, the requesting worker's session id; the tower has the host append tower.prompt, tower.kill or tower.keys (keys and interrupt) to the target's log before the act, keys once per burst; every kill of a running session logs tower.kill, the user's without `by`. The fold counts the next composer prompt after a tower.prompt as `peer`, answering no wait, and keeps killedAt, killedBy and keyedBy. The user's acts pass no `by`. Attribution, not permission.",
   "in": "bridge",
   "status": "accepted",
   "date": "2026-10-09",
-  "reviewed": "2026-12-21",
   "refs": [
     "hub/src/cli.ts",
     "hub/src/bridge/facts.ts#PROMPTED_BY",
@@ -15,12 +15,12 @@
     "hub/src/bridge/facts.ts#factsAfter",
     "hub/src/tower/dispatch.ts#hostRefused",
     "hub/src/tower/dispatch.ts#actedBy",
-    "hub/src/tower/dispatch.ts#namedFirst",
-    "hub/src/tower/dispatch.ts#submit",
+    "hub/src/tower/prompting.ts#namedFirst",
+    "hub/src/tower/prompting.ts#submit",
     "hub/src/bridge/launch.ts#promptedFacts",
     "hub/src/tower/dispatch.ts#kill",
-    "hub/src/tower/dispatch.ts#inBurst",
-    "hub/src/tower/dispatch.ts#keyedBy",
+    "hub/src/tower/keys.ts#inBurst",
+    "hub/src/tower/keys.ts#keyedBy",
     "hub/src/shared/api.ts#VERBS",
     "hub/test/stats.test.ts"
   ],
@@ -32,8 +32,8 @@
   ]
 }
 ---
-**Problem.** Workers hold every verb. A hire's brief (`tower hire`, `tower x reviews review`) and a review-note pointer
-(`tower x reviews send`) reach a worker through its composer, as the user's typing would, and Claude reports them with the
+**Problem.** Workers hold every verb. A hire's brief (`tower hire`, `tower x reviews review`), and once a review-note pointer
+(`tower x reviews send`, mail since reviews 2.3), reach a worker through its composer, as the user's typing would, and Claude reports them with the
 composer's origin, so the stats counted them as the user's prompts and as waits the user answered. A worker that
 ended another (`tower home`, `tower kill`) or typed into one (`keys`) left nothing behind: the target's log read as if
 the user had done it.
@@ -44,8 +44,8 @@ into it, is the first question when one stops or acts unexpectedly, and it can o
 then.
 
 **How.**
-- `submit`, `spawn`, `kill` and `keys` take an optional `by`, a session id the tower knows (an unknown one is refused
-  before anything happens). With it, [`namedFirst`](ref:hub/src/tower/dispatch.ts#namedFirst) (a kill: its own
+- `submit`, `spawn`, `kill`, `keys` and `interrupt` ([[interrupt-verb]]) take an optional `by`, a session id the tower knows (an unknown one is refused
+  before anything happens). With it, [`namedFirst`](ref:hub/src/tower/prompting.ts#namedFirst) (a kill: its own
   [`kill`](ref:hub/src/tower/dispatch.ts#kill)) has the host append
   `{"hook_event_name": "tower.prompt" | "tower.kill" | "tower.keys", "by": <id>}` to the target's log through the
   host's `fact` request ([`actedBy`](ref:hub/src/tower/dispatch.ts#actedBy)) before the act. A spawn is named only
@@ -63,8 +63,8 @@ then.
   (the latest worker that typed, with when).
 - Keys come a request per keystroke from a page, so a fact per request would outweigh the input it names. A `keys`
   request with `by` is named unless the latest `tower.keys` names the same worker and is less than a minute old
-  ([`inBurst`](ref:hub/src/tower/dispatch.ts#inBurst)); the tower waits for its fold of the fact before typing
-  ([`keyedBy`](ref:hub/src/tower/dispatch.ts#keyedBy)), so the burst's next request reads it.
+  ([`inBurst`](ref:hub/src/tower/keys.ts#inBurst)); the tower waits for its fold of the fact before typing
+  ([`keyedBy`](ref:hub/src/tower/keys.ts#keyedBy)), so the burst's next request reads it.
 - The `tower` CLI names its caller from `TOWER_SESSION_ID`: it sends it as a header on every request to the tower
   ([`callerHeaders`](ref:hub/src/shared/api.ts#callerHeaders)), and as `by` in `submit` and `home`, and `tower kill`, which speaks to the host directly, appends the fact itself first, unnamed when the user
   runs it. The user's page and terminal pass none, so the user's acts stay unnamed.

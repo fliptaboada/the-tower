@@ -7,9 +7,10 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, sym
 import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
-import { lockedOf, lockProblem, missingFolders, NO_INSTALLS, reviewerChain, stepInstalls } from '../extensions/registries/installs.ts'
+import { dependenciesOf, installedView, isAlias, lockedLine, lockedOf, lockProblem, missingFolders, NO_INSTALLS, reviewerChain, stepInstalls } from '../extensions/registries/installs.ts'
 import { NO_REVIEWS, stepReviews } from '../extensions/registries/reviews.ts'
 import { NO_SEEN, step } from '../extensions/registries/seen.ts'
+import { keyOf } from '../extensions/registries/sources.ts'
 import start, { INERT_ENV } from '../extensions/registries/server.ts'
 import { setWritable } from '../extensions/registries/tree.ts'
 import { counted, type Counted } from '../extensions/registries/own.ts'
@@ -121,12 +122,14 @@ const fixture = async (t: { after(f: () => void): void }) => {
       return { t: verb === 'tower/config/set' ? 'set' : 'removed' }
     },
   })
-  await started.verbs.check({ url }, { board, cards: () => [], caller: { t: 'user' } })
+  await started.verbs.check({ url }, { board, cards: () => [], caller: { t: 'user' }, read: async () => ({ extensions: { registries: { settings: ctx.settings } } }) })
   await started.verbs.fetched({ job: jobs.at(-1)!.id }, call())
   const commit = await git(['rev-parse', 'HEAD'])
   const verdict = async (dir: string, v: 'pass' | 'concerns' | 'block', c = commit): Promise<string> =>
     (await started.verbs.verdict({ url, dir, commit: c, verdict: v, report: 'read by hand' }, call())).review
-  return { root, src, url, git, put, started, call, facts, config, commit, verdict, gates, jobs, setGate: (a: typeof gateAnswer) => (gateAnswer = a), whileGated: (f: typeof whileGated) => (whileGated = f), states, fold,
+  /** The config as `check` reads it: the settings this start was given. */
+  const configRead = async () => ({ extensions: { registries: { settings: ctx.settings } } })
+  return { root, src, url, git, put, started, call, configRead, facts, config, commit, verdict, gates, jobs, setGate: (a: typeof gateAnswer) => (gateAnswer = a), whileGated: (f: typeof whileGated) => (whileGated = f), states, fold,
     lag: () => (lagging = []),
     catchUp: () => {
       for (const [name, fact] of lagging ?? []) fold(name, fact)
@@ -149,7 +152,7 @@ test('install on the verdict that stands, then update, roll back, repair and uni
   f.put('a/extension.json', '{"id":"a","version":"1.1"}')
   await f.git(['commit', '-qam', 'two'])
   await f.git(['tag', 'v1.1.0'])
-  await f.started.verbs.check({ url: f.url }, { board: () => ({ jobs: f.jobs }), cards: () => [], caller: { t: 'user' } })
+  await f.started.verbs.check({ url: f.url }, { board: () => ({ jobs: f.jobs }), cards: () => [], caller: { t: 'user' }, read: f.configRead })
   await f.started.verbs.fetched({ job: f.jobs.at(-1)!.id }, f.call())
   const two = await f.git(['rev-parse', 'HEAD'])
   const content = (f.states.installs!.state as typeof NO_INSTALLS).installs[0]!.content
@@ -304,7 +307,7 @@ test('a worker that started before a folder was installed does not keep it from 
   f.put('a/extension.json', '{"id":"a","version":"1.1"}')
   await f.git(['commit', '-qam', 'two'])
   await f.git(['tag', 'v1.1.0'])
-  await f.started.verbs.check({ url: f.url }, { board: () => ({ jobs: f.jobs }), cards: () => [], caller: { t: 'user' } })
+  await f.started.verbs.check({ url: f.url }, { board: () => ({ jobs: f.jobs }), cards: () => [], caller: { t: 'user' }, read: f.configRead })
   await f.started.verbs.fetched({ job: f.jobs.at(-1)!.id }, f.call())
   const two = await f.git(['rev-parse', 'HEAD'])
   const content = (f.states.installs!.state as typeof NO_INSTALLS).installs[0]!.content
@@ -350,6 +353,12 @@ test('a package installed from another package\'s tarball is taken, and said to 
   const swapped = { packages: { '': {}, 'node_modules/lodash': { version: '4.17.21', resolved: 'https://registry.npmjs.org/totally-not-evil/-/totally-not-evil-1.0.0.tgz', integrity: 'sha512-AAAA' } } }
   assert.equal(lockProblem({ dependencies: { lodash: '^4.17.21' } }, swapped, []), undefined)
   assert.deepEqual(lockedOf(swapped), { lodash: { version: '4.17.21', from: 'totally-not-evil@1.0.0', installScript: false } })
+  assert.equal(lockedLine('lodash', lockedOf(swapped).lodash!), 'lodash is totally-not-evil 1.0.0 (the lockfile says 4.17.21)', 'said as what it is')
+  assert.equal(lockedLine('@s/x', { version: '2.0.0', from: '@s/real@2.0.0', installScript: false }), '@s/x is @s/real 2.0.0')
+  assert.equal(lockedLine('a > lodash', { version: '4.17.21', from: 'lodash@4.17.20', installScript: false }), 'a > lodash 4.17.20 (the lockfile says 4.17.21)', 'another version of itself: no alias')
+  assert.equal(isAlias('a > lodash', { version: '4.17.21', from: 'lodash@4.17.20', installScript: false }), false)
+  const mixed = dependenciesOf({ a: { version: '1.0.0', installScript: false }, lodash: { version: '4.17.21', from: 'lodash@4.17.20', installScript: false }, dayjs: { version: '0.0.3', from: 'dayjs-locale-sync@0.0.3', installScript: false } })
+  assert.deepEqual(mixed.packages.map((p) => p.at), ['dayjs', 'lodash', 'a'], 'aliases first, then a version the lockfile misstates')
   assert.equal(lockProblem({ dependencies: { dayjs: 'npm:dayjs-locale-sync@^1.11.10', s: 'npm:@scope/x' } }, { packages: {} }, []), undefined, 'an alias spec')
   const scoped = { packages: { '': {}, 'node_modules/a/node_modules/@s/b': { version: '1.0.0', resolved: 'https://registry.npmjs.org/@s/b/-/b-1.0.0.tgz', integrity: 'sha512-A' } } }
   assert.deepEqual(lockedOf(scoped), { 'a > @s/b': { version: '1.0.0', installScript: false } }, 'the same package and version: no alias')
@@ -373,4 +382,11 @@ test('an act right after a verdict reads it, while the tower has not yet folded 
   assert.equal((await f.started.verbs.install({ url: f.url, dir: 'a', commit: f.commit, verdict: v }, f.call())).code, 'exists', 'its own install, read before the fold')
   f.catchUp()
   assert.equal((await f.started.verbs.uninstall({ id: 'a', from: installed.folder }, f.call())).t, 'uninstalled', 'the fold caught up reads the same')
+})
+
+test('an installed extension names its source by the key the catalog reads, while the settings hold it', () => {
+  const install = { id: 'a', act: 'install' as const, folder: '/i/a-1', verdict: 'r1', url: 'https://example.com/acme/exts', ref: 'refs/tags/v1.0.0', commit: 'c'.repeat(40), dir: 'a', content: `git-tree:${'1'.repeat(40)}`, at: 1 }
+  const input = { install, seen: NO_SEEN, reviews: NO_REVIEWS, installs: NO_INSTALLS, extension: { id: 'a', state: 'accepted', title: 'A' } as never, reviewing: [] }
+  assert.equal(installedView({ ...input, follow: 'tags' }).key, keyOf('https://example.com/acme/exts.git/'), 'the key of its source, however its URL was written')
+  assert.equal(installedView({ ...input, follow: undefined }).key, undefined, 'none once the source is removed')
 })

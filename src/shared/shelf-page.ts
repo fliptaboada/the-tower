@@ -6,19 +6,23 @@
  * origin and can't, so it speaks to the framing tower over `postMessage`, which relays each request to the route it
  * names. `/tower.js` hides the difference.
  */
+import type { WorkerContext, WorkerDirectory } from '../bridge/workers.ts'
 import type { Board, Card } from '../bridge/board.ts'
 import type { KeysChange } from './board-patch.ts'
 import type { Stats, StatsQuery } from '../bridge/stats.ts'
 import type { LandingRead } from '../bridge/worktrees.ts'
 import type { Brief, ToolCall } from '../bridge/turns.ts'
+import type { SessionTimeline } from '../bridge/timeline.ts'
 import type { RepoChanges } from './repo-changes.ts'
-import type { API_VERSION, BoardSummary, Call, ErrorCode, Replies, Verb, Verbs } from './api.ts'
+import type { API_VERSION, BoardSummary, MachineRead, ServerTimings, StreamOpens, Call, ErrorCode, Replies, Verb, Verbs } from './api.ts'
 import type { Scheme } from './design.ts'
-import type { ExtensionPreview, ExtensionView } from './extensions.ts'
+import type { ExtensionPreview, ExtensionView, ShapesRead } from './extensions.ts'
+import type { Field } from './fields.ts'
 import type { Word } from './cli-words.ts'
 import type { Headline } from './titles.ts'
 import type { Pattern } from './capabilities.ts'
 import type { Config, Renderer } from './model.ts'
+import type { LaunchText } from './launch.ts'
 import type { Prefs } from './prefs.ts'
 import type { ShellStream } from './terms.ts'
 import type { Job } from '../bridge/jobs.ts'
@@ -40,6 +44,11 @@ export type Reads = MessagingReads & {
   'conversations/<id>/<conversation>': Brief
   /** One tool call of the session, by its `Step` id: its input as logged, the permission check it met, how it ended, how long it ran. @since 1.133 */
   'conversations/<id>/tool/<call>': ToolCall
+  /**
+   * Each session the worker ran as up to this one, oldest first, with each status it entered and each change of its
+   * context use, read from the logs when asked (`SessionTimeline`). @since 2.185
+   */
+  'timeline/<id>': SessionTimeline[]
   /** A project's cards the board leaves out (`onBoard`), newest first: the same cards, read again when `board.archiveAt` or the floor's `archived` moves. */
   'archive/<project>': Card[]
   /**
@@ -47,6 +56,16 @@ export type Reads = MessagingReads & {
    * named) with its counts and compact cards, every string a worker's turn writes clipped. @since 2.103
    */
   'board/summary': BoardSummary
+  /** Crews by floor, with contact and activity details. @since 2.183 */
+  'board/workers': WorkerDirectory
+  /** The working context of one session on the board. @since 2.183 */
+  'board/workers/<id>': WorkerContext
+  /** Recent server timings in memory. @since 2.183 */
+  perf: ServerTimings
+  /** The board streams opened since the tower started (`StreamOpens`). @since 2.199 */
+  'perf/streams': StreamOpens
+  /** The machine's memory and volumes, and every owner's memory and CPU, read fresh (`MachineRead`). @since 2.198 */
+  machine: MachineRead
   /** Every job the jobs log holds, newest first, each in its state: `board.jobs` keeps only the recent ones. @since 1.149 */
   jobs: Job[]
   /** What changed in each of the session's repos, as git reads it now, `changes/<id>?scope` (`Queries['changes/<id>']`): all since the base, uncommitted, or one commit. */
@@ -55,8 +74,20 @@ export type Reads = MessagingReads & {
   stats: Stats
   /** What landing changed on a carried branch, `landing?project&branch` (`Queries['landing']`): each commit landed edited, its copy and `git range-diff`. */
   landing: LandingRead
+  /** The text a Claude worker spawned now on the floor would be launched with, by part, `runtimes/claude/launch?project` (`Queries['runtimes/claude/launch']`). @since 2.196 */
+  'runtimes/claude/launch': LaunchText
+  /** The text a Codex worker spawned now on the floor would be launched with, by part, `runtimes/codex/launch?project` (`Queries['runtimes/codex/launch']`). @since 2.198 */
+  'runtimes/codex/launch': LaunchText
+  /** The text an opencode worker spawned now on the floor would be launched with, by part, `runtimes/opencode/launch?project` (`Queries['runtimes/opencode/launch']`). @since 2.198 */
+  'runtimes/opencode/launch': LaunchText
+  /** Every field the board holds, or one subject's, `fields?subject` (`Queries['fields']`), as `fieldsOf` reads them. @since 2.209 */
+  fields: Field[]
+  /** The shapes of the data a running capability declares, and their fingerprint (`ShapesRead`). @since 2.209 */
+  'schema/shapes/<cap>': ShapesRead
   /** A candidate extension resolved with the config as it is now, nothing started, `extensions/preview?id&path&entry` (`Queries['extensions/preview']`). @since 2.137 */
   'extensions/preview': ExtensionPreview
+  /** One extension turned off or on, resolved with the config as it is now, nothing started, `extensions/preview/toggle?id&off` (`Queries['extensions/preview/toggle']`). @since 2.210 */
+  'extensions/preview/toggle': ExtensionPreview
   /** Every renderer the tower serves at `/r/<name>/`, built-ins first, and `default`, the name of the one `/` opens, which is none of them while nothing serves it. */
   renderers: { default: string; renderers: Renderer[] }
   /** The web page of each project directory's origin remote, by directory. */
@@ -87,6 +118,8 @@ export type Reads = MessagingReads & {
    * refuses (@since 2.96). @since 2.78
    */
   'titles/shown/<id>': ((Headline & { size: number }) | (Omit<Headline, 'modifiedAt'> & { refused: string }))[]
+  /** A temporary image by the basename of the path returned by `upload`, while the OS keeps it. @since 2.176 */
+  'upload/<name>': string
   /** One of a collection's files, as text (a `.json` item as data); the board lists them. */
   'collection/<project>/<collection>/<item>': string
   /**
@@ -97,6 +130,8 @@ export type Reads = MessagingReads & {
    * with its links followed. @since 2.96 for the refusals.
    */
   'shown/<id>/<path>': string
+  /** A document by home, in the main checkout or a worker's worktree, confined to the repo. @since 2.161 */
+  'document/<project>/<repo>/<path>': string
   /**
    * An image a worker showed (as `shown/<id>/<path>` serves it) as a PNG, its longer side at most 480 px, never larger
    * than the image: drawn once and cached by what made it. Refused (`invalid`) for a type it isn't drawn of (an SVG,
@@ -230,9 +265,21 @@ export type FromPage =
    * where it is in the frame, with `first`, where its first line starts and ends; none of them when there is none.
    * `token` is the one `picks` gave the page. The page's word: the tower takes it only from a frame showing a worker's
    * file, with the token only the document the frame held at its first load was given, and a new selection only while
-   * the frame holds the focus. @since 1.170; `rect.right` and `rect.first` @since 2.49
+   * the frame holds the focus. `place`: the words of the nearest heading at or above its first picked character. @since 1.170;
+   * `rect.right` and `rect.first` @since 2.49; `place` @since 2.188
    */
-  | { t: 'pick'; token: string; sig?: string; quote?: string; rect?: { top: number; bottom: number; left: number; right: number; first: { left: number; right: number } } }
+  | { t: 'pick'; token: string; sig?: string; quote?: string; rect?: { top: number; bottom: number; left: number; right: number; first: { left: number; right: number } }; place?: string }
+  /**
+   * The answer to `marks`, echoing its `asked`, and again as the page scrolls or resizes: `found`, how many times each
+   * passage's words are drawn, by its key; `spots`, where the first line of each one lit is in the frame, with the left
+   * of the column it is in. The page's word: it decides only where the marks' labels are drawn. @since 2.180
+   */
+  | { t: 'marked'; asked: number; found: Record<string, { times: number }>; spots: { key: string; top: number; bottom: number; left: number }[] }
+  /**
+   * The answer to `ground`, and again whenever the colour scheme changes: `colour`, the page's own background as computed
+   * (the first opaque one of its body or root), null when neither paints one. The page's word: it decides only the colour of the band under it. @since 2.203
+   */
+  | { t: 'ground'; colour: string | null }
 
 export type ToPage =
   /**
@@ -271,6 +318,16 @@ export type ToPage =
    * load; a document the frame navigates to after it is never given one. Heard by `/frame-picks.js`, which says the selection again. @since 1.170
    */
   | { t: 'picks'; token: string }
+  /**
+   * Light the passages marked on the page (decision `passage-picks`), each the first place its words are drawn, with
+   * `css`, the highlights' look on a light ground and on a dark one, the page choosing by its own ground; the last of
+   * them pointed at (`hot`). Heard by `/frame-picks.js`, which answers `marked`. @since 2.180
+   */
+  | { t: 'marks'; asked: number; css: { light: string; dark: string }; marks: { key: string; quote: string; hot: boolean }[] }
+  /** Scroll a marked passage into sight. Heard by `/frame-picks.js`. @since 2.180 */
+  | { t: 'reveal'; key: string }
+  /** Ask the page its own background, so the band under it can take it. Heard by `/frame-picks.js`, which answers `ground`. @since 2.203 */
+  | { t: 'ground' }
 
 /** The verbs a framed page moves its framing page's own view with; `go` and `display` (since 1.104) where the framing renderer hosts views. */
 export type RelayedUi = { [V in 'select' | 'home' | 'shelf']: (fields: Extract<TowerVerb, { verb: V }>) => void } & {
@@ -316,6 +373,10 @@ export type Tower = {
   stale(): Served | null
   /** Called whenever `stale()` changes to code of another id, or to null, with what it is now; returns unsubscribe. @since 1.144 */
   onStale(fn: (served: Served | null) => void): () => void
+  /**
+   * Called with the board held, before `subscribe` returns, or with the first once the tower answers, then on every
+   * change, once for the changes that arrive together (a resumed stream's). Returns unsubscribe.
+   */
   subscribe(fn: (board: Board, self: ShelfSelf | undefined) => void): () => void
   /**
    * Called on each change to the board, before `subscribe`'s callbacks, with what moved (`board-patch.ts`), the new board

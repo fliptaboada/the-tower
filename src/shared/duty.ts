@@ -1,6 +1,8 @@
-import type { Card, Floor } from '../bridge/board.ts'
+import type { Board, Card, Floor } from '../bridge/board.ts'
 import type { Call } from './api.ts'
-import { noun } from './format.ts'
+import type { Job } from '../bridge/jobs.ts'
+import { findCard, jobsLeftBy } from './crews.ts'
+import { ago, noun, shellWord } from './format.ts'
 import { callOf, can, noLongerOffered } from './offered.ts'
 import { statusName } from './status-words.ts'
 import { KILL_COST } from './tidy.ts'
@@ -28,6 +30,9 @@ export const LET_GO_MEANS = "off duty, its desk freed: it moves to the floor's a
 export const letGoAsk = (c: Card) => `Let ${c.callsign} go?\n\nIt goes ${LET_GO_MEANS}.`
 /** What is said once a worker was let go. */
 export const letGoneLine = (c: Card) => `Let ${c.callsign} go: it is in the archive`
+
+/** What is said once a worker's running turn was stopped (its card's `interrupt`). @since 2.192 */
+export const stoppedTurnLine = (c: Card) => `Stopped ${c.callsign}'s turn: it waits at its prompt`
 
 /** What carrying on does, said where a renderer resumes a cut-off worker through its `carry-on`. */
 export const CARRY_ON_MEANS = 'resume it on a prompt that tells it it was cut off mid-turn, and to carry on where it left off'
@@ -60,4 +65,25 @@ export const sendHomeAsk = (c: Card, sent: Card[]) => {
   const question = sent.some((h) => h.id === c.id) ? `Send ${c.callsign} home${sent.length > 1 ? ' with everyone under it that runs' : ''}?` : `Send home everyone under ${c.callsign} that runs?`
   return `${question}\n\n${sent.map((h) => `${h.callsign} · ${statusName(h)}`).join('\n')}${
     busy.length ? `\n\n${busy.map((h) => h.callsign).join(', ')} ${busy.length === 1 ? 'is' : 'are'} working right now.` : ''}\n\n${sent.length > 1 ? 'Each stays' : 'It stays'} ${KILL_COST}.`
+}
+
+/**
+ * What sending `leavers` home leaves running: each job they started that still runs, with its owner, command, folder
+ * and age, and how to stop one; none when nothing runs. Going home cancels no job.
+ */
+export const jobsLeftWords = (jobs: Job[], leavers: Card[], now: number): string | undefined => {
+  const left = jobsLeftBy(jobs, leavers)
+  if (!left.length) return undefined
+  const ownerOf = (j: Job) => leavers.find((c) => c.lineage.some((s) => s.id === j.owner))!.callsign
+  return [
+    `${left.length === 1 ? 'A job keeps' : `${left.length} jobs keep`} running after going home, until someone cancels ${left.length === 1 ? 'it' : 'them'} (\`tower job cancel <id>\`):`,
+    ...left.map((j) => `  ${j.id} · ${ownerOf(j)} · ${j.argv.map(shellWord).join(' ')} · started ${ago(now - j.startedAt)} ago in ${j.cwd}`),
+  ].join('\n')
+}
+
+/** The resume call for a worker just sent home or the reason it is unavailable. Reads the archive only if the worker has left the board. */
+export async function resumeAfterSendHome(board: Board, worker: Card, archive: (project: string) => Promise<Card[] | undefined>) {
+  const card = findCard(board, worker.id) ?? (await archive(worker.project))?.find((c) => c.id === worker.id)
+  const call = card && callOf(card, 'resume')
+  return call ? { call } : { why: `${worker.callsign} can't be resumed now` }
 }

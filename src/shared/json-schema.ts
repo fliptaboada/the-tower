@@ -22,6 +22,31 @@ const describedEnums = (schema: unknown): unknown => {
   return { ...rest, enum: oneOf.map((o) => (o as { const: Scalar }).const) }
 }
 
+/** The keywords whose value is a map of names to schemas: its keys are names, never keywords. */
+const SCHEMA_MAPS: ReadonlySet<string> = new Set(['properties', 'patternProperties', '$defs', 'definitions', 'dependentSchemas'])
+
+/** The keywords whose value is a schema, or a list of schemas. */
+const SCHEMA_KEYWORDS: ReadonlySet<string> = new Set(['items', 'prefixItems', 'additionalProperties', 'unevaluatedProperties', 'additionalItems', 'unevaluatedItems', 'contains', 'propertyNames', 'if', 'then', 'else', 'allOf', 'anyOf', 'oneOf'])
+
+/**
+ * Where `schema` closes an object to keys it doesn't name (`additionalProperties` or `unevaluatedProperties` false), as
+ * paths from its root (`properties.check.anyOf.0`), the root itself `''`. Only the keywords that hold schemas are
+ * walked: under `not` a closed object opens, and data keywords hold no schema.
+ */
+export const closedAt = (schema: unknown, at = ''): string[] => {
+  if (!isObject(schema)) return []
+  const below = (key: string) => (at ? `${at}.${key}` : key)
+  const within = (value: unknown, path: string): string[] => (Array.isArray(value) ? value.flatMap((s, i) => closedAt(s, `${path}.${i}`)) : closedAt(value, path))
+  const here = schema.additionalProperties === false || schema.unevaluatedProperties === false ? [at] : []
+  return [
+    ...here,
+    ...Object.entries(schema).flatMap(([key, value]) => {
+      if (SCHEMA_MAPS.has(key) && isObject(value)) return Object.entries(value).flatMap(([name, s]) => closedAt(s, `${below(key)}.${name}`))
+      return SCHEMA_KEYWORDS.has(key) ? within(value, below(key)) : []
+    }),
+  ]
+}
+
 /** A JSON Schema of a manifest (its settings, a view's options, a verb's body) as zod, or why it is none. */
 export const zodOf = (schema: Record<string, unknown>): z.ZodType | string => {
   try {
@@ -36,4 +61,29 @@ export const zodOfProperty = (schema: Record<string, unknown>, key: string): z.Z
   const root = zodOf(schema)
   if (typeof root === 'string') return root
   return root instanceof z.ZodObject && key in root.shape ? (root.shape[key] as z.ZodType) : `the schema has no property ${key}`
+}
+
+/** Whether a schema says something of the values it takes: `{}` and `true` take every value (zod writes `{}` for a loose object's rest). */
+const saysAnything = (schema: unknown): boolean => schema === false || (isObject(schema) && Object.keys(schema).length > 0)
+
+/** The member names an object's schema declares: its own `properties`, and those of its `allOf`, `anyOf` and `oneOf` branches. */
+const declaredMembers = (schema: Record<string, unknown>): Record<string, unknown> =>
+  Object.assign(
+    {},
+    ...[schema.allOf, schema.anyOf, schema.oneOf].flatMap((branches) => (Array.isArray(branches) ? branches.flatMap((b) => (isObject(b) && isObject(b.properties) ? [b.properties] : [])) : [])),
+    isObject(schema.properties) ? schema.properties : {},
+  )
+
+/**
+ * Where `value` holds a member `schema` doesn't declare, as paths (`priority`, `steps[].owner`): below an object whose
+ * schema names its `properties` and gives no schema for the rest (`additionalProperties`, `patternProperties`), and
+ * through `items`. An open schema takes such a member; naming it is how a writer reserves its type.
+ */
+export const undeclaredIn = (schema: unknown, value: unknown, at = ''): string[] => {
+  if (!isObject(schema)) return []
+  const below = (key: string) => (at ? `${at}.${key}` : key)
+  if (Array.isArray(value)) return isObject(schema.items) ? [...new Set(value.flatMap((v) => undeclaredIn(schema.items, v, `${at}[]`)))] : []
+  if (!isObject(value) || !isObject(schema.properties) || saysAnything(schema.additionalProperties) || schema.patternProperties !== undefined) return []
+  const declared = declaredMembers(schema)
+  return Object.entries(value).flatMap(([key, v]) => (Object.hasOwn(declared, key) ? undeclaredIn(declared[key], v, below(key)) : [below(key)]))
 }

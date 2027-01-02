@@ -3,6 +3,8 @@
  * JSON object per line, tagged by `t`, numbered by `n`, one counter over the whole log: a message's id is its `n`.
  */
 
+import type { Boundary } from '../shared/extensions.ts'
+
 /** A reference inside a message: it points at something and adds nobody to its audience. */
 export type Ref =
   | { t: 'message'; m: number; quote?: string }
@@ -20,10 +22,12 @@ type Carried = {
   to?: string[]
   /** The author's own pending messages this one clears, published together with it. */
   ack?: number[]
-  /** Author data by extension, carried and never read. */
+  /** Data by extension, `x.<cap>` written only by `<cap>`'s own code (`messaging/blocks.ts`). */
   x?: Record<string, unknown>
   /** The extension verbs a nested call passed through. */
   via?: string[]
+  /** Where the extension code that wrote it runs, when an extension's did: what its `x` block is checked against. */
+  as?: Boundary
 }
 
 export type ChannelFact = Stamped & { t: 'channel'; name: string; about: string }
@@ -38,6 +42,8 @@ export type UnreactFact = Stamped & { t: 'unreact'; m: number; emoji: string }
 export type LabelFact = Stamped & { t: 'label'; m: number; word: string; ref?: Ref }
 /** Takes `word` off message `m`, whoever set it. */
 export type UnlabelFact = Stamped & { t: 'unlabel'; m: number; word: string }
+/** A worker's notice interval for this assignment. Null restores the configured interval. */
+export type CooldownFact = Stamped & { t: 'cooldown'; seconds: number | null }
 /** One reason for attention: `on` is a home or `thread:<root>`. */
 export type FollowFact = Stamped & { t: 'follow'; on: string; file?: string }
 export type UnfollowFact = Stamped & { t: 'unfollow'; on: string }
@@ -46,9 +52,9 @@ export type UnfollowFact = Stamped & { t: 'unfollow'; on: string }
 export type End = 'exit' | 'let-go' | 'user'
 
 /** A session's assignment ended: `ends` are the follows it took away, computed when written. Written by the tower. */
-export type RetireFact = Omit<Stamped, 'by'> & { t: 'retire'; by: 'tower'; session: string; end: End; ends?: string[] }
+export type RetireFact = Omit<Stamped, 'by'> & { t: 'retire'; by: 'tower'; session: string; end: End; ends?: string[]; endsCooldown?: true }
 
-export type Fact = ChannelFact | DescribeFact | PostFact | ReplyFact | AckFact | ReactFact | UnreactFact | LabelFact | UnlabelFact | FollowFact | UnfollowFact | RetireFact
+export type Fact = ChannelFact | DescribeFact | PostFact | ReplyFact | AckFact | ReactFact | UnreactFact | LabelFact | UnlabelFact | CooldownFact | FollowFact | UnfollowFact | RetireFact
 
 export type Message = PostFact | ReplyFact
 
@@ -66,12 +72,11 @@ const REQUIRED: Record<Fact['t'], string[]> = {
   unreact: ['m', 'emoji'],
   label: ['m', 'word'],
   unlabel: ['m', 'word'],
+  cooldown: ['seconds'],
   follow: ['on'],
   unfollow: ['on'],
   retire: ['session', 'end'],
 }
-
-export const isMessage = (fact: Fact): fact is Message => fact.t === 'post' || fact.t === 'reply'
 
 /** A line of the log as its fact. A line that isn't one of the closed set throws, naming what it lacks. */
 export const parseFact = (line: string): Fact => {

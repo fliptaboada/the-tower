@@ -3,12 +3,13 @@
  * script, a phone or a worker. Every string a worker's turn writes is clipped, so the size follows the number of cards,
  * never what one of them said.
  */
+import { needsCount, waitsOnYouOf } from '../shared/waits.ts'
 import type { Board, Card, Floor } from './board.ts'
 import type { Served } from '../shared/shelf-page.ts'
 import { API_VERSION, SUMMARY_SAYS_CHARS, SUMMARY_TOOL_CHARS, type BoardSummary, type CardSummary, type FloorSummary } from '../shared/api.ts'
 import { clipped } from '../shared/format.ts'
 
-export const cardSummary = (c: Card): CardSummary => {
+const cardSummary = (c: Card): CardSummary => {
   const says = c.says.at(-1)
   return {
     id: c.id,
@@ -26,7 +27,7 @@ export const cardSummary = (c: Card): CardSummary => {
   }
 }
 
-export const floorSummary = (f: Floor): FloorSummary => ({
+const floorSummary = (f: Floor): FloorSummary => ({
   id: f.id,
   name: f.name,
   git: f.git,
@@ -49,5 +50,7 @@ export const boardSummary = (board: Board, served: Served, floors: Floor[]): Boa
   jobsUp: board.jobsUp,
   asks: board.asks.length,
   waiting: board.waiting.length,
+  needs: needsCount(waitsOnYouOf(board)),
+  finished: waitsOnYouOf(board).finished.length,
   floors: floors.map(floorSummary),
 })

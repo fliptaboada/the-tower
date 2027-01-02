@@ -6,12 +6,18 @@
 import type { Board, Card, Floor, FloorItem } from '../bridge/board.ts'
 import type { CardVerb, ConversationVerb, FloorVerb, ResourceVerb } from '../bridge/verbs.ts'
 import type { Capability } from './capabilities.ts'
-import { actionWords, addedActions, boardSubject, cardSubject, floorSubject, gistLine, itemKey, itemSubject, heededWaits, offersReap, reapLine, unboundCommands, type Heed } from './cards.ts'
+import { findCard } from './crews.ts'
+import { actionWords, addedActions, unboundCommands } from './adds.ts'
+import { gistLine } from './status-words.ts'
+import { drawnTitle, gistRepeatsHead, headOf } from './head.ts'
+import { listedCardActions, reapLine } from './tidy.ts'
+import { heededWaits, type Heed } from './waits.ts'
 import type { Action, Added, Words } from './extensions.ts'
-import type { Subject } from './subjects.ts'
+import { type Subject, boardSubject, cardSubject, floorSubject, itemKey, itemSubject, shownSubject } from './subjects.ts'
+import { shownTitles } from './worker-details.ts'
 import { offDutyVerb } from './duty.ts'
 import { chordsOf, COMMANDS, panesOf } from './keymap.ts'
-import { earlierLabel, VERB_WORDS, verbHint, verbId, type VerbId } from './verb-words.ts'
+import { earlierLabel, UNLISTED_VERBS, VERB_WORDS, verbHint, verbId } from './verb-words.ts'
 
 /**
  * Where going takes the viewer: a worker, a floor, a shelf entry, or a kept item by its subject's key (@since 2.85).
@@ -23,6 +29,8 @@ export type GoTarget =
   | { t: 'shelf'; project: string; n: number }
   | { t: 'draft'; project: string; id: string }
   | { t: 'item'; subject: string }
+  /** A showing of a worker's, by its subject's key (`shown:<card>/<at>`). @since 2.188 */
+  | { t: 'shown'; subject: string }
 
 export type ActionPick =
   | { t: 'action'; subject: 'card'; verb: CardVerb; id: string }
@@ -33,18 +41,17 @@ export type ActionPick =
 /** An action an extension added, on the subject `subject` names: its verb called, or its command run (decision `extensions`). */
 export type AddedPick = { t: 'added'; subject: string; action: Added<Action> }
 
-/**
- * What picking an entry does: a keymap command, a verb a thing on the board offers, an extension's action, going
- * somewhere, the patterns sheet, or a capability shown. A renderer that can't import modules leaves out the entries
- * whose action is a command (`isCommand`).
- */
 /** A view displaying the subject `subject` names, by its id (`views.ts`). @since 1.104 */
 export type OpenPick = { t: 'open'; subject: string; view: string }
 
 /** Reloading the page, which runs code the tower no longer serves (`tower.stale()`). @since 1.144 */
 export type ReloadPick = { t: 'reload' }
 
-/** What picking an entry does, for the renderer to carry out. */
+/**
+ * What picking an entry does: a keymap command, a verb a thing on the board offers, an extension's action, going
+ * somewhere, the patterns sheet, or a capability shown. A renderer that can't import modules leaves out the entries
+ * whose action is a command (`isCommand`).
+ */
 export type Pick = { t: 'command'; id: string } | ActionPick | AddedPick | OpenPick | ReloadPick | { t: 'go'; target: GoTarget } | { t: 'patterns' } | { t: 'learn'; id: string }
 
 /** A view a renderer offers to open on a subject, as "Open <label>" in `group` (where it opens), about the floor `project` when it has one. @since 1.104 */
@@ -70,8 +77,8 @@ export type Entry = {
 
 /**
  * What the palette is drawn from: the board, the worker selected, the capabilities, the entry ids the viewer picked,
- * the latest first, the waits the viewer dismissed (`new Set(viewer.dismissed)`, of `readViewer`'s `Viewer` in
- * `/lib/viewer.js`), and a kept item's title as the renderer has read it (`itemTitle`,
+ * the latest first, the waits the user dismissed (`dismissedOn(board)` of `/lib/cards.js`, or the attention
+ * machine's `dismissed`), and a kept item's title as the renderer has read it (`itemTitle`,
  * `keptTitles`' of `/lib/view.js`, @since 2.85), with which the palette lists the items of every collection that asks
  * for it (`palette`).
  */
@@ -130,18 +137,13 @@ export const RELOAD_ENTRY: Entry = {
 }
 
 /**
- * Verbs the palette leaves out: a prompt is typed in the worker's terminal, a worker is ended by sending it home, a
- * worktree is chosen in the new-worker form.
- */
-const UNLISTED: ReadonlySet<VerbId> = new Set(['card/submit', 'card/prompt', 'card/kill', 'floor/cut'])
-
-/**
- * Global commands another entry runs, so the palette doesn't list them as commands: the palette's own, `spawn` by each
+ * Commands reached elsewhere: the palette's own, `spawn` by each
  * floor's entry, `send-home` by the selected worker's own Send home or Let go while it offers one.
+ * Only the passage toolbar and its frame can act on a pick. Opening the palette takes focus away from both.
  */
-const RUN_ELSEWHERE: ReadonlySet<string> = new Set(['palette', 'spawn', 'send-home'])
+const RUN_ELSEWHERE: ReadonlySet<string> = new Set(['palette', 'spawn', 'send-home', 'note-passage'])
 
-/** Commands only a terminal or a text field runs, and those another entry runs, are not listed in it. */
+/** Commands only a terminal or a text field runs, and those reached elsewhere, are not listed in it. */
 const listedCommand = (id: string, scope: string) => scope === 'global' && !RUN_ELSEWHERE.has(id)
 
 const PANE_COMMANDS: ReadonlySet<string> = new Set(COMMANDS.filter((c) => c.group === 'Panes').map((c) => c.id))
@@ -152,15 +154,15 @@ const capitalized = (text: string) => text.replace(/^./, (c) => c.toUpperCase())
 const commandHint = (capabilities: readonly Capability[], id: string, otherwise: string) =>
   capabilities.filter((c) => c.command === id).map((c) => c.text).join(' ') || otherwise
 
-const cardOf = (board: Board, id: string | undefined): Card | undefined => (id === undefined ? undefined : board.floors.flatMap((f) => f.cards).find((c) => c.id === id))
+const cardOf = (board: Board, id: string | undefined): Card | undefined => (id === undefined ? undefined : findCard(board, id))
 
 /**
  * The selected worker's verbs: those a keymap command does run as that command, with its chords; of Send home and Let go,
  * the one `send-home` does now (`offDutyVerb`), the other as itself. Its processes are one
- * entry, `End 3 processes…`, found by their pids and ports too; none while it works (`offersReap`).
+ * entry, `End 3 processes…`, found by their pids and ports too; none while it works (`listedCardActions`).
  */
 const cardEntries = (board: Board, capabilities: readonly Capability[], c: Card): Entry[] => {
-  const verbs = c.actions.filter((a) => !UNLISTED.has(verbId('card', a.verb)) && (a.verb !== 'reap' || offersReap(c))).map((a): Entry => {
+  const verbs = listedCardActions(c).map((a): Entry => {
     const words = VERB_WORDS[verbId('card', a.verb)]
     const command = words.command === 'send-home' && offDutyVerb(c) !== a.verb ? undefined : words.command
     return {
@@ -190,6 +192,24 @@ const cardEntries = (board: Board, capabilities: readonly Capability[], c: Card)
   return [...verbs, ...earlier]
 }
 
+/** What the selected worker showed, the latest first, each an entry that opens it as its tab does. */
+const shownEntries = (c: Card): Entry[] => {
+  const titleOf = shownTitles(c.shown)
+  return [...c.shown].reverse().map((s) => {
+    const subject = shownSubject(c, s)
+    return {
+      id: subject.key,
+      group: c.callsign,
+      label: titleOf(s),
+      hint: s.target,
+      keywords: [c.callsign, s.target, 'shown'],
+      card: c.id,
+      project: c.project,
+      does: { t: 'go', target: { t: 'shown', subject: subject.key } },
+    }
+  })
+}
+
 /** What extensions offer on `subject`, each an entry in `group`, about the worker `card` and the floor `project` when it has them. */
 const addedEntries = (board: Board, subject: Subject, actions: Added<Action>[], group: string, about: { card?: string; project?: string }): Entry[] =>
   actions.map((action, n) => {
@@ -213,7 +233,7 @@ const openEntries = (board: Board, opens: readonly Openable[]): Entry[] =>
   }))
 
 const floorEntries = (f: Floor): Entry[] =>
-  f.actions.filter((a) => !UNLISTED.has(verbId('floor', a.verb))).map((a) => {
+  f.actions.filter((a) => !UNLISTED_VERBS.has(verbId('floor', a.verb))).map((a) => {
     const words = VERB_WORDS[verbId('floor', a.verb)]
     return { id: `${verbId('floor', a.verb)}@${f.id}`, group: f.name, label: words.label, hint: words.hint, keywords: [f.name, a.verb, ...(words.keywords ?? [])], destructive: words.destructive, project: f.id, does: { t: 'action', subject: 'floor', verb: a.verb, project: f.id } }
   })
@@ -249,16 +269,20 @@ const placeEntries = (f: Floor, ctx: PaletteContext): Entry[] => [
   ...(ctx.itemTitle ? itemEntries(f, ctx.itemTitle) : draftEntries(f, ctx)),
 ]
 
-const workerEntry = (f: Floor, c: Card): Entry => ({
-  id: `worker:${c.id}`,
-  group: 'Workers',
-  label: c.callsign,
-  hint: [f.name, gistLine(c)].filter(Boolean).join(' · '),
-  keywords: [gistLine(c), f.name, c.worktree?.name ?? ''].filter(Boolean),
-  card: c.id,
-  project: f.id,
-  does: { t: 'go', target: { t: 'worker', id: c.id } },
-})
+const workerEntry = (board: Board, f: Floor, c: Card): Entry => {
+  const head = headOf(board, c)
+  const title = head?.title
+  return {
+    id: `worker:${c.id}`,
+    group: 'Workers',
+    label: c.callsign,
+    hint: [head && drawnTitle(board, c, head), f.name, gistRepeatsHead(c, head) ? undefined : gistLine(c)].filter(Boolean).join(' · '),
+    keywords: [title, gistLine(c), f.name, c.worktree?.name].filter((k): k is string => !!k),
+    card: c.id,
+    project: f.id,
+    does: { t: 'go', target: { t: 'worker', id: c.id } },
+  }
+}
 
 /** Every entry the palette can show from where the viewer stands, before ranking. */
 export const paletteEntries = (ctx: PaletteContext): Entry[] => {
@@ -303,12 +327,13 @@ export const paletteEntries = (ctx: PaletteContext): Entry[] => {
   return [
     ...(ctx.stale ? [RELOAD_ENTRY] : []),
     ...actions,
+    ...(c ? shownEntries(c) : []),
     ...board.floors.flatMap(floorEntries),
     ...extensions,
     ...openEntries(board, ctx.opens ?? []),
     ...commands,
     ...panes,
-    ...board.floors.flatMap((f) => f.cards.filter((w) => w.onDuty).map((w) => workerEntry(f, w))),
+    ...board.floors.flatMap((f) => f.cards.filter((w) => w.onDuty).map((w) => workerEntry(board, f, w))),
     ...board.floors.flatMap((f) => placeEntries(f, ctx)),
     ...learn,
   ]
@@ -378,7 +403,7 @@ export type PaletteGroup = { group: string; entries: Entry[] }
  * extensions offer, then the places (floors, shelf entries, kept items), and Learn last. Going to a worker is what the palette is opened for most;
  * commands are the same on every floor; places come after what can be done.
  */
-const SECTIONS = ['reload', 'go:worker', 'command', 'action', 'added', 'open', 'go:floor', 'go:shelf', 'go:item', 'go:draft', 'learn']
+const SECTIONS = ['reload', 'go:worker', 'go:shown', 'command', 'action', 'added', 'open', 'go:floor', 'go:shelf', 'go:item', 'go:draft', 'learn']
 
 const sectionOf = (e: Entry) => SECTIONS.indexOf(e.learn ? 'learn' : e.does.t === 'go' ? `go:${e.does.target.t}` : e.does.t)
 
@@ -406,13 +431,19 @@ const catalog = (entries: Entry[], shown: ReadonlySet<string>, r: Ranking): Pale
   return [...groups.values()].map((g) => ({ ...g, entries: g.entries.sort(byFloorThenBoost) }))
 }
 
+/** One of the selected worker's showings, which the opening lists after its verbs. */
+const isShown = (e: Entry) => e.does.t === 'go' && e.does.target.t === 'shown'
+
 /**
- * The palette before anything is typed: the selected worker's own verbs, primary first, who waits on the viewer and their
- * picks lately (Learn's left out), the last two short; then the catalog, every other entry once, Learn last.
+ * The palette before anything is typed: the selected worker's own verbs, primary first, then what it showed lately, who
+ * waits on the viewer and their picks lately (Learn's left out), the last three short; then the catalog, every other
+ * entry once, Learn last.
  */
 const opening = (entries: Entry[], r: Ranking): PaletteGroup[] => {
   const byId = new Map(entries.map((e) => [e.id, e]))
-  const own = entries.filter((e) => r.selected !== undefined && e.card === r.selected && e.does.t !== 'go' && !isEarlier(e))
+  const mine = (e: Entry) => r.selected !== undefined && e.card === r.selected
+  const verbs = entries.filter((e) => mine(e) && e.does.t !== 'go' && !isEarlier(e))
+  const own = [...verbs, ...entries.filter((e) => mine(e) && isShown(e)).slice(0, WEIGHTS.groupCap)]
   const waiting = r.waiting.flatMap((id) => byId.get(`worker:${id}`) ?? []).slice(0, WEIGHTS.groupCap)
   const ownOrWaiting = new Set([...own, ...waiting].map((e) => e.id))
   const recent = r.recent.flatMap((id) => (ownOrWaiting.has(id) ? [] : byId.get(id) ?? [])).filter((e) => !e.learn).slice(0, WEIGHTS.groupCap)

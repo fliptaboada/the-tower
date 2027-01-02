@@ -8,7 +8,7 @@ import { parseArgs } from 'node:util'
 import { openApp } from './app.ts'
 import { attach } from './attach.ts'
 import { codexSession } from './codex-session.ts'
-import { CliError, reported } from './cli-error.ts'
+import { CliError, isSandboxed, reported, sandboxRefused } from './cli-error.ts'
 import { CLI_VERBS, helpLines, movedLine, unknownLine, usageLine, verbNamed, type CliVerb, type Run, type VerbName, type VerbOf } from './cli-verbs.ts'
 import { readStdin, textOnStdin, WORKER_RUNS, wordOwners } from './directory.ts'
 import { checkConfigFile, CONFIG_DOCS, problemLines } from './config-check.ts'
@@ -20,21 +20,24 @@ import { writeTypes } from './types.ts'
 import { update } from './update.ts'
 import { foldLog } from './checkpoints.ts'
 import { notHere, notHereLine } from './checkouts.ts'
-import { bringAllDown, bringAllUp, checkoutHere, daemons, daemonsNamed, isNoHost, liveIds, hostRequest, reap, resourcesOf, runningCheckouts } from './machine.ts'
+import { bringAllDown, bringAllUp, checkoutHere, daemons, daemonsNamed, isNoHost, liveIds, hostRequest, reap, resourcesOf, runningCheckouts, RESTART_ENDS, staleCode, staleWords } from './machine.ts'
 import { runningNamed } from './bridge/chains.ts'
 import { conversationsOf, latestSaved } from './bridge/conversation.ts'
 import { KILLED_BY, type Session } from './bridge/facts.ts'
 import { towerFact } from './bridge/events.ts'
 import type { Resource } from './bridge/resources.ts'
-import { lastFrame, screenAt } from './bridge/screen.ts'
+import { frameRows, lastFrame, screenAt } from './bridge/screen.ts'
 import { withLiveness } from './bridge/status.ts'
 import { callsignsOf, towerPort, towerUrl, type Config, type SessionLog } from './shared/model.ts'
 import { callerHeaders, isApiError, type ApiError } from './shared/api.ts'
 import { readConfig } from './system.ts'
-import { span } from './shared/cards.ts'
+import { span } from './shared/format.ts'
 import { CARRY_ON } from './shared/launch.ts'
 import { configPath, systemPaths } from './shared/paths.ts'
-import { everyEvent, logFileOf, logFilesIn, readLog } from './tail.ts'
+import { pairedHeadOf, readScreen } from './split.ts'
+import { openingLine } from './shared/head.ts'
+import { launchOf } from './shared/launch.ts'
+import { everyEvent, isArchived, logFileOf, logFilesIn, readLog } from './tail.ts'
 import type { FromHost, ToHost } from './shared/protocol.ts'
 
 const paths = systemPaths(configPath())
@@ -54,6 +57,19 @@ const sessionLogFile = (verb: VerbName, id: string | undefined): string => {
   const file = logFileOf(paths, id)
   if (!existsSync(file)) throw new CliError(`No session "${id}" in ${paths.sessions}`, '`tower ls` lists every session by its id')
   return file
+}
+
+/**
+ * Why a past moment of a session whose screen recording Tidy trimmed can't be replayed (`screen_trimmed`), led by
+ * what the worker is for as its log says it: its launch prompt's opening line, else its first prompt's.
+ */
+const screenTrimmed = (file: string, trimmed: string): CliError => {
+  const { header, facts } = foldLog(paths.cache, file)!.session
+  const title = openingLine(launchOf(header.argv).prompt) ?? facts.conversations.find((c) => c.opening)?.opening ?? header.id
+  return new CliError(
+    `The screen recording of ${title} was trimmed by Tidy on ${trimmed.slice(0, 10)} (retention.screenDays); only its last screen is kept (screen_trimmed)`,
+    `\`tower screen ${header.id}\` prints that last screen`,
+  )
 }
 
 const readSessionLog = (verb: VerbName, id: string | undefined): SessionLog => readLog(sessionLogFile(verb, id), everyEvent).log
@@ -84,7 +100,7 @@ const print = (reply: FromHost) => {
   if (reply.t === 'live') console.log(reply.ids.join('\n'))
 }
 
-/** A request to the running tower, refused with `tower up` when nothing listens. */
+/** A request to the running tower, refused with `tower up` when nothing listens, and named when a sandbox stops it. */
 const towerFetch = async (route: string, init?: RequestInit): Promise<Response> => {
   const tower = towerUrl(readConfig(paths.config))
   return fetch(`${tower}${route}`, {
@@ -92,12 +108,16 @@ const towerFetch = async (route: string, init?: RequestInit): Promise<Response> 
     headers: { ...(init?.method === 'POST' ? { origin: tower, 'content-type': 'application/json' } : {}), ...callerHeaders(process.env.TOWER_SESSION_ID), ...init?.headers },
   }).catch((err) => {
     if (err.cause?.code === 'ECONNREFUSED') throw new CliError(`The tower is not running: no tower answers at ${tower}`, 'tower up')
+    if (isSandboxed(err)) throw sandboxRefused(tower)
     throw err
   })
 }
 
+/** The running session `id` names: itself, or the running worker of that callsign; else `id` as given, for the verb to refuse. */
+const runningTarget = (live: Set<string>, id: string) => (live.has(id) ? id : (runningNamed(readSessions(), live, id, callsignsOf(readConfig(paths.config)))?.header.id ?? id))
+
 /** A verb asked of the tower, which builds every session's launch and holds its callsigns and conversations. */
-const towerCommand = async (verb: 'spawn' | 'resume' | 'submit', body: unknown): Promise<FromHost> => (await towerFetch(`/${verb}`, { method: 'POST', body: JSON.stringify(body) })).json()
+const towerCommand = async (verb: 'spawn' | 'resume' | 'submit' | 'submit/follow-up' | 'interrupt', body: unknown): Promise<FromHost> => (await towerFetch(`/${verb}`, { method: 'POST', body: JSON.stringify(body) })).json()
 
 /** Parses a tower HTTP response as JSON, turning a non-JSON reply (such as another service on `port`) into a CliError. */
 const readTowerJson = async (res: Response, what: string): Promise<unknown> => {
@@ -158,10 +178,19 @@ const USER_RUNS: Record<VerbOf<'user'>, Run> = {
   },
   up: async (args) => {
     const port = towerPort(readConfig(paths.config))
-    for (const [daemon, answer] of await bringAllUp(daemonsNamed(paths, port, args))) console.log(`${daemon.name}: ${answer} · ${daemon.where} · log ${daemon.log}`)
+    const brought = await bringAllUp(daemonsNamed(paths, port, args))
+    for (const [daemon, answer] of brought) console.log(`${daemon.name}: ${answer} · ${daemon.where} · log ${daemon.log}`)
+    const all = daemons(paths, port)
+    const running = await runningCheckouts(all)
     const here = checkoutHere()
-    const elsewhere = notHere(await runningCheckouts(daemons(paths, port)), here)
+    const elsewhere = notHere(running, here)
     if (elsewhere.length) console.error(`tower: ${notHereLine(elsewhere, here)}`)
+    const startedHere = new Set(brought.flatMap(([daemon, answer]) => (answer === 'started' ? [daemon.name] : [])))
+    for (const r of running) {
+      if (r.t !== 'read' || startedHere.has(r.name)) continue
+      const stale = await staleCode(all.find((d) => d.name === r.name)!, r.checkout)
+      if (stale) console.error(`${r.name}: runs other code than ${r.checkout} holds now (${staleWords(stale)}): \`tower down ${r.name} && tower up ${r.name}\` restarts it, which ends ${RESTART_ENDS[r.name]}`)
+    }
   },
   down: async (args) => {
     const forced = args.length === 1 && args[0] === FORCE
@@ -193,12 +222,22 @@ const USER_RUNS: Record<VerbOf<'user'>, Run> = {
     print(await towerCommand('resume', { id: log.header.id, conversation: conversation.id, prompt }))
   },
   submit: async ([id, ...rest]) => {
+    if (!id || !rest.length) throw new CliError(usageLine('submit'))
     print(await towerCommand('submit', { id, text: rest.join(' '), by: process.env.TOWER_SESSION_ID }))
   },
+  'follow-up': async ([id, ...rest]) => {
+    if (!id || !rest.length) throw new CliError(usageLine('follow-up'))
+    print(await towerCommand('submit/follow-up', { id: runningTarget(await liveIds(paths), id), text: rest.join(' '), by: process.env.TOWER_SESSION_ID }))
+  },
+  interrupt: async ([id]) => {
+    if (!id) throw new CliError(usageLine('interrupt'))
+    print(await towerCommand('interrupt', { id: runningTarget(await liveIds(paths), id), by: process.env.TOWER_SESSION_ID }))
+  },
   kill: async ([id]) => {
+    if (!id) throw new CliError(usageLine('kill'))
     const by = process.env.TOWER_SESSION_ID
     const live = await liveIds(paths)
-    const target = live.has(id) ? id : (runningNamed(readSessions(), live, id ?? '', callsignsOf(readConfig(paths.config)))?.header.id ?? id)
+    const target = runningTarget(live, id)
     if (live.has(target)) print(await request({ t: 'fact', id: target, fact: towerFact(KILLED_BY, by ? { by } : {}) }))
     print(await request({ t: 'kill', id: target }))
   },
@@ -234,7 +273,14 @@ const USER_RUNS: Record<VerbOf<'user'>, Run> = {
     await fromHost(attach(paths, id))
   },
   screen: async ([id, seconds]) => {
-    const log = readSessionLog('screen', id)
+    const file = sessionLogFile('screen', id)
+    const head = isArchived(file) ? pairedHeadOf(file) : undefined
+    if (head?.frame) {
+      if (seconds !== undefined) throw screenTrimmed(file, head.trimmed!)
+      console.log((await frameRows(head.frame)).join('\n'))
+      return
+    }
+    const { log } = readScreen(file)
     const rows = seconds === undefined ? await screenAt(lastFrame(log)) : await screenAt(log, Number(seconds))
     console.log(rows.join('\n'))
   },

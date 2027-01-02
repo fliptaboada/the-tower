@@ -1,5 +1,6 @@
 /**
- * Phone: the tower on a phone. Three tabs, each answering one question: the Inbox, what wants you (`inbox.js`); Workers,
+ * Phone: the tower on a phone. Three tabs, each answering one question: the Inbox, what needs you (`inbox.js`) and the
+ * messages for you, drawn by Messages' own view (`comms/home`, at its place of what waits on you); Workers,
  * how everyone is, and who went home (`workers.js`); the Library, what was made (`library.js`). The tabs show on their
  * roots and on a list, and hide inside a subject: a worker on its Brief with what writes to it at the foot
  * (`card.composer`), a document in the view the tower picks for its type (`board.main`). An ask that takes more than
@@ -12,23 +13,27 @@
  * find everything as it was left.
  */
 import '/lib-ui/drawer.js'
+import '/lib-ui/fields.js'
 import '/lib-ui/popover.js'
 import '/lib-ui/toolbar.js'
-import { callOf, can, cardSubject, parentOf as subjectParent, runVerb, sentHome, shownSubject, subjectAt } from '/lib/board.js'
+import { followViewport } from '/lib-ui/viewport.js'
+import { otherScheme } from '/lib/design.js'
+import { callOf, can, cardSubject, offeredCall, parentOf as subjectParent, runVerb, shownSubject, subjectAt } from '/lib/board.js'
 import { answerCss, answerIn, refusalSaid } from '/lib/answer.js'
-import { archivedCard, archivesMoved, archiveWant, lampOf, sendHomeAsk, shelfKind, shownTitle, statusWord, verbLabel, wordsOf } from '/lib/cards.js'
+import { archivedCard, archivesMoved, boardErrorHtml, archiveWant, drawnTitle, headOf, HUE_CSS, headHueOf, lampOf, needsCount, seenCall, snoozeCall, snoozeSaid, wakeCall, waitsOnYouOf, washes, shelfKind, shownTitle, statusWord, stoppedTurnLine, wordsOf } from '/lib/cards.js'
 import { closableNoticer, toaster, toastsCss, watchTips } from '/lib/chrome.js'
 import { clientOf } from '/lib/client.js'
 import { placeIn, pushOnLinks } from '/lib/history.js'
-import { actionId, actionRegion, actionWords, addedActions, busOf, declaredLayout, dialogLabel, isCommand, layoutKey, layoutOf, offeredIn, ordered, pickView, regionsOf, runActionOn, runCommandWith, usableConfigLayout, viewsOf } from '/lib/layout.js'
+import { actionId, actionRegion, actionWords, addedActions, busOf, declaredLayout, dialogLabel, isCommand, layoutKey, layoutOf, offeredIn, openWithChoices, ordered, pickView, regionsOf, runActionOn, runCommandWith, usableConfigLayout, viewsOf } from '/lib/layout.js'
+import { openWithCall } from '/lib/palette.js'
 import { failureOf, heldHandlers, loop, noReads, reading, valueOf } from '/lib/machine.js'
 import { markdownCss } from '/lib/markdown.js'
 import { closedIn, spawnIn, spawnSource } from '/lib/spawn.js'
-import { allFloorsRow, componentsLayer, copyTelling, floorPickCss, floorPickHtml, floorRows, floorSheet, ICON, itemListCss, morphPanel, mountItemList, panelsCss, viewHost, writeSince } from '/lib/view.js'
+import { hueProperties, NO_HUE, sendHome, allFloorsRow, componentsLayer, copyTelling, floorPickCss, floorRows, floorSheet, ICON, morphPanel, mountItemList, panelsCss, viewHost, writeSince } from '/lib/view.js'
 import { esc } from '/lib/words.js'
-import { clearAsk, inboxHtml, inboxLine, TERMINAL } from './inbox.js'
-import { addedMenu, confirmHtml, menuHtml, phoneMenu, workerMenu } from './menu.js'
-import { collectionRows, docHash, libraryHtml, listHash, listOfDoc, neighbours, rowHash, shelfRows, viewHash } from './library.js'
+import { inboxLine, needsHtml, snoozedHtml, TERMINAL } from './inbox.js'
+import { addedMenu, confirmHtml, menuHtml, openWithMenu, phoneMenu, waitMenu, workerMenu } from './menu.js'
+import { argsOf, argsPart, collectionRows, docHash, libraryHtml, listHash, listOfDoc, neighbours, rowHash, shelfRows, viewHash } from './library.js'
 import { goneRowsHtml, needsLook, onDuty, workersHtml, workersLine } from './workers.js'
 
 /**
@@ -44,13 +49,13 @@ import { goneRowsHtml, needsLook, onDuty, workersHtml, workersLine } from './wor
 
 /**
  * Where the phone stands.
- * @typedef {{ t: 'inbox' } | { t: 'workers' } | { t: 'library' } | { t: 'list', key: string } | { t: 'gone', project: string } | { t: 'worker', id: string, pane: string | undefined } | { t: 'doc', key: string, arg: string | undefined, view: string | undefined }} Route
+ * @typedef {{ t: 'inbox' } | { t: 'workers' } | { t: 'library' } | { t: 'list', key: string } | { t: 'gone', project: string } | { t: 'worker', id: string, pane: string | undefined } | { t: 'doc', key: string, arg: string | undefined, args: string[], view: string | undefined }} Route
  */
 
 const bar = /** @type {HTMLElement} */ (document.getElementById('bar'))
 const screen = /** @type {HTMLElement} */ (document.getElementById('screen'))
 const tabs = /** @type {HTMLElement} */ (document.getElementById('tabs'))
-document.head.append(Object.assign(document.createElement('style'), { textContent: componentsLayer(panelsCss + markdownCss + toastsCss + answerCss + itemListCss + floorPickCss) }))
+document.head.append(Object.assign(document.createElement('style'), { textContent: componentsLayer(panelsCss + markdownCss + toastsCss + answerCss + floorPickCss + HUE_CSS) }))
 watchTips(document)
 /**
  * Nothing zooms the page: iOS Safari pinches it whatever `touch-action` says once a pinch outlasts its first gesture
@@ -63,36 +68,11 @@ document.addEventListener('touchmove', (e) => e.touches.length > 1 && e.preventD
 /** Whether a field that raises the keyboard has the focus. */
 const typing = () => document.activeElement?.matches('input, textarea, [contenteditable="true"], [contenteditable=""]') ?? false
 
-/** The element holding the caret: the line it is on in an editable, the field itself otherwise. */
-const caret = () => {
-  const field = document.activeElement
-  if (!(field instanceof HTMLElement) || !field.isContentEditable) return field
-  const node = getSelection()?.focusNode
-  return node instanceof Element ? node : node?.parentElement
-}
-
 /**
- * The app's height: the whole layout viewport, so it meets the screen's foot, where iOS Safari samples the colour of its
- * toolbar; the visual viewport while a field has the focus, so the field sits right above the keyboard. The page itself
- * stays at its top: iOS Safari scrolls it to bring a focused field above the keyboard, and the app is already there, but
- * a caret low in a tall field is left under the keyboard, so a shrink brings it back into view.
+ * The app follows the part of the screen above the keyboard (`followViewport`): its foot, and a field there, meet the
+ * keyboard, and return to the screen's foot as it closes.
  */
-const fitViewport = () => {
-  const vv = window.visualViewport
-  const root = document.documentElement.style
-  const before = parseFloat(root.getPropertyValue('--vvh'))
-  const height = vv && typing() ? vv.height : innerHeight
-  if (scrollX || scrollY) scrollTo(0, 0)
-  root.setProperty('--vvh', `${height}px`)
-  document.body.toggleAttribute('data-keyboard', height < innerHeight)
-  if (height < before && typing()) caret()?.scrollIntoView({ block: 'nearest' })
-}
-window.visualViewport?.addEventListener('resize', fitViewport)
-window.visualViewport?.addEventListener('scroll', fitViewport)
-window.addEventListener('scroll', fitViewport)
-document.addEventListener('focusin', fitViewport)
-document.addEventListener('focusout', () => requestAnimationFrame(fitViewport))
-fitViewport()
+followViewport(document.documentElement)
 
 const stack = /** @type {HTMLElement} */ (document.getElementById('toasts'))
 const toast = toaster(stack)
@@ -100,7 +80,7 @@ const notice = closableNoticer(stack)
 const bus = busOf()
 
 /** The Inbox as the bundled `inbox` extension derives it; empty, and nothing marked, where it doesn't run. */
-const inbox = await /** @type {typeof clientOf<InboxClient>} */ (clientOf)('/x/inbox/inbox.js', { inboxOf: () => [], needsYou: () => false, unreadOn: () => 0, withMail: (items) => items, mailItemsOf: () => [] })
+const inbox = await /** @type {typeof clientOf<InboxClient>} */ (clientOf)('/x/inbox/inbox.js', { inboxOf: () => [], needsYou: () => false, unreadOn: () => 0 })
 
 const declared = /** @type {Renderer} */ ((await tower.get('renderers')).renderers.find((/** @type {Renderer} */ r) => r.name === 'phone'))
 /** The region a document's screen is: a shown file or a shelf entry opens there in the view the tower picks for its type. */
@@ -121,11 +101,22 @@ let viewerLayout = /** @type {Layout | undefined} */ (await tower.store.get(LAYO
 const boards = { latest: /** @type {Board | undefined} */ (undefined), next: () => {} }
 /** Since when there is no live board: the times drawn stop there until the next one. @type {number | undefined} */
 let staleAt
+/**
+ * The board's failure stays over the last board drawn, until the tower sends a board again; a lost tower dims it.
+ * @param {(Error & { code: string }) | undefined} error
+ */
+const showBoardError = (error) => {
+  const lostAt = error?.code === 'disconnected' ? staleAt : undefined
+  const shown = /** @type {HTMLElement} */ (document.getElementById('board-error'))
+  shown.innerHTML = error ? boardErrorHtml(error, lostAt) : ''
+  document.body.classList.toggle('lost', lostAt !== undefined)
+}
 await new Promise((resolve) =>
   tower.subscribe((/** @type {Board} */ next) => {
     const first = !boards.latest
     boards.latest = next
     staleAt = undefined
+    showBoardError(undefined)
     if (first) resolve(next)
     else boards.next()
   }),
@@ -140,10 +131,11 @@ const namedView = (subject, id) => offeredOn(subject).find((v) => v.id === id)
 /** The view a document's screen draws `subject` in. @param {Subject} subject */
 const viewFor = (subject) => pickView(board(), offeredOn(subject), layout()[SCREEN.id]?.order, subject)
 
-/** A document's subject and arg from its route's `<key>[~<arg>]`. @param {string} at */
+/** A document's subject and args from its route's `<key>[~<args>]`, `arg` the first. @param {string} at */
 const docRoute = (at) => {
   const cut = at.indexOf('~')
-  return { t: /** @type {const} */ ('doc'), key: decodeURIComponent(cut < 0 ? at : at.slice(0, cut)), arg: cut < 0 ? undefined : decodeURIComponent(at.slice(cut + 1)) }
+  const args = argsOf(cut < 0 ? undefined : at.slice(cut + 1))
+  return { t: /** @type {const} */ ('doc'), key: decodeURIComponent(cut < 0 ? at : at.slice(0, cut)), arg: args[0], args }
 }
 
 /** @param {string} hash @returns {Route} */
@@ -248,7 +240,8 @@ const hrefOf = (at) => {
   const key = at.subject ?? ''
   const s = subjectOf(key)
   const named = s && viewFor(s)?.id !== at.view ? namedView(s, at.view) : undefined
-  return named ? viewHash(named.id, key, at.args?.[0]) : docHash(key, at.args?.[0])
+  const args = at.args ?? []
+  return named ? viewHash(named.id, key, ...args) : docHash(key, ...args)
 }
 
 /**
@@ -288,7 +281,7 @@ const goTo = (at) => {
   drawn.went = true
   if (!(first && r.t === 'doc' && r.key === at.subject && r.arg === undefined)) return place.push(hash)
   place.replace(hash)
-  drawn.arg = at.args?.[0]
+  drawn.arg = argsPart(at.args ?? [])
 }
 
 /** What the phone lends the commands it runs and the views it hosts. @type {CommandKit & Required<Pick<Kit, 'displays' | 'go' | 'href'>>} */
@@ -330,47 +323,14 @@ const hosting = viewHost({
 // A segment's words wait for its view's module.
 hosting.onArrival(() => draw())
 
-/** The user's messages still pending in the tower's messaging, as it last answered. @type {import('/x/inbox/inbox.js').Mail[]} */
-let mail = []
+/** The Inbox now, as the extension derives it. */
+const items = () => inbox.inboxOf(board())
 
-/** The Inbox now: what the extension derives, with the user's pending messages among what needs them. */
-const items = () => inbox.withMail(inbox.inboxOf(board()), inbox.mailItemsOf(mail, cards()))
+/** What needs the user now: the workers' asks and failures, the extensions' offers, workers stranded on duty. */
+const needs = () => items().filter(inbox.needsYou)
 
-/** Reads the user's pending messages again and draws them; a read already on its way reads once more after it. */
-const readMail = (() => {
-  /** @type {Promise<void> | undefined} */
-  let reading
-  let again = false
-  const read = async () => {
-    const got = /** @type {{ messages: import('/x/inbox/inbox.js').Mail[] }} */ (await tower.get(/** @type {never} */ ('messaging/pending?worker=%40user')))
-    mail = got.messages
-    draw()
-  }
-  const run = () => {
-    reading = read()
-      .catch((/** @type {Error} */ err) => toast(`Your messages aren't in the Inbox: ${err.message}`))
-      .finally(() => {
-        reading = undefined
-        if (again) (again = false), run()
-      })
-  }
-  return () => (reading ? (again = true) : run())
-})()
-
-/** From the log's last fact on, each fact messaging writes reads the user's pending messages again. */
-const watchMail = async () => {
-  const { last } = /** @type {{ last: number }} */ (await tower.get(/** @type {never} */ ('messaging/facts?after=0&limit=1')))
-  readMail()
-  tower.messaging(last, (msg) => (msg.t === 'error' ? toast(`Your messages stopped updating: ${msg.message}`) : readMail()))
-}
 /** Answers from an Inbox row on their way, by the wait's key. @type {Set<string>} */
 const sending = new Set()
-
-/** The title of the showing a subject key names, wherever its worker is. @param {string} key */
-const shownTitleOf = (key) => {
-  const s = subjectOf(key)
-  return s?.kind === 'shown' ? shownTitle(/** @type {CardShown} */ (s.value)) : undefined
-}
 
 /**
  * What each screen kept of itself on the entry stood on: the floor Workers shows, and a list's search. Read from the
@@ -433,12 +393,32 @@ const stepsHtml = (r) => {
   return `<span class="steps">${step(previous, 'Previous', '‹')}${step(next, 'Next', '›')}</span>`
 }
 
+/** ` · snoozed until …` beside the status of a worker the user snoozed, else nothing. @param {Card} c */
+const snoozedLine = (c) => {
+  const snoozed = board().snoozed.find((s) => s.id === c.id)
+  return snoozed ? ` · snoozed ${esc(snoozeSaid(snoozed, Date.now()))}` : ''
+}
+
+/**
+ * A worker's screen title: its title (`headOf`) when it has one, else its callsign, in its hue, which the bar carries,
+ * over its callsign, status and floor.
+ * @param {Card} c @param {import('/lib/cards.js').Head | undefined} head
+ */
+const workerTitleHtml = (c, head) => {
+  const title = head && drawnTitle(board(), c, head)
+  const lead = esc(title ?? c.callsign)
+  return `<span class="title"><b${head && title !== head.title ? ` aria-label="${esc(head.title)}"` : ''}>${headHueOf(board(), c) ? `<span class="hue-text">${lead}</span>` : lead}</b><small class="${esc(lampOf(c))}"><span class="lamp"></span>${head ? `${esc(c.callsign)} · ` : ''}${esc(c.onDuty ? statusWord(c) : 'gone home')}${snoozedLine(c)} · ${floorHtml(c.project)}</small></span>`
+}
+
 /** The ⋯ of a tab's screen, which opens the phone's own menu. */
 const MORE = `<button class="more" type="button" data-menu="" aria-label="More">${ICON.more}</button>`
 
 /** @param {Route} r */
 const barHtml = (r) => {
-  if (r.t === 'inbox') return titleHtml('Inbox', esc(inboxLine(items(), inbox.needsYou)), MORE)
+  if (r.t === 'inbox') {
+    const onYou = waitsOnYouOf(board())
+    return titleHtml('Inbox', esc(inboxLine(needsCount(onYou) - onYou.mail.length, onYou.mail.length)), MORE)
+  }
   if (r.t === 'workers') return titleHtml('Workers', esc(workersLine(board())), MORE)
   if (r.t === 'library') return titleHtml('Library', 'shown, shelves and collections', MORE)
   if (r.t === 'gone') return `${BACK}${titleHtml('Gone home', floorHtml(r.project))}`
@@ -452,23 +432,29 @@ const barHtml = (r) => {
   if (r.t === 'worker') {
     const c = cardOf(r.id)
     return c
-      ? `${BACK}<span class="title"><b>${esc(c.callsign)}</b><small class="${esc(lampOf(c))}"><span class="lamp"></span>${esc(c.onDuty || c.live ? statusWord(c) : 'gone home')} · ${floorHtml(c.project)}</small></span><button class="more" type="button" data-menu="${esc(c.id)}" aria-label="More on ${esc(c.callsign)}">${ICON.more}</button>`
+      ? `${BACK}${workerTitleHtml(c, headOf(board(), c))}<button class="more" type="button" data-menu="${esc(c.id)}" aria-label="More on ${esc(c.callsign)}">${ICON.more}</button>`
       : `${BACK}${titleHtml(archives.state().held && Object.values(archives.state().held).some((h) => h.t === 'reading') ? 'Reading…' : 'Gone', '')}`
   }
   const s = subjectOf(r.key)
   const of = listOfDoc(r.key, r.arg)
+  if (r.t === 'doc' && r.view === MESSAGES) return `${BACK}${titleHtml('Messages', '')}`
   if (r.t === 'doc' && r.view !== undefined && r.arg !== undefined) return `${BACK}${titleHtml(decodeURIComponent(r.arg.split('/').pop() ?? r.arg), '')}`
   if (s?.kind === 'shown') {
     const shown = /** @type {CardShown} */ (s.value)
-    const more = addedMenu(board(), SHOWN_HEAD, layout(), s).length ? `<button class="more" type="button" data-menu="${esc(s.key)}" aria-label="More on ${esc(shownTitle(shown))}">${ICON.more}</button>` : ''
+    const more = docMenu(s).length ? `<button class="more" type="button" data-menu="${esc(s.key)}" aria-label="More on ${esc(shownTitle(shown))}">${ICON.more}</button>` : ''
     return `${BACK}${titleHtml(shownTitle(shown), `shown by ${esc(cardOf(shown.session)?.callsign ?? 'a worker')}`, more)}`
   }
   const row = of && lists.get(of.list)?.rows.find((x) => x.key === of.row)
   const listed = of && listSubject(of.list)
   const listLabel = listed && /** @type {{ label: string }} */ (listed.value).label
   const entry = s?.kind === 'shelf' ? /** @type {ShelfEntry} */ (s.value) : undefined
-  return `${BACK}${titleHtml(row?.title ?? r.arg ?? entry?.label ?? 'Document', esc(listLabel ?? (entry ? 'shelf' : '')), r.t === 'doc' ? stepsHtml(r) : '')}`
+  const title = row?.title ?? r.arg ?? entry?.label ?? 'Document'
+  const more = s && docMenu(s).length ? `<button class="more" type="button" data-menu="${esc(s.key)}" aria-label="More on ${esc(title)}">${ICON.more}</button>` : ''
+  return `${BACK}${titleHtml(title, esc(listLabel ?? (entry ? 'shelf' : '')), `${r.t === 'doc' ? stepsHtml(r) : ''}${more}`)}`
 }
+
+/** What a document's ⋯ menu offers: "Open with" for its type, then, on a showing, what extensions offer on it. @param {Subject} s */
+const docMenu = (s) => [...openWithMenu(board(), s), ...(s.kind === 'shown' ? addedMenu(board(), SHOWN_HEAD, layout(), s) : [])]
 
 const TAB_ICON = {
   inbox: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 13l3-8h12l3 8v6H3z"/><path d="M3 13h5l1 3h6l1-3h5"/></svg>',
@@ -476,10 +462,10 @@ const TAB_ICON = {
   library: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 4h4v16H4zM10 4h4v16h-4z"/><path d="M15.5 5.2l3.7-1 3 14.6-3.8 1z"/></svg>',
 }
 
-/** The tab bar: each tab's badge, the asks waiting on you and the workers needing a look. @param {Route} r */
+/** The tab bar: each tab's badge, what needs you with the messages waiting on you, and the workers needing a look. @param {Route} r */
 const tabsHtml = (r) => {
   const at = tabOf(r)
-  const asks = items().filter(inbox.needsYou).length
+  const asks = needsCount(waitsOnYouOf(board()))
   const look = onDuty(board()).filter(needsLook).length
   const tab = (/** @type {'inbox' | 'workers' | 'library'} */ t, /** @type {string} */ href, /** @type {string} */ name, /** @type {number} */ n, /** @type {string} */ cls) =>
     `<a href="${href}" class="tab" ${at === t ? 'aria-current="page"' : ''}>${TAB_ICON[t]}${n ? `<span class="badge ${cls}" aria-label="${n}">${n}</span>` : ''}<span>${name}</span></a>`
@@ -523,9 +509,10 @@ const keptFor = (key, arg) => {
   return held?.at === hostedAt(key, arg) ? held.kept : undefined
 }
 
-/** Mounts the view on `subject` in `el`, or hands the mounted one its subject again. @param {HTMLElement} el @param {View} view @param {Subject} subject @param {string | undefined} arg */
-const mountOn = (el, view, subject, arg) => {
+/** Mounts the view on `subject` in `el` with its route's `args`, or hands the mounted one its subject again. @param {HTMLElement} el @param {View} view @param {Subject} subject @param {string[]} args */
+const mountOn = (el, view, subject, args) => {
   const key = `${view.id}|${subject.key}`
+  const arg = argsPart(args)
   if (drawn.key === key && drawn.arg === arg && drawn.hosted) return drawn.hosted.update(subject)
   unmount()
   const root = Object.assign(document.createElement('div'), { className: 'view-root' })
@@ -533,7 +520,7 @@ const mountOn = (el, view, subject, arg) => {
   drawn.key = key
   drawn.arg = arg
   drawn.went = false
-  drawn.hosted = hosting.mountView(view, root, subject, { scale: undefined, options: {}, args: arg === undefined ? undefined : [arg], kept: keptFor(key, arg) })
+  drawn.hosted = hosting.mountView(view, root, subject, { scale: undefined, options: {}, args: args.length ? args : undefined, kept: keptFor(key, arg) })
 }
 
 /**
@@ -546,7 +533,33 @@ const drawHtml = (at, html) => {
   morphPanel(screen, html)
 }
 
-const inboxDeps = () => ({ card: cardOf, floorHtml, hrefOf: (/** @type {string} */ subject) => screenOf(subject), shownTitle: shownTitleOf, sending })
+const inboxDeps = () => ({ card: cardOf, floorHtml, sending })
+
+/** Whether the viewer opened the Inbox's fold of snoozed workers. */
+let snoozedOpen = false
+screen.addEventListener('toggle', (e) => {
+  const fold = /** @type {HTMLElement} */ (e.target)
+  if (fold instanceof HTMLDetailsElement && fold.classList.contains('snoozed')) snoozedOpen = fold.open
+}, true)
+
+/** The view the Inbox's messages are: Messages' own, on the board, at what waits on the user, which it opens on. */
+const MESSAGES = 'comms/home'
+
+/**
+ * The Inbox screen: the cards of what needs the user, then the messages for them in Messages' own view, so a reply,
+ * a Clear and Clear all act as they do on the page. Without Messages, only the cards, or a line saying there are none.
+ */
+const drawInbox = () => {
+  if (enter('inbox')) screen.innerHTML = '<div class="scroll inbox" data-scroller><div class="needs"></div><div class="snoozed-part"></div><div class="messages"></div></div>'
+  morphPanel(/** @type {HTMLElement} */ (screen.querySelector('.needs')), needsHtml(board(), needs(), inboxDeps()))
+  morphPanel(/** @type {HTMLElement} */ (screen.querySelector('.snoozed-part')), snoozedHtml(board(), inboxDeps(), Date.now(), snoozedOpen))
+  const host = /** @type {HTMLElement} */ (screen.querySelector('.messages'))
+  const view = viewsOf(board()).find((v) => v.id === MESSAGES)
+  const subject = subjectOf('board')
+  if (view && subject) return mountOn(host, view, subject, [])
+  unmount()
+  host.innerHTML = needs().length ? '' : '<p class="empty">Nothing waits on you.</p>'
+}
 
 /** A list screen: the rows of a collection or a markdown shelf entry, searched, a row opening its document. @param {string} key */
 const drawList = (key) => {
@@ -564,12 +577,12 @@ const drawList = (key) => {
   listed?.draw(lists.get(key)?.rows ?? [])
 }
 
-/** A floor's past workers, from its archive, searched by callsign, prompt or answer. @param {string} project */
+/** A floor's past workers, from its archive, searched by callsign, prompt, answer or id. @param {string} project */
 const drawGone = (project) => {
   const f = board().floors.find((f) => f.id === project)
   if (!f) return drawHtml(`gone:g/${project}`, '<p class="empty">No such floor.</p>')
   if (enter(`g/${project}`)) {
-    screen.innerHTML = `<div class="listing"><label class="item-search"><input type="search" placeholder="Search by callsign, prompt or answer" aria-label="Search past workers" autocomplete="off" spellcheck="false"></label><div class="scroll rows" data-scroller></div></div>`
+    screen.innerHTML = `<div class="listing"><label class="item-search"><input type="search" placeholder="Search by callsign, prompt, answer or id" aria-label="Search past workers" autocomplete="off" spellcheck="false"></label><div class="scroll rows" data-scroller></div></div>`
     const input = /** @type {HTMLInputElement} */ (screen.querySelector('input'))
     input.value = kept.query
     input.addEventListener('input', () => {
@@ -632,11 +645,12 @@ const drawWorker = (id, pane) => {
   const worker = /** @type {HTMLElement} */ (screen.querySelector('.worker'))
   morphPanel(/** @type {HTMLElement} */ (worker.querySelector('.segs')), segmentsHtml(c, panes, at))
   worker.dataset.pane = at.id
-  mountOn(/** @type {HTMLElement} */ (worker.querySelector('.brief-host')), at, subject, undefined)
+  mountOn(/** @type {HTMLElement} */ (worker.querySelector('.brief-host')), at, subject, [])
 }
 
-/** Draws the subject `key` in `named`, the view its route names, or the view the phone picks for it. @param {string} key @param {string | undefined} arg @param {string | undefined} named */
-const drawDoc = (key, arg, named) => {
+/** Draws the subject `key` in `named`, the view its route names, or the view the phone picks for it, with its route's `args`. @param {string} key @param {string[]} args @param {string | undefined} named */
+const drawDoc = (key, args, named) => {
+  const arg = args[0]
   const subject = subjectOf(key)
   if (!subject) {
     if (key.startsWith('shown:')) readArchives()
@@ -648,7 +662,7 @@ const drawDoc = (key, arg, named) => {
   const host = /** @type {HTMLElement} */ (screen.querySelector('.doc-host'))
   const view = named === undefined ? viewFor(subject) : namedView(subject, named)
   if (!view) return void (unmount(), (host.innerHTML = '<p class="empty">The tower offers no view this phone can draw it in: open it in the tower page.</p>'))
-  mountOn(host, view, subject, arg)
+  mountOn(host, view, subject, args)
 }
 
 /**
@@ -728,38 +742,39 @@ const menuOn = () => {
 /** The worker whose ⋯ menu the entry stood on opens. */
 const menuCard = () => cardOf(menuOn() ?? '')
 
-/** The showing whose ⋯ menu the entry stood on opens. */
+/** The document whose ⋯ menu the entry stood on opens: a showing, a kept item, a file. */
 const menuShown = () => {
   const key = menuOn()
-  return key?.startsWith('shown:') ? subjectOf(key) : undefined
+  return key?.includes(':') ? subjectOf(key) : undefined
 }
 
 /**
  * The menu drawer as the entry stood on names it: the phone's own (`menu`), a worker's (`menu:<id>`) while that worker
- * is found, or a showing's (`menu:shown:<card>/<at>`) while it is.
+ * is found, its fields over its entries, or a showing's (`menu:shown:<card>/<at>`) while it is.
  */
 const drawMenu = () => {
   const c = menuCard()
   const s = menuShown()
   const own = place.entry().sheet === 'menu'
   if (!own && !c && !s) return void (menu.open && shut(menu))
-  morphPanel(menu.body, menuHtml(c ? [...addedMenu(board(), CARD_HEAD, layout(), cardSubject(c)), ...workerMenu(c)] : s ? addedMenu(board(), SHOWN_HEAD, layout(), s) : phoneMenu(tower.scheme())))
+  morphPanel(menu.body, (c ? `<tower-fields subject="${esc(`card:${c.id}`)}" data-owned="children"></tower-fields>` : '') + menuHtml(c ? [...waitMenu(board(), c, Date.now()), ...addedMenu(board(), CARD_HEAD, layout(), cardSubject(c)), ...workerMenu(c)] : s ? docMenu(s) : phoneMenu(tower.scheme())))
   if (menu.open) return
-  menu.setAttribute('label', c ? c.callsign : s ? shownTitle(/** @type {CardShown} */ (s.value)) : 'The phone')
+  menu.setAttribute('label', c ? c.callsign : s ? docLabel(s) : 'The phone')
   delete menu.dataset.shutting
   menu.open = true
 }
 
 /**
  * The drawer a view opened over the screen (a document's ⋯ section menu, a draft's actions), while one is: an entry of
- * its own (`view`), so Back and the OS back gesture close it, and nothing else.
+ * its own (`view`), so Back and the OS back gesture close it, and nothing else. A sheet opened inside one still open
+ * (a chip's) takes no entry of its own, so its closing never steps off the drawer's: Back closes the drawer with it.
  * @type {(HTMLElement & { open: boolean }) | undefined}
  */
 let viewSheet
 screen.addEventListener('opened', (e) => {
   const el = /** @type {HTMLElement & { open: boolean }} */ (e.target)
   afterClose(() => {
-    if (!el.open || !el.isConnected) return
+    if (!el.open || !el.isConnected || (viewSheet?.open && viewSheet !== el)) return
     viewSheet = el
     delete el.dataset.shutting
     if (place.entry().sheet !== 'view') place.openSheet('view')
@@ -788,15 +803,50 @@ const drawViewSheet = () => {
 }
 
 /** Sends a worker home with everyone under it that runs, asked first. @param {Card} c */
-const sendHomeFrom = async (c) => {
-  const sent = sentHome(cards(), c)
-  if (!(await confirm(sendHomeAsk(c, sent), verbLabel('card', 'send-home')))) return
+const sendHomeFrom = (c) => sendHome(
+  { board, tower, confirm, toast, arriving: (id) => afterClose(() => place.push(workerHash(id, undefined))) },
+  { key: `send-home ${c.id}`, marks: '[data-menu-act="send-home"]' },
+  c,
+)
+
+/** Stops a working worker's turn, the menu closed first, said once its log shows the turn ended. @param {Card} c */
+const stopTurnFrom = (c) => {
+  place.closeSheet()
+  tower.run(offeredCall(c, 'interrupt', c.callsign)).then(() => toast(stoppedTurnLine(c)), (/** @type {Error} */ err) => toast(err.message))
+}
+
+/**
+ * Snoozes `c`, wakes it or puts what it holds the user on out of their way, on every device, as the menu entry `act`
+ * asks, the menu closed first; a snooze said until when.
+ * @param {Card} c @param {string} act
+ */
+const waitAct = async (c, act) => {
+  place.closeSheet()
+  const onYou = waitsOnYouOf(board())
+  const key = [...onYou.waits, ...onYou.stranded, ...onYou.finished].find((w) => w.id === c.id)?.key
   try {
-    for (const call of callOf(c, 'send-home') ?? []) await tower.run(call)
-    toast(`Sent ${sent.map((h) => h.callsign).join(', ')} home`)
+    if (act === 'wake') return void (await tower.call(...wakeCall(c)))
+    if (act === 'dismiss') return void (key && (await tower.call('marks/dismiss', { keys: [key] })))
+    const [route, body] = snoozeCall(c, /** @type {import('/lib/cards.js').SnoozeChoice} */ (act.slice('snooze:'.length)), Date.now())
+    await tower.call(route, body)
+    toast(`${c.callsign} snoozed ${snoozeSaid(body, Date.now())}`, { label: 'Wake', run: () => void tower.call(...wakeCall(c)).catch((/** @type {Error} */ err) => toast(err.message)) })
   } catch (err) {
     toast(/** @type {Error} */ (err).message)
   }
+}
+
+/** A document's name, as its ⋯ sheet is labelled. @param {Subject} s */
+const docLabel = (s) => (s.kind === 'shown' ? shownTitle(/** @type {CardShown} */ (s.value)) : String(/** @type {{ path?: string, title?: string }} */ (s.value).path ?? s.key).split('/').pop() ?? s.key)
+
+/**
+ * Opens files of the document's type in the view `id` from now on, on every renderer, or, with none, leaves them to
+ * the tower's pick, as "Open with" in the page's menu does.
+ * @param {Subject} s @param {string | undefined} id
+ */
+const openWith = async (s, id) => {
+  if (id !== undefined && !openWithChoices(board(), viewsOf(board()), s).some((c) => c.view.id === id)) return toast('That view no longer draws this file')
+  const write = openWithCall(board(), { t: 'open-with', type: /** @type {string} */ (/** @type {{ type?: string }} */ (s.value).type), view: id })
+  if (write) await tower.run(write).catch((/** @type {Error} */ err) => toast(err.message))
 }
 
 /** Does what a press on a menu entry asks, the menu closed first: by the confirm's sheet taking its place, where it asks one. @param {string} act */
@@ -804,11 +854,16 @@ const menuAct = (act) => {
   const c = menuCard()
   const s = menuShown()
   if (c && act === 'send-home') return void sendHomeFrom(c)
+  if (c && act === 'interrupt') return void stopTurnFrom(c)
+  if (c && (act === 'wake' || act === 'dismiss' || act.startsWith('snooze:'))) return void waitAct(c, act)
   if (act === 'scheme') return void flipScheme()
   const on = c ? cardSubject(c) : s
   if (on && act.startsWith('added:')) return void moving(() => place.closeSheet()).then(() => runAdded(on, act.slice('added:'.length))).catch((/** @type {Error} */ err) => toast(err.message))
   place.closeSheet()
+  if (s && act === 'open-with') void openWith(s, undefined)
+  if (s && act.startsWith('open-with:')) void openWith(s, act.slice('open-with:'.length))
   if (c && act === 'copy-id') void copyTelling(c.id, 'its id', toast)
+  if (c?.worktree?.branch && act === 'copy-branch') void copyTelling(c.worktree.branch, 'its branch', toast)
 }
 
 /**
@@ -831,7 +886,7 @@ const runAdded = async (s, id) => {
  * tints its bars from the page as it loads and keeps that tint while the page stays, whatever the page then draws.
  */
 const flipScheme = async () => {
-  tower.prefs.set({ scheme: tower.scheme() === 'dark' ? 'light' : 'dark' })
+  tower.prefs.set({ scheme: otherScheme(tower.scheme()) })
   await moving(() => place.closeSheet())
   location.reload()
 }
@@ -880,7 +935,9 @@ const openOver = async (view, subject, options) => {
   const root = Object.assign(document.createElement('div'), { className: 'view-root' })
   dialogSheet.body.append(root)
   dialogSheet.setAttribute('label', dialogLabel(view, subject))
-  over = { key: subject.key, view: view.id, root, hosted: hosting.mountView(view, root, subject, { scale: 'dialog', options: { ...laid, ...options } }) }
+  if (view.size) dialogSheet.dataset.size = view.size
+  else delete dialogSheet.dataset.size
+  over = { key: subject.key, view: view.id, root, hosted: hosting.mountView(view, root, subject, { scale: 'dialog', options: { ...laid, ...options }, close: () => void (over?.root === root && place.closeSheet()) }) }
   if (place.entry().sheet === 'dialog') draw()
   else place.openSheet('dialog')
 }
@@ -950,12 +1007,11 @@ const drawConfirm = () => {
   confirming.open = true
 }
 
-/** The drawer the new-worker form opens in: the floor it is on, then the form. */
+/** The drawer the new-worker form opens in. */
 const spawnSheet = sheetDrawer('spawn-drawer')
 spawnSheet.setAttribute('label', 'New worker')
-const spawnHead = Object.assign(document.createElement('div'), { className: 'spawn-head' })
 const spawnRoot = document.createElement('div')
-spawnSheet.body.append(spawnHead, spawnRoot)
+spawnSheet.body.append(spawnRoot)
 
 /**
  * The new-worker form (`spawnIn`) in its sheet, an entry of its own (`spawn`). Once a worker starts the phone opens it,
@@ -980,6 +1036,8 @@ const spawning = spawnIn(
     },
     toast,
     upload: (name, data) => tower.call('upload', { name, data }).then((r) => r.path),
+    region: hosting.region,
+    bus,
   },
 )
 
@@ -988,7 +1046,7 @@ const spawning = spawnIn(
  * it, the sheet grows back under the finger, and the click lands on whatever is there by then.
  */
 spawnSheet.addEventListener('mousedown', (e) => {
-  if (typing() && /** @type {Element} */ (e.target).closest(':is(footer button, [data-attach], [data-floor-pick])')) e.preventDefault()
+  if (typing() && /** @type {Element} */ (e.target).closest('tower-composer .composer-foot button')) e.preventDefault()
 })
 
 /**
@@ -1017,14 +1075,47 @@ const spawnFrom = async (on) => {
 }
 
 /**
- * The form's drawer as the entry stood on names it: open while the form is (`spawn`, or `spawn/floor` with the floors
- * over it), closed otherwise, the form told it closed however it went (Back, a swipe, Cancel); an entry naming a form
- * that no longer stands is stepped off. Its head names the floor it is on.
+ * A chip's sheet over the form (`<tower-popover presentation="auto">`): an entry of its own (`spawn/topic`), so Back
+ * and the OS back gesture close it and only it.
+ * @type {(HTMLElement & { open: boolean }) | undefined}
+ */
+let spawnTopic
+spawnSheet.body.addEventListener('opened', (e) => {
+  const el = /** @type {HTMLElement & { open: boolean }} */ (e.target)
+  if (!el.matches('tower-popover')) return
+  afterClose(() => {
+    if (!el.open || !el.isConnected) return
+    spawnTopic = el
+    spawnSheet.dataset.stacked = ''
+    if (place.entry().sheet !== 'spawn/topic') place.openSheet('spawn/topic')
+  })
+})
+spawnSheet.body.addEventListener('closed', (e) => {
+  if (e.target !== spawnTopic) return
+  spawnTopic = undefined
+  delete spawnSheet.dataset.stacked
+  if (place.entry().sheet !== 'spawn/topic') return
+  closing = true
+  place.closeSheet()
+})
+
+/**
+ * The form's drawer as the entry stood on names it: open while the form is (`spawn`, or `spawn/topic` with a chip's
+ * sheet over it), closed otherwise, the form told it closed however it went (Back, a swipe, Close); an entry naming a
+ * form or a chip's sheet that no longer stands is stepped off, and a chip's sheet closes once the entry leaves it.
  */
 const drawSpawn = () => {
   const sheet = place.entry().sheet
-  const on = sheet === 'spawn' || sheet === 'spawn/floor'
+  const on = sheet === 'spawn' || sheet === 'spawn/topic'
   const st = spawning.state()
+  if (spawnTopic && !spawnTopic.isConnected) spawnTopic = undefined
+  if (sheet === 'spawn/topic' && !spawnTopic && !closing) return void ((closing = true), place.closeSheet())
+  if (sheet !== 'spawn/topic' && spawnTopic) {
+    const was = spawnTopic
+    spawnTopic = undefined
+    delete spawnSheet.dataset.stacked
+    was.open = false
+  }
   if (on && st.t === 'closed' && !closing) return void ((closing = true), place.closeSheet())
   if (!on) {
     if (spawnSheet.open) shut(spawnSheet)
@@ -1032,22 +1123,18 @@ const drawSpawn = () => {
     return
   }
   if (st.t === 'closed') return
-  morphPanel(spawnHead, floorPickHtml(board().floors.find((f) => f.id === st.project), 'Pick a floor'))
   if (spawnSheet.open) return
   delete spawnSheet.dataset.shutting
   spawnSheet.open = true
 }
 
 /**
- * The floors' sheets, each an entry of its own so Back closes it and only it: one over the Workers screen picking the
- * floor it shows (`floors`), and one stacked over the new-worker form picking the floor it starts on (`spawn/floor`),
- * which keeps everything typed in the form. A floor picked for the screen is written once the phone stands on the
- * screen's entry again, which would otherwise bring back the floor it kept.
+ * The floors' sheet over the Workers screen picking the floor it shows (`floors`), an entry of its own so Back closes
+ * it and only it. A floor picked is written once the phone stands on the screen's entry again, which would otherwise
+ * bring back the floor it kept.
  */
 const filterFloors = floorSheet(document.body, (key) => void moving(() => place.closeSheet()).then(() => ((kept.floor = key), draw())))
-const spawnFloors = floorSheet(spawnSheet.body, (key) => (spawning.dispatch({ type: 'floor', project: key }), place.closeSheet()))
 closesSheet(filterFloors.drawer)
-closesSheet(spawnFloors.drawer)
 
 /**
  * A floors' sheet as the entry stood on names it: opened on `rows()` with `chosen` marked while `on`, closed otherwise.
@@ -1062,9 +1149,7 @@ const drawFloorSheet = (s, on, rows, chosen) => {
 
 const drawFloors = () => {
   const sheet = place.entry().sheet
-  const st = spawning.state()
   drawFloorSheet(filterFloors, sheet === 'floors', () => [allFloorsRow, ...floorRows(board().floors)], kept.floor)
-  drawFloorSheet(spawnFloors, sheet === 'spawn/floor' && st.t === 'editing', () => floorRows(board().floors.filter((f) => can(f, 'spawn'))), st.t === 'editing' ? st.project : undefined)
 }
 
 /** Answers a worker's ask from its Inbox row, where one tap answers it: a permission that writes nothing, or trust. @param {string} id @param {string} press */
@@ -1091,21 +1176,31 @@ const followBarColour = () => {
   meta?.setAttribute('content', getComputedStyle(bar).backgroundColor)
 }
 
+/** A worker's header carries its hue: its title's colour, and its wash when its extension asks for one. @param {Route} r */
+const drawBarHue = (r) => {
+  const c = r.t === 'worker' ? cardOf(r.id) : undefined
+  const hue = c && headHueOf(board(), c)
+  bar.classList.toggle('hue-wash', !!c && washes(c, hue))
+  const properties = hue ? hueProperties(hue.hue) : NO_HUE
+  for (const [name, value] of Object.entries(properties)) bar.style.setProperty(name, value || null)
+}
+
 function draw() {
   const r = route()
   for (const want of archivesMoved(archives.state(), board())) archives.dispatch(want)
   for (const key of sending) if (!board().waiting.some((w) => w.key === key)) sending.delete(key)
   morphPanel(bar, barHtml(r))
+  drawBarHue(r)
   morphPanel(tabs, tabsHtml(r))
   document.body.dataset.route = r.t
   document.body.toggleAttribute('data-tabs', tabOf(r) !== undefined)
   if (r.t === 'worker') drawWorker(r.id, r.pane)
-  else if (r.t === 'doc') drawDoc(r.key, r.arg, r.view)
+  else if (r.t === 'doc') drawDoc(r.key, r.args, r.view)
   else if (r.t === 'list') drawList(r.key)
   else if (r.t === 'gone') drawGone(r.project)
   else if (r.t === 'workers') drawHtml('workers', workersHtml(board(), kept.floor, floorHtml, inbox.unreadOn))
   else if (r.t === 'library') drawHtml('library', libraryHtml(board(), floorHtml))
-  else drawHtml('inbox', inboxHtml(board(), items(), inbox.needsYou, inboxDeps()))
+  else drawInbox()
   drawDrawer()
   drawMenu()
   drawConfirm()
@@ -1119,7 +1214,7 @@ function draw() {
 
 /** The times the views drew, as they stand now. */
 const tick = () => writeSince(document, staleAt ?? Date.now())
-tower.onBoardError(() => void (staleAt ??= Date.now()))
+tower.onBoardError((error) => ((staleAt ??= Date.now()), showBoardError(error)))
 setInterval(tick, 1000)
 
 /** The screen's scroller, where it has one: a list's rows, or the screen's own. */
@@ -1128,11 +1223,26 @@ const scroller = () => /** @type {HTMLElement | null} */ (screen.querySelector('
 /** Calls an extension's verb, as its client names the call: the core's client types only the core's verbs. @param {readonly [string, unknown]} call */
 const callExtension = ([verb, body]) => tower.call(/** @type {never} */ (verb), /** @type {never} */ (body))
 
-/** Marks the worker opened seen, where it has news for the user: the turns it showed them, and what it showed. @param {Route} r */
+/** The key of the finished answer last marked seen here, so a board that doesn't carry the mark yet asks no other. @type {string | undefined} */
+let saw
+
+/** Marks the answer of the worker open seen on every device while the board holds it finished, and the page is shown. @param {Route} r */
+const seeAnswer = (r) => {
+  if (r.t !== 'worker' || document.hidden) return
+  const c = cards().find((c) => c.id === r.id)
+  const answer = c && board().finished.find((w) => w.id === c.id)
+  const call = c && seenCall(board(), c)
+  if (!answer || !call || answer.key === saw) return
+  saw = answer.key
+  tower.call(...call).catch((/** @type {Error} */ err) => toast(err.message))
+}
+
+/** Marks the worker opened seen, where it has news for the user: its answer, and what it showed. @param {Route} r */
 const markSeen = (r) => {
+  seeAnswer(r)
   if (r.t !== 'worker' || !inbox.seenCall) return
   const c = cards().find((c) => c.id === r.id)
-  if (!c || !(inbox.unreadOn(c) || items().some((i) => i.t === 'shown' && i.subject.startsWith(`shown:${c.id}/`)))) return
+  if (!c || !items().some((i) => i.t === 'shown' && i.subject.startsWith(`shown:${c.id}/`))) return
   callExtension(inbox.seenCall(c)).catch((/** @type {Error} */ err) => toast(err.message))
 }
 
@@ -1198,20 +1308,6 @@ const runOffer = async (at) => {
   runCommandWith(board(), action, on, kit).catch((/** @type {Error} */ err) => toast(err.message))
 }
 
-/** Marks an Inbox row done. @param {string} key */
-const done = (key) => {
-  const item = items().find((i) => i.key === key)
-  if (!item || !inbox.doneCall) return
-  callExtension(inbox.doneCall([item])).catch((/** @type {Error} */ err) => toast(err.message))
-}
-
-/** Clears the Inbox's news, every worker seen and every review note done, once confirmed: no mark goes back. */
-const clearNews = async () => {
-  const [seen, news] = [board(), items().filter((i) => !inbox.needsYou(i))]
-  if (!news.length || !inbox.clearCall || !(await confirm(clearAsk(news), 'Clear all'))) return
-  callExtension(inbox.clearCall(seen, news)).catch((/** @type {Error} */ err) => toast(err.message))
-}
-
 document.addEventListener('click', (e) => {
   const at = /** @type {Element} */ (e.target)
   const hit = (/** @type {string} */ sel) => /** @type {HTMLElement | null} */ (at.closest(sel))
@@ -1219,7 +1315,7 @@ document.addEventListener('click', (e) => {
   const step = hit('[data-step]')
   if (step) return (place.replace(step.dataset.step ?? ''), draw())
   const floorPick = hit('[data-floor-pick]')
-  if (floorPick) return place.openSheet(spawnSheet.contains(floorPick) ? 'spawn/floor' : 'floors')
+  if (floorPick) return place.openSheet('floors')
   const spawnAt = hit('[data-spawn]')
   if (spawnAt) return void openSpawn(spawnAt.dataset.spawn || undefined)
   const menuAt = hit('[data-menu]')
@@ -1232,9 +1328,6 @@ document.addEventListener('click', (e) => {
   if (open) return place.openSheet(`ask:${open.dataset.ask}`)
   const row = hit('[data-row-answer]')
   if (row) return answerRow(row.dataset.card ?? '', row.dataset.rowAnswer ?? '')
-  if (hit('[data-clear-news]')) return void clearNews()
-  const doneAt = hit('[data-done]')
-  if (doneAt) return done(doneAt.dataset.done ?? '')
   const reviveAt = hit('[data-revive]')
   if (reviveAt) return revive(reviveAt)
   const offer = hit('[data-offer]')
@@ -1245,8 +1338,11 @@ document.addEventListener('click', (e) => {
     return f && (archives.dispatch({ ...archiveWant(board(), f), type: 'refresh' }), draw())
   }
 })
-boards.next = draw
-watchMail().catch((/** @type {Error} */ err) => toast(`Your messages aren't in the Inbox: ${err.message}`))
+boards.next = () => {
+  draw()
+  seeAnswer(route())
+}
+document.addEventListener('visibilitychange', () => seeAnswer(route()))
 tower.store.on((key) => {
   if (key !== LAYOUT_KEY) return
   void tower.store.get(LAYOUT_KEY).then((stored) => {
@@ -1254,7 +1350,10 @@ tower.store.on((key) => {
     draw()
   })
 })
-tower.onScheme(followBarColour)
+// A worker's colour is fitted to the theme's surfaces as they are when drawn, so a change of scheme or prefs draws again.
+tower.onScheme(draw)
+tower.onThemes(draw)
+tower.prefs.on(draw)
 arrive(place.entry())
 
 /** A door for agents checking the phone: where it stands, and its place in the tab's history. */

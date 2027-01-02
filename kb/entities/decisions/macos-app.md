@@ -1,13 +1,105 @@
 ---
 {
+  "reviewed": "2027-01-01",
   "type": "decision",
   "name": "The tower as a Mac app",
   "summary": "tower app builds apps/macos (Swift, a WKWebView) from the checkout it runs in and opens it: a window of its own over the address of a tower started apart from it (`tower up` in a terminal), and who waits on you as a Dock badge, notifications and a menu bar list, read and worded by the shared modules. Opt-in: the browser stays the default, and the app holds no capability or process of its own.",
   "in": "tower",
   "status": "accepted",
   "date": "2026-10-09",
-  "reviewed": "2026-12-22",
-  "refs": ["hub/src/app.ts#openApp", "hub/src/app.ts#infoPlist", "hub/src/app.ts#renderIcon", "hub/apps/macos/icon.svg", "hub/src/cli.ts", "hub/apps/macos/Sources/Tower.swift#Tower", "hub/apps/macos/Sources/Tower.swift#defaultRenderer", "hub/apps/macos/Sources/App.swift#start", "hub/apps/macos/Sources/App.swift#TowerWebView", "hub/apps/macos/Sources/App.swift#AppDelegate", "hub/apps/macos/Sources/App.swift#webViewDidRequestPointerLock", "hub/apps/macos/Sources/Find.swift#FindBar", "hub/apps/macos/Sources/App.swift#TowerWindow", "hub/apps/macos/Sources/Attention.swift#Attention", "hub/src/shared/waits.ts#heededWaits", "hub/src/shared/waits.ts#transitions", "hub/apps/macos/Sources/Browser.swift#Browser", "hub/apps/macos/Sources/BrowserSocket.swift#BrowserSocket", "hub/apps/native/Sources/ChromeListing.swift#ChromeListing", "hub/apps/native/Sources/ChromePackage.swift#ChromePackage", "hub/apps/native/Sources/ChangesPane.swift#ChangesPane", "hub/apps/native/Sources/ChangesData.swift#ChangesReader", "hub/apps/native/Sources/ChangesDiffText.swift#ChangesDiffText", "hub/apps/native/core.ts#changesReader", "hub/apps/native/source.ts#diff", "hub/apps/native/Sources/SourcePaint.swift", "hub/apps/native/Sources/FilesTree.swift#FilesTree", "hub/apps/native/Sources/FilesQuickOpen.swift#FileIndex", "hub/apps/native/Sources/FilesArticle.swift#FilesArticle", "hub/apps/native/Sources/FilesPicture.swift#FilesPicture", "hub/apps/native/Sources/SourceEditors.swift#SourceEditors", "hub/apps/native/Sources/FilesPane.swift#FilesPane", "hub/apps/native/Sources/FilesModel.swift#WorkerFiles", "hub/apps/native/Sources/FilesDisk.swift#FilesDisk", "hub/apps/native/Sources/FilesGutter.swift#FilesGutter", "hub/scripts/build-native.ts", "hub/apps/native/Sources/Workspace.swift#Workspace", "hub/apps/native/Sources/Transport.swift#Tower", "hub/apps/native/Sources/Terminal.swift#TerminalSurface", "hub/apps/native/core.ts#boardReader", "hub/apps/native/core.ts#crewsOn", "hub/apps/native/Sources/Sidebar.swift#Sidebar", "hub/apps/native/Sources/WorkerMenu.swift#WorkerMenu", "hub/apps/native/core.ts#workerActions", "hub/apps/native/Sources/ViewerStore.swift#ViewerStore", "hub/apps/native/core.ts#terminalReader", "hub/src/shared/term-view.ts#termHandlers", "hub/src/shared/termkeys.ts#terminalBytes", "hub/apps/native/Sources/WebPane.swift#WebPane", "hub/apps/native/panel.html", "hub/apps/native/Sources/Terminal.swift#DroppedFile", "hub/apps/native/Sources/Sidebar.swift#SidebarCards", "hub/apps/native/Sources/WorkerLifecycle.swift#WorkerFloat", "hub/apps/native/Sources/WorkerLifecycle.swift#WorkerHeaderActions", "hub/apps/native/Sources/WorkerConfirmation.swift#WorkerConfirmationDialog", "hub/apps/native/core.ts#contributions", "hub/apps/native/Sources/Contributions.swift#ExtensionMenu", "hub/apps/native/Sources/Contributions.swift#HeaderContributions", "hub/apps/native/Sources/CommandHost.swift#CommandHost", "hub/apps/native/command.html", "hub/apps/native/Sources/ShellPane.swift#ShellPane", "hub/apps/native/core.ts#floorMenu", "hub/apps/native/Sources/FloorMenu.swift#FloorMenu", "hub/apps/native/core.ts#spawnSheet", "hub/apps/native/Sources/NewWorker.swift#NewWorker", "hub/apps/native/core.ts#sidebarPins", "hub/apps/native/Sources/PinnedSection.swift#PinnedSection", "hub/apps/native/Sources/Settings.swift#SettingsDialogs", "hub/apps/native/core.ts#menuWait", "hub/apps/native/Sources/StatusItem.swift#StatusItem", "hub/apps/native/Sources/Panes.swift#WorkerPanes", "hub/apps/native/Sources/Panes.swift#WindowBar", "hub/apps/native/Sources/Panes.swift#WorkerHeader", "hub/apps/native/Sources/Shown.swift#ShownTabs", "hub/apps/native/Sources/Shown.swift#StripScroller", "hub/apps/native/Sources/Dock.swift#NativeDock", "hub/apps/native/Sources/Dock.swift#DockCorner", "hub/apps/native/Sources/BrowserPane.swift#BrowserBar", "hub/apps/native/Sources/BrowserPane.swift#BrowserHeader", "hub/apps/native/Sources/TabIcons.swift#TabIcons", "hub/apps/native/Sources/WebExtensions.swift#WebExtensions", "hub/apps/native/Sources/BrowserExtensionSettings.swift#BrowserExtensionSettings", "hub/apps/native/Sources/Prefs.swift#ViewerPrefs", "hub/apps/native/core.ts#prefsModel", "hub/apps/native/Sources/SettingsTabs.swift#SettingsTab", "hub/apps/native/core.ts#windowOf", "hub/apps/native/Sources/Theme.swift#ThemePalette"]
+  "refs": [
+    "hub/src/app.ts#openApp",
+    "hub/src/app.ts#infoPlist",
+    "hub/src/app.ts#renderIcon",
+    "hub/apps/macos/icon.svg",
+    "hub/src/cli.ts",
+    "hub/apps/macos/Sources/Tower.swift#Tower",
+    "hub/apps/macos/Sources/Tower.swift#defaultRenderer",
+    "hub/apps/macos/Sources/App.swift#start",
+    "hub/apps/macos/Sources/App.swift#TowerWebView",
+    "hub/apps/macos/Sources/App.swift#AppDelegate",
+    "hub/apps/macos/Sources/App.swift#webViewDidRequestPointerLock",
+    "hub/apps/macos/Sources/Find.swift#FindBar",
+    "hub/apps/macos/Sources/App.swift#TowerWindow",
+    "hub/apps/macos/Sources/Attention.swift#Attention",
+    "hub/src/shared/waits.ts#heededWaits",
+    "hub/src/shared/waits.ts#transitions",
+    "hub/apps/macos/Sources/Browser.swift#Browser",
+    "hub/apps/macos/Sources/BrowserSocket.swift#BrowserSocket",
+    "hub/apps/native/Sources/ChromeListing.swift#ChromeListing",
+    "hub/apps/native/Sources/ChromePackage.swift#ChromePackage",
+    "hub/apps/native/Sources/ChangesPane.swift#ChangesPane",
+    "hub/apps/native/Sources/ChangesData.swift#ChangesReader",
+    "hub/apps/native/Sources/ChangesDiffText.swift#ChangesDiffText",
+    "hub/apps/native/core.ts#changesReader",
+    "hub/apps/native/source.ts#diff",
+    "hub/apps/native/Sources/SourcePaint.swift",
+    "hub/apps/native/Sources/FilesTree.swift#FilesTree",
+    "hub/apps/native/Sources/FilesQuickOpen.swift#FileIndex",
+    "hub/apps/native/Sources/FilesArticle.swift#FilesArticle",
+    "hub/apps/native/Sources/FilesPicture.swift#FilesPicture",
+    "hub/apps/native/Sources/SourceEditors.swift#SourceEditors",
+    "hub/apps/native/Sources/FilesPane.swift#FilesPane",
+    "hub/apps/native/Sources/FilesModel.swift#WorkerFiles",
+    "hub/apps/native/Sources/FilesDisk.swift#FilesDisk",
+    "hub/apps/native/Sources/FilesGutter.swift#FilesGutter",
+    "hub/scripts/build-native.ts",
+    "hub/apps/native/Sources/Workspace.swift#Workspace",
+    "hub/apps/native/Sources/Transport.swift#Tower",
+    "hub/apps/native/Sources/Terminal.swift#TerminalSurface",
+    "hub/apps/native/core.ts#boardReader",
+    "hub/apps/native/core.ts#crewsOn",
+    "hub/apps/native/Sources/Sidebar.swift#Sidebar",
+    "hub/apps/native/Sources/WorkerMenu.swift#WorkerMenu",
+    "hub/apps/native/core.ts#workerActions",
+    "hub/apps/native/Sources/ViewerStore.swift#ViewerStore",
+    "hub/apps/native/core.ts#terminalReader",
+    "hub/src/shared/term-view.ts#termHandlers",
+    "hub/src/shared/termkeys.ts#terminalBytes",
+    "hub/apps/native/Sources/WebPane.swift#WebPane",
+    "hub/apps/native/panel.html",
+    "hub/apps/native/Sources/Terminal.swift#DroppedFile",
+    "hub/apps/native/Sources/Sidebar.swift#SidebarCards",
+    "hub/apps/native/Sources/WorkerLifecycle.swift#WorkerFloat",
+    "hub/apps/native/Sources/WorkerLifecycle.swift#WorkerHeaderActions",
+    "hub/apps/native/Sources/WorkerConfirmation.swift#WorkerConfirmationDialog",
+    "hub/apps/native/core.ts#contributions",
+    "hub/apps/native/Sources/Contributions.swift#ExtensionMenu",
+    "hub/apps/native/Sources/Contributions.swift#HeaderContributions",
+    "hub/apps/native/Sources/CommandHost.swift#CommandHost",
+    "hub/apps/native/command.html",
+    "hub/apps/native/Sources/ShellPane.swift#ShellPane",
+    "hub/apps/native/core.ts#floorMenu",
+    "hub/apps/native/Sources/FloorMenu.swift#FloorMenu",
+    "hub/apps/native/core.ts#spawnSheet",
+    "hub/apps/native/Sources/NewWorker.swift#NewWorker",
+    "hub/apps/native/core.ts#sidebarPins",
+    "hub/apps/native/Sources/PinnedSection.swift#PinnedSection",
+    "hub/apps/native/Sources/Settings.swift#SettingsDialogs",
+    "hub/apps/native/core.ts#menuWait",
+    "hub/apps/native/core.ts#waitingRows",
+    "hub/apps/native/Sources/Workspace.swift#markSeen",
+    "hub/src/shared/waits.ts#waitsOnYouOf",
+    "hub/src/shared/waits.ts#seenCall",
+    "hub/apps/native/Sources/StatusItem.swift#StatusItem",
+    "hub/apps/native/Sources/Panes.swift#WorkerPanes",
+    "hub/apps/native/Sources/Panes.swift#WindowBar",
+    "hub/apps/native/Sources/Panes.swift#WorkerHeader",
+    "hub/apps/native/Sources/Shown.swift#ShownTabs",
+    "hub/apps/native/Sources/Shown.swift#StripScroller",
+    "hub/apps/native/Sources/Dock.swift#NativeDock",
+    "hub/apps/native/Sources/Dock.swift#DockCorner",
+    "hub/apps/native/Sources/BrowserPane.swift#BrowserBar",
+    "hub/apps/native/Sources/BrowserPane.swift#BrowserHeader",
+    "hub/apps/native/Sources/TabIcons.swift#TabIcons",
+    "hub/apps/native/Sources/WebExtensions.swift#WebExtensions",
+    "hub/apps/native/Sources/BrowserExtensionSettings.swift#BrowserExtensionSettings",
+    "hub/apps/native/Sources/Prefs.swift#ViewerPrefs",
+    "hub/apps/native/core.ts#prefsModel",
+    "hub/apps/native/Sources/SettingsTabs.swift#SettingsTab",
+    "hub/apps/native/core.ts#windowOf",
+    "hub/apps/native/Sources/Theme.swift#ThemePalette"
+  ]
 }
 ---
 **Problem.** The tower lives in a browser tab, one among many: no Dock icon or window of its own, and it is gone with
@@ -28,7 +120,9 @@ the browser. Keys a browser keeps for itself (⌘W, ⌘T) are one slip from clos
   `outside`); pointer lock for Tower 3D's mouse-look
   ([`webViewDidRequestPointerLock`](ref:hub/apps/macos/Sources/App.swift#webViewDidRequestPointerLock)), granted
   through a private delegate method, the one way an embedder can, with the window accepting mouse-moved events, without
-  which the locked page hears the mouse only while a button is held; and find in the page
+  which the locked page hears the mouse only while a button is held; the microphone for the tower's own pages
+  (dictation), granted to a frame at the tower's origin in the window and to no other page, the camera never, with
+  the `NSMicrophoneUsageDescription` macOS asks in the app's name with on first use; and find in the page
   ([`FindBar`](ref:hub/apps/macos/Sources/Find.swift#FindBar)). The bar runs over WebKit's own find, which searches the page and the frames inside it (shelf pages included). While
   its field has focus, the page's scripts and WebKit can't take it from the user typing
   ([`TowerWindow`](ref:hub/apps/macos/Sources/App.swift#TowerWindow)); a click into the page hands the page focus at
@@ -88,7 +182,8 @@ the browser. Keys a browser keeps for itself (⌘W, ⌘T) are one slip from clos
 **Impact.** Nothing changes for a user who doesn't run `tower app`: the browser stays the default, `tower doctor`
 doesn't ask for Swift, and the core gains no dependency. In the window `Notification.permission` stays `default`, so
 the tower page's own notifications stay off there and the app's are the only ones; the app asks macOS for permission
-to notify when it launches.
+to notify when it launches. The microphone it asks for only when a tower page first records, and again after a rebuild
+that changed the binary, which macOS takes for a new app.
 
 **Separate native preview.** [Tower Native](ref:hub/scripts/build-native.ts) is another client of the same
 [[renderer-api]]. It shares the icon with `tower app` and builds into its own bundle. Each window folds
@@ -122,8 +217,9 @@ and badge into [one toggle](ref:hub/apps/native/Sources/Contributions.swift#Head
 The floor list shows the badge as a pin beside the callsign, keeping the card the same height.
 The [New Worker sheet](ref:hub/apps/native/Sources/NewWorker.swift#NewWorker) offers what the page’s
 form does, read from [the shared form](ref:hub/apps/native/core.ts#spawnSheet) over the held board:
-where it starts, the callsign, runtime, command, model, effort and extensions’ fields, the summary,
-the refusals and the exact call it sends. Swift lays the sheet out and sends that call. It knows no
+where it starts, the callsign, runtime, command, model, effort and extensions’ fields, a line of how it
+starts in the words of the page's chips (`chipsOf`), the refusals (`callsignRefusal`, `nameRefusal`) and the exact
+call it sends. Swift lays the sheet out and sends that call. It knows no
 extension: [its sources](ref:hub/apps/native/core.ts#sheetSources) list the markdown and text items of the
 collections that ask for the palette, open one through `spawnSource` as the page's form does, name it in
 the spawn as `startedFrom`, and hand an unsent prompt to `spawn/unsent`, saying what each keeper did and
@@ -156,10 +252,18 @@ of them, read from the board's offered settings and written by [the shared edit]
 (`settingWrite`, `settingUnset`) against the config as read just before, so the config's own check refuses
 a value its schema doesn't take. Any other extension's details open in the page.
 
-The inbox lists the board’s waits by age above the floors. The [viewer’s dismissals](ref:hub/apps/native/Sources/ViewerStore.swift#ViewerStore)
-apply to individual wait keys, including when stepping to the next wait. One WebKit reader for
-the app’s windows at that origin listens to `tower.store` without another board connection. The same
-dismissals reach the renderers inside the app ([[viewer-prefs]]). A worker’s next wait has a new key.
+What waits on the user ([[waiting-on-you]]) is [read by the core](ref:hub/apps/native/core.ts#waitingRows) from
+[`waitsOnYouOf`](ref:hub/src/shared/waits.ts#waitsOnYouOf), so the list above the floors, the window's waiting menu and the
+menu bar agree with the page on every device: what needs the user, counted by `needsCount`, then the workers that
+finished, listed apart and uncounted. An ask or a message is a row of its own words, which opens the ask's view in the
+page, or the subject the message was written at the home of (a checkout's review), else the message's author. Each row carries the exact call that takes it out of the way (`marks/dismiss`, or
+`messaging/ack` for a message); nothing is kept in the viewer's store, and no verb takes a dismissal back. The
+next-wait key steps through `attentionOrder` with `nextAttended`, as the page's does, its round kept per window.
+[The worker in view](ref:hub/apps/native/Sources/Workspace.swift#markSeen) in the key window is marked seen through
+[`seenCall`](ref:hub/src/shared/waits.ts#seenCall) as it is opened or answers. Snoozes are only heeded: native has no
+menu to make or end one.
+One WebKit [reader](ref:hub/apps/native/Sources/ViewerStore.swift#ViewerStore) for the app’s windows at that origin
+keeps the viewer's own record ([[viewer-prefs]]) through `/tower.js`, without another board connection.
 One [menu bar inbox](ref:hub/apps/native/Sources/StatusItem.swift#StatusItem) follows the front
 window’s board and reads its own stream only while no workspace is open. It can restore a worker
 in a minimized or new window. Its [inline replies](ref:hub/apps/native/core.ts#menuWait) cover a

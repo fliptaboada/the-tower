@@ -57,7 +57,7 @@ dialog h2 { margin: 0 0 var(--sp-l); color: var(--heading); font: var(--display-
 .limits .asof { color: var(--faint); }
 .limits .account { display: grid; gap: var(--sp-m); }
 .limits .command { color: var(--ink); }
-.limits .account:has(.asof.stale) > div:not([data-slot-of]) { opacity: .5; }
+.limits .account.stale > div:not([data-slot-of]) { opacity: .5; }
 .limits .asof.stale { color: var(--ink); }
 .limits [data-slot-of="limits.foot"] { margin-top: calc(-1 * var(--sp-s)); }
 .limits [data-slot-of="limits.foot"]:not(:has(.view-root > :not(style))) { display: none; }
@@ -138,25 +138,26 @@ tower-menu-area { display: contents; }
 .sess .branch { color: var(--faint); font: var(--fs-xs)/1.4 var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sessions { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-s); padding: var(--sp-m) 0 0; }
 .crew-group { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-s); }
-.crew-group > .sess .top > .lamp { anchor-name: --crew-lamp; }
+.crew-head { display: contents; }
+.crew-head > .sess .top > .lamp { anchor-name: --crew-lamp; }
 .crew-grip { position: absolute; z-index: 1; position-anchor: --crew-lamp; position-visibility: always; left: anchor(center); top: anchor(center); translate: -50% -50%; width: 22px; height: 24px; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--radius-s); background: none; color: var(--muted); cursor: grab; opacity: 0; touch-action: none; }
 .crew-grip .icon { width: 16px; height: 16px; }
 .crew-grip:hover { color: var(--ink); background: color-mix(in oklab, var(--ink) 10%, transparent); }
-.crew-group:is(:has(> .sess:hover, > .crew-grip:hover, > .crew-grip:focus-visible), .dragged) > .crew-grip { opacity: 1; }
-.crew-group:is(:has(> .sess:hover, > .crew-grip:hover, > .crew-grip:focus-visible), .dragged):has(> .crew-grip) > .sess .top > .lamp { visibility: hidden; }
+.crew-head:hover > .crew-grip, .crew-grip:focus-visible, .dragged > .crew-head > .crew-grip { opacity: 1; }
+:is(.crew-head:hover > .crew-grip, .crew-grip:focus-visible, .dragged > .crew-head > .crew-grip) ~ .sess .top > .lamp { visibility: hidden; }
 @media (hover: none) {
   .crew-grip { opacity: 1; }
-  .crew-group:has(> .crew-grip) > .sess .top > .lamp { visibility: hidden; }
+  .crew-grip ~ .sess .top > .lamp { visibility: hidden; }
 }
-.floors:has(.crew-group.dragged) { cursor: grabbing; user-select: none; -webkit-user-select: none; }
-body:has(.crew-group.dragged) .tower-tip { visibility: hidden; }
+.crew-dragging .floors { cursor: grabbing; user-select: none; -webkit-user-select: none; }
+.crew-dragging .tower-tip { visibility: hidden; }
 .crew-group.dragged { opacity: .5; }
 .crew-group.drop-before::before, .sessions.drop-end::after { content: ''; position: absolute; left: 0; right: 0; height: 2px; border-radius: 1px; background: var(--accent); pointer-events: none; }
 .crew-group.drop-before::before { top: calc(var(--sp-s) / -2 - 1px); }
 .sessions.drop-end::after { bottom: calc(var(--sp-s) / -2 - 1px); }
-.sess { position: relative; padding: var(--sp-m) var(--sp-l); border-radius: var(--radius-card); background: var(--card-surface);
+.sess { --hue-under: var(--card-surface); position: relative; padding: var(--sp-m) var(--sp-l); border-radius: var(--radius-card); background-color: var(--hue-under);
   border: 1px solid var(--line); box-shadow: var(--shadow-card); cursor: pointer; transition: border-color .15s ease-out, box-shadow .15s ease-out; }
-.sess:hover { background: var(--card-hover); box-shadow: var(--shadow-lift); }
+.sess:hover { --hue-under: var(--card-hover); box-shadow: var(--shadow-lift); }
 /* A card's glow, drawn by a box of its own so it adds to whatever shadow the card has: outside the card only. */
 .sess::after { --glow: var(--card-glow); --glow-mix: var(--card-glow-mix); content: ''; position: absolute; inset: -1px;
   border-radius: inherit; pointer-events: none; box-shadow: 0 0 var(--glow) calc(var(--glow) / -4) color-mix(in oklab, var(--c) var(--glow-mix), transparent); transition: box-shadow .15s ease-out; }
@@ -176,14 +177,23 @@ body:has(.crew-group.dragged) .tower-tip { visibility: hidden; }
 .edge-call.up .icon { rotate: 180deg; }
 /* Hidden, an arrow keeps blinking unseen, so it shows again in step rather than starting its blink over. */
 .edge-call[data-gone] { visibility: hidden; }
-:is(.pane-tab.on, .tab.open, .tray.on, .side-views button[aria-current]) { color: var(--ink); background: var(--selected-fill); }
-.sess.sel { background: var(--selected-fill); border-color: var(--line-strong); }
+:is(.tab.open, .tray.on, .side-views button[aria-current]) { color: var(--ink); background: var(--selected-fill); }
+.sess.sel { --hue-under: var(--selected-fill); border-color: var(--line-strong); }
 .sess.waits.needs.sel { background: color-mix(in oklab, var(--needs) 14%, var(--card-surface)); border-color: var(--needs); }
+/* While cards draw washes, a card that needs the viewer takes a 2px border and, unselected, the fullest red over its panel
+   that keeps its red status word and faint text at 4.5:1, so it stays the one loud card beside a coral or rose wash.
+   Selected, it keeps its fuller fill, a step up that says so. Its padding gives up the border's extra pixel, so nothing
+   moves. */
+.hue-washing .sess.waits.needs { border: 2px solid var(--needs); padding: calc(var(--sp-m) - 1px) calc(var(--sp-l) - 1px); }
+.hue-washing .sess.waits.needs:not(.sel) { background: color-mix(in oklab, var(--needs) 10%, var(--card-surface)); }
+.hue-washing .sess.waits.needs::after { inset: -2px; }
 .sess .top { display: flex; align-items: center; gap: var(--sp-m); }
 .sess .call { color: inherit; text-decoration: none; }
 /* Short of room, a card's time in its state gives way first, whole: it wraps onto a second line of its state that is
    never shown. Then its status word is cut, and then its name, so its menu stays on the card. */
 .sess .state { flex: 1 1 0; min-width: 0; height: 1lh; overflow: hidden; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: inherit; font-size: var(--fs-xs); }
+.sess .head-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--name-weight) var(--fs-m)/var(--control) var(--display); letter-spacing: var(--name-tracking); color: var(--ink); }
+.sess.titled .call { font: 600 var(--fs-xs)/1 var(--display); color: var(--muted); }
 .sess .call { min-width: 0; overflow: hidden; text-overflow: ellipsis; font: var(--name-weight) var(--fs-m)/1 var(--display); letter-spacing: var(--name-tracking); white-space: nowrap; }
 .sess .st { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-xs); font-weight: 600; color: var(--muted); white-space: nowrap; }
 .sess .ago { flex: none; font-size: var(--fs-xs); color: var(--faint); white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -198,18 +208,18 @@ body:has(.crew-group.dragged) .tower-tip { visibility: hidden; }
 .sess .line { margin-top: var(--sp-2xs); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-s); }
 .tool { color: var(--ink); } .tool b { font-weight: 700; }
 .subs { display: grid; gap: var(--sp-2xs); margin-top: var(--sp-xs); }
-.sub { display: flex; align-items: center; gap: var(--sp-s); min-width: 0; color: var(--muted); font-size: var(--fs-xs); overflow: hidden; }
-.sub .mark { flex: none; display: grid; place-items: center; width: 12px; height: 12px; }
-.sub:not(.fork) .mark::before { content: ''; width: 6px; height: 6px; border-radius: 50%; border: 1.5px solid var(--c-text); }
-.sub.fork { color: var(--ink); }
-.sub.fork .mark { color: var(--c-text); }
-.sub .mark svg { width: 12px; height: 12px; }
-.sub .what { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sub .since { margin-left: auto; flex: none; color: var(--faint); font-variant-numeric: tabular-nums; }
-.sub.stopped { color: var(--broken-text); text-decoration: line-through; }
-.sub.ended { animation: satellite-leaves var(--fade) linear forwards; }
+.subs .sub { display: flex; align-items: center; gap: var(--sp-s); min-width: 0; color: var(--muted); font-size: var(--fs-xs); overflow: hidden; }
+.subs .sub .mark { flex: none; display: grid; place-items: center; width: 12px; height: 12px; }
+.subs .sub:not(.fork) .mark::before { content: ''; width: 6px; height: 6px; border-radius: 50%; border: 1.5px solid var(--c-text); }
+.subs .sub.fork { color: var(--ink); }
+.subs .sub.fork .mark { color: var(--c-text); }
+.subs .sub .mark svg { width: 12px; height: 12px; }
+.subs .sub .what { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.subs .sub .since { margin-left: auto; flex: none; color: var(--faint); font-variant-numeric: tabular-nums; }
+.subs .sub.stopped { color: var(--broken-text); text-decoration: line-through; }
+.subs .sub.ended { animation: satellite-leaves var(--fade) linear forwards; }
 @keyframes satellite-leaves { 0% { opacity: 1; max-height: 2em; } 75% { opacity: .35; max-height: 2em; } 100% { opacity: 0; max-height: 0; } }
-@media (prefers-reduced-motion: reduce) { .sub.ended { animation-timing-function: steps(1, end); } }
+@media (prefers-reduced-motion: reduce) { .subs .sub.ended { animation-timing-function: steps(1, end); } }
 .sess .act { margin-top: var(--sp-s); display: flex; gap: var(--sp-s); }
 /* A stopped worker's resume sits in its card's head, shown while the pointer or the focus is on the card. On a screen
    with no hover only the focus shows it, so every card keeps its time in state: a tap selects the card, and the bar has
@@ -228,7 +238,7 @@ body:has(.crew-group.dragged) .tower-tip { visibility: hidden; }
 .crew > .gone-home { --tree-edge: 1px; --tree-rim: 1px; --tree-y: calc(var(--control) / 2); }
 /* A worker gone home is dimmed, its face, border, glow and contents, but not the box itself: the lines of the crew's
    tree it carries run on past it at full strength. */
-.sess.gone:not(:hover, .sel) { background: color-mix(in oklab, var(--card-surface) 55%, transparent); box-shadow: none;
+.sess.gone:not(:hover, .sel) { --hue-under: color-mix(in oklab, var(--card-surface) 55%, transparent); box-shadow: none;
   border-color: color-mix(in oklab, var(--line) 55%, transparent); }
 .sess.gone:not(:hover, .sel) > tower-menu-area > *, .sess.gone:not(:hover, .sel)::after { opacity: .55; }
 .gone-home { justify-self: start; display: inline-flex; align-items: center; gap: var(--sp-xs); min-height: var(--control); padding: 0 var(--sp-m); font-size: var(--fs-xs); font-weight: 400; color: var(--muted); background: none; border-color: transparent; }
@@ -300,8 +310,9 @@ body.surfaced .side > :not(.brand, .side-surface) { display: none; }
 body.surfaced .side-surface { display: flex; flex-direction: column; }
 .side-surface > .surface-root { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; }
 .side-surface > .surface-root[hidden] { display: none; }
-/* A renderer framed takes everything right of the rail: the shells it has, if any, are its own. */
+/* A renderer framed takes everything right of the rail: the shells it has, if any, are its own. Without the dock, the frame meets the main pane's rounded foot. */
 body.staged :is(.side, .dock) { display: none; }
+body.staged .main { overflow: clip; }
 .keys { display: grid; grid-template-columns: auto 1fr; gap: var(--sp-m) var(--sp-xl); align-items: baseline; color: var(--muted); font-size: var(--fs-m); }
 .keys > .chords { white-space: nowrap; color: var(--faint); font-size: var(--fs-s); }
 .keys > h3 { grid-column: 1 / -1; margin: var(--sp-l) 0 0; }
@@ -341,87 +352,9 @@ dialog.palette[open] { display: flex; flex-direction: column; max-height: min(56
 .untested, .layout-problems { color: var(--muted); font-size: var(--fs-s); text-decoration: underline dotted; cursor: help; white-space: nowrap; }
 .side-notes .layout-problems { display: block; white-space: normal; }
 
-.region-keep { display: contents; }
-[data-region] .added.fresh { position: relative; }
-[data-region] .added.fresh::after { content: ''; position: absolute; top: -3px; right: -3px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--panel); }
-[data-tucked] { display: none !important; }
-.region-items { display: contents; }
-.region-more { display: inline-flex; align-items: center; gap: var(--sp-xs); }
-.region-more[hidden] { display: none; }
-.region-more .n { min-width: 2ch; color: var(--muted); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
-.region-more::before { content: ''; width: 7px; height: 7px; border-radius: 50%; }
-.region-more[data-dot]::before { background: var(--accent); }
-.region-more[data-dot="severe"]::before { background: var(--broken); }
-
-.pane-tab { min-height: var(--control); padding: 0 var(--sp-m); font-size: var(--fs-s); color: var(--muted); }
-.pane-tab .icon-btn, .tab .icon-btn { margin-block: -1px; }
-.pane-tab .icon-btn .icon, .tab .icon-btn .icon { width: var(--icon-s); height: var(--icon-s); }
-.pane-tab:has(> .icon-btn:last-child), .tab { padding-right: 0; }
-.pane-tab small { margin-left: var(--sp-xs); color: var(--faint); font-variant-numeric: tabular-nums; }
-.pane-tab small.unseen { color: var(--accent); font-weight: 700; }
-/* A shown tab: the button that opens it, then its icons, the open one's ⋯ and its close, drawn as one tab. */
-.pane-tab.shown-tab { padding-left: 0; font-weight: 700; cursor: pointer; }
-.pane-tab.shown-tab:hover { background: var(--hover); }
-.tab-row .shown-tab.on { grid-template-columns: minmax(2em, max-content); }
-.shown-tab > .shown-pick { display: flex; align-items: center; min-width: 0; min-height: calc(var(--control) - 2px); padding: 0 var(--sp-2xs) 0 var(--sp-m); border: 0; background: none; color: inherit; font: inherit; }
-.shown-pick > .shown-name { min-width: 0; max-width: 16em; overflow: hidden; text-overflow: ellipsis; }
-.shown-pick > small { flex: none; }
-.shown-pick:focus-visible { outline-offset: -2px; }
-.shown-tab tower-menu-button button { min-width: calc(var(--control) - 2px); min-height: calc(var(--control) - 2px); }
-
-/* A worker's tablist owns its tabs from an element of its own, which takes no room in the row and lies over all of
-   it, so the tablist has a box around its tabs; presses go through it. */
-.tab-row:has(> .tab-owner) { position: relative; }
-.tab-row > .tab-owner { position: absolute; inset: 0; pointer-events: none; }
-
-/* A worker's tabs in the scroll form: past the pane commands' tabs, the rest scroll above a thin scrollbar that always
-   keeps its track, so the row is as tall whether or not they overflow, or there are any; its thumb shows while the
-   pointer is over them, and they fade at an edge past which more hide. The tabs keep a focus ring's room on each side,
-   the track below it. A head lends the room below its tab line (`--tabs-room`) to that ring and track; what it doesn't
-   lend is matched above the tabs, so they stay level with the pane commands' tabs. */
-.tab-row > .tab-set > .tab-scroll { --fade: 2.5em; --ring: 3px; --bar: 3px; --lent: min(calc(var(--ring) + var(--bar)), var(--tabs-room, 0px));
-  flex: 0 1 auto; min-width: 3em; display: flex; gap: var(--sp-s); overflow-x: scroll; overflow-y: hidden; overscroll-behavior-x: contain; scroll-padding-inline: var(--fade);
-  padding-block: calc(2 * var(--ring) + var(--bar) - var(--lent)) var(--ring); margin-block: calc(-1 * var(--ring)) calc(-1 * var(--lent));
-  min-height: calc(var(--control) + 3 * var(--ring) + 2 * var(--bar) - var(--lent)); scrollbar-width: auto; scrollbar-color: auto; }
-.tab-scroll .pane-tab { flex: none; max-width: 100%; }
-.tab-row > .tab-set > .tab-scroll:empty { min-width: 0; }
-/* A row too narrow for the panes' tabs and room for a tab past them, as a grid cell with heads hidden is: the scroller
-   starts at that room, or its tabs' width when less, never gives any of it up and grows into what the panes' tabs leave,
-   as wide as its tabs at most; the panes' tabs give way instead, their labels cut short, down to 3em each. */
-.tab-row > .tab-set.tabs-scroll > .tab-scroll:not(:empty) { flex: 1 0 7em; max-width: max-content; }
-.tab-row > .tab-set.tabs-scroll > .pane-tab { flex: 0 1 auto; min-width: 3em; display: inline-flex; align-items: center; overflow: hidden; }
-.tabs-scroll > .pane-tab .tab-word { min-width: 1.5em; overflow: hidden; text-overflow: ellipsis; }
-.tab-scroll::-webkit-scrollbar { height: var(--bar); }
-.tab-scroll::-webkit-scrollbar-track { background: transparent; }
-/* The thumb paints the scroller's color, which only its tabs' own colors hide: WebKit repaints a scrollbar when that
-   color changes, not when the thumb's own style does. */
-.tab-row > .tab-set > .tab-scroll { color: transparent; }
-.tab-row > .tab-set > .tab-scroll:is(:hover, :focus-within) { color: var(--line-strong); }
-.tab-scroll::-webkit-scrollbar-thumb { background: none; border-radius: 2px; box-shadow: inset 0 0 0 var(--bar); }
-.tab-scroll::-webkit-scrollbar-thumb:hover { color: var(--muted); }
-@supports not selector(::-webkit-scrollbar) {
-  .tab-row > .tab-set > .tab-scroll { scrollbar-width: thin; scrollbar-color: transparent transparent; }
-  .tab-row > .tab-set > .tab-scroll:is(:hover, :focus-within) { scrollbar-color: var(--line-strong) transparent; }
-}
-.tab-scroll:is(.more-before, .more-after) { mask-size: 100% calc(100% - var(--bar)), 100% var(--bar); mask-position: top, bottom; mask-repeat: no-repeat; }
-.tab-scroll.more-after { mask-image: linear-gradient(to right, #000 calc(100% - var(--fade)), transparent), linear-gradient(#000, #000); }
-.tab-scroll.more-before { mask-image: linear-gradient(to left, #000 calc(100% - var(--fade)), transparent), linear-gradient(#000, #000); }
-.tab-scroll.more-before.more-after { mask-image: linear-gradient(to right, transparent, #000 var(--fade), #000 calc(100% - var(--fade)), transparent), linear-gradient(#000, #000); }
-
-/* A worker's tabs in the menu form: those that fit on one row, the rest behind "+n ▾" after the tablist. */
-.tab-row > .tab-set.tabs-menu { flex: 0 1 auto; min-width: 0; display: flex; gap: var(--sp-s); overflow: hidden; padding-block: 2px; margin-block: -2px; }
-.tabs-menu .pane-tab { flex: none; max-width: 100%; }
-.tab-row > .tab-set.tabs-menu.tight .pane-tab:not(.shown-tab) { flex: 0 1 auto; min-width: 3em; display: inline-flex; align-items: center; overflow: hidden; }
-.tabs-menu.tight .tab-word { min-width: 1.5em; overflow: hidden; text-overflow: ellipsis; }
-.tab-row > .tab-set.tabs-menu.tight .shown-tab { flex: 0 1 auto; min-width: min-content; }
-.tab-row .tabs-more { color: var(--ink); }
-tower-menu-button:has(button[hidden]) { display: none; }
-.tabs-adds { display: contents; }
-.tabs-adds > * { flex: none; }
-
-/* A worker's tabs in the wrap form: every tab drawn, on as many rows as they take, the row growing. */
-.tab-row > .tab-set.tabs-wrap { flex: 0 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-xs) var(--sp-s); }
-.tabs-wrap .pane-tab { flex: none; max-width: 100%; }
+.tab .icon-btn { margin-block: -1px; }
+.tab .icon-btn .icon { width: var(--icon-s); height: var(--icon-s); }
+.tab { padding-right: 0; }
 .claude-term .xterm-viewport { overflow-y: hidden !important; }
 .claude-term .xterm-scrollable-element > .scrollbar { display: none; }
 
@@ -429,8 +362,6 @@ tower-menu-button:has(button[hidden]) { display: none; }
 .view-host { position: relative; }
 .view-root.kept { position: absolute; inset: 0; visibility: hidden; }
 .view-root.arriving { position: absolute; inset: 0; opacity: 0; pointer-events: none; }
-.pane-panel { position: absolute; inset: 0; display: flex; flex-direction: column; }
-.pane-panel:not(.on) { visibility: hidden; }
 #s-mode { position: absolute; top: 8px; right: 12px; z-index: 1; padding: var(--sp-2xs) var(--sp-m); border-radius: var(--radius-pill); background: var(--panel); color: var(--muted); font-size: var(--fs-s);
   box-shadow: var(--shadow); pointer-events: none; }
 #s-mode:empty, #s-mode.owner { display: none; }
@@ -491,7 +422,7 @@ body.lost :is(#host, #tally, #limits-bar, #floors, #rail-nav, #main, [data-view=
 </head>
 <body>
 <tower-rail class="rail-nav" id="rail-nav" label="the rail"></tower-rail>
-<tower-split class="side-split" id="side-split" data-owned="children" label="sidebar width" tip="drag, or ← and →, to resize the sidebar · double-click for its usual width" default-size="var(--side-w)" min="20rem" max="min(40rem, calc(100% - 480px))">
+<tower-split step="0" class="side-split" id="side-split" data-owned="children" label="sidebar width" tip="drag to resize the sidebar · double-click for its usual width" default-size="var(--side-w)" min="20rem" max="min(40rem, calc(100% - 480px))">
 <aside class="side" aria-label="sidebar">
   <div class="brand"><h1 id="home" data-tip="back to the skyline">The Tower</h1><button class="version" id="version" hidden></button><span class="host" id="host"></span>
     <button class="icon-btn" id="scheme-flip"></button><button class="icon-btn" id="settings-open" aria-label="settings" data-tip="settings: the theme, alerts, sound and layout; ⌘K Settings… opens it too, Theme… at Appearance"></button>
@@ -510,7 +441,7 @@ body.lost :is(#host, #tally, #limits-bar, #floors, #rail-nav, #main, [data-view=
   <div class="side-surface" id="surface"></div>
 </aside>
 <main class="main viewing" id="main">
-  <tower-split class="shells-split" id="shells-split" data-owned="children" orientation="vertical" sized="last" label="shells height" tip="drag, or ↑ and ↓, to resize the shells · double-click for their usual height" max="calc(100% - 160px)" disabled>
+  <tower-split step="0" class="shells-split" id="shells-split" data-owned="children" orientation="vertical" sized="last" label="shells height" tip="drag to resize the shells · double-click for their usual height" max="calc(100% - 160px)" disabled>
   <div class="view-host" id="view-host" data-region="board.main"></div>
   <div class="dock">
     <div class="strip"><div class="tabs" id="tabs"></div><div class="tabs web-tabs" id="web-tabs" hidden></div><div class="tip" id="tip"></div></div><tower-popover class="shell-pick" id="shell-pick" label="new shell in" side="top" align="start" data-owned="children"></tower-popover>

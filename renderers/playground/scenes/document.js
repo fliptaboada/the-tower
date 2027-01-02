@@ -49,12 +49,13 @@ const REGIONS = [
  * A tower kept in memory, as far as the document view reads it: the fixture's text, its one version, the store and the look,
  * in the frame's scheme.
  * @param {string} scheme
+ * @param {string} [text]
  */
-const memoryTower = (scheme) => {
+export const memoryTower = (scheme, text = TEXT) => {
   const kept = new Map()
   const heard = new Set()
   return {
-    text: async () => TEXT,
+    text: async () => text,
     versions: (/** @type {string} */ _read, /** @type {(msg: { t: 'version', modifiedAt: number }) => void} */ fn) => (fn({ t: 'version', modifiedAt: 1 }), () => {}),
     store: {
       get: async (/** @type {string} */ key) => kept.get(key),
@@ -84,14 +85,16 @@ export const scene = {
     const { viewHost } = await import('/lib/view.js')
     const { actionRegion, busOf, viewsOf } = await import('/lib/layout.js')
     const { shownSubject } = await import('/lib/board.js')
+    const { DEFAULT_KEYS } = await import('/lib/keys.js')
 
     const shown = { kind: 'file', target: '/lab/notes.md', session: 'scene-1', at: 1, title: 'notes.md' }
     const card = { id: 'scene-1', project: 'lab', shown: [shown] }
     const board = /** @type {import('/lib/board.js').Board} */ (/** @type {unknown} */ ({
       floors: [{ id: 'lab', cards: [card] }],
+      keys: DEFAULT_KEYS,
       adds: {},
       themes: {},
-      offeredThemes: {},
+      offeredThemes: {}, openWith: {},
       extensions: [
         {
           id: 'fixture', provides: 'fixture', version: '1.0.0', title: 'Fixture', bundled: false, state: 'started', problems: [],
@@ -101,9 +104,9 @@ export const scene = {
       ],
     }))
     const bus = busOf()
-    /** @type {import('/lib/view.js').CommandKit} */
     /** What a press in a section's menu ran, and on which section. @type {{ action: string, subject: string }[]} */
     const ran = []
+    /** @type {import('/lib/view.js').CommandKit} */
     const kit = {
       toast: () => {},
       notice: () => ({ say() {}, close() {} }),
@@ -137,6 +140,7 @@ export const scene = {
     /** The document's parts on the bus, in the order their ⋯ are drawn: its sections, then its sub-sections. */
     const sections = () => [...bus.under('shown:scene-1/1', 'section'), ...bus.under('shown:scene-1/1', 'subsection')].map((s) => s.key)
 
+    await host.settled()
     return {
       /**
        * The document drawn: a ⋯ for each section and sub-section the bus holds, each placed in the frame's box. Fails

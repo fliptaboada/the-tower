@@ -27,6 +27,9 @@
           "palette": [
             "Meta+K"
           ],
+          "note-passage": [
+            "Alt+Meta+M"
+          ],
           "scheme": [],
           "settings": [],
           "theme": [],
@@ -85,6 +88,10 @@
           "submit": [
             "Meta+Enter",
             "Ctrl+Enter"
+          ],
+          "start-again": [
+            "Alt+Meta+Enter",
+            "Ctrl+Alt+Enter"
           ],
           "cancel-pick": [
             "Escape"
@@ -145,7 +152,9 @@
               "branches": [],
               "prune": [],
               "logs": [],
-              "streams": []
+              "streams": [],
+              "splits": [],
+              "screens": []
             },
             "cards": [
               {
@@ -183,6 +192,7 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [],
                 "shown": [],
                 "conversations": [
@@ -201,6 +211,24 @@
                     "verb": "submit",
                     "call": [
                       "submit",
+                      {
+                        "id": "20261004-090000-arca"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "follow-up",
+                    "call": [
+                      "submit/follow-up",
+                      {
+                        "id": "20261004-090000-arca"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "interrupt",
+                    "call": [
+                      "interrupt",
                       {
                         "id": "20261004-090000-arca"
                       }
@@ -259,6 +287,7 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [],
                 "shown": [],
                 "conversations": [
@@ -288,6 +317,24 @@
                     "verb": "prompt",
                     "call": [
                       "submit/at-prompt",
+                      {
+                        "id": "20261004-090007-arca"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "clear-and-prompt",
+                    "call": [
+                      "submit/after-clear",
+                      {
+                        "id": "20261004-090007-arca"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "follow-up",
+                    "call": [
+                      "submit/follow-up",
                       {
                         "id": "20261004-090007-arca"
                       }
@@ -351,6 +398,7 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [],
                 "shown": [],
                 "conversations": [
@@ -380,6 +428,24 @@
                     "verb": "prompt",
                     "call": [
                       "submit/at-prompt",
+                      {
+                        "id": "20261004-090014-arca"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "clear-and-prompt",
+                    "call": [
+                      "submit/after-clear",
+                      {
+                        "id": "20261004-090014-arca"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "follow-up",
+                    "call": [
+                      "submit/follow-up",
                       {
                         "id": "20261004-090014-arca"
                       }
@@ -443,6 +509,7 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [],
                 "shown": [],
                 "conversations": [
@@ -472,6 +539,24 @@
                     "verb": "prompt",
                     "call": [
                       "submit/at-prompt",
+                      {
+                        "id": "20261004-090021-arca"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "clear-and-prompt",
+                    "call": [
+                      "submit/after-clear",
+                      {
+                        "id": "20261004-090021-arca"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "follow-up",
+                    "call": [
+                      "submit/follow-up",
                       {
                         "id": "20261004-090021-arca"
                       }
@@ -535,6 +620,7 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [],
                 "shown": [],
                 "conversations": [
@@ -564,6 +650,24 @@
                     "verb": "prompt",
                     "call": [
                       "submit/at-prompt",
+                      {
+                        "id": "20261004-090028-arca"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "clear-and-prompt",
+                    "call": [
+                      "submit/after-clear",
+                      {
+                        "id": "20261004-090028-arca"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "follow-up",
+                    "call": [
+                      "submit/follow-up",
                       {
                         "id": "20261004-090028-arca"
                       }
@@ -628,6 +732,7 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [],
                 "shown": [],
                 "conversations": [
@@ -646,6 +751,24 @@
                     "verb": "submit",
                     "call": [
                       "submit",
+                      {
+                        "id": "20261004-090035-arca"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "follow-up",
+                    "call": [
+                      "submit/follow-up",
+                      {
+                        "id": "20261004-090035-arca"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "interrupt",
+                    "call": [
+                      "interrupt",
                       {
                         "id": "20261004-090035-arca"
                       }
@@ -692,7 +815,7 @@
                 "says": [],
                 "subagents": 0,
                 "subagentRuns": [],
-                "turns": 0,
+                "turns": 1,
                 "lineage": [
                   {
                     "id": "20261004-090042-arca",
@@ -700,6 +823,7 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [],
                 "shown": [],
                 "conversations": [
@@ -728,6 +852,24 @@
                     "verb": "prompt",
                     "call": [
                       "submit/at-prompt",
+                      {
+                        "id": "20261004-090042-arca"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "clear-and-prompt",
+                    "call": [
+                      "submit/after-clear",
+                      {
+                        "id": "20261004-090042-arca"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "follow-up",
+                    "call": [
+                      "submit/follow-up",
                       {
                         "id": "20261004-090042-arca"
                       }
@@ -782,6 +924,7 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [],
                 "shown": [],
                 "conversations": [
@@ -800,6 +943,24 @@
                     "verb": "submit",
                     "call": [
                       "submit",
+                      {
+                        "id": "20261004-090049-arca"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "follow-up",
+                    "call": [
+                      "submit/follow-up",
+                      {
+                        "id": "20261004-090049-arca"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "interrupt",
+                    "call": [
+                      "interrupt",
                       {
                         "id": "20261004-090049-arca"
                       }
@@ -858,6 +1019,7 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [],
                 "shown": [],
                 "conversations": [
@@ -887,6 +1049,24 @@
                     "verb": "prompt",
                     "call": [
                       "submit/at-prompt",
+                      {
+                        "id": "20261004-090056-arca"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "clear-and-prompt",
+                    "call": [
+                      "submit/after-clear",
+                      {
+                        "id": "20261004-090056-arca"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "follow-up",
+                    "call": [
+                      "submit/follow-up",
                       {
                         "id": "20261004-090056-arca"
                       }
@@ -966,7 +1146,9 @@
               "branches": [],
               "prune": [],
               "logs": [],
-              "streams": []
+              "streams": [],
+              "splits": [],
+              "screens": []
             },
             "cards": [
               {
@@ -1004,6 +1186,7 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [],
                 "shown": [],
                 "conversations": [
@@ -1022,6 +1205,24 @@
                     "verb": "submit",
                     "call": [
                       "submit",
+                      {
+                        "id": "20261004-090000-quie"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "follow-up",
+                    "call": [
+                      "submit/follow-up",
+                      {
+                        "id": "20261004-090000-quie"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "interrupt",
+                    "call": [
+                      "interrupt",
                       {
                         "id": "20261004-090000-quie"
                       }
@@ -1080,6 +1281,7 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [],
                 "shown": [],
                 "conversations": [
@@ -1109,6 +1311,24 @@
                     "verb": "prompt",
                     "call": [
                       "submit/at-prompt",
+                      {
+                        "id": "20261004-090007-quie"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "clear-and-prompt",
+                    "call": [
+                      "submit/after-clear",
+                      {
+                        "id": "20261004-090007-quie"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "follow-up",
+                    "call": [
+                      "submit/follow-up",
                       {
                         "id": "20261004-090007-quie"
                       }
@@ -1173,6 +1393,7 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [],
                 "shown": [],
                 "conversations": [
@@ -1191,6 +1412,24 @@
                     "verb": "submit",
                     "call": [
                       "submit",
+                      {
+                        "id": "20261004-090014-quie"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "follow-up",
+                    "call": [
+                      "submit/follow-up",
+                      {
+                        "id": "20261004-090014-quie"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "interrupt",
+                    "call": [
+                      "interrupt",
                       {
                         "id": "20261004-090014-quie"
                       }
@@ -1271,6 +1510,7 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [],
                 "shown": [],
                 "conversations": [
@@ -1300,6 +1540,24 @@
                     "verb": "prompt",
                     "call": [
                       "submit/at-prompt",
+                      {
+                        "id": "20261004-090021-quie"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "clear-and-prompt",
+                    "call": [
+                      "submit/after-clear",
+                      {
+                        "id": "20261004-090021-quie"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "follow-up",
+                    "call": [
+                      "submit/follow-up",
                       {
                         "id": "20261004-090021-quie"
                       }
@@ -1366,6 +1624,21 @@
             "since": 1791123060000
           }
         ],
+        "finished": [
+          {
+            "id": "20261004-090042-arca",
+            "key": "20261004-090042-arca@1791123060000",
+            "reason": "done",
+            "since": 1791123060000,
+            "unseen": 1
+          }
+        ],
+        "snoozed": [],
+        "finishedDays": 3,
+        "openWith": {},
+        "dismissed": [],
+        "mail": [],
+        "pending": {},
         "archiveAt": 0,
         "limits": [
           {
@@ -1376,7 +1649,7 @@
           {
             "id": "reviews",
             "provides": "reviews",
-            "version": "2.2",
+            "version": "3.2",
             "title": "Review threads",
             "bundled": true,
             "state": "started",
@@ -1390,7 +1663,7 @@
               {
                 "kind": "reviews.thread",
                 "in": "floor",
-                "list": "threads"
+                "list": "homes"
               }
             ],
             "views": [
@@ -1414,7 +1687,7 @@
                 ],
                 "words": {
                   "label": "Reviews",
-                  "hint": "the review thread of the worker's checkout: notes from you, its workers and reviewers"
+                  "hint": "the review of the worker's checkout: its current round, notes and verdicts from you, its workers and reviewers"
                 }
               },
               {
@@ -1433,7 +1706,22 @@
                 ],
                 "words": {
                   "label": "Review thread",
-                  "hint": "a checkout's review thread: notes from you, its workers and reviewers"
+                  "hint": "a checkout's review: its current round, notes and verdicts from you, its workers and reviewers"
+                }
+              },
+              {
+                "id": "reviews/glance",
+                "module": "thread.js",
+                "export": "glance",
+                "on": [
+                  "reviews.thread"
+                ],
+                "scales": [
+                  "glance"
+                ],
+                "words": {
+                  "label": "Review glance",
+                  "hint": "whether a checkout's current review round can land, and who is on each side"
                 }
               },
               {
@@ -1453,24 +1741,6 @@
                   "label": "Note",
                   "hint": "a note on these lines, on the review thread of the worker's checkout"
                 }
-              },
-              {
-                "id": "reviews/tray",
-                "module": "tray.js",
-                "export": "mount",
-                "on": [
-                  "collection.reviews"
-                ],
-                "scales": [
-                  "row"
-                ],
-                "needs": [
-                  "display"
-                ],
-                "words": {
-                  "label": "Review threads",
-                  "hint": "the floor's review threads by checkout, and those filed once their work landed"
-                }
               }
             ],
             "regions": []
@@ -1479,6 +1749,7 @@
         "viewers": {},
         "themes": {},
         "offeredThemes": {},
+        "renderersAt": "",
         "adds": {},
         "asks": [],
         "today": {
@@ -1498,7 +1769,7 @@
             "defaults": {},
             "untested": [],
             "tested": {
-              "lowest": "2.1.292",
+              "lowest": "2.1.326",
               "highest": "2.1.349"
             },
             "statuses": [
@@ -1555,7 +1826,10 @@
                 ]
               }
             ],
-            "absent": []
+            "absent": [],
+            "capabilities": {
+              "midTurn": "queue"
+            }
           }
         },
         "shells": [],
@@ -1566,12 +1840,10 @@
       "archive": []
     }
   ],
-  "threads": {},
   "drafts": {},
   "games": {
     "arcade/20261004T140000.000Z.html": "<!doctype html><title>Catch the Tower Cat</title><p>Catch the Tower Cat</p>",
     "arcade/20261004T140100.000Z.html": "<!doctype html><title>Merge Conflict Tetris</title><p>Merge Conflict Tetris</p>"
   },
-  "changes": {},
-  "anchors": {}
+  "changes": {}
 }

@@ -1,13 +1,55 @@
 ---
 {
+  "reviewed": "2027-01-02",
   "type": "decision",
   "name": "A worker shows the user things beside itself, as facts in its log",
   "summary": "tower show puts a file a worker wrote, or a web page, in front of the user, and tower open asks them to open a page in a browser tab; each is an tower.show event in the worker's own log, folded onto its card, and every renderer draws them beside the worker that showed them.",
   "in": "tower",
   "status": "accepted",
   "date": "2026-10-04",
-  "reviewed": "2026-12-22",
-  "refs": ["hub/src/views/shown.ts#mount", "hub/src/tower/http.ts#shownTitles", "hub/src/thumbnails.ts#thumbnailOf", "hub/src/shared/shown-tab.ts#shownTabHref", "hub/src/directory.ts#shownOf", "hub/src/tower/dispatch.ts#logFact", "hub/src/shared/api.ts#VERBS", "hub/src/bridge/facts.ts#Shown", "hub/src/bridge/facts.ts#factsAfter", "hub/src/bridge/board.ts#Card", "hub/src/bridge/board.ts#shownBy", "hub/src/bridge/chains.ts#lineage", "hub/src/shelf.ts#shownReach", "hub/src/shelf.ts#realBeside", "hub/src/tower/http.ts#shownFile", "hub/src/tower/http.ts#shownStat", "hub/src/tower/http.ts#reportStat", "hub/src/tower/http.ts#serveShown", "hub/src/tower/http.ts#shownPageVersions", "hub/src/tower/shown-modules.ts#bundledPage", "hub/src/page-modules.ts#bundleGraph", "hub/src/shared/worker-details.ts#shownTitle", "hub/src/shared/launch.ts#towerBrief", "hub/src/mod/skills/handbook/SKILL.md", "hub/renderers/page/index.html", "hub/renderers/page/page.js", "hub/src/shared/view-item.ts#typeView", "hub/src/shared/view-item.ts#versionedRead", "hub/src/tower/http.ts#versionStream", "hub/src/views/link.ts#mount", "hub/src/shared/subjects.ts#shownSubject", "hub/extensions/tower3d/renderer/src/showing.ts#posterOf", "hub/extensions/tower3d/renderer/src/desk.ts#holdUp", "hub/extensions/tower3d/renderer/src/gallery.ts", "hub/test/fixtures/shown.jsonl", "hub/test/fixtures/lineage-heir.jsonl"]
+  "refs": [
+    "hub/src/views/shown.ts#mount",
+    "hub/src/tower/http-shown.ts#shownTitles",
+    "hub/src/thumbnails.ts#thumbnailOf",
+    "hub/src/shared/shown-tab.ts#shownTabHref",
+    "hub/src/directory.ts#shownOf",
+    "hub/src/tower/dispatch.ts#logFact",
+    "hub/src/tower/dispatch.ts#showBeside",
+    "hub/src/shared/api.ts#VERBS",
+    "hub/src/bridge/facts.ts#Shown",
+    "hub/src/bridge/facts.ts#factsAfter",
+    "hub/src/bridge/board.ts#Card",
+    "hub/src/bridge/board.ts#shownBy",
+    "hub/src/bridge/chains.ts#lineage",
+    "hub/src/shelf.ts#shownReach",
+    "hub/src/shelf.ts#realBeside",
+    "hub/src/tower/http-shown.ts#shownFile",
+    "hub/src/tower/http-shown.ts#shownStat",
+    "hub/src/tower/http-shown.ts#reportStat",
+    "hub/src/tower/http-shown.ts#serveShown",
+    "hub/src/tower/http-streams.ts#shownPageVersions",
+    "hub/src/tower/shown-modules.ts#bundledPage",
+    "hub/src/page-modules.ts#bundleGraph",
+    "hub/src/shared/worker-details.ts#shownTitle",
+    "hub/src/shared/launch.ts#towerBrief",
+    "hub/src/look.ts#look",
+    "hub/src/look.ts#lookable",
+    "hub/src/headless.ts#withPage",
+    "hub/src/doctor.ts#readiness",
+    "hub/src/mod/skills/handbook/SKILL.md",
+    "hub/renderers/page/index.html",
+    "hub/renderers/page/page.js",
+    "hub/src/shared/view-item.ts#typeView",
+    "hub/src/shared/view-item.ts#versionedRead",
+    "hub/src/tower/http-streams.ts#versionStream",
+    "hub/src/views/link.ts#mount",
+    "hub/src/shared/subjects.ts#shownSubject",
+    "hub/extensions/tower3d/renderer/src/showing.ts#posterOf",
+    "hub/extensions/tower3d/renderer/src/desk.ts#holdUp",
+    "hub/extensions/tower3d/renderer/src/gallery.ts",
+    "hub/test/fixtures/shown.jsonl",
+    "hub/test/fixtures/lineage-heir.jsonl"
+  ]
 }
 ---
 **Problem.** A worker that wrote a report, a plan or a page had no way to put it in front of the user except
@@ -21,15 +63,45 @@ worker that made it.
   (`tower-session`); the tower appends `{hook_event_name: 'tower.show', kind, target, title?}` to the session's own
   log through the host's `fact` ([[let-go]]), the event a [[tower-mod]] event would be ([[hook-events]]). Through the
   dispatch, it is wrapped and listed like every verb ([[extensions]]): an `around` link on
-  `tower/fact` sees every showing. The tower must be up; the tower page need not be open. Only a running worker logs
+  `tower/fact` sees a worker's own showings, and one on `tower/show` those placed beside it. The tower must be up; the tower page need not be open. Only a running worker logs
   a fact, and only about itself.
+- Another party puts a file or a page beside a running session through the `show` verb, `{id, kind, target, title?,
+  by?}` ([`showBeside`](ref:hub/src/tower/dispatch.ts#showBeside)), which `tower show-beside <CALLSIGN|session>
+  <file|url> [title]` calls: a coordinator places a hire's brief beside its tab, where the user follows it. It logs the
+  same `tower.show` on that session through the host's `fact`, no host change, with `placedBy`: `{session}` for the
+  worker `by`, `{}` for the user, so the user tells what was placed from the worker's own output (the tower page's
+  tab tip says who put it there). A worker placing on its own session shows it as its own. Same-user processes are
+  trusted, so anyone may place beside anyone; only a running session takes one, and a file must be there (its real
+  path is logged). `tower hire` takes no `--show`: hire, then show beside. The card's Open beside on a server a running
+  worker listens on calls it with the url `http://localhost:<port>` ([[leftover]]).
+- A framed `url` is also fetched once, without credentials (`no-cors`): when that fails or gets no answer in 15 s (a
+  server stopped or not up yet, a port that speaks no HTTP, an http page under an https one), the frame's place says
+  nothing there answers as a web page, with Try again, and an answer that comes later (a cold compile) brings the frame
+  back; Try again drops the ask before it ([`tower/link`](ref:hub/src/views/link.ts#mount)). The frame
+  itself keeps a browser's error from the page.
 - `kind` takes the shelf's words: `file` (drawn in place), `url` (framed in place), `link` (opened in a browser
   tab: one that refuses framing, such as a claude.ai artifact).
 - The tower brief (`launch.ts`) says that the user watches from the tower and that every file or page written for
-  them to read gets `tower show`, again after a change ([[brief-first]]). The `tower:handbook` skill says the rest. Showing adds to how a worker answers or
+  them to read gets `tower show`, again after a change ([[brief-first]]). The handbook covers `tower open`. Showing adds to how a worker answers or
   publishes, and replaces neither.
+- Before showing an html page it wrote, a worker looks at it: `tower look <file|url> [--size WxH] [--shot <file>]`
+  ([`look`](ref:hub/src/look.ts#look)) renders it once in a fresh headless Chrome and prints the path of a picture of
+  it (below the fold too, up to 4000 px), its size (saying when it is wider than the window), and every console
+  message, page error and failed load. A page can be broken (an uncaught error, an empty chart, a layout that
+  overflows) while it looks fine to the worker that wrote it, and the user is the one who finds out. A load event that
+  doesn't come in 15 s (a request that never answers) doesn't hold it: it goes on with the page as drawn and names the
+  requests still open ([`Stall`](ref:hub/src/headless.ts#Stall)). It runs no tower
+  and logs nothing: one run, one result, no browser kept between runs. It renders files and loopback URLs only
+  ([`lookable`](ref:hub/src/look.ts#lookable)), and refuses any other host: the page runs its JavaScript, and a worker
+  looks at what it wrote or serves itself. The core it drives Chrome with
+  ([`withPage`](ref:hub/src/headless.ts#withPage)) is the one the repository's browser scripts use. Chrome is
+  `CHROME`, else the platform's usual install; without it the verb fails naming the fix, and `tower doctor` warns.
+  The brief names it in one clause beside `tower show`, and nowhere else: agents overuse a tool they are nudged
+  toward.
 - The bridge folds them into `facts.shown`, oldest first. Showing a target again moves it last with a new `at`,
-  so a renderer shows it again, as news. A showing names a path, never a copy: the tower page draws a shown file again,
+  so a renderer shows it again, as news. The fold retains the session's earliest `firstAt` for the target too,
+  so a later showing cannot change who showed the document first ([[messaging-documents]]). Only the latest time
+  goes on the card. A showing names a path, never a copy: the tower page draws a shown file again,
   where it was scrolled to, each time the file at that path changes on disk, written in place or replaced by a rename,
   through the read's version stream (`version/shown/<id>/<path>`, `tower.versions`), watched only while its tab is
   drawn ([[tower-server]]). Tower 3D does the same in its desk panel's tab and its reader, and paints the showing's
@@ -58,15 +130,21 @@ worker that made it.
   linked in from elsewhere still load.
 - An html page the route serves as a page has its local module scripts bundled into it
   ([`bundledPage`](ref:hub/src/tower/shown-modules.ts#bundledPage), from
-  [`serveShown`](ref:hub/src/tower/http.ts#serveShown)). The page runs at the null origin, where a browser loads a
+  [`serveShown`](ref:hub/src/tower/http-shown.ts#serveShown)). The page runs at the null origin, where a browser loads a
   module script and every import in CORS mode, and the route answers no CORS header, so no module beside it would
   load. Answering CORS instead was ruled out: Chrome sends a sandboxed page's module loads with no `Referer`, so the
   page's own load looks the same as a load from a sandboxed frame on any other site, which would then read the file.
   Bundling changes no answer about who reads what. The bundling is the library's `/lib/modules.js`
   ([`bundleGraph`](ref:hub/src/page-modules.ts#bundleGraph)), which the exports extension bundles a page's carried
   files with; the route gives it where a reference leads and how a file is read. The bundler reads a module only through
-  [`shownFile`](ref:hub/src/tower/http.ts#shownFile), the route's own rule, and only a JavaScript file; esbuild is given
-  no folder, so nothing else is read from disk. Imports resolve as the browser resolves them against the page's
+  [`shownFile`](ref:hub/src/tower/http-shown.ts#shownFile), the route's own rule, and only a JavaScript file. Nothing
+  else is read from disk: esbuild expands an import of a pattern (``import(`./x/${n}.js`)``, folded from
+  `'' + './x/' + n` too) into every matching file below a module's folder, from the folder the tower was started in
+  when a module has none, without asking a plugin, and a climb (`../`) leaves any folder. So each module is lexed
+  before esbuild sees it ([`forBuild`](ref:hub/src/page-modules.ts#forBuild)): a computed name that starts from a
+  relative path leaves the script as written, named as an import of a computed name, and every other computed name
+  passes through a function as it runs, which esbuild never expands. `require` is read as the global it is in a
+  browser. Imports resolve as the browser resolves them against the page's
   address under `/shown/<session>`, a bare name through the page's import map. A bundled module's `import.meta`
   (its `url` and `resolve`, held in a name or not) answers for its own address, replaced by esbuild as an expression, so an asset it finds
   beside itself (`new URL('./icon.png', import.meta.url)`) is found where it is on disk. A module script inside a
@@ -76,15 +154,15 @@ worker that made it.
   bundled, stays as written and is named, with why, on a bar at the top of the page. A file is named in the page's
   served text (the bar, esbuild's messages, the bundle's comments, a module's `import.meta`) only by its path from the
   page's folder, and a file that can't be read by its error's code: never by its path on disk. A page with no module script is
-  served byte for byte as before, `/frame-keys.js` appended; a script's read of the page (`sec-fetch-dest: empty`)
+  served byte for byte as before, `/frame-keys.js` added after its doctype; a script's read of the page (`sec-fetch-dest: empty`)
   gets the file as written. The page's version stream covers the module files its bundling read, and those it would
-  read but found gone, found again on each change ([`shownPageVersions`](ref:hub/src/tower/http.ts#shownPageVersions)),
+  read but found gone, found again on each change ([`shownPageVersions`](ref:hub/src/tower/http-streams.ts#shownPageVersions)),
   so an edit to one of them, or one deleted and written back, draws the page again as it would the page; a module the
   read refuses for its reach is never watched. A version is sent whenever what the page is made of changes (each
   file's time, size and presence), even when the latest time doesn't move. A module whose folder is removed is a
   change, not an error: a folder watch never sees a folder below it made again ([[parcel-watcher]] says why), so the module is followed again on
   the page's next change to anything it is made of, and an edit to it before then isn't drawn.
-- A markdown report's images are held tighter ([`reportStat`](ref:hub/src/tower/http.ts#reportStat)): a file only
+- A markdown report's images are held tighter ([`reportStat`](ref:hub/src/tower/http-shown.ts#reportStat)): a file only
   shown reports pull in must lead, through its links, to a file inside the real folder of one of them, in nothing
   hidden there ([`realBeside`](ref:hub/src/shelf.ts#realBeside)), or the read answers `refused`, saying where it
   leads. A report often sits among content the worker didn't write (a cloned repo, downloads), where an image's name
@@ -93,13 +171,13 @@ worker that made it.
   in is read as the page's, its links followed.
 - Every file the read serves is a regular file, or it is `refused` naming what it is: a FIFO or a device would hold
   the tower's read, a folder has nothing to serve. A shown file must still be at the real path it was shown at
-  ([`shownStat`](ref:hub/src/tower/http.ts#shownStat)): `tower show` names a file by its real path, so a link on that
+  ([`shownStat`](ref:hub/src/tower/http-shown.ts#shownStat)): `tower show` names a file by its real path, so a link on that
   path, the file's or a folder's above it, was put there since. A folder moved with a link left in its place refuses
   its showings until they are shown again. `titles/shown` names such a file by its file name with the refusal in `refused`, as it
   does one the tower may not look at.
 - `tower/shown` ([`mount`](ref:hub/src/views/shown.ts#mount)) lists everything a worker showed on its card, each
   target once, newest first, by day or as a grid: a document's title and first line from `titles/shown/<id>`
-  ([`shownTitles`](ref:hub/src/tower/http.ts#shownTitles), derived from the files on each read), an image's thumbnail
+  ([`shownTitles`](ref:hub/src/tower/http-shown.ts#shownTitles), derived from the files on each read), an image's thumbnail
   from `thumbnail/<id>/<path>`, drawn by the platform's thumbnailer (macOS's `sips`; none on Linux or WSL, where the row keeps its
   type label, [[platforms]]) at most 480 px and kept in the system's cache by what made it
   ([`thumbnailOf`](ref:hub/src/thumbnails.ts#thumbnailOf)), safe to delete. It is a segment on the phone, and offered in

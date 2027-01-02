@@ -1,13 +1,36 @@
 ---
 {
+  "reviewed": "2027-01-01",
   "type": "decision",
   "name": "Tower 3D has a door for agents",
   "summary": "Tower 3D exposes a typed window.tower3d surface (state, teleport, aimAt, press, key, drive, step, shot, events) over an intent-driven input layer and a steppable, seeded clock, and renders fabricated boards in place of the live one, so agents test it deterministically.",
   "in": "tower3d",
   "status": "accepted",
   "date": "2026-10-04",
-  "reviewed": "2026-12-21",
-  "refs": ["hub/extensions/tower3d/renderer/src/door.ts", "hub/extensions/tower3d/renderer/src/record.ts", "hub/extensions/tower3d/renderer/src/input.ts", "hub/extensions/tower3d/renderer/src/random.ts", "hub/extensions/tower3d/renderer/src/clock.ts", "hub/extensions/tower3d/renderer/src/walker.ts", "hub/extensions/tower3d/renderer/src/feed.ts#failStart", "hub/extensions/tower3d/renderer/src/fixtures.ts#startFixture", "hub/extensions/tower3d/renderer/src/fixtures.ts#fixtureTower", "hub/scripts/tower3d-fixtures.ts#FIXTURES", "hub/extensions/tower3d/renderer/src/fixture-file.ts#FixtureFile", "hub/test/tower3d-fixtures.test.ts", "hub/src/bridge/life.ts#lifeOf", "hub/src/bridge/board.ts#withReports", "hub/extensions/tower3d/renderer/src/contract.ts#CONTRACT", "hub/scripts/drive.ts", "hub/scripts/sandbox.ts", "hub/scripts/frames.ts", "hub/scripts/frames.scenario.js", "hub/scripts/frames.panels.js", "hub/scripts/tower3d-boot.ts", "hub/test/models.test.ts"]
+  "refs": [
+    "hub/extensions/tower3d/renderer/src/door.ts",
+    "hub/extensions/tower3d/renderer/src/record.ts",
+    "hub/extensions/tower3d/renderer/src/input.ts",
+    "hub/extensions/tower3d/renderer/src/random.ts",
+    "hub/extensions/tower3d/renderer/src/clock.ts",
+    "hub/extensions/tower3d/renderer/src/walker.ts",
+    "hub/extensions/tower3d/renderer/src/feed.ts#failStart",
+    "hub/extensions/tower3d/renderer/src/fixture-file.ts#startFixture",
+    "hub/extensions/tower3d/renderer/src/fixtures.ts#fixtureTower",
+    "hub/scripts/tower3d-fixtures.ts#FIXTURES",
+    "hub/extensions/tower3d/renderer/src/fixture-file.ts#FixtureFile",
+    "hub/test/tower3d-fixtures.test.ts",
+    "hub/src/bridge/life.ts#lifeOf",
+    "hub/src/bridge/board.ts#withReports",
+    "hub/extensions/tower3d/renderer/src/contract.ts#CONTRACT",
+    "hub/scripts/drive.ts",
+    "hub/scripts/sandbox.ts",
+    "hub/scripts/frames.ts",
+    "hub/scripts/frames.scenario.js",
+    "hub/scripts/frames.panels.js",
+    "hub/scripts/tower3d-boot.ts",
+    "hub/test/models.test.ts"
+  ]
 }
 ---
 **Problem.** Agents build Tower 3D, and tested it by brute force: stubbing pointer lock, dispatching synthetic
@@ -56,7 +79,7 @@ layouts) needs repeatable views, and a refactor such as [[tower3d-registries]] n
   differ from what the script writes, so a change to what the bridge derives regenerates them, and a fixture draws
   what the board would while the page reaches nothing in `src/`. A fixture page is its own record
   (`fixtureTower3d`, system.ts): its `fixture` resource fetches the file
-  ([`startFixture`](ref:hub/extensions/tower3d/renderer/src/fixtures.ts#startFixture)), the tower it reads through answers from it
+  ([`startFixture`](ref:hub/extensions/tower3d/renderer/src/fixture-file.ts#startFixture)), the tower it reads through answers from it
   with the live one's interface ([`fixtureTower`](ref:hub/extensions/tower3d/renderer/src/fixtures.ts#fixtureTower)), and its wall clock is the fixture's
   instant ([`clock.ts`](ref:hub/extensions/tower3d/renderer/src/clock.ts)): an `?at` naming another is refused. Tower 3D lends
   that clock to the views it hosts as the kit's `now` ([`viewHosting`](ref:hub/extensions/tower3d/renderer/src/hosting.ts#viewHosting)),
@@ -65,8 +88,8 @@ layouts) needs repeatable views, and a refactor such as [[tower3d-registries]] n
   fixture's screens open no streams: there is no host behind it, and replies landing
   between steps would make frames differ.
 - The tools around it ([[tower3d]]): `npm run drive` (headless Chrome, page errors collected), `npm run sandbox`,
-  `npm run tool:frames` (two fixed scenarios compared byte for byte; it refuses one that does not repeat, and keeps
-  both walks to diff), model names as data checked against every `.glb` by `npm test`, and in CI
+  `npm run tool:frames` (two fixed scenarios compared byte for byte, stage by name; it refuses one that does not
+  repeat, and keeps both walks to diff; recording one scenario replaces only its part of a recording), model names as data checked against every `.glb` by `npm test`, and in CI
   `npm run test:tower3d-boot`, the built bundle booted on a fixture board through `ready()` with no page error.
 - Frames' two scenarios. The walk ([`frames.scenario.js`](ref:hub/scripts/frames.scenario.js)) crosses the building on
   every fixture board, each stage's state and scene PNG. The panel routes

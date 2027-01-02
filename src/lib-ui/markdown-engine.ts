@@ -115,8 +115,11 @@ const toggleTask = (view: EditorView, pos: number) => {
 
 /** A task's `- [ ]` or `- [x]`, drawn as a box a click checks or clears. */
 class TaskBox extends WidgetType {
-  constructor(readonly checked: boolean) {
+  readonly checked: boolean
+
+  constructor(checked: boolean) {
     super()
+    this.checked = checked
   }
   eq(other: TaskBox) {
     return other.checked === this.checked
@@ -206,8 +209,10 @@ const held = StateField.define<boolean>({
 /** Says `held` as the main mouse button goes down in the editor and comes up anywhere. */
 const pointer = ViewPlugin.fromClass(
   class {
+    readonly view: EditorView
     #release: () => void
-    constructor(readonly view: EditorView) {
+    constructor(view: EditorView) {
+      this.view = view
       this.#release = () => view.state.field(held) && view.dispatch({ effects: holding.of(false) })
       view.dom.ownerDocument.addEventListener('mouseup', this.#release)
     }
@@ -271,8 +276,11 @@ const alignOf = (cell: Cell | undefined) => {
  * then shows in its place.
  */
 class TableGrid extends WidgetType {
-  constructor(readonly source: string) {
+  readonly source: string
+
+  constructor(source: string) {
     super()
+    this.source = source
   }
   eq(other: TableGrid) {
     return other.source === this.source
@@ -516,7 +524,10 @@ const grip = ViewPlugin.fromClass(
     #drag: { block: Block; to: number; pointer: number } | null = null
     #touch: MediaQueryList
 
-    constructor(readonly view: EditorView) {
+    readonly view: EditorView
+
+    constructor(view: EditorView) {
+      this.view = view
       const doc = view.dom.ownerDocument
       this.#touch = doc.defaultView!.matchMedia('(hover: none)')
       this.#grip = doc.createElement('div')
@@ -924,6 +935,7 @@ export type Editor = {
   value(): string
   /** Replaces the whole text, its undo history starting afresh and the caret at the start, as a textarea's value set does. */
   replace(value: string): void
+  appendText(text: string): void
   placeholder(text: string): void
   readonly(on: boolean): void
   focus(): void
@@ -996,6 +1008,10 @@ export function createEditor({ parent, value, placeholder: hint, readonly, chang
       view.setState(stateOf(next))
       if (focused) view.focus()
       report(view)
+    },
+    appendText: (insert) => {
+      if (now.readonly) return
+      view.dispatch({ changes: { from: view.state.doc.length, insert }, annotations: isolateHistory.of('full'), userEvent: 'input' })
     },
     placeholder: (text) => {
       now = { ...now, hint: text }

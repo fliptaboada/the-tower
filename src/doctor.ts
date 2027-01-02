@@ -13,7 +13,7 @@ import { discover } from './extensions.ts'
 import { runProcess } from './run.ts'
 import { API_VERSION, isApiError, type ApiError } from './shared/api.ts'
 import type { Check, RunResult } from './shared/extensions.ts'
-import { extensionLine, PROBLEM_FIX, problemLine } from './shared/cards.ts'
+import { extensionLine, PROBLEM_FIX, problemLine } from './shared/extension-words.ts'
 import { CLAUDE_TESTED, releaseRange, type TestedRange } from './shared/claude.ts'
 import { CODEX_TESTED } from './shared/codex.ts'
 import { OPENCODE_TESTED } from './shared/opencode.ts'
@@ -24,10 +24,12 @@ import type { SystemPaths } from './shared/model.ts'
 import type { Reads } from './shared/shelf-page.ts'
 import { readConfig } from './system.ts'
 import { detected, LINUX } from './platform.ts'
+import { CHROME_FIX, chromePath } from './headless.ts'
 
 export type Verdict = { level: 'ok' | 'warn' | 'fail'; what: string; fix?: string }
 
-const NODE_MAJOR = 24
+/** Node's type stripping, which the `tower` command runs on, prints no ExperimentalWarning from 24.3 on, and `importFresh` (extension loading) works from 24.12. */
+const NODE_MINIMUM = [24, 12]
 
 /** `git merge-tree --write-tree`, which the landing check runs, came in git 2.38. */
 const GIT_MINIMUM = [2, 38]
@@ -52,6 +54,14 @@ const ran = (file: string, args: string[]): Promise<Ran | undefined> => ranIn(pr
 /** On a platform the tower doesn't run on, the platform's own check fails first and names the fix that matters. */
 const installs = (tool: string): string => detected()?.installs(tool) ?? `install ${tool}`
 
+/** Whether `tower look` can start Chrome: a warning when not, since only that verb needs it. */
+const chrome = async (): Promise<Verdict> => {
+  const run = await ran(chromePath(), ['--version'])
+  return run?.code === 0
+    ? { level: 'ok', what: `${run.stdout.trim()} (tower look)` }
+    : { level: 'warn', what: `no Chrome runs at ${chromePath()}: tower look can't render pages`, fix: CHROME_FIX }
+}
+
 const supported = (): Verdict => {
   const here = detected()
   return here
@@ -59,10 +69,13 @@ const supported = (): Verdict => {
     : { level: 'fail', what: `${process.platform}: the tower runs on macOS, WSL 2, and Linux`, fix: 'run it on macOS, WSL 2, or Linux (decision platforms)' }
 }
 
-const node = (): Verdict =>
-  Number(process.versions.node.split('.')[0]) >= NODE_MAJOR
+const node = (): Verdict => {
+  const [major, minor] = process.versions.node.split('.').map(Number)
+  const [wantMajor, wantMinor] = NODE_MINIMUM
+  return major > wantMajor || (major === wantMajor && minor >= wantMinor)
     ? { level: 'ok', what: `node ${process.versions.node}` }
-    : { level: 'fail', what: `node ${process.versions.node}, below ${NODE_MAJOR}`, fix: `install Node ${NODE_MAJOR} or later (nvm install ${NODE_MAJOR})` }
+    : { level: 'fail', what: `node ${process.versions.node}, below ${NODE_MINIMUM.join('.')}`, fix: `install Node ${NODE_MINIMUM.join('.')} or later (nvm install 24)` }
+}
 
 const onPath = async (command: string, args: string[], fix: string): Promise<Verdict> => {
   const run = await ran(command, args)
@@ -351,6 +364,7 @@ export const readiness = async (paths: SystemPaths): Promise<Verdict[]> => {
     writable(paths),
     configValid(paths, config),
     await editor(checked),
+    await chrome(),
   ]
 }
 

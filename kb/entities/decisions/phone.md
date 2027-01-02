@@ -1,12 +1,12 @@
 ---
 {
+  "reviewed": "2027-01-02",
   "type": "decision",
   "name": "Phone: the tower on a phone, a renderer in a bundled extension",
   "summary": "The bundled phone extension contributes the renderer phone, served at /r/phone/: the Inbox, the workers with their Briefs, and what was shown and kept, as screens sized for a phone, opened full screen from a home screen. It stands on the board, the routes and the shared library as any extension's renderer does; the core names it only among the bundled ids.",
   "in": "tower",
   "status": "accepted",
   "date": "2026-12-16",
-  "reviewed": "2026-12-22",
   "refs": [
     "hub/extensions/phone/extension.json",
     "hub/extensions/phone/renderer/phone.js",
@@ -22,6 +22,7 @@
   "links": [
     { "to": "renderers-in-config", "verb": "uses", "carries": "a renderer an extension's manifest contributes, at /r/phone/, the config's renderers.phone over its fields" },
     { "to": "inbox", "verb": "uses", "carries": "what wants the user and the read marks, where the inbox extension runs" },
+    { "to": "comms-view", "verb": "uses", "carries": "its home view at what waits on the user, mounted as the Inbox's messages" },
     { "to": "renderer-is-disposable", "verb": "follows", "carries": "it holds no capability: every act is a verb of the API" }
   ]
 }
@@ -42,10 +43,13 @@ renderer off or replaces it as any other, and a whole renderer used every day st
   among a worker's screens. Each is drawn while it runs and left out while it doesn't. The core names it in
   [`BUNDLED`](ref:hub/src/shared/extensions.ts#BUNDLED) alone.
 - *Three tabs, each answering one question.* [`phone.js`](ref:hub/extensions/phone/renderer/phone.js) is sized for a
-  phone rather than the page made narrower: the Inbox, what wants the user, from the bundled `inbox` extension's
+  phone rather than the page made narrower: the Inbox, what needs the user, from the bundled `inbox` extension's
   `inboxOf` ([`inbox.js`](ref:hub/extensions/phone/renderer/inbox.js)), its asks as cards answered in place only where
-  one tap answers them (a permission that writes nothing, the trust screen), anything more opening the ask's sheet in
-  a `<tower-drawer>`, its news as rows with Done; Workers, those on duty by attention (a lamp, the last tool line, how
+  one tap answers them (a permission that writes nothing, the trust screen, an offer's choice), anything more opening
+  the ask's sheet in a `<tower-drawer>`, then the messages for the user in Messages' own view (`comms/home` at what
+  waits on them), mounted under the cards a screen tall, so Reply, Clear and Clear all act as on the page and a reply
+  opens that view's thread on a screen of its own; a worker's unread turns are no Inbox item, only a count on its row
+  in Workers; Workers, those on duty by attention (a lamp, the last tool line, how
   long ago it was heard, its unread turns from `card.x.inbox.unread`), the floor shown picked in a sheet of floors to
   search ([`floorSheet`](ref:hub/src/shared/floor-picker.ts#floorSheet), those with workers on duty first), one New
   worker button opening the shared new-worker form in a sheet (`spawnIn`) on the floor shown, or on the only floor
@@ -62,27 +66,38 @@ renderer off or replaces it as any other, and a whole renderer used every day st
   the view over the screen)
   and every `<tower-drawer>` a view opens on its screen (heard by its `opened` and `closed`), is an entry of its own,
   so Back and the OS gesture close it first and nothing else.
-- *A worker and a document.* A worker opened is marked seen through the inbox's `seen`; Done goes through its `done`,
-  both only on the user's taps. A worker's Brief has its `card.composer` region at the foot; a shown file or a shelf
+- *A worker and a document.* Send home in the worker menu uses the shared confirmation and offers Resume for one worker, opening the resumed worker’s screen. A worker opened is marked seen through the inbox's `seen`, only on the user's tap. A worker's Brief has its `card.composer` region at the foot; a shown file or a shelf
   entry is drawn on a screen that is its `board.main` region, in the view the tower picks for its type (`pickView`: a
   markdown file in `tower/document`, an image in `tower/image`, a shelf entry in `tower/shelf`), through the shared
   view host; a location naming another view than that pick (an image of a document, `tower/image` on the document with
-  the image's read) has a route of its own, `#v/<view>/<key>~<arg>`, so the image opens alone on its screen and Back
-  returns to the document.
+  the image's read) has a route of its own, `#v/<view>/<key>~<args>`, so the image opens alone on its screen and Back
+  returns to the document. A route carries every arg of its location, each encoded and joined by `/`
+  ([`argsPart`](ref:hub/extensions/phone/renderer/library.js#argsPart)), so Messages' thread and message, or a
+  document's copy, reach the view through a link, a reload and Back. The phone declares the regions those shared
+  views ask for where the page does (`document.head`, where Messages' Discuss sits, `document.foot`, the acts on a
+  section, a passage and lines picked in Changes, a review's note box among them): the view host draws nothing for a
+  region its renderer leaves out, so a missing one drops what extensions offer there without a word.
 - *What extensions offer, in the ⋯ sheets.* The worker's ⋯ sheet is its `card.head` region and a shown document's its
   `shown.head`, each holding verbs and commands ([`menu.js`](ref:hub/extensions/phone/renderer/menu.js)): every action
   an extension offers there, as the layout ranks it, its glyph and hint, above the phone's own entries; a press runs it
   as a button of the page does, a destructive one once confirmed, a command with what the phone lends it.
+  A document's ⋯ sheet (a showing, a kept item, a file: any document screen with something to offer) leads with "Open
+  with", the same choices and config write as the page's menu (`openWithMenu`), first "Open as the tower picks", then a line per view, ticked on the user's pick.
 - *A view over the screen.* Its `board.dialog` region is a tall sheet from the screen's foot, titled as the page's
   dialog is (`dialogLabel`): display with a view the region offers on the subject, or on one it is of, opens it there,
   as an extension's command opens its own place on screen (the exports picker). Its height follows the visual viewport,
-  so a field in it stays above the keyboard; a reload closes it, as on the page, and display of a screen closes it
+  so a field in it stays above the keyboard; a view of `"size": "fit"` gets a sheet as tall as what it holds, and the
+  view it holds is lent the kit's `close`, which steps the sheet off as Back does; a reload closes it, as on the page, and display of a screen closes it
   first. `tower/settings` is hidden there: its tabs are regions the phone doesn't draw.
 - *An ask answered on the phone.* The library's form ([[ask-by-keys]]) answers it: at the foot of the worker's Brief,
   which the Brief brings, and in a sheet over the Inbox, which the phone runs with `answerIn`. The phone shows no
   terminal, so it names the worker's as one on the computer, where a wait only a terminal answers is answered.
+- *A lost tower is said.* A board error stands as a strip between the header and the screen, the same
+  [`boardErrorHtml`](ref:hub/src/shared/health.ts#boardErrorHtml) the page and Tower 3D show, until a board comes
+  again; while the tower is lost the screen is dimmed and its times stop at that moment ([[board-errors]]).
 - *Made for the hand.* Its type is one step larger than the tokens' (no field under 16 px, which iOS zooms into), it
-  keeps its foot above the keyboard by the visual viewport, and a web app manifest opens it full screen from a home
+  keeps its frame above the keyboard by following the viewport (`followViewport` on its root, the frame that
+  height from that top), and a web app manifest opens it full screen from a home
   screen.
 
 **Alternatives considered.**

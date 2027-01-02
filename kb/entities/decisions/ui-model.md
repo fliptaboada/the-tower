@@ -1,13 +1,127 @@
 ---
 {
+  "reviewed": "2027-01-02",
   "type": "decision",
   "name": "The UI model: regions, views, the layout, locations and display",
   "summary": "A renderer is made of regions, places it declares for one subject kind, which hold contributions extensions fold or views: modules that draw one subject into an element the region gives them, the core's and extensions' alike, given the board, the subject and the renderer's kit, never importing one another. The layout (the renderer's own, the config's, the viewer's) picks which view fills a region; where a renderer is, its location, is written in the URL by one grammar; display is the one navigation, placing a subject by walking its chain to the view that shows it. Extensions' commands and views take default chords on the subject in focus.",
   "in": "tower",
   "status": "accepted",
   "date": "2026-10-26",
-  "reviewed": "2026-12-22",
-  "refs": ["hub/src/shared/spawn.ts#spawnSource", "hub/src/shared/view-host.ts#viewHost", "hub/src/shared/view-host.ts#hostedHandlers", "hub/src/shared/views.ts#CORE_VIEWS", "hub/renderers/page/page.js#paintStrip", "hub/renderers/page/page.js#overPage", "hub/renderers/page/regions.js#dialog", "hub/src/shared/views.ts#viewsOf", "hub/src/shared/views.ts#layoutOf", "hub/src/shared/views.ts#declaredLayout", "hub/src/shared/views.ts#offeredIn", "hub/src/shared/views.ts#pickView", "hub/src/shared/views.ts#displayed", "hub/src/shared/views.ts#openable", "hub/src/shared/views.ts#hashOf", "hub/src/shared/views.ts#locationOf", "hub/src/shared/views.ts#viewOn", "hub/src/shared/views.ts#Kit", "hub/src/shared/views.ts#CommandKit", "hub/src/shared/views.ts#ViewCtx", "hub/src/shared/views.ts#Mounted", "hub/src/shared/extensions.ts#Manifest", "hub/src/shared/extensions.ts#ExtensionViewEntry", "hub/src/shared/extensions.ts#ViewerKind", "hub/src/bridge/extensions.ts#resolve", "hub/src/bridge/extensions.ts#withRendererLayouts", "hub/src/shared/keymap.ts#addedKeys", "hub/src/shared/keymap.ts#addedCommandOf", "hub/src/bridge/board.ts#boardOf", "hub/src/shared/run-command.ts#runCommandWith", "hub/src/shared/run-command.ts#NO_KIT", "hub/src/shared/regions.ts#landing", "hub/src/shared/shelf-page.ts#TowerVerb", "hub/renderers/page/view.js#mainViewOf", "hub/renderers/page/regions.js#regions", "hub/renderers/page/regions.js#CARDS_KEPT", "hub/src/views/card.ts#mount", "hub/src/views/terminal.ts#mount", "hub/src/views/brief.ts#mount", "hub/src/views/changes.ts#mount", "hub/src/views/link.ts#mount", "hub/src/shared/subjects.ts#shownSubject", "hub/renderers/page/view.js#hashOf", "hub/src/shared/extensions.ts#LEGACY", "hub/extensions/reviews/client/thread.ts#mount", "hub/src/shared/views.ts#RegionHandle", "hub/src/shared/views.ts#RegionOptions", "hub/src/views/card.ts#CardOptions", "hub/src/shared/views.ts#TabWords", "hub/src/shared/subjects.ts#linesSubject", "hub/src/shared/subjects.ts#fileSubject", "hub/src/shared/subjects.ts#linkedFile", "hub/renderers/page/archive.js#archive", "hub/renderers/page/page.js#display", "hub/renderers/page/page.js#kitRegion", "hub/renderers/page/page.js#focusedSubject", "hub/src/views/skyline.ts#mount", "hub/src/views/stats.ts#mount", "hub/src/views/archive.ts#mount", "hub/src/views/collection.ts#mount", "hub/src/views/shelf.ts#mount", "hub/src/shared/view-item.ts#typeView", "hub/src/views/document.ts#mount", "hub/src/views/video.ts#mount", "hub/src/shared/views.ts#coreViewOf", "hub/src/shared/media.ts#MEDIA_TYPES", "hub/extensions/drafts/client/editor.ts#mount", "hub/extensions/policies/client/view.ts#mount", "hub/src/tower/served.ts#CORE_VIEWS_DIR", "hub/renderers/page/renderer.json", "hub/examples/extensions/grid/extension.json", "hub/examples/extensions/grid/client/grid.js", "hub/examples/extensions/files/extension.json", "hub/examples/extensions/files/client/explorer.js", "hub/test/views.test.ts", "hub/docs/extending/views.md", "hub/extensions/reviews/client/anchors.ts#threadMarks", "hub/extensions/reviews/client/composer.ts#mount", "hub/extensions/reviews/server.ts", "hub/src/shared/adds.ts#marksOf", "hub/src/shared/views.ts#Bus", "hub/src/shared/views.ts#Mark", "hub/src/shared/view-sections.ts#drawSections", "hub/src/shared/toasts.ts#noticer", "hub/src/shared/views.ts#busOf", "hub/src/shared/subjects.ts#saidSubject", "hub/src/shared/subjects.ts#sectionSubject", "hub/src/shared/subjects.ts#subsectionSubject", "hub/src/shared/markdown.ts#sectionsOf", "hub/src/shared/markdown.ts#sectionLabels", "hub/src/shared/markdown.ts#contentsOf", "hub/src/shared/viewer.ts#VIEWER_KEYS", "hub/src/shared/brief.ts#saidOf", "hub/src/shared/view-item.ts#Drawn", "hub/src/shared/view-frame.ts#writeLinks", "hub/renderers/page/page.js#linkHash", "hub/renderers/page/page.js#spawnFor", "hub/renderers/page/page.js#spawnTarget", "hub/renderers/page/page.js#frameKey", "hub/examples/extensions/narrate/extension.json", "hub/src/shared/views.ts#Pane", "hub/src/shared/views.ts#paneShows", "hub/src/shared/views.ts#shownOf", "hub/src/shared/subjects.ts#linesAt", "hub/src/views/tray.ts#mount", "hub/src/shared/items.ts#mountKeptTray", "hub/extensions/drafts/client/tray.ts#mount", "hub/extensions/reviews/client/tray.ts#mount", "hub/extensions/policies/client/tray.ts#mount", "hub/examples/extensions/tabline/extension.json", "hub/src/shared/regions.ts#CLI_REGIONS", "hub/src/shared/regions.ts#LayoutEntry", "hub/src/shared/regions.ts#overflowOf"]
+  "refs": [
+    "hub/src/shared/spawn.ts#spawnSource",
+    "hub/src/shared/view-host.ts#viewHost",
+    "hub/src/shared/view-host.ts#hostedHandlers",
+    "hub/src/shared/views.ts#CORE_VIEWS",
+    "hub/renderers/page/page.js#paintStrip",
+    "hub/renderers/page/page.js#overPage",
+    "hub/src/shared/view-dialog.ts#viewDialog",
+    "hub/src/shared/views.ts#viewsOf",
+    "hub/src/shared/views.ts#layoutOf",
+    "hub/src/shared/views.ts#declaredLayout",
+    "hub/src/shared/views.ts#offeredIn",
+    "hub/src/shared/views.ts#pickView",
+    "hub/src/shared/views.ts#displayed",
+    "hub/src/shared/views.ts#openable",
+    "hub/src/shared/views.ts#hashOf",
+    "hub/src/shared/views.ts#locationOf",
+    "hub/src/shared/views.ts#viewOn",
+    "hub/src/shared/views.ts#Kit",
+    "hub/src/shared/views.ts#CommandKit",
+    "hub/src/shared/views.ts#ViewCtx",
+    "hub/src/shared/views.ts#Mounted",
+    "hub/src/shared/extensions.ts#Manifest",
+    "hub/src/shared/extensions.ts#ExtensionViewEntry",
+    "hub/src/shared/extensions.ts#ViewerKind",
+    "hub/src/bridge/extensions.ts#resolve",
+    "hub/src/bridge/extensions.ts#withRendererLayouts",
+    "hub/src/shared/keymap.ts#addedKeys",
+    "hub/src/shared/keymap.ts#addedCommandOf",
+    "hub/src/bridge/board.ts#boardOf",
+    "hub/src/shared/run-command.ts#runCommandWith",
+    "hub/src/shared/run-command.ts#NO_KIT",
+    "hub/src/shared/regions.ts#landing",
+    "hub/src/shared/shelf-page.ts#TowerVerb",
+    "hub/renderers/page/view.js#mainViewOf",
+    "hub/renderers/page/regions.js#regions",
+    "hub/renderers/page/regions.js#CARDS_KEPT",
+    "hub/src/views/card.ts#mount",
+    "hub/src/views/terminal.ts#mount",
+    "hub/src/views/brief.ts#mount",
+    "hub/src/views/changes.ts#mount",
+    "hub/src/views/link.ts#mount",
+    "hub/src/shared/subjects.ts#shownSubject",
+    "hub/renderers/page/view.js#hashOf",
+    "hub/src/shared/extensions.ts#LEGACY",
+    "hub/extensions/reviews/client/thread.ts#mount",
+    "hub/src/shared/views.ts#RegionHandle",
+    "hub/src/shared/views.ts#RegionOptions",
+    "hub/src/views/card.ts#CardOptions",
+    "hub/src/shared/views.ts#TabWords",
+    "hub/src/shared/subjects.ts#linesSubject",
+    "hub/src/shared/subjects.ts#fileSubject",
+    "hub/src/shared/subjects.ts#linkedFile",
+    "hub/renderers/page/archive.js#archive",
+    "hub/renderers/page/page.js#display",
+    "hub/src/shared/contribution-regions.ts#contributionRegions",
+    "hub/renderers/page/page.js#focusedSubject",
+    "hub/src/views/skyline.ts#mount",
+    "hub/src/views/stats.ts#mount",
+    "hub/src/views/archive.ts#mount",
+    "hub/src/views/collection.ts#mount",
+    "hub/src/views/shelf.ts#mount",
+    "hub/src/shared/view-item.ts#typeView",
+    "hub/src/views/document.ts#mount",
+    "hub/src/views/video.ts#mount",
+    "hub/src/shared/views.ts#coreViewOf",
+    "hub/src/shared/media.ts#MEDIA_TYPES",
+    "hub/extensions/drafts/client/editor.ts#mount",
+    "hub/extensions/policies/client/view.ts#mount",
+    "hub/src/tower/served.ts#CORE_VIEWS_DIR",
+    "hub/renderers/page/renderer.json",
+    "hub/examples/extensions/grid/extension.json",
+    "hub/examples/extensions/grid/client/grid.js",
+    "hub/examples/extensions/files/extension.json",
+    "hub/examples/extensions/files/client/explorer.js",
+    "hub/test/views.test.ts",
+    "hub/docs/extending/views.md",
+    "hub/extensions/reviews/client/composer.ts#mount",
+    "hub/extensions/reviews/server.ts",
+    "hub/src/shared/adds.ts#marksOf",
+    "hub/src/shared/views.ts#Bus",
+    "hub/src/shared/views.ts#Mark",
+    "hub/src/shared/view-sections.ts#drawSections",
+    "hub/src/shared/toasts.ts#noticer",
+    "hub/src/shared/views.ts#busOf",
+    "hub/src/shared/views.ts#replacingView",
+    "hub/renderers/page/extensions-entry.js#extensionsEntry",
+    "hub/src/shared/subjects.ts#saidSubject",
+    "hub/src/shared/subjects.ts#sectionSubject",
+    "hub/src/shared/subjects.ts#subsectionSubject",
+    "hub/src/shared/markdown.ts#sectionsOf",
+    "hub/src/shared/markdown.ts#sectionLabels",
+    "hub/src/shared/markdown.ts#contentsOf",
+    "hub/src/shared/viewer.ts#VIEWER_KEYS",
+    "hub/src/shared/brief.ts#saidOf",
+    "hub/src/shared/view-item.ts#Drawn",
+    "hub/src/shared/view-frame.ts#writeLinks",
+    "hub/renderers/page/page.js#linkHash",
+    "hub/renderers/page/page.js#spawnFor",
+    "hub/renderers/page/page.js#spawnTarget",
+    "hub/renderers/page/page.js#frameKey",
+    "hub/examples/extensions/narrate/extension.json",
+    "hub/src/shared/views.ts#Pane",
+    "hub/src/shared/views.ts#paneShows",
+    "hub/src/shared/views.ts#shownOf",
+    "hub/src/shared/subjects.ts#linesAt",
+    "hub/src/views/tray.ts#mount",
+    "hub/src/shared/items.ts#mountKeptTray",
+    "hub/extensions/drafts/client/tray.ts#mount",
+    "hub/extensions/policies/client/tray.ts#mount",
+    "hub/examples/extensions/tabline/extension.json",
+    "hub/src/shared/regions.ts#CLI_REGIONS",
+    "hub/src/shared/regions.ts#LayoutEntry",
+    "hub/src/shared/regions.ts#overflowOf"
+  ]
 }
 ---
 **Problem.** An extension could add actions and badges to the board's subjects and run code in a renderer as a
@@ -21,10 +135,22 @@ patch to one renderer's code. The model needs few terms that compose at every sc
 and a framed document's section are the same thing.
 
 **How.**
+- Messages offers commands on a thread by its root number and on the user's direct conversation by worker key.
+  Both subjects belong to the board and can open a dialog on the same subject, as [[exports]] does.
+- On the page, `document.head` holds row views before Copy in the Markdown toolbar, and in a row above an html page
+  with a source, hidden while it holds nothing. The viewer subject
+  `document` names the file shown, the selected shelf file or the tab's document home.
+- Under each document view (markdown, text, html), `document.foot` holds one row view on the same subject, whose
+  `found` says where each passage marked on the document is drawn now ([[passage-picks]]).
 - *Regions* ([[renderers-in-config]]): a renderer declares, in its `renderer.json`, places for one subject kind
-  (`board.main`, `card.panes`), each holding contributions or views at a scale (`chip`, `row`, `cell`, `pane`, `dialog`, `list`, `side`: a sidebar column, a rail surface's ([[rail]])), one at
+  (`board.main`, `card.panes`), each holding contributions or views at a scale (`chip`, `row`, `cell`, `pane`, `dialog`, `list`, `side`: a sidebar column, a rail surface's ([[rail]]), `glance`: the top of a subject as an inert picture, a block's height, as the views by type draw it ([`typeView`](ref:hub/src/shared/view-item.ts#typeView)) in `board.glance`), one at
   a time, as tabs, or all of them, each a section of its own ([[sidebar-regions]]). A view declares the regions inside it in its manifest's `regions`; one id has one meaning, and two
   extensions declaring it with other fields are both refused ([`resolve`](ref:hub/src/bridge/extensions.ts#resolve)).
+  What a view drew in the element it hands `kit.region` for a region of one view holding only views is that region's fallback: drawn
+  while no view is offered there, set aside while one is, back when that view goes, and left there as the region
+  closes; an element holding nothing says "nothing here draws…", or is hidden at `row` scale
+  ([`viewHost`](ref:hub/src/shared/view-host.ts#viewHost)). So an extension hosts others' code inside its own view through a
+  region, with no plugin loader.
 - *Views* ([`Manifest`](ref:hub/src/shared/extensions.ts#Manifest)'s `views`): a module's export `mount(host, ctx)`
   returning `{ update, show?, visible?, tab?, options?, kept?, close }` ([`Mounted`](ref:hub/src/shared/views.ts#Mounted)), on
   the kinds in `on`, handed those in `shows`, drawing the types it `accepts` at its `scales`, needing kit members.
@@ -54,7 +180,7 @@ and a framed document's section are the same thing.
   views by type. The drafts editor and the Policies panel are their extensions' views,
   [`drafts/editor`](ref:hub/extensions/drafts/client/editor.ts#mount) (on `item.drafts` and `collection.drafts`) and
   [`policies/policies`](ref:hub/extensions/policies/client/view.ts#mount) (on a floor).
-- *The views by type* draw a kept item (`item.*`), a thing a worker showed (`shown`) and a checkout file (`file`), each
+- *The views by type* draw a kept item (`item.*`), a document by home (`doc`), a thing a worker showed (`shown`) and a checkout file (`file`), each
   accepting media types: `tower/document` markdown ([`mount`](ref:hub/src/views/document.ts#mount), in a frame where
   nothing runs, drawn by sections), `tower/html`, `tower/image`, [`tower/video`](ref:hub/src/views/video.ts#mount),
   [`tower/pdf`](ref:hub/src/views/pdf.ts#mount) (the browser's viewer, framed and served unsandboxed),
@@ -72,14 +198,16 @@ and a framed document's section are the same thing.
   [`tower/brief`](ref:hub/src/views/brief.ts#mount) (shows `conversation` and `said`),
   [`tower/changes`](ref:hub/src/views/changes.ts#mount) (shows `lines`), the reviews extension's
   [`reviews/thread`](ref:hub/extensions/reviews/client/thread.ts#mount), then one tab per showing, drawn by the view its
-  type picks in `card.panes` or by another view taking its type that the location's tab names. The page writes a
+  type picks in `card.panes` or by another view taking its type that the location's tab names, then the tabs the
+  renderer gives the row, each a subject of its own drawn by the view its type picks: the page's are the web pages
+  Tower.app holds for the worker ([`webSubject`](ref:hub/src/shared/subjects.ts#webSubject), drawn by `tower/link`).
+  The page writes a
   showing's short hash only while its tab's view is the core's pick ([`hashOf`](ref:hub/renderers/page/view.js#hashOf)).
   A layout naming the retired `tower/shown` names no view.
 - *Changes and reviews* meet through data, each reading only its own. Lines of a worker's changes are a `lines` viewer
   subject ([`linesSubject`](ref:hub/src/shared/subjects.ts#linesSubject)), which only the page that picked them holds.
-  The reviews extension folds `marks` on each card, one per anchor of its thread
-  ([`threadMarks`](ref:hub/extensions/reviews/client/anchors.ts#threadMarks)), which Changes draws on their lines as any
-  extension's ([`marksOf`](ref:hub/src/shared/adds.ts#marksOf)). Under picked lines Changes fills `lines.acts`, a region
+  Changes marks the lines any message quotes, read from messaging's refs ([[changes-view]]), and draws an extension's
+  marks on their lines as any other's ([`marksOf`](ref:hub/src/shared/adds.ts#marksOf)). Under picked lines Changes fills `lines.acts`, a region
   holding commands and one view at `row` scale, where the reviews extension's
   [`reviews/composer`](ref:hub/extensions/reviews/client/composer.ts#mount) writes a note and, done, says so with a
   bubbling `done` event that lets the pick go. A note's anchor is `kit.display` of its lines, which opens Changes at
@@ -92,14 +220,18 @@ and a framed document's section are the same thing.
   `display`, `displays` (whether `display` would show a subject here, so a view offers a way somewhere only where the
   renderer has it: chat's composer offers a worker's terminal only where it opens, never on the phone), `go`, `bus`, `toast`, `notice` (a toast standing until closed,
   [`noticer`](ref:hub/src/shared/toasts.ts#noticer)), `confirm`, `href`, `showing`, `location` (where the renderer is,
-  read-only, told again through `update` as it changes), `spawn` and `now` (the renderer's clock, which a view stamps
+  read-only, told again through `update` as it changes), `menuArea` (a row's markup made the place its subject's menu
+  opens, lent where the renderer draws subject menus: the page lends it, so a kept item's row in a tray or a collection
+  opens that item's menu on a right-click), `menuButton` (the ⋯ that opens a subject's menu on a press, lent with
+  `menuArea`: Messages' document dialog draws one), `close` (lent only to the view a region over the page holds, which
+  it closes: the titles form closes as it saves), `spawn` and `now` (the renderer's clock, which a view stamps
   what it reads with and ages what it draws by, so a renderer with a pinned clock, Tower 3D on a fixture or under `?at`,
   shows an age the same on every load: the Changes stamp their read with it, a collection's items and the Policies
   panel's slots are aged by it), named in its `renderer.json`; a view is offered
   only where the kit holds what it needs, and never in a region it declares itself
   ([`offeredIn`](ref:hub/src/shared/views.ts#offeredIn)). `region` fills one of
   the renderer's regions inside a view (`item.head` in the drafts editor) with what extensions add to a subject, drawn
-  and run the renderer's way ([`kitRegion`](ref:hub/renderers/page/page.js#kitRegion)), each hold in the element of the
+  and run the renderer's way ([`contributionRegions`](ref:hub/src/shared/contribution-regions.ts#contributionRegions)), each hold in the element of the
   host marked to hold it (`data-holds="badges"`, `lines`, `actions`; a tabs region's `tabs` and `views`), found by
   [`heldIn`](ref:hub/src/shared/action-region.ts#heldIn), as the library's
   [`actionRegion`](ref:hub/src/shared/action-region.ts#actionRegion) draws the actions alone. A region holding views
@@ -137,13 +269,13 @@ and a framed document's section are the same thing.
   view once it has; a mount that settles after its view failed or closed is closed at once; a failed view takes nothing
   more until closed, or until its extension restarts: a restart imports every view of it again from the address of its
   new instance ([`startedUrl`](ref:hub/src/shared/adds.ts#startedUrl)) and mounts it afresh, a failed one too.
-- *Viewer subjects* are what a renderer page holds and the board never carries: their kinds are `file`, `lines`,
-  `said`, `section`, `passage`, `settings`, a tab of the settings dialog, and `renderer`, a renderer the tower serves,
+- *Viewer subjects* are what a renderer page holds and the board never carries: their kinds are `doc` (a document by its [[messaging-documents]] home, a child of its floor), `file`, `lines`,
+  `said`, `section`, `passage`, `message`, a message of messaging as Messages draws it, `settings`, a tab of the settings dialog, and `renderer`, a renderer the tower serves,
   which the core's `tower/renderer` frames ([[rail]]) ([`ViewerKind`](ref:hub/src/shared/extensions.ts#ViewerKind)); views, commands and
   regions may be on one, and no fold may. A command's limits (`limits:<command>`, or `limits` alone in a single-command
   system: [`limitsSubject`](ref:hub/src/shared/subjects.ts#limitsSubject)) are of the same kinds, though the board
   carries them, as entries of `board.limits`: an entry has no place for a fold's part.
-  A `passage` is text picked in a file a view frames
+  A `passage` is text picked in a file a view frames, or in a message Messages draws, its `of` then `message:<n>`
   ([`passageSubject`](ref:hub/src/shared/passage.ts#passageSubject), [[passage-picks]]): it lives only in the
   `passage.acts` region the view asks for under the pick, and is never published on the bus. A file in a checkout, `file:<card>/<repo>/<path>`
   ([`fileSubject`](ref:hub/src/shared/subjects.ts#fileSubject)), is a child of its card like `lines`, carrying `text`,
@@ -167,7 +299,9 @@ and a framed document's section are the same thing.
   draws them, told through `onMark` of the key's kind; whoever puts one lifts it. The Brief publishes every prompt and
   answer it draws ([`saidOf`](ref:hub/src/shared/brief.ts#saidOf)) and fills `said.acts` beside each copy. Under its
   scroll the Brief's foot holds `card.composer`, one view on the card at `row` scale that writes to the worker
-  ([[submit-at-prompt]]); with no view offered there, or the layout hiding it, the foot takes no room.
+  ([[submit-at-prompt]]); with no view offered there, or the layout hiding it, the foot takes no room. Every composer,
+  that one among them, asks for `composer.tools` beside its Attach, a region of tools on the draft it writes
+  ([[composer-tools]]).
 - *Sections*: `tower/document`, and `tower/shelf` for an `md` entry's file, draw through
   [`drawSections`](ref:hub/src/shared/view-sections.ts#drawSections), which splits the source with
   [`sectionsOf`](ref:hub/src/shared/markdown.ts#sectionsOf) (before each heading of the shallowest level that occurs
@@ -204,7 +338,7 @@ and a framed document's section are the same thing.
   file is on neither the board nor the bus.
 - *Values without code*: a value on a card needs no server and no renderer code: an extension declares a writable fact
   and projects it into the card's `lines` in its manifest ([[extensions]]), and the line lands in every region holding
-  `lines` on a card (the page's `card.row` and `card.head`, Tower 3D's `card.desk`, the CLI's `card.whoami`). The card
+  `lines` on a card (the page's `card.row` and `card.head`, Tower 3D's `card.head`, with `card.desk` its alias until 3.0, the CLI's `card.whoami`). The card
   line example ([`tabline`](ref:hub/examples/extensions/tabline/extension.json)) writes through the fact's door from a
   command on the card, and a worker writes its own with `tower x`.
 - *The layout* ([`layoutOf`](ref:hub/src/shared/views.ts#layoutOf)): three layers, the renderer's own, the config's
@@ -219,11 +353,19 @@ and a framed document's section are the same thing.
   out only its own regions:
   the tower drops its layout of a region any renderer declares as it resolves
   ([`withRendererLayouts`](ref:hub/src/bridge/extensions.ts#withRendererLayouts)).
-- *Picking a view* ([`pickView`](ref:hub/src/shared/views.ts#pickView)): for a typed subject, the first in the layout's
-  order that accepts it, then the view of the extension declaring the subject's collection, then the core view whose
+- *Picking a view* ([`pickView`](ref:hub/src/shared/views.ts#pickView)): for a typed subject, the view the user
+  picked for that type, the config's `openWith` carried on the board ([`pickedFor`](ref:hub/src/shared/views.ts#pickedFor)),
+  where the region offers it and it accepts the type; then the first in the layout's order that accepts it, then the view of the extension declaring the subject's collection, then the core view whose
   `accepts` fits most specifically (`text/markdown` before `text/*`), then the most specific of the rest, then a
   fallback. So an extension's view takes a type no core view accepts by being installed, and any other only through the
-  order: `tower/text` accepts `text/*`, so `text/csv` is the core's until a layout says otherwise.
+  order or the user's pick: `tower/text` accepts `text/*`, so `text/csv` is the core's until a layout or a pick says
+  otherwise. "Open with", a group in the menu of a document, a showing, a kept item and a checkout file the view that opens it publishes
+  ([`openWithChoices`](ref:hub/src/shared/views.ts#openWithChoices)), lists every view on the subject's kind that draws its
+  type at `pane` scale, and a pick writes `openWith.<type>` with one config edit read against the board
+  ([`openWithCall`](ref:hub/src/shared/subject-menu.ts#openWithCall)); its first line, "As the tower picks", ticked while
+  there is no pick, removes the key. No line names the tower's own view, since what the tower picks depends on the place:
+  the Files tab orders `files/code` first, so a `.json` there is Code where a region with no order draws Text. One map
+  for the whole tower, so a pick reaches every region and renderer; a pick that can't apply in a region is passed over.
   [`coreViewOf`](ref:hub/src/shared/views.ts#coreViewOf) is the core's view for a type alone. A subject bearing no type (a
   floor, a collection) is drawn by the order's first, then the view of the extension declaring its collection when
   that view is on its exact kind (`collection.<id>`), then the first offered, the core's first. So the untyped
@@ -231,6 +373,11 @@ and a framed document's section are the same thing.
   `tower/collection`. A full region draws a prefix of its ranked list in place
   ([`overflowOf`](ref:hub/src/shared/regions.ts#overflowOf)); how a view and the region inside it share a head through
   `data-tuck` marks is [[region-overflow]]'s.
+- *Standing in for a core view*: a view's `replaces` names a core view by id, and a renderer opening that view as a
+  place to go (the page's Extensions entry) opens the replacing view instead, with the same subject and args
+  ([`replacingView`](ref:hub/src/shared/views.ts#replacingView)); the core view stays reachable by its own id. Two
+  started extensions replacing one view are a `conflict` warning on each and neither replaces it
+  ([`resolve`](ref:hub/src/bridge/extensions.ts#resolve)), so a choice between them is never made silently.
 - *Row regions*: the tower page's `board.strip`, at the top of the sidebar, is a `row` region on the board: the one
   view the layout picks stays mounted for as long as the page is open, whatever the main pane shows, so an extension
   can keep something in sight or play it. The page paints it only when a view draws it
@@ -253,15 +400,16 @@ and a framed document's section are the same thing.
   (the view's label, and on a worker its callsign after it), the main pane and the location
   left as they are, so a reload closes it; display of anything else closes it. The region mounts the one view as it
   opens, hands it each board and closes it with the dialog, however that closes
-  ([`dialog`](ref:hub/renderers/page/regions.js#dialog)); while it is open the page behind is inert and the page's
+  ([`viewDialog`](ref:hub/src/shared/view-dialog.ts#viewDialog), also used by [[tower3d]]), and lends that view the
+  kit's `close`, so a form closes it as it saves. A view whose manifest says `"size": "fit"` is drawn as tall as what
+  it holds, the `<tower-dialog size="fit">` a confirm uses, for a short form (the titles extension's Set title); while it is open the page behind is inert and the page's
   shortcuts don't run. A renderer without the region offers the view at `pane` in its main region, so a dialog view
   lists `pane` too: the learning center (`guides/center`) is `["dialog", "pane"]`; one that has no place in a main
   pane, the exports picker, is `["dialog"]` alone. The phone draws the region as a tall sheet from the screen's foot
   ([[phone]]).
   [`tower/tray`](ref:hub/src/views/tray.ts#mount) draws any collection
-  ([`mountKeptTray`](ref:hub/src/shared/items.ts#mountKeptTray)); the drafts, reviews and policies extensions draw
+  ([`mountKeptTray`](ref:hub/src/shared/items.ts#mountKeptTray)); the drafts and policies extensions draw
   their own ([`drafts/tray`](ref:hub/extensions/drafts/client/tray.ts#mount),
-  [`reviews/tray`](ref:hub/extensions/reviews/client/tray.ts#mount),
   [`policies/tray`](ref:hub/extensions/policies/client/tray.ts#mount)), picked by the owner rule with no layout line,
   each marking what the main pane has open through `kit.location`.
 - *Locations* ([`hashOf`](ref:hub/src/shared/views.ts#hashOf), [`locationOf`](ref:hub/src/shared/views.ts#locationOf)):
@@ -296,9 +444,11 @@ and a framed document's section are the same thing.
   location follows in place, so a tree click replaces the history entry, a followed link pushes one, and Back returns
   to the file left. A hash naming the view in place with other `args` (a shelf entry's other file) mounts it afresh,
   since a view reads its `args` once.
-- *Focus* ([`focusedSubject`](ref:hub/renderers/page/page.js#focusedSubject)): the subject of the innermost region
-  holding the document's focus, else the main pane's, a viewer subject read from the bus; chords and `kit.run` resolve
-  there.
+- *Focus* ([`focusedSubject`](ref:hub/renderers/page/page.js#focusedSubject)): the subject of the innermost element
+  naming one (`data-subject`) that holds the document's focus, a region or a composer ([[composer-tools]]), else the
+  main pane's, a viewer subject read from the bus; chords and `kit.run` resolve there, each climbing the subject's
+  chain to what it needs ([`upTo`](ref:hub/renderers/page/page.js#upTo)): a command or a view to the nearest subject of
+  a kind it is on, the new-worker form to the nearest of a floor, the palette's "Open" to the nearest offering one.
 - *Keys* ([[keymap]]): `commands.<c>.keys` and `views.<v>.keys` give default chords, global, by `<cap>/<name>` in
   `board.keys` ([`addedKeys`](ref:hub/src/shared/keymap.ts#addedKeys)). The config's choice wins; a default colliding
   with the keymap's, a renderer's `keeps`, a configured chord or another extension's default is dropped, both in the
@@ -323,6 +473,11 @@ and a framed document's section are the same thing.
   region takes as its options ([`RegionOptions`](ref:hub/src/shared/views.ts#RegionOptions)). The card answers with a
   bubbling `act` or `pick` event on its host. So the host's controls are data the card draws, the grid's CSS never
   reaches into the card, and the grid's toggle hands each cell new options in place, keeping its tab and scroll.
+  `acts` reach a pane too (since 2.187), after the worker's verbs and before the close: a renderer
+  mounting the card as its worker pane adds its own controls the same way (Tower 3D's "tower" at a desk).
+  `tower/shelf` takes the same `acts` ([`ShelfOptions`](ref:hub/src/views/shelf.ts#ShelfOptions), since 2.188),
+  each a [`ViewAct`](ref:hub/src/shared/view-parts.ts#ViewAct) drawn by
+  [`actsHtml`](ref:hub/src/shared/view-parts.ts#actsHtml) before its close: Tower 3D's reader, framed, adds "tower".
 - *The files example* ([`examples/extensions/files`](ref:hub/examples/extensions/files/extension.json)) is the model's
   test from a real ask: a tab on every worker built on the extension contract alone. Its reads are confined to the
   worker's checkout by the extension ([[extensions]]); a file opened is a `file` subject handed to `file.open`, a region

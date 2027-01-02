@@ -1,9 +1,10 @@
+import { sourceOf } from '../shared/view-marks.ts'
 import { type CheckoutFile, fileSubject, linkedFile } from '/lib/board.js'
 import { relativeHref } from '/lib/markdown.js'
 import type { Kit } from '/lib/view.js'
 import { decoded, holdScroll, linkTo, type LinkTo, NO_HREF, scrollToFragment } from '../shared/view-frame.ts'
-import { type Body, bodyText, type Drawn, typeView } from '../shared/view-item.ts'
-import { drawSections, SECTIONS_RULES } from '../shared/view-sections.ts'
+import { type Body, bodyText, documentText, type Drawn, typeView } from '../shared/view-item.ts'
+import { drawSections, glanceSections, SECTIONS_RULES } from '../shared/view-sections.ts'
 
 /**
  * `tower/document`, the markdown view, of a kept item or a showing: the document drawn by sections (`drawSections`),
@@ -29,14 +30,16 @@ const linkedFrom = (doc: Document, from: CheckoutFile, kit: Kit) => (href: strin
 }
 
 async function draw(el: HTMLElement, at: Body): Promise<Drawn | undefined> {
-  const text = await bodyText(el, at)
-  if (text === undefined || at.stale()) return
+  const text = await documentText(el, at)
+  if (typeof text !== 'string') return text
+  const source = sourceOf(at)
   const { tower, kit, subject, title, url, docCss } = at
   const file = subject.kind === 'file' ? (subject.value as CheckoutFile) : undefined
   return drawSections(el, {
     tower,
     kit,
     of: subject,
+    source,
     text,
     url,
     title,
@@ -49,4 +52,11 @@ async function draw(el: HTMLElement, at: Body): Promise<Drawn | undefined> {
   })
 }
 
-export const mount = typeView({ id: 'tower/document', rules: SECTIONS_RULES, draw, restyled: true })
+/** The document's glance: its top, as it reads, read where it is served. */
+async function glance(el: HTMLElement, at: Body): Promise<Drawn | undefined> {
+  const text = await bodyText(el, at)
+  if (typeof text !== 'string') return undefined
+  return glanceSections(el, { ...at, text })
+}
+
+export const mount = typeView({ id: 'tower/document', rules: SECTIONS_RULES, draw, glance, restyled: true })

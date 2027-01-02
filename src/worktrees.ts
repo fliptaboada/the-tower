@@ -45,9 +45,11 @@ import {
 import { changedSince, sinceOf, type Git } from './changed-files.ts'
 import { git, gitWith, GitTimeout, run, wholeTree } from './git.ts'
 import { copyIndex, sweepIndexes, throughCopy } from './private-index.ts'
+import { serial } from './queue.ts'
 import type { RepoLayout, Stale } from './bridge/repo-changes.ts'
 import type { ErrorCode } from './shared/api.ts'
 import { worktreeBrief, type Restored, type WorktreeBrief } from './shared/launch.ts'
+import { keepNewest } from './shared/newest.ts'
 import { checkoutDirs, MAIN_CHECKOUT, projectDirs, worktreeName, worktreePath, WORKTREES_DIR, type Project } from './shared/model.ts'
 
 /** A fetch longer than this counts as offline: a base must be fresh. */
@@ -57,11 +59,11 @@ const RISK_LINES = 5
 
 /** A verb git or the tower refused, with the API error it answers as. */
 export class WorktreeError extends Error {
-  constructor(
-    readonly code: ErrorCode,
-    message: string,
-  ) {
+  readonly code: ErrorCode
+
+  constructor(code: ErrorCode, message: string) {
     super(message)
+    this.code = code
   }
 }
 
@@ -113,18 +115,11 @@ const REMEMBERED = 1024
 
 /**
  * Answers kept by the commits and refs they were asked about, which always give the same answer. Past `REMEMBERED`,
- * the one asked for longest ago is forgotten: a `Map` iterates in the order its keys were set, and an answer asked for
- * again is set again.
+ * the one asked for longest ago is forgotten.
  */
 const remembered = <T>() => {
   const known = new Map<string, T>()
-  const keep = (key: string, value: T) => {
-    known.delete(key)
-    known.set(key, value)
-    if (known.size > REMEMBERED) known.delete(known.keys().next().value!)
-    return value
-  }
-  return async (key: string, answer: () => Promise<T>): Promise<T> => keep(key, known.has(key) ? known.get(key)! : await answer())
+  return async (key: string, answer: () => Promise<T>): Promise<T> => keepNewest(known, key, known.has(key) ? known.get(key)! : await answer(), REMEMBERED)
 }
 
 /** Landings by `dir`, `rev`'s commit and its base's commit. */
@@ -150,7 +145,7 @@ const landingNow = async (dir: string, rev: string, base: string, baseTree: stri
  * The base a branch's absorbed check runs against: its recorded base while it exists, else origin's default, where an
  * integration branch's work has usually gone once origin deleted it.
  */
-export const againstOf = async (dir: string, base: string | undefined, originHead: string | undefined) => againstIn(await commitsOf(dir, [base]), base, originHead)
+const againstOf = async (dir: string, base: string | undefined, originHead: string | undefined) => againstIn(await commitsOf(dir, [base]), base, originHead)
 
 const againstIn = (commits: Map<string, string | undefined>, base: string | undefined, originHead: string | undefined) => (base && commits.get(base) ? base : originHead)
 
@@ -200,13 +195,21 @@ const exposureOf = async (round: Round, rev: string, { fork }: TowerRecord, agai
 /** Commits between two commits, by `dir` and the pair. */
 const ownCounts = remembered<number>()
 
-/** The oldest entry of `branch`'s reflog, `<commit> <subject>`: where it was created, while the reflog still holds that. */
+/** The oldest entry of `branch`'s reflog, `<commit> <branch>@{<epoch s>} <subject>`: where and when it was created, while the reflog still holds that. */
 const creationOf = async (dir: string, branch: string): Promise<string | undefined> =>
-  lines(await git(dir, ['reflog', 'show', '--format=%H %gs', `refs/heads/${branch}`])).at(-1)
+  lines(await git(dir, ['reflog', 'show', '--date=unix', '--format=%H %gd %gs', `refs/heads/${branch}`])).at(-1)
+
+const isCreation = (created: string | undefined): created is string => created?.includes(' branch: Created from ') === true
+
+/** When a branch was created, in epoch ms, from its reflog's oldest entry: none once that is no creation. */
+const createdAtOf = (created: string | undefined): { createdAt?: number } => {
+  const secs = isCreation(created) ? /@\{(\d+)\} /.exec(created)?.[1] : undefined
+  return secs === undefined ? {} : { createdAt: Number(secs) * 1000 }
+}
 
 /** Commits a branch at commit `head` gained since `created`, its reflog's oldest entry; `undefined` once that is no creation. */
 const ownCommits = async (dir: string, created: string | undefined, head: string): Promise<number | undefined> => {
-  if (!created?.includes(' branch: Created from ')) return undefined
+  if (!isCreation(created)) return undefined
   const from = created.split(' ')[0]
   return ownCounts(`${dir}\0${from}\0${head}`, async () => Number(await git(dir, ['rev-list', '--count', `${from}..${head}`])))
 }
@@ -245,6 +248,7 @@ const treeRead = async (
     ...(exposure.carried && { carried: exposure.carried }),
     ...(exposure.into && { into: exposure.into }),
     own: entry.branch && entry.head ? await ownCommits(round.dir, created, entry.head) : undefined,
+    ...(entry.branch && createdAtOf(created)),
     risk: [...status.slice(0, RISK_LINES), ...exposure.unpushed.named],
     ...(counted && { changed: counted.changed }),
   }
@@ -253,7 +257,7 @@ const treeRead = async (
 const branchRead = async (round: Round, branch: string, head: string, record: TowerRecord & { base: string }, created: string | undefined): Promise<BranchRead> => {
   const against = againstIn(round.commits, record.base, round.originHead)
   const { unpushed, absorbed, carried, into } = await exposureOf(round, head, record, against)
-  return { branch, head, base: record.base, tree: record.name, against, unpushed: unpushed.count, absorbed, ...(carried && { carried }), ...(into && { into }), own: await ownCommits(round.dir, created, head), risk: unpushed.named }
+  return { branch, head, base: record.base, tree: record.name, against, unpushed: unpushed.count, absorbed, ...(carried && { carried }), ...(into && { into }), own: await ownCommits(round.dir, created, head), ...createdAtOf(created), risk: unpushed.named }
 }
 
 /** The upstream of `rev` (`@{upstream}` for HEAD's, `<branch>@{upstream}` for a branch's), `origin/<x>`; `undefined` when it tracks nothing. */
@@ -263,7 +267,7 @@ const upstreamAt = async (dir: string, rev: string) => {
 }
 
 /** The branch checked out in `dir`'s upstream, `origin/<x>`; `undefined` on a detached HEAD or a branch tracking nothing. */
-export const upstreamOf = (dir: string) => upstreamAt(dir, '@{upstream}')
+const upstreamOf = (dir: string) => upstreamAt(dir, '@{upstream}')
 
 /**
  * The ref a checkout's work is counted from: its branch's recorded `base` while `commits` holds a commit for it, else
@@ -518,7 +522,7 @@ export const rereadCheckouts = async ({ read: { dir }, layout: located, facts }:
 }
 
 /** What a project dir's git says about the tower's worktrees and branches, without fetching, read again from `last` as `rereadRefs` and `rereadCheckouts` do. */
-export const rereadRepo = async (dir: string, last: RepoParts | undefined, stale: Stale): Promise<RepoReading> => {
+const rereadRepo = async (dir: string, last: RepoParts | undefined, stale: Stale): Promise<RepoReading> => {
   const refs = await rereadRefs(dir, last, stale)
   return 'facts' in refs ? rereadCheckouts(refs, last, stale) : { read: refs.read }
 }
@@ -526,7 +530,7 @@ export const rereadRepo = async (dir: string, last: RepoParts | undefined, stale
 /** What a project dir's git says about the tower's worktrees and branches, without fetching: every part read afresh. */
 export const readRepo = async (dir: string): Promise<RepoRead> => (await rereadRepo(dir, undefined, 'all')).read
 
-export const readRepos = (dirs: string[]): Promise<RepoRead[]> => Promise.all(dirs.map(readRepo))
+const readRepos = (dirs: string[]): Promise<RepoRead[]> => Promise.all(dirs.map(readRepo))
 
 /**
  * The brief of the worktree `cwd` is, with the branch checked out there and its links' sources; `undefined` for a main
@@ -666,12 +670,12 @@ const excludeWorktrees = async (dir: string) => {
   appendFileSync(exclude, `${current && !current.endsWith('\n') ? '\n' : ''}/${WORKTREES_DIR}/\n`)
 }
 
-export type CutRequest = { name: string; branch: string; base: string | undefined }
+type CutRequest = { name: string; branch: string; base: string | undefined }
 
 /** What one repo got from a cut: rollback undoes exactly this. `baseCommit`: where the branch was cut, when this request cut it. */
 export type Made = { dir: string; path: string; branch: string; baseCommit?: string }
 
-export type CutResult = { name: string; branch: string; made: Made[]; bases: { dir: string; base: string; why: string }[] }
+type CutResult = { name: string; branch: string; made: Made[]; bases: { dir: string; base: string; why: string }[] }
 
 /** Origin's default branch, set from origin when the clone never recorded it. */
 const defaultBase = async (dir: string): Promise<string | undefined> =>
@@ -698,18 +702,11 @@ const preflight = async (dir: string, name: string, branch: string, links: Recor
   return { dir, path: tree, links: await linksIn(dir, links) }
 }
 
-/** The latest verb writing a repo's `.git/config`, each starting after it: git refuses a second writer at once. */
-let configWrites: Promise<unknown> = Promise.resolve()
-
 /**
- * `write` once every earlier config writer has finished. Every verb that records, cuts or deletes a branch goes through
- * here, and never from inside another: the inner one would wait on the outer forever.
+ * Git refuses concurrent writers to a repo's `.git/config`. Every verb that records, cuts or deletes a branch goes
+ * through here, and never from inside another: the inner one would wait on the outer forever.
  */
-const writingConfig = <T>(write: () => Promise<T>): Promise<T> => {
-  const done = configWrites.then(write)
-  configWrites = done.catch(() => undefined)
-  return done
-}
+const writingConfig = serial()
 
 const make = (name: string, branch: string, plan: (Planned & { start: Start })[]): Promise<Made[]> => writingConfig(() => makeNow(name, branch, plan))
 
@@ -790,7 +787,7 @@ export const snapshot = async (dir: string, message: string): Promise<string> =>
   }
 }
 
-export type ForkRequest = { name: string; branch: string; from: string }
+type ForkRequest = { name: string; branch: string; from: string }
 
 /**
  * A worktree named `name` on a new branch in every dir of the project, each started from a snapshot of checkout `from`

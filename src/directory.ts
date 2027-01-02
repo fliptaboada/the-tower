@@ -15,21 +15,30 @@
 import { existsSync, fstatSync, readFileSync, realpathSync } from 'node:fs'
 import path from 'node:path'
 import type { Board, Card, Floor, FloorCollection, FloorItem, KeptBy } from './bridge/board.ts'
-import type { Brief, Turn } from './bridge/turns.ts'
+import { ORIGIN_WORDS, type Brief, type Turn } from './bridge/turns.ts'
 import type { Shown } from './bridge/facts.ts'
 import { callerHeaders, type Replies } from './shared/api.ts'
 import type { Flow, OpenStage, Stage } from './shared/flows.ts'
+import { fieldColumn } from './shared/fields.ts'
 import { nextSlot, ruleWords, slotWords } from './shared/slots.ts'
 import { capabilityOf, FACT_DOOR, type Deprecated, type ExtensionView } from './shared/extensions.ts'
-import { MESSAGING_WORDS, printed, requestOf, wordHelp, wordsHelp } from './messaging/words.ts'
-import { helpLines, jsonArgument, jsonRefusal, missingLine, parseWord, printedOf, readUrl, unknownWordLines, usageOf, wordNamed, type Word } from './shared/cli-words.ts'
+import { addressed, MESSAGING_WORDS, namesBare, type OnDuty, printed, requestOf, wordHelp, wordsHelp } from './messaging/words.ts'
+import { helpLines, jsonArgument, jsonRefusal, missingLine, parseWord, printedOf, readUrl, stdinConflict, unknownWordLines, usageOf, wordNamed, type Word } from './shared/cli-words.ts'
 import { renderersOf } from './renderers.ts'
 import { contributedIn } from './extensions.ts'
 import { layoutOf } from './shared/views.ts'
 import type { BoardMsg, Reads } from './shared/shelf-page.ts'
-import { ago, CLI_REGIONS, exemptionWords, landing, landingLine, linesOf, sizeOf, hiresBy, extensionLine, onDiskLine, problemLine, base, callOf, can, crewOf, crewTree, GIST_MARK, gistLine, hirerName, itemKey, hiresOf, holdersOf, workerAt, modelName, hireBlocked, modelNote, runtimeRefusal, spawnCall, spawnForm, shelfSource, statusName, UNRESUMABLE_TITLE, type SpawnForm } from './shared/cards.ts'
-import { stateName } from './shared/extension-words.ts'
-import { RUNTIMES, TOWER_WIDE, towerUrl, type Renderer, type ShelfEntry } from './shared/model.ts'
+import type { WorkerContext, WorkerDirectory } from './bridge/workers.ts'
+import { callOf, can } from './shared/offered.ts'
+import { CLI_REGIONS, landing, landingLine } from './shared/regions.ts'
+import { shelfSource } from './shared/shelf-words.ts'
+import { hireBlocked, modelNote, runtimeRefusal, spawnCall, spawnForm, type SpawnForm } from './shared/spawn-form.ts'
+import { GIST_MARK, gistLine, statusName, UNRESUMABLE_TITLE } from './shared/status-words.ts'
+import { gistRepeatsHead, type Head } from './shared/head.ts'
+import { itemKey } from './shared/subjects.ts'
+import { hirerName } from './shared/worker-details.ts'
+import { stateName, extensionLine, onDiskLine, problemLine, problemsLeftLine } from './shared/extension-words.ts'
+import { RUNTIMES, TOWER_WIDE, towerUrl, type Renderer, type Runtime, type ShelfEntry } from './shared/model.ts'
 import { tagOf } from './shared/tags.ts'
 import { titled, titleIn } from './shared/titles.ts'
 import { briefParts, sessionLabel, type BriefPart } from './shared/brief.ts'
@@ -38,14 +47,20 @@ import { readConfig } from './system.ts'
 import { mediaTypeOf } from './shared/media.ts'
 import { contributedRefusal } from './bridge/stores.ts'
 import { isMidTurn } from './bridge/status.ts'
-import { CliError } from './cli-error.ts'
-import { checkFolder, freezeFolder } from './extension-check.ts'
-import { plural, when } from './shared/format.ts'
-import { workerKeyOf } from './shared/crews.ts'
+import { CliError, isSandboxed, sandboxRefused } from './cli-error.ts'
+import { checkFolder, freezeFolder, replayFolders, repliesOfFolders, type Replay, type ReplyComparison } from './extension-check.ts'
+import { plural, when, ago, sizeOf, base, modelName, sliceWhole } from './shared/format.ts'
+import type { LaunchPart, LaunchText } from './shared/launch.ts'
+import type { Ask, Replied } from './bridge/replay.ts'
+import type { MachineRead } from './shared/api.ts'
+import { jobsLeftWords } from './shared/duty.ts'
+import { workerKeyOf, exemptionWords, findCard, hiresOf, sentHome, holdersOf, workerAt } from './shared/crews.ts'
 import type { MessagingReads } from './messaging/reads.ts'
 import { usageLine, type Run, type VerbOf, type WordOwner } from './cli-verbs.ts'
 import { SHELF_KINDS } from './shelf.ts'
 import { recentJobs, type Job } from './bridge/jobs.ts'
+import { messages } from './sse.ts'
+import { look } from './look.ts'
 
 /** The running tower's URL, from the config's `port`. */
 const towerAt = (): string => towerUrl(readConfig(configPath()))
@@ -74,41 +89,59 @@ const isRefused = (err: { cause?: { code?: string } }) => err.cause?.code === 'E
 
 const noTower = (err: { cause?: { code?: string }; message: string }) => new CliError(`No tower answers at ${towerAt()} (${err.cause?.code ?? err.message})`, 'the user starts it with `tower up`')
 
-const towerGet = (route: string): Promise<Response> =>
-  fetch(`${towerAt()}${route}`, { headers: callerHeaders(me) }).catch((err) => {
-    throw noTower(err)
+/** Why no tower took a request: a sandbox's refusal, or nothing there to answer. */
+const unreachable = (err: { cause?: { code?: string }; message: string }) => (isSandboxed(err) ? sandboxRefused(towerAt()) : noTower(err))
+
+/** A GET of the tower's `route` as this worker; a request `signal` ended is its own error, not a tower that isn't there. */
+const towerFetch = (route: string, signal: AbortSignal | undefined): Promise<Response> =>
+  fetch(`${towerAt()}${route}`, { headers: callerHeaders(me), signal }).catch((err) => {
+    throw signal?.aborted ? err : unreachable(err)
   })
+
+const towerGet = (route: string): Promise<Response> => towerFetch(route, undefined)
 
 /** Every extension and its words, as `tower x` reads them; none when no tower listens, or one too old to read them. */
 export const wordOwners = async (): Promise<WordOwner[] | undefined> => {
   const res = await fetch(`${towerAt()}/extensions`, { headers: callerHeaders(me) }).catch((err) => {
     if (isRefused(err)) return undefined
-    throw noTower(err)
+    throw unreachable(err)
   })
   return res?.ok ? ((await res.json()) as Reads['extensions']).extensions : undefined
 }
 
-/** `/board` is a stream: its first event is the board now. */
-const readBoard = async (): Promise<Board> => {
-  const res = await towerGet('/board')
-  const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader()
-  let text = ''
-  while (!text.includes('\n\n')) {
-    const { value, done } = await reader.read()
-    if (done) throw new CliError('The tower closed the board stream before sending a board')
-    text += value
+/**
+ * The first board on `/board` that `holds`: the stream's first event is the board the tower published last, each later
+ * one the board after a change, debounced.
+ */
+const boardWhere = async (holds: (board: Board) => boolean, signal: AbortSignal | undefined): Promise<Board> => {
+  const res = await towerFetch('/board', signal)
+  for await (const msg of messages<BoardMsg>(res)) {
+    if ('error' in msg) throw new CliError(`The tower can't build the board: ${msg.error.message}`)
+    if (holds(msg.board)) return msg.board
   }
-  await reader.cancel()
-  const data = text.split('\n').find((line) => line.startsWith('data:'))!
-  const msg: BoardMsg = JSON.parse(data.slice('data:'.length))
-  if ('error' in msg) throw new CliError(`The tower can't build the board: ${msg.error.message}`)
-  return msg.board
+  throw new CliError('The tower closed the board stream before sending a board')
 }
 
-const floorTitle = (floor: Floor) => `${floor.name} (floor "${floor.id}")`
+/** The board the tower published last. */
+const readBoard = (): Promise<Board> => boardWhere(() => true, undefined)
+
+/** Whom a bare name in `tower m send` or `reply` can address, read from the board. */
+const onDutyOf = (board: Board): OnDuty => ({ callsigns: new Set(board.floors.flatMap((f) => f.cards).filter((c) => c.onDuty).map((c) => c.callsign)), user: board.user.name })
+
+const NO_ONE: OnDuty = { callsigns: new Set(), user: '' }
+
+/** How long `tower hire` waits for a board that shows its new worker: the tower publishes one within its debounce of tracking the session. */
+const HIRED_CARD_WAIT_MS = 10_000
+
+type CrewFloor = WorkerDirectory['floors'][number]
+type Member = CrewFloor['rows'][number]['card']
+type Contact = Pick<Card, 'id' | 'callsign' | 'peer' | 'runtime' | 'live' | 'enteredAt' | 'context' | 'model'>
+type CollectionInfo = WorkerContext['collections'][number]
+
+const floorTitle = (floor: Pick<Floor, 'name' | 'id'>) => `${floor.name} (floor "${floor.id}")`
 
 /** How another worker reaches this one now: its SendMessage name, or, on a runtime with none, the tower's mail or a prompt. */
-const reachWords = (runtimes: Board['runtimes'], card: Card): string => {
+const reachWords = (runtimes: Board['runtimes'], card: Contact): string => {
   if (card.peer) return `message as "${card.peer}"`
   const runtime = runtimes[card.runtime]
   if (!card.live) return `not reachable: its ${runtime.label} is not running`
@@ -118,101 +151,111 @@ const reachWords = (runtimes: Board['runtimes'], card: Card): string => {
 }
 
 /** A card's share of its model's context window, as last measured; nothing before the first reading. */
-const contextWords = (card: Card) => (card.context === undefined ? '' : `context ${card.context}%`)
+const contextWords = (card: Contact) => (card.context === undefined ? '' : `context ${card.context}%`)
 
 /** What a worker's line in `tower agents` and `tower agent` says of it, after its callsign. */
-const cardFacts = (card: Card, runtimes: Board['runtimes'], now: number): string[] =>
-  [statusName(card), `for ${ago(now - card.enteredAt)}`, reachWords(runtimes, card), modelName(card.model), contextWords(card)].filter(Boolean)
+const cardFacts = (card: Contact, status: string, runtimes: Board['runtimes'], now: number): string[] =>
+  [status, `for ${ago(now - card.enteredAt)}`, reachWords(runtimes, card), modelName(card.model), contextWords(card)].filter(Boolean)
 
-const cardLines = (card: Card, runtimes: Board['runtimes'], me: string | undefined, now: number, depth = 0): string[] => {
+const cardLines = (card: Member, runtimes: Board['runtimes'], me: string | undefined, now: number, depth = 0): string[] => {
   const indent = '    '.repeat(depth)
-  const facts = cardFacts(card, runtimes, now)
-  const gist = gistLine(card).replace(/\s+/g, ' ')
+  const facts = cardFacts(card, statusName(card), runtimes, now)
+  const gist = gistRepeatsHead(card, card.head) ? '' : gistLine(card).replace(/\s+/g, ' ')
   return [
-    `${indent}  ${depth ? '└ ' : ''}${card.callsign}${card.id === me ? ' (you)' : ''}  ·  ${facts.join('  ·  ')}${depth || hiredOff(card) ? `  ·  ${reportLine(card)}` : ''}`,
+    `${indent}  ${depth ? '└ ' : ''}${card.callsign}${titleAfter(card.head)}${card.id === me ? ' (you)' : ''}  ·  ${facts.join('  ·  ')}${depth || hiredOff(card) ? `  ·  ${reportLine(card)}` : ''}`,
     `${indent}    in ${card.cwd}`,
     ...(gist ? [`${indent}    ${gist}`] : []),
   ]
 }
 
-const reportLine = (card: Card) =>
+/** A worker's title after its callsign, whole and quoted; nothing without one. */
+const titleAfter = (head: Head | undefined) => (head ? ` "${head.title}"` : '')
+
+const reportLine = (card: Member) =>
   card.crew ? `in ${card.crew.callsign}'s crew, by ${card.crew.by}` : `hired by ${hirerName(card.hiredBy!, card.project)}`
 
 /** A worker hired from another floor: it heads a crew on its own, and is linked under its hirer's there. */
-const hiredOff = (card: Card) => card.hiredBy !== undefined && card.hiredBy.project !== card.project
+const hiredOff = (card: Pick<Card, 'hiredBy' | 'project'>) => card.hiredBy !== undefined && card.hiredBy.project !== card.project
 
 /** A hire on another floor under its hirer's crew: one line pointing to its card there. */
-const awayLine = (card: Card, depth: number) => `${'    '.repeat(depth)}  └ ${card.callsign}  ·  ${statusName(card)}  ·  on ${card.project}`
+const awayLine = (card: Member, depth: number) => `${'    '.repeat(depth)}  └ ${card.callsign}  ·  ${statusName(card)}  ·  on ${card.project}`
 
-/** A floor's crews (`crewTree`), each worker followed by its hires on other floors, linked: each is drawn in full on its own. */
-const crewRows = (floor: Floor, hiresEverywhere: (c: Card) => Card[]): { card: Card; depth: number; away?: true }[] =>
-  crewTree(floor.cards).flatMap((row) => [
-    row,
-    ...hiresEverywhere(row.card).filter((h) => h.project !== row.card.project).map((card) => ({ card, depth: row.depth + 1, away: true as const })),
-  ])
+const floorLines = (floor: CrewFloor, runtimes: Board['runtimes'], me: string | undefined, now: number): string[] => [
+  `${floorTitle(floor)}: ${floor.onDuty} on duty`,
+  ...floor.rows.flatMap(({ card, depth, away }) => (away ? [awayLine(card, depth)] : cardLines(card, runtimes, me, now, depth))),
+]
 
-/** The floor's crews: each worker under the one it reports to, those that went home among them, and its hires on other floors. */
-const floorLines = (floor: Floor, runtimes: Board['runtimes'], hiresEverywhere: (c: Card) => Card[], me: string | undefined, now: number): string[] => {
-  const onDuty = floor.cards.filter((c) => c.onDuty)
-  return [
-    `${floorTitle(floor)}: ${onDuty.length} on duty`,
-    ...crewRows(floor, hiresEverywhere).flatMap(({ card, depth, away }) => (away ? [awayLine(card, depth)] : cardLines(card, runtimes, me, now, depth))),
-  ]
+const ownSession = (me: string | undefined) => {
+  if (!me) throw new CliError('TOWER_SESSION_ID is not set: this Claude was not started by the tower, so it has no place in it')
+  return me
+}
+
+const readContext = async (session: string): Promise<WorkerContext> => {
+  const reply: Reads['board/workers/<id>'] | Failure = await (await towerGet(`/board/workers/${encodeURIComponent(session)}`)).json()
+  if (isFailure(reply)) throw new CliError(reply.message)
+  return reply
 }
 
 const ownCard = (board: Board, me: string | undefined): Card => {
-  if (!me) throw new CliError('TOWER_SESSION_ID is not set: this Claude was not started by the tower, so it has no place in it')
+  ownSession(me)
   const card = board.floors.flatMap((f) => f.cards).find((c) => c.id === me)
   if (!card) throw new CliError(`The tower has no session "${me}"`)
   return card
 }
 
 /** How other workers reach this worker, as its runtime allows. */
-const peerLine = (runtime: Board['runtimes'][string], card: Card): string => {
+const peerLine = (runtime: Board['runtimes'][string], card: WorkerContext['card']): string => {
   if (card.peer) return `Other Claude sessions message you as "${card.peer}".`
   return runtime.absent.includes('peers')
     ? `${runtime.label} has no SendMessage: others mail you with \`tower m send @${card.callsign} <text>\`, or type a prompt to you with \`tower submit ${card.id} <text>\`.`
     : `Your ${runtime.label} session name is not known to the tower yet.`
 }
 
-const whoami = (board: Board, me: string | undefined): string[] => {
-  const card = ownCard(board, me)
-  const floor = board.floors.find((f) => f.id === card.project)!
+const whoami = (board: WorkerContext): string[] => {
+  const { card, floor } = board
   return [
-    `You are ${card.callsign}, session ${card.id}, a worker on ${floorTitle(floor)}.`,
-    peerLine(board.runtimes[card.runtime], card),
+    `You are ${card.callsign}${titleAfter(card.head)}, session ${card.id}, a worker on ${floorTitle(floor)}.`,
+    peerLine(board.runtime, card),
     ...(card.context === undefined ? [] : [`You've used ${card.context}% of your context window, as last measured, which may trail your latest steps.`]),
     ...(card.hiredBy ? [`${hirerWords(card)} hired you: \`tower agent ${card.hiredBy.callsign}\` says how to reach it.`] : []),
-    ...(card.crew ? [`You are in ${card.crew.callsign}'s crew, by ${card.crew.by}: \`tower agent ${card.crew.callsign}\` says how to reach it.`] : []),
+    ...(card.crew ? [crewLine(card.crew, card.hiredBy)] : []),
     ...(card.exempt ?? []).map((e) => `You are ${exemptionWords(e)}.`),
-    ...linesOf(board, card.id),
-    ...(card.worktree ? worktreeLines(floor, card.worktree) : [`You work in ${card.cwd}.`]),
+    ...board.lines,
+    ...(card.worktree ? worktreeLines(board.paths, card.worktree) : [`You work in ${card.cwd}.`]),
     `The floor's hub is ${floor.hub}${floor.repos?.length ? `, with repos ${floor.repos.map(base).join(', ')}` : ''}.`,
     `The tower answers at ${towerAt()}: the user's page, and the API (\`tower api\` lists it).`,
     shelfLine(floor),
     ...collectionsLines(floor),
     ...towerCollectionsLines(board),
-    ...guidanceLines(board, floor),
+    ...guidanceLines(board.guidance),
     `The tower's config is ${board.config}: \`tower config get|add|append|set|remove\` reads and edits it through the tower, and \`tower config check\` checks it.`,
   ]
 }
 
+/** A worker's crew, its lead said as whom it reports to (`withReports`) when that lead isn't its hirer. */
+const crewLine = (crew: NonNullable<Card['crew']>, hiredBy: Card['hiredBy']): string => {
+  const reach = `\`tower agent ${crew.callsign}\` says how to reach it.`
+  return crew.callsign === hiredBy?.callsign
+    ? `You are in ${crew.callsign}'s crew, by ${crew.by}: ${reach}`
+    : `You report to ${crew.callsign}${hiredBy ? ' now' : ''}: you are in its crew, by ${crew.by}. ${reach}`
+}
+
 /** A worker's hirer, with its floor when it hired from another: `PEDRINHO-33 (floor tower)`. */
-const hirerWords = (card: Card) => `${card.hiredBy!.callsign}${hiredOff(card) ? ` (floor ${card.hiredBy!.project})` : ''}`
+const hirerWords = (card: WorkerContext['card']) => `${card.hiredBy!.callsign}${hiredOff(card) ? ` (floor ${card.hiredBy!.project})` : ''}`
 
 const shelfEntryName = (entry: ShelfEntry): string => `"${entry.label}" (${SHELF_KINDS.find((kind) => kind in entry)} ${shelfSource(entry)})`
 
-const shelfLine = (floor: Floor): string =>
+const shelfLine = (floor: WorkerContext['floor']): string =>
   floor.shelf?.length
     ? `The floor's shelf, the pages the user reads beside its sessions: ${floor.shelf.map(shelfEntryName).join(', ')}.`
     : `The floor's shelf is empty: pages the user reads beside its sessions go under projects.${floor.id}.shelf in the config.`
 
-const collectionsLines = (floor: Floor): string[] =>
+const collectionsLines = (floor: Pick<WorkerContext['floor'], 'collections'>): string[] =>
   floor.collections.length
     ? ["The floor's collections, files kept for later (`tower kept` counts them and shows the latest of each):", ...floor.collections.map(collectionLine)]
     : ['The floor keeps no collections.']
 
-const towerCollectionsLines = (board: Board): string[] =>
+const towerCollectionsLines = (board: Pick<WorkerContext, 'collections'>): string[] =>
   board.collections.length ? ['The tower-wide collections, kept for every floor alike (`tower keep`, `kept`, `read` and `unkeep` reach them too):', ...board.collections.map(collectionLine)] : []
 
 /** A collection a worker keeps in, with where its items are: `project` is its floor's id, or `_tower` for a tower-wide one. */
@@ -225,22 +268,19 @@ const keptIn = (board: Board, floor: Floor): KeptIn[] => [
 ]
 
 /** The brief of each running extension on the floor that guides the workers, one line each. */
-const guidanceLines = (board: Board, floor: Floor): string[] => {
-  const guiding = board.extensions.filter((e) => e.state === 'started' && e.guidance && !e.off?.includes(floor.id))
-  return guiding.length ? ['Extensions you can use (`tower x <name>` says when and how):', ...guiding.map((e) => `  ${e.provides}  ·  ${e.guidance!.brief}`)] : []
+const guidanceLines = (guiding: WorkerContext['guidance']): string[] => {
+  return guiding.length ? ['Extensions you can use (`tower x <name>` says when and how):', ...guiding.map((e) => `  ${e.provides}  ·  ${e.brief}`)] : []
 }
 
-const worktreeLines = (floor: Floor, { name, branch, from }: NonNullable<Card['worktree']>): string[] => {
-  const paths = floor.worktrees.find((w) => w.name === name)?.repos.map((r) => r.path) ?? []
+const worktreeLines = (paths: string[], { name, branch, from }: NonNullable<Card['worktree']>): string[] => {
   return [
-    `You work in worktree ${name}, on ${branch ? `branch ${branch}` : 'a detached HEAD'}: ${paths.join(', ')}.`,
+    `Worktree ${name} (${branch ?? 'detached HEAD'}): ${paths.join(', ')}.`,
     ...(from ? [`It is a fork of checkout ${from}: it started as a snapshot of that checkout, uncommitted work included.`] : []),
-    'Those are your copies of the floor\'s directories below, which belong to the user and other workers: edit only yours.',
   ]
 }
 
 const readArchive = async (project: string): Promise<Card[]> => {
-  const res = await fetch(`${towerAt()}/archive/${project}`)
+  const res = await towerGet(`/archive/${project}`)
   if (!res.ok) throw new CliError(`The tower answered ${res.status} for ${project}'s archive: ${await res.text()}`)
   return res.json()
 }
@@ -263,7 +303,7 @@ const cardAt = async (board: Board, key: string): Promise<Card> => {
 }
 
 const readThreads = async (id: string): Promise<Brief[]> => {
-  const res = await fetch(`${towerAt()}/conversations/${id}`)
+  const res = await towerGet(`/conversations/${id}`)
   if (!res.ok) throw new CliError(`The tower answered ${res.status} for ${id}'s conversations: ${await res.text()}`)
   return res.json()
 }
@@ -277,7 +317,11 @@ const dialogLines = (turn: Turn): string[] =>
 
 /** A provider's error can hold a whole page: past this it is cut, and the Brief holds the rest. */
 const ERROR_CHARS = 1000
-const clippedError = (error: string) => (error.length > ERROR_CHARS ? `${error.slice(0, ERROR_CHARS)}… ${error.length - ERROR_CHARS} more characters in its Brief` : error)
+const clippedError = (error: string) => {
+  if (error.length <= ERROR_CHARS) return error
+  const kept = sliceWhole(error, ERROR_CHARS)
+  return `${kept}… ${error.length - kept.length} more characters in its Brief`
+}
 
 /**
  * A turn's answer, or what stands in for it: the worker still on it, when `working` (its latest turn, the worker mid-turn,
@@ -286,13 +330,16 @@ const clippedError = (error: string) => (error.length > ERROR_CHARS ? `${error.s
 const answerOf = (turn: Turn, working: boolean) =>
   turn.error === undefined ? turn.answer ?? (working ? '(working on it)' : '(no answer)') : [turn.answer ?? '(no answer)', `(failed: ${clippedError(turn.error)})`].join('\n')
 
+/** A turn's prompt as written; the tower's notice, the same fixed text each time, is said by its header alone. */
+const promptLines = (turn: Turn) => (turn.origin === 'notice' ? [] : [turn.prompt])
+
 /** `working`: the worker is mid-turn now, and on this conversation's latest turn. */
 const threadLines = (thread: Brief, promptBy: string | undefined, working: boolean): string[] => [
   conversationLine(thread),
   ...(thread.turns.length
     ? thread.turns.toReversed().flatMap((turn, i, turns) => [
-        `${GIST_MARK.prompt} ${i === 0 ? 'Latest prompt' : 'Earlier prompt'} from ${turn.from ? `${turn.from.callsign}, another worker` : promptBy && turn === turns.find((t) => !t.from) ? `${promptBy}, which hired it` : 'the user'}:`,
-        turn.prompt,
+        `${GIST_MARK.prompt} ${i === 0 ? 'Latest prompt' : 'Earlier prompt'} from ${turn.from ? `${turn.from.callsign}, another worker` : turn.origin ? ORIGIN_WORDS[turn.origin] : promptBy && turn === turns.find((t) => !t.from && !t.origin) ? `${promptBy}, which hired it` : 'the user'}:`,
+        ...promptLines(turn),
         ...dialogLines(turn),
         `${GIST_MARK.answer} ${i === 0 ? 'Latest answer' : 'Answer'}:`,
         answerOf(turn, working && i === 0),
@@ -307,8 +354,8 @@ const threadLines = (thread: Brief, promptBy: string | undefined, working: boole
 const wholeLines = (thread: Brief, hirer: string | undefined, working: boolean): string[] => [
   conversationLine(thread),
   ...thread.turns.flatMap((turn, i) => [
-    `${GIST_MARK.prompt} ${i === 0 ? 'First prompt' : 'Prompt'} from ${turn.from ? `${turn.from.callsign}, another worker` : i === 0 && hirer ? `${hirer}, which hired it` : 'the user'}:`,
-    turn.prompt,
+    `${GIST_MARK.prompt} ${i === 0 ? 'First prompt' : 'Prompt'} from ${turn.from ? `${turn.from.callsign}, another worker` : turn.origin ? ORIGIN_WORDS[turn.origin] : i === 0 && hirer ? `${hirer}, which hired it` : 'the user'}:`,
+    ...promptLines(turn),
     ...dialogLines(turn),
     `${GIST_MARK.answer} Answer:`,
     answerOf(turn, working && i === thread.turns.length - 1),
@@ -332,7 +379,7 @@ const earlierLines = (p: BriefPart): string[] => [
 const wholeThread = async (card: Card, briefs: Brief[], conversation: string): Promise<Brief> => {
   const held = briefs.find((t) => t.id === conversation)
   if (!held) throw new CliError(`${card.callsign} has no conversation "${conversation}"`, `\`tower agent ${card.id}\` names its conversations`)
-  const res = await fetch(`${towerAt()}/conversations/${held.session.id}/${conversation}`)
+  const res = await towerGet(`/conversations/${held.session.id}/${conversation}`)
   if (!res.ok) throw new CliError(`The tower answered ${res.status} for conversation ${conversation}: ${await res.text()}`)
   return res.json()
 }
@@ -344,7 +391,7 @@ const agent = (board: Board, card: Card, cards: Card[], briefs: Brief[], now: nu
   const [current, ...earlier] = briefParts(briefs)
   return [
     `${card.callsign}, session ${card.id}, on ${floorTitle(floor)}`,
-    `  ${cardFacts(card, board.runtimes, now).join('  ·  ')}`,
+    `  ${cardFacts(card, statusName(card), board.runtimes, now).join('  ·  ')}`,
     `  in ${card.cwd}`,
     ...(card.unresumable ? [`  ${UNRESUMABLE_TITLE[card.unresumable]}`] : []),
     ...(card.continuedBy ? [`  carried on by session ${card.continuedBy.id}: \`tower agent ${card.continuedBy.id}\``] : []),
@@ -370,7 +417,7 @@ const firstPrompt = async (card: Card): Promise<string | undefined> => {
 
 const FIRST_PROMPT_CHARS = 200
 
-const cutTo = (text: string, chars: number) => (text.length > chars ? `${text.slice(0, chars - 1)}…` : text)
+const cutTo = (text: string, chars: number) => (text.length > chars ? `${sliceWhole(text, chars - 1)}…` : text)
 
 /** A worker that carried a callsign: its session, floor and span on one line, its first prompt cut to one line under it. */
 const holderLines = (board: Board, card: Card, prompt: string | undefined): string[] => {
@@ -398,6 +445,7 @@ const extensionCliLines = (e: Reads['extensions']['extensions'][number]): string
   }),
   ...(e.exempted.length ? [`  exempted ${e.exempted.map((x) => `${x.callsign} from ${x.from}`).join(', ')}`] : []),
   ...e.problems.map((p) => `  ${{ error: 'error', warn: 'warn ', info: 'note ' }[p.level]}  ${problemLine(p)}`),
+  ...(e.problemsLeft ? [`         ${problemsLeftLine(e.problemsLeft)}`] : []),
 ]
 
 const deprecatedWords = (deprecated: Deprecated | undefined) => (deprecated ? ` · deprecated since ${deprecated.since}${deprecated.use ? `: use ${deprecated.use}` : ''}` : '')
@@ -429,12 +477,16 @@ const doorsOf = (e: ExtensionView) => e.facts.filter((f) => f.writable)
 
 const isUrl = (target: string) => /^https?:\/\//.test(target)
 
-const shownOf = (command: 'show' | 'open', target: string | undefined, title: string | undefined): Omit<Shown, 'at'> => {
-  if (!target) throw new CliError(usageLine(command))
-  if (command === 'open') {
-    if (!isUrl(target)) throw new CliError(`"${target}" is no http(s) URL: \`tower show\` puts a file in front of the user`)
-    return { kind: 'link', target, title }
-  }
+type Showing = (target: string | undefined, title: string | undefined) => Omit<Shown, 'at'>
+
+const linkOf: Showing = (target, title) => {
+  if (!target) throw new CliError(usageLine('open'))
+  if (!isUrl(target)) throw new CliError(`"${target}" is no http(s) URL: \`tower show\` puts a file in front of the user`)
+  return { kind: 'link', target, title }
+}
+
+const shownOf: Showing = (target, title) => {
+  if (!target) throw new CliError(usageLine('show'))
   if (isUrl(target)) return { kind: 'url', target, title }
   const file = path.resolve(target)
   if (!existsSync(file)) throw new CliError(`No file at ${file}`)
@@ -446,23 +498,113 @@ type Failure = { t: 'error'; code: string; message: string }
 /** POSTs are taken only from the tower's own origin. */
 const ask = async <T>(verb: string, body: unknown): Promise<T | Failure> => {
   const res = await fetch(`${towerAt()}/${verb}`, { method: 'POST', headers: { origin: towerAt(), 'content-type': 'application/json', ...callerHeaders(me) }, body: JSON.stringify(body) }).catch((err) => {
-    throw isRefused(err) ? noTower(err) : err
+    throw isRefused(err) || isSandboxed(err) ? unreachable(err) : err
   })
   return (await res.json()) as T | Failure
 }
 
-/** Stdin as a word's `cli.stdin` field, verbatim, unless a flag gave it or stdin carries no text. */
-const withStdin = async (word: Word, input: Record<string, unknown>): Promise<Record<string, unknown>> => {
-  if (!word.stdin || input[word.stdin] !== undefined || !textOnStdin()) return input
+/** Stdin as a word's `cli.stdin` field, verbatim, refusing when both an argument and stdin carry text. Blank stdin gives none. */
+const withStdin = async (at: string, word: Word, input: Record<string, unknown>): Promise<Record<string, unknown>> => {
+  if (!word.stdin || !textOnStdin()) return input
   const text = await readStdin()
-  return text ? { ...input, [word.stdin]: text } : input
+  if (!text.trim()) return input
+  if (input[word.stdin] !== undefined) {
+    const { message, fix } = stdinConflict(at, word, input)
+    throw new CliError(message, fix)
+  }
+  return { ...input, [word.stdin]: text }
 }
+
+/** The floor of the worker running the command. */
+const callerFloor = async (): Promise<string> => {
+  const session = ownSession(me)
+  const summary: Reads['board/summary'] | Failure = await (await towerGet('/board/summary')).json()
+  if (isFailure(summary)) throw new CliError(`The tower can't build the board: ${summary.message}`)
+  const floor = summary.floors.find((f) => f.cards.some((c) => c.id === session))
+  if (!floor) throw new CliError(`The tower has no session "${session}"`, '--floor <project> names the floor')
+  return floor.id
+}
+
+/** `tower launch`'s arguments: `--runtime <runtime>`, `--floor <project>`, `--hire` and `--x <json>`, each at most once. */
+const launchArgs = (args: string[]): { runtime?: Runtime; floor?: string; hire: boolean; x?: string } => {
+  const read: { runtime?: Runtime; floor?: string; hire: boolean; x?: string } = { hire: false }
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]
+    if (arg === '--hire' && !read.hire) read.hire = true
+    else if (arg === '--runtime' && read.runtime === undefined && (RUNTIMES as readonly string[]).includes(args[i + 1]!)) read.runtime = args[++i] as Runtime
+    else if (arg === '--floor' && read.floor === undefined && args[i + 1]) read.floor = args[++i]
+    else if (arg === '--x' && read.x === undefined && args[i + 1]) read.x = args[++i]
+    else throw new CliError(usageLine('launch'))
+  }
+  return read
+}
+
+/** How each runtime's worker is named, and where it reads each place of its launch text. */
+const LAUNCH_WORDS: Record<Runtime, { worker: string; places: Record<LaunchPart['in'], string> }> = {
+  claude: {
+    worker: 'Claude',
+    places: { system: 'the appended system prompt', prompt: 'after the first prompt', skill: 'skill descriptions, listed in every request' },
+  },
+  codex: {
+    worker: 'Codex',
+    places: { system: 'the developer instructions, read in every request', prompt: 'after the first prompt', skill: "skill entries, in the instructions' skills part above" },
+  },
+  opencode: {
+    worker: 'opencode',
+    places: { system: "what the tower plugin adds to every request's system prompt", prompt: 'after the first prompt', skill: 'skill descriptions, listed by opencode in every request' },
+  },
+}
+
+/** What `tower launch` prints: the total of each place, then each part in it, largest first, with who adds it. */
+export const launchLines = (runtime: Runtime, floor: string, hire: boolean, x: string | undefined, { system, parts, dropped }: LaunchText): string[] => {
+  const { worker, places } = LAUNCH_WORDS[runtime]
+  const width = Math.max(...parts.map((p) => p.name.length))
+  const place = (where: LaunchPart['in']) => {
+    const these = parts.filter((p) => p.in === where).sort((a, b) => b.bytes - a.bytes)
+    if (!these.length) return []
+    const total = where === 'system' ? system.bytes : these.reduce((n, p) => n + p.bytes, 0)
+    return [`${places[where]}: ${total} bytes`, ...these.map((p) => `  ${String(p.bytes).padStart(6)}  ${p.name.padEnd(width)}  ${p.by === 'tower' ? 'the tower' : `extension ${p.by}`}`)]
+  }
+  const read = `runtimes/${runtime}/launch`
+  return [
+    `A new ${worker} worker on ${floor}, ${hire ? 'hired' : 'spawned by the user'} in its main checkout with ${x === undefined ? 'no fields' : `the fields ${x}`}, is launched with this text (a worker in a worktree is also told its worktree):`,
+    ...place('system'),
+    ...place('prompt'),
+    ...place('skill'),
+    ...dropped.map((d) => `dropped: extension ${d.by}'s launch contributor ${d.message}`),
+    `Each part's text: GET /${read}?project=${floor}${hire ? '&hire=true' : ''}${x === undefined ? '' : '&x=<the fields>'} (\`tower api ${read}\`).`,
+  ]
+}
+
+/** Bytes as `2.1 GB`, a tenth under ten gigabytes, as `sizeOf` says them under one. */
+const bytesWords = (bytes: number): string => (bytes < 1e9 ? sizeOf(bytes) : `${bytes < 1e10 ? (bytes / 1e9).toFixed(1) : Math.round(bytes / 1e9)} GB`)
+
+const OWNER_WORDS: Record<Exclude<MachineRead['owners'][number]['t'], 'session'>, string> = { jobs: 'jobs', shells: 'shells', tower: 'the tower', rest: 'the rest of the machine' }
+
+const ownerWords = (owner: MachineRead['owners'][number]): string =>
+  owner.t !== 'session' ? OWNER_WORDS[owner.t] : (owner.callsign ?? `session ${owner.session}, which this tower doesn't hold`)
+
+/** What `tower machine` prints: memory, each volume, then each owner heaviest first. */
+const pressureWords = (pressure: MachineRead['pressure']): string =>
+  pressure === null
+    ? 'pressure: none, the machine has room'
+    : `pressure: ${pressure.level}, ${pressure.why === 'disk' ? `${pressure.disk!.freeGb} GB free on the volume of ${pressure.disk!.dir}` : 'memory'}, since ${when(pressure.since)}`
+
+export const machineLines = ({ memory, volumes, owners, processes, pressure }: MachineRead): string[] => [
+  pressureWords(pressure),
+  `memory: ${bytesWords(memory.used)} of ${bytesWords(memory.total)} in use, ${bytesWords(memory.swap)} of swap; the kernel's pressure: ${memory.level}`,
+  ...volumes.map(({ dirs, free, size }) => `disk: ${bytesWords(free)} free of ${bytesWords(size)} on the volume of ${dirs[0]}${dirs.length > 1 ? ` and ${plural(dirs.length - 1, 'dir')}` : ''}`),
+  `${processes} processes by owner, resident memory (a page shared by several counts in each, so the sum is no measure of memory in use) and CPU in cores:`,
+  ...owners.map((o) => `  ${bytesWords(o.rss).padStart(7)}  ${(o.cpu / 100).toFixed(1).padStart(5)}  ${String(o.procs).padStart(4)}  ${ownerWords(o)}`),
+]
 
 /** `input` with the floor of the worker running the command as its `project`, where a project-scoped word takes one and nothing named it. */
 const withCallerFloor = async (word: Word, input: unknown): Promise<unknown> => {
   const open = word.scope === 'project' && word.fields.some((f) => f.name === 'project') && me !== undefined && typeof input === 'object' && input !== null && !('project' in input)
   if (!open) return input
-  const floor = (await readBoard()).floors.find((f) => f.cards.some((c) => c.id === me))
+  const summary: Reads['board/summary'] | Failure = await (await towerGet('/board/summary')).json()
+  if (isFailure(summary)) throw new CliError(`The tower can't build the board: ${summary.message}`)
+  const floor = summary.floors.find((f) => f.cards.some((c) => c.id === me))
   if (!floor) throw new CliError(`The tower has no session "${me}"`, `--project <id> names the floor`)
   return { ...input, project: floor.id }
 }
@@ -522,14 +664,17 @@ const pendingCount = async (card: Card): Promise<number | Failure> => {
  * What a leaver still has pending, said once the home is done: nothing when it has none, and a refused read said as a
  * line, since the home stands whatever messaging answers.
  */
-const leftPendingLine = (card: Card, n: number | Failure, mine: boolean): string | undefined => {
-  if (typeof n !== 'number') return `${mine ? 'Your' : `${card.callsign}'s`} pending messages can't be counted: ${n.message}`
+const leftPendingLine = (n: number | Failure, whose: string, line: (count: string, stays: string) => string): string | undefined => {
+  if (typeof n !== 'number') return `${whose} pending messages can't be counted: ${n.message}`
   if (!n) return undefined
-  const they = n === 1 ? 'it stays' : 'they stay'
-  return mine
-    ? `You still have ${plural(n, 'pending message')} (\`tower m pending\`): ${they} after you leave, so pass on before this turn ends what someone else should answer.`
-    : `${card.callsign} still has ${plural(n, 'pending message')}: ${they}, and \`tower m pending --worker @${card.callsign}\` lists ${n === 1 ? 'it' : 'them'}.`
+  return line(plural(n, 'pending message'), n === 1 ? 'it stays' : 'they stay')
 }
+
+const myPendingLine = (n: number | Failure) =>
+  leftPendingLine(n, 'Your', (count, stays) => `You still have ${count} (\`tower m pending\`): ${stays} after you leave, so pass on before this turn ends what someone else should answer.`)
+
+const workerPendingLine = (card: Card, n: number | Failure) =>
+  leftPendingLine(n, `${card.callsign}'s`, (count, stays) => `${card.callsign} still has ${count}: ${stays}, and \`tower m pending --worker @${card.callsign}\` lists ${n === 1 ? 'it' : 'them'}.`)
 
 /** A reply's body acking the message it answers, when that message waits in the caller's pending. */
 const withReplyAck = async (body: Record<string, unknown>): Promise<Record<string, unknown>> => {
@@ -566,7 +711,7 @@ const collectionOf = (board: Board, floor: Floor, name: string): KeptIn => {
 }
 
 const itemResponse = async ({ project, id: collection }: KeptIn, id: string): Promise<Response> => {
-  const res = await fetch(`${towerAt()}/collection/${project}/${collection}/${encodeURIComponent(id)}`)
+  const res = await towerGet(`/collection/${project}/${collection}/${encodeURIComponent(id)}`)
   if (!res.ok) throw new CliError(`The tower answered ${res.status} for ${collection}/${id}: ${await res.text()}`)
   return res
 }
@@ -595,7 +740,7 @@ const itemLines = (collection: FloorCollection, item: FloorItem, title: string |
 ]
 
 /** A collection in a list of them: its id, label and what it is for. */
-export const collectionLine = (collection: FloorCollection): string =>
+const collectionLine = (collection: CollectionInfo): string =>
   `  ${[collection.id, collection.label, collection.description ?? '(no description)'].join('  ·  ')}`
 
 const LATEST_KEPT = 5
@@ -624,9 +769,9 @@ const overviewLines = async (kept: KeptIn[], now: number): Promise<string[]> => 
 
 type NamedItem = { collection: KeptIn; item: FloorItem }
 
-/** Every item whose tag or id is `name`. */
+/** Every item whose tag or id is `name`, or its id after its collection's, `<collection>/<id>`, as a shared tag's refusal names it. */
 const itemsCalled = (kept: KeptIn[], name: string): NamedItem[] =>
-  kept.flatMap((collection) => collection.items.filter((i) => i.id === name || i.tag === name).map((item) => ({ collection, item })))
+  kept.flatMap((collection) => collection.items.filter((i) => i.id === name || i.tag === name || `${collection.id}/${i.id}` === name).map((item) => ({ collection, item })))
 
 /** Why `name` names no one item: none has it, or it is the tag two items share. */
 const unnamedWhy = (floor: Floor, name: string, found: NamedItem[]): string | undefined =>
@@ -704,6 +849,7 @@ const keepContent = async (file: string | undefined): Promise<{ ext: string; hel
   }
   if (!textOnStdin()) throw new CliError(KEEP_USAGE)
   const content = await readStdin()
+  if (!content.trim()) throw new CliError('Stdin was blank: there is nothing to keep', "give the markdown on stdin: tower keep <collection> <<'EOF' … EOF")
   return { ext: 'md', held: { content }, text: content, name: titleIn('stdin.md', content) }
 }
 
@@ -745,7 +891,7 @@ const hireFloor = (board: Board, own: Floor, id: string | undefined): Floor => {
 
 /** `board`: read once the hire is counted, so it holds the hire's card and the callsign it runs under. */
 const hiredLines = (board: Board, floor: Floor, reply: Replies['spawn'], form: SpawnForm): string[] => {
-  const who = board.floors.flatMap((f) => f.cards).find((c) => c.id === reply.id)!.callsign
+  const who = findCard(board, reply.id)!.callsign
   const place = reply.cut
     ? `in worktree ${reply.cut.name}, on branch ${reply.cut.branch}, cut from ${[...new Set(reply.cut.bases.map((b) => b.base))].join(', ')}`
     : `in ${form.where === 'worktree' ? form.worktree : form.checkout}, beside whoever works there`
@@ -849,16 +995,37 @@ const jobLine = (j: Job): string => {
   return `${j.id}  ${j.state}${end}  ${j.label}  · ${j.owner}, started ${ago(now - j.startedAt)} ago in ${j.cwd}`
 }
 
-const showOrOpen =
-  (verb: 'show' | 'open'): Run =>
+const showFact =
+  (parse: Showing, label: string): Run =>
   async ([target, ...title]) => {
     if (!me) throw new CliError('TOWER_SESSION_ID is not set: this Claude was not started by the tower')
-    const shown = shownOf(verb, target, title.join(' ') || undefined)
+    const shown = parse(target, title.join(' ') || undefined)
     await command('fact', { name: 'show', value: shown })
-    console.log(verb === 'show' ? `Shown to the user beside this session: ${shown.target}` : `The user is asked to open ${shown.target}`)
+    console.log(`${label} ${shown.target}`)
   }
 
+/** What `tower fields` prints: each subject's key, then each of its fields as its column names it, with who wrote it and when. */
+export const fieldLines = (fields: Reads['fields']): string[] =>
+  fields.length
+    ? [...Map.groupBy(fields, (f) => f.subject)].flatMap(([subject, held]) => [
+        subject,
+        ...held.map((f) => `  ${fieldColumn(f)}: ${typeof f.value === 'string' ? f.value : JSON.stringify(f.value)}  (${f.writer === undefined ? 'writer unknown' : `${f.writer}${f.at === undefined ? '' : `, ${new Date(f.at).toISOString()}`}`})`),
+      ])
+    : ['No extension publishes fields on these subjects.']
+
 export const WORKER_RUNS: Record<VerbOf<'worker'>, Run> = {
+  fields: async (args) => {
+    if (args.length > 1) throw new CliError(usageLine('fields'))
+    const read: Reads['fields'] | Failure = await (await towerGet(`/fields${args[0] ? `?${new URLSearchParams({ subject: args[0] })}` : ''}`)).json()
+    if (isFailure(read)) throw new CliError(read.message)
+    console.log(fieldLines(read).join('\n'))
+  },
+  machine: async (args) => {
+    if (args.length) throw new CliError(usageLine('machine'))
+    const read: Reads['machine'] | Failure = await (await towerGet('/machine')).json()
+    if (isFailure(read)) throw new CliError(read.message)
+    console.log(machineLines(read).join('\n'))
+  },
   api: async ([name]) => {
     const schema: ApiSchema = await (await towerGet('/schema')).json()
     if (!name) {
@@ -869,13 +1036,24 @@ export const WORKER_RUNS: Record<VerbOf<'worker'>, Run> = {
     if (!one) throw new CliError(`The API has no verb, read or stream "${name}"`, '`tower api` lists them')
     console.log(JSON.stringify(one, null, 2))
   },
+  launch: async (args) => {
+    const { runtime = 'claude', floor: named, x, hire } = launchArgs(args)
+    const floor = named ?? (await callerFloor())
+    const query = new URLSearchParams({ project: floor, ...(hire && { hire: 'true' }), ...(x !== undefined && { x }) })
+    const text: Reads[`runtimes/${Runtime}/launch`] | Failure = await (await towerGet(`/runtimes/${runtime}/launch?${query}`)).json()
+    if (isFailure(text)) throw new CliError(text.message)
+    console.log(launchLines(runtime, floor, hire, x, text).join('\n'))
+  },
   flows: async (args) => {
     const at = args.indexOf('--floor')
     const floor = at === -1 ? undefined : args[at + 1]
     const rest = at === -1 ? args : [...args.slice(0, at), ...args.slice(at + 2)]
     if ((at !== -1 && !floor) || rest.length > 1) throw new CliError(usageLine('flows'))
     if (floor && !Object.hasOwn(readConfig(configPath()).projects, floor)) throw new CliError(`No project "${floor}" in the config`)
-    const [schema, read]: [ApiSchema, Reads['extensions']] = await Promise.all([(await towerGet('/schema')).json(), (await towerGet('/extensions')).json()])
+    const [schema, read]: [ApiSchema, Reads['extensions']] = await Promise.all([
+      towerGet('/schema').then((res) => res.json()),
+      towerGet('/extensions').then((res) => res.json()),
+    ])
     const takers = takersOf(read, floor)
     const [verb] = rest
     if (verb) {
@@ -893,13 +1071,15 @@ export const WORKER_RUNS: Record<VerbOf<'worker'>, Run> = {
     )
   },
   whoami: async () => {
-    console.log(whoami(await readBoard(), me).join('\n'))
+    console.log(whoami(await readContext(ownSession(me))).join('\n'))
   },
   agents: async ([all]) => {
-    const board = await readBoard()
-    const floors = all === '--all' ? board.floors.filter((f) => f.cards.some((c) => c.onDuty)) : [board.floors.find((f) => f.id === ownCard(board, me).project)!]
-    const hiresEverywhere = hiresBy(board.floors.flatMap((f) => f.cards))
-    console.log(floors.map((f) => floorLines(f, board.runtimes, hiresEverywhere, me, now).join('\n')).join('\n\n'))
+    const directory: Reads['board/workers'] | Failure = await (await towerGet('/board/workers')).json()
+    if (isFailure(directory)) throw new CliError(`The tower can't build the board: ${directory.message}`)
+    const session = all === '--all' ? undefined : ownSession(me)
+    const floors = directory.floors.filter((f) => session === undefined ? f.onDuty : f.sessions.includes(session))
+    if (session && !floors.length) throw new CliError(`The tower has no session "${session}"`)
+    console.log(floors.map((f) => floorLines(f, directory.runtimes, me, now).join('\n')).join('\n\n'))
   },
   agent: async ([callsign, conversation]) => {
     if (!callsign) throw new CliError(usageLine('agent'))
@@ -938,10 +1118,23 @@ export const WORKER_RUNS: Record<VerbOf<'worker'>, Run> = {
       console.log(read.extensions.length ? read.extensions.flatMap(extensionCliLines).join('\n') : 'The tower runs no extensions: the config adds them under extensions (docs/config.md).')
       return
     }
+    if (sub === 'replay') {
+      if (rest.length !== 2 || !arg) throw new CliError(usageLine('extensions'))
+      const replay = replayFolders(path.resolve(arg), path.resolve(rest[0]), path.resolve(rest[1]))
+      console.log(replayLines(replay).join('\n'))
+      return
+    }
+    if (sub === 'replies') {
+      if (rest.length !== 2 || !arg) throw new CliError(usageLine('extensions'))
+      const replies = await repliesOfFolders(path.resolve(arg), path.resolve(rest[0]), path.resolve(rest[1]))
+      console.log(repliesLines(replies).join('\n'))
+      return
+    }
     if (!['restart', 'check', 'freeze'].includes(sub) || !arg || rest.length) throw new CliError(usageLine('extensions'))
     if (sub === 'freeze') {
       const frozen = freezeFolder(path.resolve(arg))
-      console.log(`Wrote ${frozen.file}: ${frozen.names} names of ${frozen.provides} at major ${frozen.major}.`)
+      console.log(`Wrote ${frozen.file}: ${frozen.names} names of ${frozen.provides} at major ${frozen.major}, and the schemas of its ${frozen.shapes} stored shapes beside it.`)
+      for (const narrowed of frozen.narrowed) console.log(`Kept as first frozen: ${narrowed}. The tower warns on it until it takes what it took before.`)
       return
     }
     if (sub === 'check') {
@@ -1002,7 +1195,7 @@ export const WORKER_RUNS: Record<VerbOf<'worker'>, Run> = {
       console.log(helpLines(`tower x ${cap}`, word).join('\n'))
       return
     }
-    const input = (await withCallerFloor(word, await withStdin(word, parsed.input))) as Record<string, unknown>
+    const input = (await withCallerFloor(word, await withStdin(`tower x ${cap}`, word, parsed.input))) as Record<string, unknown>
     const missing = missingLine(`tower x ${cap}`, word, input)
     if (missing) throw new CliError(missing)
     await runWord(cap, word, input)
@@ -1017,13 +1210,15 @@ export const WORKER_RUNS: Record<VerbOf<'worker'>, Run> = {
       const { fix } = unknownWordLines('m', MESSAGING_WORDS, name)
       throw new CliError(`tower m has no word "${name}"`, fix.replace('`tower x m`', '`tower m`'))
     }
-    const parsed = parseWord('tower m', word, args)
+    const given = addressed(word, args, namesBare(word, args) ? onDutyOf(await readBoard()) : NO_ONE)
+    if (!Array.isArray(given)) throw new CliError(given.message, given.fix)
+    const parsed = parseWord('tower m', word, given)
     if (parsed.t === 'bad') throw new CliError(parsed.message, parsed.fix)
     if (parsed.t === 'help') {
       console.log(wordHelp(helpLines('tower m', word)))
       return
     }
-    const input = await withStdin(word, parsed.input)
+    const input = await withStdin('tower m', word, parsed.input)
     const missing = missingLine('tower m', word, input)
     if (missing) throw new CliError(missing)
     const request = requestOf(word, input, process.cwd())
@@ -1037,8 +1232,16 @@ export const WORKER_RUNS: Record<VerbOf<'worker'>, Run> = {
     const body = word.name === 'reply' && !input.keep ? await withReplyAck(request.body) : request.body
     console.log(printed(word, await sent(request.verb, body), Date.now(), input))
   },
-  show: showOrOpen('show'),
-  open: showOrOpen('open'),
+  look,
+  show: showFact(shownOf, 'Shown to the user beside this session:'),
+  'show-beside': async ([key, target, ...title]) => {
+    if (!key || !target) throw new CliError(usageLine('show-beside'))
+    const card = await cardAt(await readBoard(), key)
+    const shown = shownOf(target, title.join(' ') || undefined)
+    await command('show', { id: card.id, kind: shown.kind as 'file' | 'url', target: shown.target, ...(shown.title && { title: shown.title }), ...(me && { by: me }) })
+    console.log(`Shown to the user beside ${card.callsign}: ${shown.target}`)
+  },
+  open: showFact(linkOf, 'The user is asked to open'),
   reveal: async ([target]) => {
     if (!target) throw new CliError(usageLine('reveal'))
     await command('reveal', { path: path.resolve(target) })
@@ -1154,8 +1357,12 @@ export const WORKER_RUNS: Record<VerbOf<'worker'>, Run> = {
     const reply = await ask<Replies['spawn']>(verbName, { ...body, ...given, ...(startedFrom && { startedFrom }), by: me, hire: true })
     if (isFailure(reply) && reply.code === 'limited') throw new CliError(`${reply.message}. Tell the user what you would hire and why. A review, \`tower x reviews review\`, is never limited.`)
     if (isFailure(reply)) throw new CliError(refusedLine(verbName, reply))
-    const hired = await readBoard()
-    const card = hired.floors.flatMap((f) => f.cards).find((c) => c.id === reply.id)!
+    const cardIn = (board: Board) => findCard(board, reply.id)
+    const hired = await boardWhere((b) => cardIn(b) !== undefined, AbortSignal.timeout(HIRED_CARD_WAIT_MS)).catch((err) => {
+      if (err instanceof DOMException && err.name === 'TimeoutError') throw new CliError(`Hired session ${reply.id}, and the board has shown no card for it within ${HIRED_CARD_WAIT_MS / 1000} s`, '`tower agents` lists it once its log is read')
+      throw err
+    })
+    const card = cardIn(hired)!
     if (card.startFailure) throw new CliError(`Hired ${card.callsign}, session ${reply.id}, and it never started: ${card.startFailure}`)
     const note = modelNote(board.runtimes[form.runtime], form.model)
     console.log([...hiredLines(hired, floor, reply, form), ...(note ? [`${form.model}: ${note}`] : [])].join('\n'))
@@ -1166,21 +1373,40 @@ export const WORKER_RUNS: Record<VerbOf<'worker'>, Run> = {
     const card = await cardAt(board, callsign)
     if (card.id === me) {
       await command('fact', { name: 'leave' })
-      const crew = crewOf(board.floors.flatMap((f) => f.cards), card).filter((c) => c.live)
-      console.log(`You go home when this turn ends${crew.length ? `, with ${crew.map((c) => c.callsign).join(', ')} under you` : ''}; your last answer is kept, and you can be resumed. The user typing to you before then keeps you on duty.`)
-      const line = leftPendingLine(card, await pendingCount(card), true)
+      const cards = board.floors.flatMap((f) => f.cards)
+      const crew = sentHome(cards, card).filter((c) => c.id !== card.id)
+      const moved = new Set((callOf(card, 'send-home') ?? []).flatMap(([verb, { id }]) => (verb === 'crew/move' ? [id] : [])))
+      const staying = cards.filter((c) => moved.has(c.id))
+      console.log(`You go home when this turn ends${crew.length ? `, with ${crew.map((c) => c.callsign).join(', ')} under you` : ''}${staying.length ? `; ${staying.map((c) => c.callsign).join(', ')} stay on duty, moving up a crew` : ''}; your last answer is kept, and you can be resumed. The user typing to you before then keeps you on duty.`)
+      const line = myPendingLine(await pendingCount(card))
       if (line) console.log(line)
+      const left = jobsLeftWords(board.jobs, [card, ...crew], now)
+      if (left) console.log(left)
       return
     }
     const calls = callOf(card, 'send-home')
     if (!calls) throw new CliError(`${card.callsign} is ${statusName(card)}: only a worker whose session runs can be sent home. \`tower agents --all\` shows who is on duty.`)
     for (const [verbName, body] of calls) await command(verbName, { ...body, by: me })
-    const sent = [card, ...crewOf(board.floors.flatMap((f) => f.cards), card)].filter((c) => calls.some(([, { id }]) => id === c.id))
+    const cards = board.floors.flatMap((f) => f.cards)
+    const sent = sentHome(cards, card)
     console.log(`Sent home ${sent.map((c) => c.callsign).join(', ')}: ${sent.length === 1 ? 'its session ended, and it can' : 'their sessions ended, and each can'} be resumed.`)
+    for (const [verbName, { id, to }] of calls as [string, { id: string; to?: string }][])
+      if (verbName === 'crew/move') console.log(`${cards.find((c) => c.id === id)?.callsign ?? id} stays on duty, now under ${cards.find((c) => c.id === to)?.callsign ?? to}.`)
     for (const c of sent) {
-      const line = leftPendingLine(c, await pendingCount(c), false)
+      const line = workerPendingLine(c, await pendingCount(c))
       if (line) console.log(line)
     }
+    const left = jobsLeftWords(board.jobs, sent, now)
+    if (left) console.log(left)
+  },
+  crew: async ([sub, callsign, leadCallsign, ...flags]) => {
+    const stays = flags.includes('--stays')
+    if (sub !== 'move' || !callsign || !leadCallsign || flags.some((f) => f !== '--stays')) throw new CliError(usageLine('crew'))
+    const board = await readBoard()
+    const worker = await cardAt(board, callsign)
+    const lead = await cardAt(board, leadCallsign)
+    await command('crew/move', { id: worker.id, to: lead.id, ...(stays && { stays: true }), by: me })
+    console.log(`${worker.callsign} now reports to ${lead.callsign}${stays ? ", and moves up to its lead's lead if it is sent home" : ''}: \`tower agents --all\` shows the crew.`)
   },
   'let-go': async ([callsign]) => {
     if (!callsign) throw new CliError(usageLine('let-go'))
@@ -1191,3 +1417,55 @@ export const WORKER_RUNS: Record<VerbOf<'worker'>, Run> = {
     console.log(`Let ${card.callsign} go: it is off duty, and its conversation can still be resumed from the floor's archive.`)
   },
 }
+
+/** A replay in words: each way, what the reader no longer sees, by stream and code, counted, with who wrote it and when the first was. */
+const replayLines = ({ a, b, aReading, bReading, elsewhere }: Replay): string[] => {
+  const way = (reader: string, unseen: Replay['aReading']) => [
+    unseen.length ? `${reader} no longer sees:` : `${reader} sees every fact and member of the log.`,
+    ...unseen.map((u) => `  ${u.stream}${u.code ? ` ${u.code}` : ''}: ${u.count} fact${u.count === 1 ? '' : 's'}${u.writer ? ` written by ${u.writer}` : ', unstamped'}, ${reader} ${u.why} (the first at ${new Date(u.firstAt).toISOString()})`),
+  ]
+  return [...way(a, aReading), ...way(b, bReading), ...(elsewhere ? [`${elsewhere} stream${elsewhere === 1 ? '' : 's'} of other capabilities read past.`] : []), 'This compares the facts each manifest reads, not what each fold answers: a meaning changed under the same shape shows only in the answers you expect of it.']
+}
+
+/** An ask as it is typed: its read, then its params and query. */
+const askWords = ({ read, params = {}, query = {} }: Ask): string => {
+  const pairs = [...Object.entries(params), ...Object.entries(query)].map(([k, v]) => `${k}=${v}`)
+  return pairs.length ? `${read} (${pairs.join(', ')})` : read
+}
+
+/** How an implementation answered, when it answered no reply to compare. */
+const repliedWords = (r: Replied): string =>
+  r.t === 'reply' ? 'a reply' : r.t === 'refused' ? `refused it (${r.code}: ${r.message})` : r.t === 'off' ? `replied off its schema (${r.why})` : r.t === 'threw' ? `threw (${r.why})` : r.t === 'unknown' ? 'declares no such read' : r.why
+
+const valueWords = (v: unknown): string => (v === undefined ? 'nothing' : JSON.stringify(v))
+
+/** Replies compared, in words: each ask that differs or couldn't be compared, each expectation missed, each fold that stopped, then what the comparison proves. */
+const repliesLines = (replies: ReplyComparison): string[] => {
+  const { a, b, elsewhere } = replies
+  const limit = 'This compares what each answers to these asks over this log, no more: a reply that moves by itself (the time, an age) differs on every run, and belongs in replies.json with an expect on the members that matter.'
+  const past = elsewhere ? [`${elsewhere} stream${elsewhere === 1 ? '' : 's'} of other capabilities read past.`] : []
+  if ('none' in replies) return [`${replies.none.stamp} gave no replies: ${replies.none.why}`, ...past]
+  const { compared, folds } = replies
+  const at = (path: string) => ` at $${path && !path.startsWith('[') ? '.' : ''}${path}`
+  const lines = compared.flatMap((c): string[] => {
+    if (c.t === 'same') return []
+    if (c.t === 'uncompared') return [`  ${askWords(c.ask)}: not compared, ${c.stamp}: ${c.why}`]
+    if (c.t === 'failed') return [`  ${askWords(c.ask)}: neither answered: ${a} ${repliedWords(c.a)}, ${b} ${repliedWords(c.b)}`]
+    if (c.parting) return [`  ${askWords(c.ask)}: differ${at(c.parting.path)}: ${a} ${valueWords(c.parting.a)}, ${b} ${valueWords(c.parting.b)}`]
+    return [`  ${askWords(c.ask)}: differ: ${a} ${repliedWords(c.a)}, ${b} ${repliedWords(c.b)}`]
+  })
+  const missed = compared.flatMap((c) =>
+    c.missed.map((m) => ('parting' in m ? `  ${askWords(c.ask)}: ${m.stamp} expected${at(m.parting.path)} ${valueWords(m.parting.a)}, got ${valueWords(m.parting.b)}` : `  ${askWords(c.ask)}: ${m.stamp} expected a reply, and ${repliedWords(m.replied)}`)),
+  )
+  const stopped = folds.flatMap(({ stamp, notes }) => notes.flatMap((n) => [...(n.threw ? [`  ${stamp} ${n.stream}: ${n.threw}`] : []), ...(n.readPast ? [`  ${stamp} ${n.stream}: ${plural(n.readPast, 'fact')} read past, off its schema or of a code it doesn't declare`] : [])]))
+  const same = compared.filter((c) => c.t === 'same').length
+  return [
+    `${a} and ${b}, ${plural(compared.length, 'ask')}: ${same} the same, ${compared.filter((c) => c.t === 'differ').length} differ, ${compared.filter((c) => c.t === 'failed').length} neither answered, ${compared.filter((c) => c.t === 'uncompared').length} not compared.`,
+    ...lines,
+    ...(missed.length ? ['Expected in replies.json, and missed:', ...missed] : []),
+    ...(stopped.length ? ['Their folds of the log:', ...stopped] : []),
+    ...past,
+    limit,
+  ]
+}
+

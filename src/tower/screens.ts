@@ -2,11 +2,12 @@ import { defineResource, type StartedResource } from 'braided'
 import type { ScreenGrid } from '../bridge/grid.ts'
 import { mirrorOf, snapshot, type Frame, type Mirror } from '../bridge/screen.ts'
 import type { LogEvent } from '../shared/model.ts'
-import { logFileOf, logSize, readLog, screenEvents, tailLog } from '../tail.ts'
+import { pairedHeadOf, readScreen } from '../split.ts'
+import { isArchived, logFileOf, logSize, screenEvents, tailLog } from '../tail.ts'
 import type { ConfigResource } from './spine.ts'
 
 /** What a viewer of a screen is sent: the snapshot once, at the size its mirror held, then each `o`, `r` and `x` event as it is logged. */
-export type ScreenViewer = { snapshot: (frame: Frame) => void; event: (event: LogEvent) => void }
+type ScreenViewer = { snapshot: (frame: Frame) => void; event: (event: LogEvent) => void }
 
 /** A screen's viewers: one waiting for its snapshot holds the events logged meanwhile, sent once the snapshot is. */
 type Viewer = ScreenViewer & { held?: LogEvent[] }
@@ -20,7 +21,7 @@ type Watched = { mirror: Mirror; viewers: Set<Viewer>; stopTail: () => void; for
  * A mirror whose last viewer left is kept for `graceMs`, so a viewer that reconnects finds it; one whose session
  * exited is dropped once its viewers leave. Live state only: nothing is kept across a restart of the tower.
  */
-export function screenMirrors(logPathOf: (id: string) => string, graceMs: number) {
+function screenMirrors(logPathOf: (id: string) => string, graceMs: number) {
   const watched = new Map<string, Promise<Watched | undefined>>()
 
   const drop = (w: Watched) => {
@@ -35,7 +36,7 @@ export function screenMirrors(logPathOf: (id: string) => string, graceMs: number
   /** A mirror of the session's screen, or `undefined` once its log holds its exit. */
   const build = async (id: string, forget: () => void): Promise<Watched | undefined> => {
     const logPath = logPathOf(id)
-    const { log, offset } = readLog(logPath, screenEvents)
+    const { log, offset } = readScreen(logPath)
     if (log.events.some((event) => event[1] === 'x')) return undefined
     const w: Watched = { mirror: await mirrorOf(log), viewers: new Set(), stopTail: () => {}, forget, ended: false, dropped: false }
     w.stopTail = tailLog(logPath, offset, screenEvents, (event) => {
@@ -134,16 +135,18 @@ export type ScreensResource = StartedResource<typeof screens>
 
 /**
  * The last frames of sessions whose log holds their exit, kept in memory: such a log never changes again, so its
- * snapshot is computed once per plain log size (archiving a log keeps it valid, a rewrite changes it) and the least recently opened
+ * snapshot is computed once per plain log size, or read as stored from a screen part Tidy trimmed (archiving a log keeps it valid, a rewrite changes it) and the least recently opened
  * is dropped past `maxEntries`. Opens of one session in flight share one computation, and a log without an exit, or a
  * computation that failed, is not kept.
  */
-export function lastFrames(logPathOf: (id: string) => string, maxEntries: number) {
+function lastFrames(logPathOf: (id: string) => string, maxEntries: number) {
   type Last = { frame: Frame; final: boolean }
   const entries = new Map<string, { size: number; frame: Promise<Last> }>()
 
   const compute = async (logPath: string): Promise<Last> => {
-    const { log } = readLog(logPath, screenEvents)
+    const stored = isArchived(logPath) ? pairedHeadOf(logPath)?.frame : undefined
+    if (stored) return { frame: stored, final: true }
+    const { log } = readScreen(logPath)
     return { frame: await snapshot(log), final: log.events.some((event) => event[1] === 'x') }
   }
 

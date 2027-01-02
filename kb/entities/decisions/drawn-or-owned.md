@@ -1,17 +1,17 @@
 ---
 {
+  "reviewed": "2027-01-01",
   "type": "decision",
   "name": "An attribute on a drawn node is drawn into its html, or its node is owned",
   "summary": "The morph makes a kept node's attributes what the new html says, so an attribute that script writes onto a node a view draws is lost on the next redraw: the view renders it into its html, or the node is marked data-owned and given an id, or, for a node whose attributes another piece of code writes while the view draws its children (a UI SDK trigger), data-owned=\"attributes\", which keeps the attributes the html doesn't name. A writer that serves every renderer and can do neither, as pressing's aria-busy and a shown tip's aria-describedby, puts its attribute back after each redraw, only where it is missing.",
   "in": "tower-core",
   "status": "accepted",
   "date": "2026-11-18",
-  "reviewed": "2026-12-22",
   "refs": [
     "hub/src/shared/morph.ts#morph",
     "hub/src/shared/press.ts#pressingAs",
     "hub/src/shared/tips.ts#watchTips",
-    "hub/renderers/page/added.js#regionActionHtml",
+    "hub/src/shared/contribution-regions.ts#regionActionHtml",
     "hub/docs/extending/library.md"
   ]
 }
@@ -48,13 +48,14 @@ neither, so the morph and the writer take turns overwriting each other. Extensio
 
 Known cases, each fixed in the step that swaps its site onto the morph (the swap order of pass 3b). The tower page's
 region writer draws `data-tucked`, the `fresh` class and `aria-description` into the html it morphs into its holds
-(`renderers/page/added.js`); it still sets `data-region` and `data-subject` on the slots a view draws, and `data-tucked`
+(`src/shared/contribution-regions.ts`); it still sets `data-region` and `data-subject` on the slots a view draws, and `data-tucked`
 on the view's own controls it tucks: a view that morphs such a slot owns it, and one that morphs such a control
 updates its region after, so the fit writes the mark again before the frame is painted (the card head,
 `src/views/card.ts`). The Brief view's region slots are owned, with ids, their `display: contents` in its CSS
 (`src/views/brief.ts`); the floors form sets `disabled` on `[data-unrepo]` (`extensions/floors/client/repos.ts`). The extensions popover's spot
-class is already added again on every draw, and so are the tab row's scroller's faded edges (`more-before`,
-`more-after`), read from its layout right after each draw (`renderers/page/regions.js`).
+class is already added again on every draw, and the tab row's scroller's faded edges (`more-before`, `more-after`) are
+drawn into its class as last marked, marked again from its layout as it scrolls, resizes, or its tabs come, go or change
+size (`src/shared/tab-regions.ts`).
 
 **Alternatives considered.**
 - *A morph that keeps attributes it didn't draw*: it can't tell an attribute script wrote from one the html dropped

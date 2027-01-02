@@ -1,5 +1,6 @@
 import type { SystemView } from '../src/bridge/board.ts'
 import type { Config } from '../src/shared/model.ts'
+import { NO_MARKS } from '../src/bridge/marks.ts'
 
 /** A system with nothing in it under `config`, with `over` set. */
 export const viewOf = (config: Config, over: Partial<SystemView> = {}): SystemView => ({
@@ -23,7 +24,12 @@ export const viewOf = (config: Config, over: Partial<SystemView> = {}): SystemVi
   keeps: [],
   themes: {},
   offeredThemes: {},
+  renderersAt: '',
   viewers: {},
+  marks: NO_MARKS,
+  mail: [],
+  pending: new Map(),
+  pressure: undefined,
   now: 0,
   ...over,
 })

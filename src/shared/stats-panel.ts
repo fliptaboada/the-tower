@@ -36,9 +36,10 @@ export type StatsView = {
   projects: StatsProject[]; tabs: { id: string; label: string }[]; scope: string
 }
 
-/** A day as a column names it: the weekday and the day of the month. */
-const dayLabel = (at: number) => `${new Date(at).toLocaleDateString('en-US', { weekday: 'short' })} ${new Date(at).getDate()}`
-const dayTitle = (at: number) => new Date(at).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
+/** A day as a column names it, the weekday and the day of the month: `Sat 26`. @since 2.188 */
+export const dayLabel = (at: number) => `${new Date(at).toLocaleDateString('en-US', { weekday: 'short' })} ${new Date(at).getDate()}`
+/** A day as a title names it: `Sat, Dec 26`. @since 2.188 */
+export const dayTitle = (at: number) => new Date(at).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
 const usdAxis = (v: number) => `$${v < 1 ? v.toFixed(2) : Math.round(v).toLocaleString('en-US')}`
 const hoursAxis = (v: number) => `${v < 1 ? v.toFixed(2) : v < 10 ? v.toFixed(1) : Math.round(v)} h`
 /** Dollars, cents below $100. */
@@ -73,7 +74,7 @@ const niceMax = (v: number) => {
   return [1, 2, 5, 10].map((m) => m * p).find((m) => m >= v)!
 }
 
-const seriesColor = (s: StatsProject) => `color-mix(in oklab, ${s.color ?? 'var(--accent)'} 75%, var(--ink))`
+const seriesColor = (s: StatsProject) => `color-mix(in oklab, ${esc(s.color ?? 'var(--accent)')} 75%, var(--ink))`
 
 /**
  * Columns of stacked bars over three gridlines, a label under every `every`th, each column's readout in `data-tip`.
@@ -184,7 +185,7 @@ export function statsHtml(v: StatsView) {
     tileHtml('commits landed', `${sum.git.commits}`, `${plural(sum.git.merges, 'merge')} · ${branchNote(sum.git.repos)}`),
     tileHtml('lines changed', `<span class="add">+${count(sum.git.added)}</span> <span class="del">−${count(sum.git.removed)}</span>`, 'on the default branches'),
     ...(budget ? [tileHtml('left this week', budget.usdLeft === undefined ? '–' : `≈ ${usd(budget.usdLeft)}`,
-      `${budget.percentUsed}% used${budget.outside ? `, ${budget.outside}% outside the tower` : ''}${budget.usdPerPercent === undefined ? '' : ` · ${usd(budget.usdPerPercent)} per 1%`}${budget.pace ? `<br>${paceWords(budget.pace, st.to).map(esc).join('<br>')}` : ''}`)] : []),
+      `${Number(budget.percentUsed)}% used${budget.outside ? `, ${Number(budget.outside)}% outside the tower` : ''}${budget.usdPerPercent === undefined ? '' : ` · ${usd(budget.usdPerPercent)} per 1%`}${budget.pace ? `<br>${paceWords(budget.pace, st.to).map(esc).join('<br>')}` : ''}`)] : []),
   ].join('')
   const per = hourly ? 'per hour' : 'per day'
   const hoursOfDay = Array.from({ length: 24 }, (_, h) => ({ label: hourOf(h), title: `${hourOf(h)} to ${hourOf((h + 1) % 24)}` }))

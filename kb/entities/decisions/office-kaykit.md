@@ -1,15 +1,15 @@
 ---
 {
+  "reviewed": "2026-12-31",
   "type": "decision",
   "name": "KayKit in Tower 3D: one measured path, scenes as data",
   "summary": "The KayKit playground measures the bundle into a catalog, turns it into Tower meters by norms and draws scene documents (models, prefabs, theme) through one path that a CLI drives headless; Tower 3D places every KayKit model through that same path: desk dressing per board, and each level's zones composed as checkable prefabs and placed from the plan.",
   "in": "tower3d",
   "status": "accepted",
   "date": "2026-10-06",
-  "reviewed": "2026-12-16",
   "refs": [
     "hub/scripts/tower3d-kit.ts",
-    "hub/extensions/tower3d/kaykit/src/scene.ts#layTheme",
+    "hub/extensions/tower3d/kaykit/src/scene-data.ts#layTheme",
     "hub/extensions/tower3d/renderer/src/kitfile.ts#KitFile",
     "hub/extensions/tower3d/kaykit/src/meshes.ts#meshesFrom",
     "hub/extensions/tower3d/kaykit/src/measure.ts#measureKit",
@@ -68,7 +68,7 @@ stay the loudest thing on a floor, big planes muted, colour spent on small count
   [`fit`](ref:hub/extensions/tower3d/kaykit/src/catalog.ts#fit) derives the placed bounds, so a norm changes in one place.
 - A scene is one JSON shape ([`Scene`](ref:hub/extensions/tower3d/kaykit/src/scene.ts#Scene)): items (a catalog model, or
   another scene: prefabs are the hierarchy), boxes, labels, lamps, cameras, a theme (alt atlas and hue swaps per
-  pack, a model item's own laid over it by [`layTheme`](ref:hub/extensions/tower3d/kaykit/src/scene.ts#layTheme)) and a
+  pack, a model item's own laid over it by [`layTheme`](ref:hub/extensions/tower3d/kaykit/src/scene-data.ts#layTheme)) and a
   light; slots (named places code fills from the board), guides (what the host draws itself: a ghost box, or one of
   the host's own models by name, which the editor draws) and named states, in `groups` that exclude each other (at
   most one of each in a list). A prefab is a pure function of the states its placement asks for:

@@ -4,16 +4,27 @@
  * open. A renderer draws it in its own menu and runs a line's `does` through the same handlers as its buttons; nothing
  * here runs anything.
  */
-import type { Board, Card, CardShown, Floor } from '../bridge/board.ts'
-import { actionId, heldActions } from './adds.ts'
+import type { Call } from './api.ts'
+import type { Board, Card, CardShown, Floor, FloorCollection, FloorItem } from '../bridge/board.ts'
+import { actionId, heldActions, actionWords, addedActions } from './adds.ts'
 import { shownTabHref } from './shown-tab.ts'
-import { actionWords, addedActions, base, can, cardSubject, floorSubject, offersReap, pastCount, reapLine, shownSubject, shownTitle } from './cards.ts'
+import { deletable, itemPath, keptFile, keptFolder } from './items.ts'
+import { base } from './format.ts'
+import { can } from './offered.ts'
+import { pastCount } from './past.ts'
+import { listedCardActions, reapLine } from './tidy.ts'
+import { shownTitle, shownTitles } from './worker-details.ts'
 import { PANES } from './keymap.ts'
-import type { IconName } from './icons.ts'
+import { documentReference } from './document-key.ts'
+import { mediaTypeOf } from './media.ts'
+import { projectDirs, repoName, worktreePath } from './repos.ts'
+import { hashOf, openWithChoices, viewsOf } from './views.ts'
+import { originIconName, SHELF_ICON_NAME, type IconName } from './icons.ts'
+import { shelfKind } from './shelf-words.ts'
 import type { ActionPick, AddedPick, GoTarget, OpenPick } from './palette.ts'
 import type { Hold } from './regions.ts'
-import type { Subject } from './subjects.ts'
-import { earlierLabel, VERB_WORDS, verbHint, verbId, type VerbId } from './verb-words.ts'
+import { type CheckoutFile, type Subject, cardSubject, collectionSubject, floorSubject, itemSubject, shownSubject, subjectAt } from './subjects.ts'
+import { earlierLabel, UNLISTED_VERBS, VERB_WORDS, verbHint, verbId, type VerbId } from './verb-words.ts'
 
 /** Showing the subject a key names, in the view the renderer picks for it. */
 export type DisplayPick = { t: 'display'; subject: string }
@@ -23,6 +34,21 @@ export type DirPick = { t: 'dir'; verb: 'shell' | 'editor'; project: string; dir
 
 /** A file a worker showed, revealed in Finder or opened in the user's editor: the `reveal` or `edit` call on its path. @since 2.24 */
 export type FilePick = { t: 'file'; verb: 'reveal' | 'edit'; path: string }
+
+/** A kept item deleted for good, once the user agrees: the `collection/delete` call on it. @since 2.188 */
+export type UnkeepPick = { t: 'unkeep'; project: string; collection: string; id: string }
+
+/**
+ * Words put on the clipboard: a message's markdown as written, a file's full path; `what` names them for the toast that
+ * says they were copied, `the path` (@since 2.203). @since 2.190
+ */
+export type CopyPick = { t: 'copy'; text: string; what: string }
+
+/**
+ * Files of `type` opened in `view` from now on, on every renderer: the config's `openWith.<type>` written; `view`
+ * undefined removes the user's pick, leaving the tower's. @since 2.209
+ */
+export type OpenWithPick = { t: 'open-with'; type: string; view: string | undefined }
 
 /** A page of the web, opened beside the renderer. */
 export type LinkPick = { t: 'link'; href: string }
@@ -34,7 +60,7 @@ export type GoPick = { t: 'go'; target: GoTarget }
  * What picking a line of a subject's menu does, tagged by `t`: a verb the board offers, an extension's action, a view
  * opened or a place gone to, as the palette's entries do; or one of the menu's own.
  */
-export type MenuPick = ActionPick | AddedPick | OpenPick | GoPick | DisplayPick | DirPick | FilePick | LinkPick
+export type MenuPick = ActionPick | AddedPick | OpenPick | GoPick | DisplayPick | DirPick | FilePick | LinkPick | UnkeepPick | CopyPick | OpenWithPick
 
 /**
  * One line: its `id`, unique in the menu; `open`, on what can be open, whether the renderer has it open (a tick),
@@ -55,14 +81,14 @@ export type SubjectMenu = { title: string; groups: MenuGroup[] }
 /** A view the renderer has open on a subject, by the view's id and the subject's key: its main view and its tab. */
 export type Opened = { view: string; subject: string }
 
-/** What the renderer adds to the board: what it has open, and the web page of each dir's origin (`GET /origins`). */
-export type MenuContext = { open: readonly Opened[]; origins: Readonly<Record<string, string>> }
-
 /**
- * Verbs the menu leaves out, as the palette does: a prompt is typed in the worker's terminal, a worker is ended by
- * sending it home, a worktree is chosen in the new-worker form; the floor's shell and editor are each dir's.
+ * What the renderer adds to the board: what it has open, the web page of each dir's origin (`GET /origins`), and the
+ * viewer subjects its views hold by key (the page's bus, `held` @since 2.190), for a subject never on the board.
  */
-const UNLISTED: ReadonlySet<VerbId> = new Set(['card/submit', 'card/prompt', 'card/kill', 'floor/cut', 'floor/shell', 'floor/editor'])
+export type MenuContext = { open: readonly Opened[]; origins: Readonly<Record<string, string>>; held?: (key: string) => Subject | undefined }
+
+/** A floor's verbs the menu leaves out: those no list offers, and the floor's shell and editor, which are each dir's. */
+const UNLISTED_FLOOR: ReadonlySet<VerbId> = new Set([...UNLISTED_VERBS, 'floor/shell', 'floor/editor'])
 
 /** The tab each of a card's verbs opens, a tick where the renderer has it open. */
 const PANE_OF: Partial<Record<VerbId, string>> = Object.fromEntries(
@@ -88,33 +114,72 @@ const addedLines = (board: Board, subject: Subject): MenuLine[] =>
 /** The groups that have lines. */
 const groups = (...all: MenuGroup[]): MenuGroup[] => all.filter((g) => g.lines.length)
 
+/**
+ * "Open with": "As the tower picks", ticked while the user has picked no view for the subject's type, whose pick
+ * removes theirs; then a line for each view that draws the type (`openWithChoices`), ticked on the user's pick, whose
+ * pick writes that view. What the tower picks depends on the place (a region's order, a renderer's kit, a scale), so
+ * no line names it. Empty with fewer than two views to choose between.
+ */
+const openWithGroup = (board: Board, subject: Subject): MenuGroup => {
+  const choices = openWithChoices(board, viewsOf(board), subject)
+  if (!choices.length) return { label: 'Open with', lines: [] }
+  const type = (subject.value as { type?: string }).type as string
+  return {
+    label: 'Open with',
+    lines: [
+      { id: 'open-with', label: 'As the tower picks', hint: `Each place opens ${type} in the view it picks`, open: !choices.some((c) => c.picked), does: { t: 'open-with', type, view: undefined } },
+      ...choices.map(({ view, picked }) => ({
+        id: `open-with:${view.id}`,
+        label: view.words.label,
+        hint: view.words.hint ?? view.id,
+        open: picked,
+        does: { t: 'open-with' as const, type, view: view.id },
+      })),
+    ],
+  }
+}
+
+/**
+ * The config write an "Open with" pick makes, against the board it was picked on: `config/add` of the first pick for
+ * its type, `config/set` of another while the key still holds the one read, `config/remove` of the user's pick to
+ * leave the tower's; none when there is nothing to change. A key changed since (`changed`, `exists`) is refused by
+ * the tower and nothing is written. @since 2.209
+ */
+export const openWithCall = (board: Board, does: OpenWithPick): Call<'config/add' | 'config/set' | 'config/remove'> | undefined => {
+  const key = ['openWith', does.type]
+  const was = board.openWith[does.type]
+  if (does.view === undefined) return was === undefined ? undefined : ['config/remove', { key, was }]
+  if (was === does.view) return undefined
+  return was === undefined ? ['config/add', { key, value: does.view }] : ['config/set', { key, value: does.view, was }]
+}
+
 /** How many items a collection keeps, as its line's hint says it: `none kept yet`, `1 kept`, `3 kept`. */
 const keptCount = (n: number) => (n ? `${n} kept` : 'none kept yet')
 
 const floorMenu = (board: Board, f: Floor, ctx: MenuContext): SubjectMenu => {
   const key = `floor:${f.id}`
-  const verbs = f.actions.filter((a) => !UNLISTED.has(verbId('floor', a.verb))).map((a): MenuLine => {
+  const verbs = f.actions.filter((a) => !UNLISTED_FLOOR.has(verbId('floor', a.verb))).map((a): MenuLine => {
     const words = VERB_WORDS[verbId('floor', a.verb)]
-    return { id: verbId('floor', a.verb), label: words.label, hint: words.hint, ...(words.destructive && { destructive: true as const }), does: { t: 'action', subject: 'floor', verb: a.verb, project: f.id } }
+    return { id: verbId('floor', a.verb), label: words.label, hint: words.hint, ...(words.destructive && { destructive: true as const }), ...iconOfVerb(verbId('floor', a.verb)), does: { t: 'action', subject: 'floor', verb: a.verb, project: f.id } }
   })
   const past = pastCount(f)
-  const archive: MenuLine[] = past ? [{ id: 'archive', label: 'Past workers', hint: past === 1 ? '1 worker and its conversations' : `${past} workers and their conversations`, open: isOpen(ctx, key, 'tower/archive'), does: { t: 'open', subject: key, view: 'tower/archive' } }] : []
+  const archive: MenuLine[] = past ? [{ id: 'archive', label: 'Past workers', hint: past === 1 ? '1 worker and its conversations' : `${past} workers and their conversations`, icon: 'archive', open: isOpen(ctx, key, 'tower/archive'), does: { t: 'open', subject: key, view: 'tower/archive' } }] : []
   const kept = f.collections.map((c): MenuLine => {
     const subject = `collection:${f.id}/${c.id}`
-    return { id: subject, label: c.label, hint: `${keptCount(c.items.length)}${c.description ? `: ${c.description}` : ''}`, open: isOpen(ctx, subject, COLLECTION_VIEW), does: { t: 'open', subject, view: COLLECTION_VIEW } }
+    return { id: subject, label: c.label, hint: `${keptCount(c.items.length)}${c.description ? `: ${c.description}` : ''}`, icon: 'collection', open: isOpen(ctx, subject, COLLECTION_VIEW), does: { t: 'open', subject, view: COLLECTION_VIEW } }
   })
   const shelf = (f.shelf ?? []).map((entry, n): MenuLine => {
     const subject = `shelf:${f.id}/${n}`
     const link = 'link' in entry
-    return { id: subject, label: entry.label, ...(link && { hint: entry.link }), ...(!link && { open: isOpen(ctx, subject) }), does: { t: 'go', target: { t: 'shelf', project: f.id, n } } }
+    return { id: subject, label: entry.label, icon: SHELF_ICON_NAME[shelfKind(entry)], ...(link && { hint: entry.link }), ...(!link && { open: isOpen(ctx, subject) }), does: { t: 'go', target: { t: 'shelf', project: f.id, n } } }
   })
   const repos = [f.hub, ...f.repos].map((dir): MenuSub => ({
     id: `dir:${dir}`,
     label: base(dir),
     lines: [
-      ...(can(f, 'shell') ? [{ id: `shell:${dir}`, label: VERB_WORDS['floor/shell'].label, hint: `A login shell in ${dir}.`, does: { t: 'dir', verb: 'shell', project: f.id, dir } } as const] : []),
-      ...(can(f, 'editor') ? [{ id: `editor:${dir}`, label: VERB_WORDS['floor/editor'].label, hint: `${dir} in a new window of your editor.`, does: { t: 'dir', verb: 'editor', project: f.id, dir } } as const] : []),
-      ...(ctx.origins[dir] ? [{ id: `origin:${dir}`, label: `Open on ${hostOf(ctx.origins[dir])}`, hint: ctx.origins[dir], does: { t: 'link', href: ctx.origins[dir] } } as const] : []),
+      ...(can(f, 'shell') ? [{ id: `shell:${dir}`, label: VERB_WORDS['floor/shell'].label, hint: `A login shell in ${dir}.`, icon: 'shell', does: { t: 'dir', verb: 'shell', project: f.id, dir } } as const] : []),
+      ...(can(f, 'editor') ? [{ id: `editor:${dir}`, label: VERB_WORDS['floor/editor'].label, hint: `${dir} in a new window of your editor.`, icon: 'editor', does: { t: 'dir', verb: 'editor', project: f.id, dir } } as const] : []),
+      ...(ctx.origins[dir] ? [{ id: `origin:${dir}`, label: `Open on ${hostOf(ctx.origins[dir])}`, hint: ctx.origins[dir], icon: originIconName(ctx.origins[dir]), does: { t: 'link', href: ctx.origins[dir] } } as const] : []),
     ],
   }))
   return {
@@ -132,23 +197,27 @@ const floorMenu = (board: Board, f: Floor, ctx: MenuContext): SubjectMenu => {
 /** A showing as a line of its worker's menu, ticked while open. */
 const shownLine = (c: Card, s: CardShown, ctx: MenuContext): MenuLine => {
   const subject = shownSubject(c, s).key
-  return { id: subject, label: shownTitle(s), hint: s.target, open: isOpen(ctx, subject), does: { t: 'display', subject } }
+  return { id: subject, label: shownTitles(c.shown)(s), hint: s.target, open: isOpen(ctx, subject), does: { t: 'display', subject } }
 }
 
-/** Its processes are one line, `End 3 processes…`, which asks with them listed; none while it works (`offersReap`). */
+/** A verb's icon as a line carries it, where its words name one. */
+const iconOfVerb = (id: VerbId): { icon?: IconName } => (VERB_WORDS[id].icon ? { icon: VERB_WORDS[id].icon } : {})
+
+/** Its processes are one line, `End 3 processes…`, which asks with them listed; none while it works (`listedCardActions`). */
 const cardMenu = (board: Board, c: Card, ctx: MenuContext): SubjectMenu => {
   const key = `card:${c.id}`
-  const verbs = c.actions.filter((a) => !UNLISTED.has(verbId('card', a.verb)) && (a.verb !== 'reap' || offersReap(c))).map((a): MenuLine => {
+  const verbs = listedCardActions(c).map((a): MenuLine => {
     const id = verbId('card', a.verb)
     const words = VERB_WORDS[id]
     const pane = PANE_OF[id]
-    return { id, label: a.verb === 'reap' ? reapLine(c) : words.label, hint: verbHint('card', a.verb, c), ...(words.destructive && { destructive: true as const }), ...(pane && { open: isOpen(ctx, key, pane) }), does: { t: 'action', subject: 'card', verb: a.verb, id: c.id } }
+    return { id, label: a.verb === 'reap' ? reapLine(c) : words.label, hint: verbHint('card', a.verb, c), ...(words.destructive && { destructive: true as const }), ...iconOfVerb(id), ...(pane && { open: isOpen(ctx, key, pane) }), does: { t: 'action', subject: 'card', verb: a.verb, id: c.id } }
   })
   const latest = c.conversations.at(-1)
   const earlier = c.conversations.filter((v) => v !== latest).flatMap((v) => v.actions.map((a): MenuLine => ({
     id: `${verbId('conversation', a.verb)}@${v.id}`,
     label: earlierLabel(a.verb, v),
     hint: verbHint('conversation', a.verb, c),
+    ...iconOfVerb(verbId('conversation', a.verb)),
     does: { t: 'action', subject: 'conversation', verb: a.verb, id: c.id, conversation: v.id },
   })))
   return {
@@ -169,11 +238,21 @@ const workerLine = (c: Card): MenuLine[] => {
   return [{ id: 'worker', label: `Show ${c.callsign}'s ${verb === 'drive' ? 'terminal' : 'brief'}`, hint: verbHint('card', verb, c), icon: verb === 'drive' ? 'shell' : 'thread', does: { t: 'action', subject: 'card', verb, id: c.id } }]
 }
 
-/** A showing's own lines, by id: a browser tab, a file's Finder and editor, and its worker's tab. */
+/** A file's full path onto the clipboard, a line of every menu on a file. */
+const copyPathLine = (path: string): MenuLine => ({ id: 'copy-path', label: 'Copy path', hint: path, icon: 'copy', does: { t: 'copy', text: path, what: 'the path' } })
+
+/** A file on disk revealed in Finder. */
+const revealLine = (path: string): MenuLine => ({ id: 'reveal', label: 'Reveal in Finder', hint: path, icon: 'finder', does: { t: 'file', verb: 'reveal', path } })
+
+/** A file on disk opened in the user's editor. */
+const editLine = (path: string): MenuLine => ({ id: 'edit', label: 'Open in your editor', hint: path, icon: 'editor', does: { t: 'file', verb: 'edit', path } })
+
+/** A showing's own lines, by id: a browser tab, a file's Finder, editor and path, and its worker's tab. */
 const SHOWN_LINES = {
   out: (c: Card, s: CardShown): MenuLine[] => [{ id: 'out', label: 'Open in a browser tab', hint: s.target, icon: 'remote', does: { t: 'link', href: shownTabHref(c, s) } }],
-  reveal: (_: Card, s: CardShown): MenuLine[] => (s.kind === 'file' ? [{ id: 'reveal', label: 'Reveal in Finder', hint: s.target, icon: 'finder', does: { t: 'file', verb: 'reveal', path: s.target } }] : []),
-  edit: (_: Card, s: CardShown): MenuLine[] => (s.kind === 'file' ? [{ id: 'edit', label: 'Open in your editor', hint: s.target, icon: 'editor', does: { t: 'file', verb: 'edit', path: s.target } }] : []),
+  reveal: (_: Card, s: CardShown): MenuLine[] => (s.kind === 'file' ? [revealLine(s.target)] : []),
+  edit: (_: Card, s: CardShown): MenuLine[] => (s.kind === 'file' ? [editLine(s.target)] : []),
+  'copy-path': (_: Card, s: CardShown): MenuLine[] => (s.kind === 'file' ? [copyPathLine(s.target)] : []),
   worker: (c: Card): MenuLine[] => workerLine(c),
 } satisfies Record<string, (c: Card, s: CardShown) => MenuLine[]>
 
@@ -188,12 +267,154 @@ const shownMenu = (board: Board, c: Card, s: CardShown): SubjectMenu => ({
   title: shownTitle(s),
   groups: groups(
     { label: shownTitle(s), lines: Object.values(SHOWN_LINES).flatMap((line) => line(c, s)) },
+    openWithGroup(board, shownSubject(c, s)),
     { label: 'Extensions', lines: addedLines(board, shownSubject(c, s)) },
   ),
 })
 
+/**
+ * A kept item's menu, which a click on its row opens already: its file in Finder and the editor, unless an extension
+ * contributes it; the item on its own in a browser tab; deleting it, unless an extension contributes it or owns its
+ * collection; and extensions' actions on its collection's items.
+ */
+const itemMenu = (board: Board, project: string, c: FloorCollection, item: FloorItem): SubjectMenu => {
+  const file = keptFile(c, item)
+  return {
+    title: item.tag,
+    groups: groups(
+      {
+        label: item.tag,
+        lines: [
+          ...(file
+            ? ([
+                { id: 'reveal', label: 'Reveal in Finder', hint: file, icon: 'finder', does: { t: 'file', verb: 'reveal', path: file } },
+                { id: 'edit', label: 'Open in your editor', icon: 'editor', does: { t: 'file', verb: 'edit', path: file } },
+                copyPathLine(file),
+              ] as const)
+            : []),
+          { id: 'out', label: 'Open in a browser tab', hint: item.id, icon: 'remote', does: { t: 'link', href: `/${itemPath(project, c.id, item.id)}` } },
+          ...(deletable(c, item) ? [{ id: 'unkeep', label: 'Delete…', hint: `The file is deleted for good from ${c.label}.`, destructive: true, does: { t: 'unkeep', project, collection: c.id, id: item.id } } as const] : []),
+        ],
+      },
+      openWithGroup(board, itemSubject(project, c.id, item)),
+      { label: 'Extensions', lines: addedLines(board, itemSubject(project, c.id, item)) },
+    ),
+  }
+}
+
+/**
+ * A collection's menu, which a press on its tray unfolds already: every item it keeps, its folder in Finder and the
+ * editor once it has one (`keptFolder`), and extensions' actions on it.
+ */
+const collectionMenu = (board: Board, project: string, c: FloorCollection, ctx: MenuContext): SubjectMenu => {
+  const key = `collection:${project}/${c.id}`
+  const folder = keptFolder(c)
+  return {
+    title: c.label,
+    groups: groups(
+      {
+        label: c.label,
+        lines: [
+          { id: 'all', label: 'Every item', hint: keptCount(c.items.length), open: isOpen(ctx, key, COLLECTION_VIEW), does: { t: 'open', subject: key, view: COLLECTION_VIEW } },
+          ...(folder
+            ? ([
+                { id: 'reveal', label: 'Reveal in Finder', hint: folder, icon: 'finder', does: { t: 'file', verb: 'reveal', path: folder } },
+                { id: 'edit', label: 'Open in your editor', icon: 'editor', does: { t: 'file', verb: 'edit', path: folder } },
+              ] as const)
+            : []),
+        ],
+      },
+      { label: 'Extensions', lines: addedLines(board, collectionSubject(project, c)) },
+    ),
+  }
+}
+
+/**
+ * Where a document is on disk: in its repo's main checkout, or in the worktree its key names (`doc-copy:`). Undefined
+ * when the board holds no floor or repo of that name.
+ */
+const documentFile = (board: Board, project: string, repo: string, path: string, checkout: string | undefined): string | undefined => {
+  const floor = board.floors.find((f) => f.id === project)
+  const dir = floor && projectDirs(floor).find((d) => repoName(d) === repo)
+  return dir && `${checkout ? worktreePath(dir, checkout) : dir}/${path}`
+}
+
+/**
+ * Where a document opens in a browser tab of its own: markdown in the doc renderer, drawn by `tower/document` with its
+ * read the location's one arg, as a showing's tab is (`shownTabHref`); anything else at its read.
+ */
+const documentTabHref = (key: string, text: string, path: string): string =>
+  mediaTypeOf(path) === 'text/markdown' ? `/r/doc/${hashOf({ view: 'tower/document', subject: key, args: [text] })}` : `/${text}`
+
+/**
+ * A document's menu (`doc:` by its home, `doc-copy:` in a checkout), which a click on it opens already: the document in a
+ * browser tab, its file in Finder and the editor and its path onto the clipboard where the board holds its floor's dir,
+ * and extensions' actions on it.
+ */
+const documentMenu = (board: Board, key: string, subject: Subject, checkout: string | undefined): SubjectMenu => {
+  const { project, repo, path, text } = subject.value as { project: string; repo: string; path: string; text: string }
+  const name = base(path)
+  const file = documentFile(board, project, repo, path, checkout)
+  return {
+    title: name,
+    groups: groups(
+      {
+        label: name,
+        lines: [
+          { id: 'out', label: 'Open in a browser tab', hint: path, icon: 'remote', does: { t: 'link', href: documentTabHref(key, text, path) } },
+          ...(file
+            ? ([
+                { id: 'reveal', label: 'Reveal in Finder', hint: file, icon: 'finder', does: { t: 'file', verb: 'reveal', path: file } },
+                { id: 'edit', label: 'Open in your editor', icon: 'editor', does: { t: 'file', verb: 'edit', path: file } },
+                copyPathLine(file),
+              ] as const)
+            : []),
+        ],
+      },
+      openWithGroup(board, subject),
+      { label: 'Extensions', lines: addedLines(board, subject) },
+    ),
+  }
+}
+
+/**
+ * A message's menu: its markdown as written onto the clipboard, then extensions' actions on it. A message is a viewer
+ * subject, so the menu is drawn from what the view that draws it holds.
+ */
+const messageMenu = (board: Board, subject: Subject): SubjectMenu => {
+  const { n, body } = subject.value as { n: number; body: string }
+  return {
+    title: `m${n}`,
+    groups: groups(
+      { label: `m${n}`, lines: [{ id: 'copy', label: 'Copy as Markdown', hint: 'The message as written', icon: 'copy', does: { t: 'copy', text: body, what: 'the message as Markdown' } }] },
+      { label: 'Extensions', lines: addedLines(board, subject) },
+    ),
+  }
+}
+
+/**
+ * A checkout file's menu, which the view that holds it draws already: its file in Finder and the editor and its path
+ * onto the clipboard where it has one (`file`), the views that can open its type ("Open with"), then extensions' actions
+ * on it. A file is a viewer subject, so the menu is drawn from what the view that draws it holds.
+ */
+const fileMenu = (board: Board, subject: Subject): SubjectMenu => {
+  const { path, file } = subject.value as CheckoutFile
+  const name = base(path)
+  return {
+    title: name,
+    groups: groups(
+      { label: name, lines: file ? [revealLine(file), editLine(file), copyPathLine(file)] : [] },
+      openWithGroup(board, subject),
+      { label: 'Extensions', lines: addedLines(board, subject) },
+    ),
+  }
+}
+
 /** Every line of `m`, its submenus' included. */
 const linesOf = (m: SubjectMenu): MenuLine[] => m.groups.flatMap((g) => g.lines.flatMap((l) => ('lines' in l ? l.lines : [l])))
+
+/** The id the layout pins a line of a subject's menu by: an extension's action by its own id (`actionId`), any other line by the line's. @since 2.204 */
+export const linePin = (l: MenuLine) => (l.does.t === 'added' ? actionId(l.does.action) : l.id)
 
 /** A line a region can draw beside the menu's subject, by the id the layout pins it by. @since 2.20 */
 export type MenuPin = { pin: string; line: MenuLine }
@@ -207,8 +428,8 @@ export const menuPins = (m: SubjectMenu, holds: readonly Hold[]): MenuPin[] => {
   const pins = m.groups
     .flatMap((g) => g.lines.flatMap((l) => ('lines' in l ? [] : [l])))
     .flatMap((line): MenuPin[] => {
-      if (line.does.t !== 'added') return [{ pin: line.id, line }]
-      return heldActions(holds, [line.does.action]).length ? [{ pin: actionId(line.does.action), line }] : []
+      if (line.does.t === 'added' && !heldActions(holds, [line.does.action]).length) return []
+      return [{ pin: linePin(line), line }]
     })
   return pins.filter((p, n) => pins.findIndex((q) => q.pin === p.pin) === n)
 }
@@ -222,13 +443,20 @@ const unique = (key: string, m: SubjectMenu): SubjectMenu => {
 }
 
 /**
- * The menu of the subject `key` names (`floor:<project>`, `card:<id>`, `shown:<card>/<at>`) as the board holds it now:
+ * The menu of the subject `key` names (`floor:<project>`, `card:<id>`, `shown:<card>/<at>`, a kept item's
+ * `item.<collection>:<project>/<id>`, a floor's collection's `collection:<project>/<id>`, @since 2.188, a document's
+ * `doc:<project>/<repo>/<path>` or its copy's `doc-copy:<checkout>/<project>/<repo>/<path>`, @since 2.190) as the board holds it now:
  * its verbs, each run with the call the board offers; then what it holds: a floor its archive, collections, shelf,
  * repos (a shell, the editor and the web page of each) and what extensions offer on it; a worker its showings, earlier
  * conversations and extensions' actions, its processes one verb; a showing a browser tab, its worker's tab and extensions'
- * actions. A menu never offers what a click on its subject does already. Ticks (`open`) for what `ctx.open` holds.
+ * actions; a kept item its file, a browser tab, deleting it and extensions' actions; a collection every item, its
+ * folder and extensions' actions; a document a browser tab, its file and extensions' actions; a message the renderer
+ * holds (`message:<n>`, `ctx.held`, @since 2.190) its markdown copied and extensions' actions; a checkout file the
+ * renderer holds (`file:<card>/<repo>/<path>`, `ctx.held`, @since 2.209) its file in Finder and the editor, its
+ * path copied, "Open with" and extensions' actions. A menu never offers what a click
+ * on its subject does already. Ticks (`open`) for what `ctx.open` holds.
  * Each line's id is its own in the menu, and a menu that would hold two alike throws. Undefined for a key the board
- * doesn't hold, or of another kind.
+ * doesn't hold, or of another kind, and for a held file with nothing to offer.
  */
 export const subjectMenu = (board: Board, key: string, ctx: MenuContext): SubjectMenu | undefined => {
   const at = key.indexOf(':')
@@ -238,6 +466,22 @@ export const subjectMenu = (board: Board, key: string, ctx: MenuContext): Subjec
   if (kind === 'floor') {
     const f = board.floors.find((g) => g.id === rest)
     return f && unique(key, floorMenu(board, f, ctx))
+  }
+  if (kind === 'collection') {
+    const slash = rest.indexOf('/')
+    const c = board.floors.find((f) => f.id === rest.slice(0, slash))?.collections.find((d) => d.id === rest.slice(slash + 1))
+    return c && unique(key, collectionMenu(board, rest.slice(0, slash), c, ctx))
+  }
+  if (kind.startsWith('item.')) {
+    const slash = rest.indexOf('/')
+    const c = board.floors.find((f) => f.id === rest.slice(0, slash))?.collections.find((d) => d.id === kind.slice('item.'.length))
+    const item = c?.items.find((i) => i.id === rest.slice(slash + 1))
+    return c && item && unique(key, itemMenu(board, rest.slice(0, slash), c, item))
+  }
+  const ref = documentReference(key)
+  if (ref) {
+    const subject = subjectAt(board, key)
+    return subject && unique(key, documentMenu(board, key, subject, ref.checkout))
   }
   const cards = board.floors.flatMap((f) => f.cards)
   if (kind === 'card') {
@@ -250,5 +494,9 @@ export const subjectMenu = (board: Board, key: string, ctx: MenuContext): Subjec
     const s = c?.shown.find((t) => String(t.at) === rest.slice(slash + 1))
     return c && s && unique(key, shownMenu(board, c, s))
   }
-  return undefined
+  const held = ctx.held?.(key)
+  if (held?.kind === 'message') return unique(key, messageMenu(board, held))
+  if (held?.kind !== 'file') return undefined
+  const m = fileMenu(board, held)
+  return m.groups.length ? unique(key, m) : undefined
 }

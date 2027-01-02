@@ -15,6 +15,9 @@ export const towerFact = (name: string, fields: Record<string, unknown> = {}): M
 /** The fact a resume's conversation is logged as, before the session starts: read by a runtime's normalizer that needs it. */
 export const RESUMES = 'tower.resumes'
 
+/** The fact the tower appends through the host when the user lets a stranded session go: the user's, not Claude's. */
+export const LET_GO = 'tower.letGo'
+
 /** The bytes that open a `tower.*` fact named `name` in a log line, for a reader that skims lines unparsed. */
 export const towerFactBytes = (name: string): string => `"hook_event_name":"${name}"`
 
@@ -26,7 +29,7 @@ export const towerFactOf = ({ hook_event_name: name, ...fields }: ModEvent): Tow
   name.startsWith('tower.') ? { ...fields, t: name as TowerFact['t'] } : undefined
 
 /** What every runtime raises that the folds read. `agent`: the subagent whose loop raised it, absent for the main loop. */
-export type Neutral =
+type Neutral =
   /** The runtime is at its prompt, ready for one: it booted, or a conversation started. */
   | { t: 'ready'; agent?: string }
   /**
@@ -41,13 +44,15 @@ export type Neutral =
   | { t: 'compaction.failed'; agent?: string }
   /**
    * The runtime took a prompt into its conversation, which it then keeps. `id`: the queued prompt it delivers, when
-   * the runtime queues a prompt sent mid-turn and delivers it inside the running turn.
+   * the runtime queues a prompt sent mid-turn and delivers it inside the running turn. `text`: the prompt, for a runtime
+   * that says it as it takes it (Claude), which also takes prompts no `prompt` announced, such as the tower's notice.
    */
-  | { t: 'prompt.accepted'; agent?: string; id?: string }
+  | { t: 'prompt.accepted'; agent?: string; id?: string; text?: string }
   /** `id`: the prompt waits in a queue until a `prompt.accepted` with the same id delivers it. */
   | { t: 'prompt'; origin: string; text: string; id?: string }
   | { t: 'command'; origin?: string }
-  | { t: 'turn.started'; agent?: string }
+  /** `text`: the prompt the turn opens on, for a runtime that says it (Claude Code). */
+  | { t: 'turn.started'; agent?: string; text?: string }
   /** `stopReason`: why the model stopped, as the runtime names it (Claude's `tool_use` is the only one that asks for tool calls). */
   | { t: 'turn.step'; agent?: string; model: string; effort?: string; answer?: string; stopReason?: string; tokens?: Tokens }
   /** The text a step said, for a runtime that logs it apart from the step: the last one before a turn ends is its answer. */
@@ -104,6 +109,14 @@ export type Neutral =
   /** `call`, the tool call that spawned it; `id`, the subagent's loop; `resumes`, the loop a resume opens again. */
   | { t: 'agent.spawned'; call: string; type: string; description: string; background: boolean; parent?: string; id?: string; model?: string; deny?: string; resumes?: string }
   | { t: 'runtime.release'; version: string }
+  /** The tower's plugin in the runtime (the Claude mod) started in this session: it posted its first event. */
+  | { t: 'plugin.started' }
+  /**
+   * The runtime raised an event of its own that comes after its plugin starts (Claude's classic `UserPromptSubmit`,
+   * after the mod's `session.start`): a session that logs one with no `plugin.started` before it runs without the
+   * plugin, its events unlogged.
+   */
+  | { t: 'plugin.expected' }
   /** The models the runtime can run, each with its efforts and its context window in tokens, as it reported them. */
   | { t: 'runtime.models'; models: RuntimeModel[] }
   /** The runtime's events stopped reaching the tower: what posts them failed, with its error. */
@@ -120,7 +133,7 @@ export type RuntimeModel = { id: string; efforts: string[]; context: number }
 export type TowerFact = { t: `tower.${string}`; [field: string]: unknown }
 
 /** What only Claude raises: the messages between Claude sessions. */
-export type ClaudeExtra =
+type ClaudeExtra =
   | { t: 'claude.sent'; agent?: string; to: string; text: string }
   | { t: 'claude.received'; text: string }
 
@@ -144,6 +157,13 @@ export type Normalizer = (event: LogEvent) => NormalEvent[]
 export type ToolFormat = {
   line: (tool: string, input: Record<string, unknown>) => string
   label: (tool: string, input: Record<string, unknown>) => string
+  /**
+   * The call's own argument in one line when `line` gives the runtime's description of it instead (a shell call's
+   * command, a subagent's type), so a reader can show both; `undefined` when the call has no description.
+   */
+  arg: (tool: string, input: Record<string, unknown>) => string | undefined
+  /** Whether the call's command as it is worded (`arg` when there is one, else `line`) leaves part of it out: a later line, or what its length cut. */
+  clipped: (tool: string, input: Record<string, unknown>) => boolean
 }
 
 /**
@@ -151,16 +171,33 @@ export type ToolFormat = {
  * attachments it shows (0 for none), which grows with each image the runtime takes, whatever scrolled out of view,
  * and whether the runtime still reads a pasted file, which it puts at the caret once read.
  */
-export type Composer = { text: string; image: number; pasting: boolean }
+type Composer = { text: string; image: number; pasting: boolean }
 
 /** A runtime's composer read off its screen, `undefined` where the screen doesn't draw it. */
 export type ComposerRead = (grid: ScreenGrid) => Composer | undefined
 
 /**
+ * How a runtime's terminal is told to stop its running turn, as its user would at its keyboard: `presses`, each a
+ * write of its own, `gapMs` apart, so a terminal reads each as one key and none as the start of an escape sequence.
+ * The keys reach the turn only while the runtime's composer has the keyboard: under a dialog or menu they answer or
+ * close it, which the tower avoids by pressing only while the fold reads the turn working with nothing asked. A
+ * runtime that takes more than one press keeps the first armed for a while, which `gapMs` stays well inside.
+ */
+export type InterruptKeys = { presses: readonly string[]; gapMs: number }
+
+/**
+ * What a runtime does with a prompt typed into its composer while its main loop's turn runs: `queue`, it holds it until
+ * the turn's next step takes it in (Claude Code, opencode); `steer`, it puts it into the running turn at once (Codex);
+ * `none`, its composer takes no prompt until the turn ends.
+ */
+export type MidTurn = 'queue' | 'steer' | 'none'
+
+/**
  * A runtime as the bridge reads it: its log, its tool calls in words, a tool call as the ask about it
  * (`askCall`, read from its own input fields, `undefined` for a question or plan whose input doesn't hold one), its
- * dialogs, answered by keys, for a runtime the tower answers them on, and its composer read off the screen
- * (`undefined` where it isn't drawn), for a runtime that takes a pasted image after the keys that follow it.
+ * dialogs, answered by keys, for a runtime the tower answers them on, its composer read off the screen
+ * (`undefined` where it isn't drawn), for a runtime that takes a pasted image after the keys that follow it, the
+ * keys that stop its running turn, and what it does with a prompt typed while that turn runs.
  */
 export type RuntimeReader = {
   normalizer: (header: SessionHeader) => Normalizer
@@ -168,4 +205,6 @@ export type RuntimeReader = {
   askCall: (tool: string, input: Record<string, unknown>) => AskCall | undefined
   asks?: AskTable
   composer?: ComposerRead
+  interrupt: InterruptKeys
+  midTurn: MidTurn
 }

@@ -1,12 +1,14 @@
 import type { LogEvent, SessionHeader } from '../shared/model.ts'
 import { NAMED } from '../shared/launch.ts'
-import { isTowerFact, type Happening, type NormalEvent, type RuntimeModel, type ToolFormat, type TowerFact } from './events.ts'
-import { normalizerOf, toolFormatOf } from './normalize.ts'
+import { isTowerFact, LET_GO, type Happening, type MidTurn, type NormalEvent, type RuntimeModel, type ToolFormat, type TowerFact } from './events.ts'
+import { midTurnOf, normalizerOf, toolFormatOf } from './normalize.ts'
+import { queuedAfter, waits, type Queued } from './queued.ts'
 import { conversationsAfter, USER_ORIGINS, type Conversation } from './conversation.ts'
 import { heldAfter } from './composer.ts'
 import { isTyped } from './input.ts'
 import { delivered } from './messages.ts'
 import { BOOTING, nextState, type SessionState, type Status } from './status.ts'
+import { sliceWhole } from '../shared/format.ts'
 
 /** One of an account's limits: its window (`kind`), the percent used and when it starts again. */
 export type RateLimit = { kind: string; percentUsed: number; resetsAt?: string }
@@ -14,14 +16,16 @@ export type RateLimit = { kind: string; percentUsed: number; resetsAt?: string }
 /**
  * Something a worker put in front of the user (`tower show`, `tower open`): a `file` it wrote (an absolute path)
  * or a `url` to show in place, or a `link` to open in a browser tab. `at`: seconds since the session's start.
+ * `placedBy`, on one another party put beside it (`tower show-beside`): the worker that did, by session id, or `{}` for
+ * the user; absent on what the worker showed itself.
  */
-export type Shown = { kind: 'file' | 'url' | 'link'; target: string; title?: string; at: number }
+export type Shown = { kind: 'file' | 'url' | 'link'; target: string; title?: string; at: number; placedBy?: { session?: string } }
 
 /**
  * An item the worker put in one of its floor's collections (`tower keep`), and the conversation it was in.
  * `at`: seconds since the session's start.
  */
-export type Kept = { project: string; collection: string; id: string; conversation?: string; at: number }
+type Kept = { project: string; collection: string; id: string; conversation?: string; at: number }
 
 /** Tokens of one model step: fresh input, output, and the prompt cache read and written. */
 export type Tokens = { input: number; output: number; cacheRead: number; cacheWrite: number }
@@ -74,12 +78,17 @@ export type Facts = {
   steppedAt?: number
   /** The release of the session's runtime: Claude Code's (`claude --version`), as the mod reports it on start. */
   runtimeRelease?: string
+  /**
+   * Whether the tower's plugin in the runtime started: `missing` once the runtime raised an event that comes after the
+   * plugin starts (`plugin.expected`) with none of the plugin's before it, `started` from its first event on.
+   */
+  plugin?: 'started' | 'missing'
   /** The models the runtime said it can run, for a runtime that reports them (opencode's plugin, on start). */
   models?: RuntimeModel[]
   /** Claude's conversations this session held, in order: `/clear` moves it to a new one. */
   conversations: Conversation[]
   /** What the worker showed, oldest first: showing a target again moves it last. */
-  shown: Shown[]
+  shown: (Shown & { firstAt: number })[]
   /** What the worker kept, oldest first. */
   kept: Kept[]
   /** The sessions the worker hired (`spawn` with `hire`: `tower hire`, or an extension's verb that hires), oldest first. */
@@ -88,7 +97,7 @@ export type Facts = {
   typedAt?: number
   /** How many times someone typed into the session. */
   typed: number
-  /** When Claude's composer may have started holding text, until a prompt submitted from it empties it (`heldAfter`). */
+  /** When Claude's composer may have started holding text, until something empties it (`heldAfter`). */
   heldSince?: number
   /** When Claude last raised a hook or a mod event, its subagents' included. */
   heardAt?: number
@@ -158,6 +167,9 @@ export type Facts = {
   wakes?: number
   /** When the tower logged the session's latest wake (epoch ms). */
   wokeAt?: number
+  /** Epoch milliseconds of the last settled notice and the latest notice still subject to the user's stop. */
+  settledNoticedAt?: number
+  takenNoticedAt?: number
   /** The session's latest wake while its runtime has neither taken nor refused its notice (`tower.noticed`). */
   outstanding?: { wake: number; through: number }
   /** The largest `through` the session's runtime took or refused the tower's notice for (`tower.noticed`). */
@@ -179,6 +191,13 @@ export type Facts = {
    * `hand-back` a subagent). A worker typing through the tower types in the composer: its prompt is `peer`.
    */
   prompts: [at: number, origin: string][]
+  /** Each command typed in the composer and run, such as Claude's `/clear`, at its time (epoch ms): it logs no prompt. */
+  commands: number[]
+  /**
+   * The prompts typed into the composer that its runtime holds in its own queue, not yet taken into the main loop's
+   * turn, oldest first, each by its origin as in `prompts` (`queued.ts`).
+   */
+  queued: Queued[]
   /** The worker the next prompt typed in the composer comes from (`tower.prompt`), until it arrives. */
   promptedBy?: string
   /** The latest worker that typed keys into the session (`tower.keys`), with when, in seconds since the session's start. */
@@ -204,10 +223,15 @@ export type Facts = {
   sent: [at: number, to: string, digest: number][]
   /** The messages it received from other Claude sessions: when (epoch ms), and the digest of the text as sent. */
   received: [at: number, digest: number][]
-  /** The extensions' session facts (`tower.x.<cap>.<name>`), oldest first: when (epoch ms), the capability, the name and the value. */
-  extensionFacts: [at: number, cap: string, name: string, value: unknown][]
+  /**
+   * The extensions' session facts (`tower.x.<cap>.<name>`), oldest first: when (epoch ms), the capability, the name, the
+   * value and, when the fact names one, who wrote it (`user` or a worker's session).
+   */
+  extensionFacts: [at: number, cap: string, name: string, value: unknown, by?: string][]
   /** What its spawn was exempted from, and by which capability's launch contributor (`tower.exempt`). */
   exempt: Exemption[]
+  /** The capabilities whose launch contributors restricted a launch of it (`tower.restricted`), each once. */
+  restricted: string[]
   /** The worker it reports to, as a launch contributor gave it at its spawn (`tower.reports-to`). */
   reportsTo?: CrewEdge
   /** What its first prompt came from (`tower.started-from`). */
@@ -229,8 +253,8 @@ export type Session = { header: SessionHeader; facts: Facts }
 
 export const initialFacts = (header: SessionHeader): Facts => ({
   state: BOOTING, turns: 0, typed: 0, says: [], conversations: [], shown: [], kept: [], hired: [],
-  spend: [], tokens: [], turnSpans: [], waits: [], prompts: [], asks: [], failures: [], subagentRuns: [], limitReadings: {},
-  sent: [], received: [], extensionFacts: [], exempt: [],
+  spend: [], tokens: [], turnSpans: [], waits: [], prompts: [], commands: [], queued: [], asks: [], failures: [], subagentRuns: [], limitReadings: {},
+  sent: [], received: [], extensionFacts: [], exempt: [], restricted: [],
 })
 
 /** What an extension's session facts are named under: `tower.x.<cap>.<name>`, the capability never holding a dot. */
@@ -247,11 +271,22 @@ export const extensionFactOf = (event: string): { cap: string; name: string } | 
 /** An exemption a launch contributor gave a spawn: `from` the floor's hiring limits, `by` its capability. */
 export type Exemption = { from: 'hiring'; by: string }
 
-/** A crew edge a launch contributor gave a spawn: the worker's callsign and session then, and `by`, its capability. */
-export type CrewEdge = { callsign: string; session: string; by: string }
+/**
+ * A crew edge: the lead's callsign and session then, and `by`, the capability whose edge it is (`tower` for one the
+ * core gave a worker no contributor placed). A launch contributor gives it at a spawn; `crew/move` logs it again later,
+ * naming the worker that moved it as `movedBy`. `stays`: when its lead is sent home, the worker moves up to the lead's
+ * own lead instead of going home with it (since 2.187).
+ */
+export type CrewEdge = { callsign: string; session: string; by: string; stays?: true; movedBy?: string }
 
 /** The fact a spawn's exemption from the floor's hiring limits is logged as, before the worker starts. */
 export const EXEMPT = 'tower.exempt'
+
+/**
+ * The fact a launch a contributor restricted is logged as, before the session starts: `{by}`, its capability. A resume
+ * or fork of the lineage is refused unless that contributor restricts it again.
+ */
+export const RESTRICTED = 'tower.restricted'
 
 /** The fact a spawn's crew edge is logged as, before the worker starts. */
 export const REPORTS_TO = 'tower.reports-to'
@@ -261,9 +296,6 @@ export const STARTED_FROM = 'tower.started-from'
 
 /** The subject a spawn's prompt came from: its key, and its version as its text was read, when it has one. */
 export type StartedFrom = { subject: string; modifiedAt?: number }
-
-/** The fact the tower appends through the host when the user lets a stranded session go: the user's, not Claude's. */
-export const LET_GO = 'tower.letGo'
 
 /** The fact the tower appends before it wakes a worker for its messages: `{through}`, the last message it is woken for. */
 export const WAKE = 'tower.wake'
@@ -278,7 +310,7 @@ export const NOTICED = 'tower.noticed'
 export const NOTICE_FAILED = 'tower.notice-failed'
 
 /** The fact a worker logs in its own log to go home once its turn ends (`tower home <its callsign>`). */
-export const LEAVE = 'tower.leave'
+const LEAVE = 'tower.leave'
 
 /** The worker asked to go home and no turn of its main loop runs: its latest answer is folded, so it can go. */
 export const leavesNow = (facts: Facts): boolean => facts.leaveAt !== undefined && facts.turnStartedAt === undefined
@@ -328,7 +360,7 @@ export const HIRED = 'tower.hire'
 const SAYS_KEPT = 3
 const LINE_CHARS = 280
 
-const clip = (text: string) => (text.length > LINE_CHARS ? `${text.slice(0, LINE_CHARS - 1)}…` : text)
+const clip = (text: string) => (text.length > LINE_CHARS ? `${sliceWhole(text, LINE_CHARS - 1)}…` : text)
 
 /**
  * A runtime's cost is its conversation's running total: what a reading adds is its increase on the conversation's
@@ -398,10 +430,13 @@ const runsSpawned = (runs: SubagentRun[], spawn: Spawn, at: number): SubagentRun
     ? runOf(runs, spawn.resumes, (run) => ({ ...run, endedAt: undefined, ended: undefined }))
     : [...runs, spawned(spawn, at)]
 
-/** What a fold step reads of its session besides the event: when it started, and how its runtime labels a tool call. */
-type Reading = { startedAt: number; label: ToolFormat['label'] }
+/**
+ * What a fold step reads of its session besides the event: when it started, how its runtime labels a tool call, and
+ * what it does with a prompt typed while its turn runs.
+ */
+type Reading = { startedAt: number; label: ToolFormat['label']; midTurn: MidTurn | undefined }
 
-const happeningFacts = (facts: Facts, t: number, { startedAt, label }: Reading, happening: Happening): Facts => {
+const happeningFacts = (facts: Facts, t: number, { startedAt, label, midTurn }: Reading, happening: Happening): Facts => {
   const mainLoop = !('agent' in happening) || happening.agent === undefined
   const at = startedAt + t * 1000
   switch (happening.t) {
@@ -422,12 +457,15 @@ const happeningFacts = (facts: Facts, t: number, { startedAt, label }: Reading, 
       const kind = happening.origin
       const byWorker = facts.promptedBy !== undefined && USER_ORIGINS.has(kind)
       const origin = byWorker ? 'peer' : promptOrigin(kind, happening.text)
-      const prompted = { ...facts, prompts: [...facts.prompts, [at, origin] as [number, string]], promptedBy: byWorker ? undefined : facts.promptedBy, leaveAt: USER_ORIGINS.has(origin) ? undefined : facts.leaveAt }
+      const queued = waits(happening, midTurn, facts.state.status === 'working') ? [...facts.queued, { at, origin, text: happening.text, ...(happening.id !== undefined && { id: happening.id }) }] : facts.queued
+      const prompted = { ...facts, prompts: [...facts.prompts, [at, origin] as [number, string]], queued, promptedBy: byWorker ? undefined : facts.promptedBy, leaveAt: USER_ORIGINS.has(origin) ? undefined : facts.leaveAt }
       if (USER_ORIGINS.has(origin)) delete prompted.userStopHolds
       return facts.stoppedAt === undefined || !USER_ORIGINS.has(origin)
         ? prompted
         : { ...prompted, waits: [...facts.waits, [at, t - facts.stoppedAt]], stoppedAt: undefined }
     }
+    case 'command':
+      return happening.origin === 'composer' ? { ...facts, commands: [...facts.commands, at] } : facts
     case 'turn.started':
       return mainLoop ? { ...facts, tool: undefined, says: [], error: undefined, turnStartedAt: t, stoppedAt: undefined } : facts
     case 'compaction.started':
@@ -468,6 +506,10 @@ const happeningFacts = (facts: Facts, t: number, { startedAt, label }: Reading, 
       return mainLoop ? { ...facts, error: clip(happening.error.trim()) } : facts
     case 'runtime.release':
       return { ...facts, runtimeRelease: happening.version }
+    case 'plugin.started':
+      return { ...facts, plugin: 'started' }
+    case 'plugin.expected':
+      return facts.plugin ? facts : { ...facts, plugin: 'missing' }
     case 'runtime.models':
       return { ...facts, models: happening.models }
     case 'events.lost':
@@ -475,8 +517,9 @@ const happeningFacts = (facts: Facts, t: number, { startedAt, label }: Reading, 
     case NAMED:
       return { ...facts, callsign: String(happening.callsign) }
     case 'tower.show': {
-      const { kind, target, title } = happening as unknown as Omit<Shown, 'at'>
-      return { ...facts, shown: [...facts.shown.filter((s) => s.target !== target), { kind, target, title, at: t }] }
+      const { kind, target, title, placedBy } = happening as unknown as Omit<Shown, 'at'>
+      const firstAt = facts.shown.find((s) => s.target === target)?.firstAt ?? t
+      return { ...facts, shown: [...facts.shown.filter((s) => s.target !== target), { kind, target, title, ...(placedBy && { placedBy }), at: t, firstAt }] }
     }
     case 'tower.keep': {
       const { project, collection, id } = happening as unknown as Omit<Kept, 'at' | 'conversation'>
@@ -498,13 +541,26 @@ const happeningFacts = (facts: Facts, t: number, { startedAt, label }: Reading, 
       return { ...facts, leaveAt: t }
     case EXEMPT:
       return { ...facts, exempt: [...facts.exempt, { from: happening.from as Exemption['from'], by: String(happening.by) }] }
+    case RESTRICTED:
+      return facts.restricted.includes(String(happening.by)) ? facts : { ...facts, restricted: [...facts.restricted, String(happening.by)] }
     case STARTED_FROM:
       return { ...facts, startedFrom: { subject: String(happening.subject), ...(happening.modifiedAt !== undefined && { modifiedAt: Number(happening.modifiedAt) }) } }
     case REPORTS_TO:
-      return { ...facts, reportsTo: { callsign: String(happening.callsign), session: String(happening.session), by: String(happening.by) } }
+      return {
+        ...facts,
+        reportsTo: {
+          callsign: String(happening.callsign),
+          session: String(happening.session),
+          by: String(happening.by),
+          ...(happening.stays === true && { stays: true as const }),
+          ...(happening.movedBy !== undefined && { movedBy: String(happening.movedBy) }),
+        },
+      }
     default: {
       const fact = extensionFactOf(happening.t)
-      return fact ? { ...facts, extensionFacts: [...facts.extensionFacts, [at, fact.cap, fact.name, (happening as { value?: unknown }).value]] } : facts
+      if (!fact) return facts
+      const { value, by } = happening as { value?: unknown; by?: unknown }
+      return { ...facts, extensionFacts: [...facts.extensionFacts, by === undefined ? [at, fact.cap, fact.name, value] : [at, fact.cap, fact.name, value, String(by)]] }
     }
   }
 }
@@ -519,11 +575,11 @@ const wokeAfter = (facts: Facts, through: number, at: number): Facts => {
  * A notice taken or refused, for the outstanding wake it names: by its number, or, from a mod that posts none, by a
  * `through` at least the wake's.
  */
-const noticedAfter = (facts: Facts, { through, wake, drop }: TowerFact): Facts => {
+const noticedAfter = (facts: Facts, { through, wake, drop }: TowerFact, at: number): Facts => {
   const n = Number(through)
   const its = facts.outstanding !== undefined && (wake !== undefined ? Number(wake) === facts.outstanding.wake : n >= facts.outstanding.through)
   const noticed = { ...facts, noticedThrough: Math.max(facts.noticedThrough ?? 0, n), ...(its && { outstanding: undefined }) }
-  return drop !== undefined ? { ...noticed, refusedThrough: Math.max(facts.refusedThrough ?? 0, n) } : { ...noticed, takenThrough: Math.max(facts.takenThrough ?? 0, n) }
+  return drop !== undefined ? { ...noticed, refusedThrough: Math.max(facts.refusedThrough ?? 0, n) } : { ...noticed, takenNoticedAt: at, takenThrough: Math.max(facts.takenThrough ?? 0, n) }
 }
 
 /**
@@ -536,7 +592,8 @@ const settledAfter = (facts: Facts, event: NormalEvent): Facts => {
   if (happening.t === 'prompt' && facts.refusedThrough !== undefined) return { ...facts, refusedThrough: undefined }
   if (happening.t !== 'turn.ended' || happening.agent !== undefined || facts.takenThrough === undefined) return facts
   const stoppedByUser = happening.reason === 'aborted' && facts.stoppedBy === 'user'
-  return { ...facts, takenThrough: undefined, ...(!stoppedByUser && { coveredThrough: Math.max(facts.coveredThrough ?? 0, facts.takenThrough) }) }
+  const cleared = { ...facts, takenThrough: undefined, takenNoticedAt: undefined }
+  return stoppedByUser ? cleared : { ...cleared, coveredThrough: Math.max(facts.coveredThrough ?? 0, facts.takenThrough), settledNoticedAt: facts.takenNoticedAt }
 }
 
 /** Who stopped the main loop's last turn (`Facts.stoppedBy`), read in the state before the event. */
@@ -581,11 +638,12 @@ const stepAfter = (reading: Reading, facts: Facts, event: NormalEvent): Facts =>
   if (event[1] !== 'e') return next
   if (event[2].t === LET_GO) return { ...next, letGoAt: event[0] }
   if (event[2].t === WAKE) return wokeAfter(next, Number(event[2].through), startedAt + event[0] * 1000)
-  if (event[2].t === NOTICED) return noticedAfter(next, event[2])
+  if (event[2].t === NOTICED) return noticedAfter(next, event[2], startedAt + event[0] * 1000)
   if (event[2].t === NOTICE_FAILED) return next
   const stoppedBy = stoppedByAfter(facts, event)
   const stopped = stoppedBy !== facts.stoppedBy && { stoppedBy, ...(stoppedBy === 'user' && { userStopHolds: true as const }) }
-  return happeningFacts(settledAfter({ ...next, heardAt: event[0], ...stopped }, event), event[0], reading, event[2])
+  const queued = queuedAfter(next.queued, event[2])
+  return happeningFacts(settledAfter({ ...next, heardAt: event[0], queued, ...stopped }, event), event[0], reading, event[2])
 }
 
 const isLetGo = (event: LogEvent) => isTowerFact(event, LET_GO)
@@ -600,7 +658,7 @@ const runs = (event: LogEvent): boolean => event[1] === 'o' || (event[1] === 'h'
  */
 export const factsAfter = (header: SessionHeader) => {
   const normalize = normalizerOf(header)
-  const reading: Reading = { startedAt: header.startedAt, label: toolFormatOf(header).label }
+  const reading: Reading = { startedAt: header.startedAt, label: toolFormatOf(header).label, midTurn: midTurnOf(header) }
   return (facts: Facts, event: FoldEvent): Facts => {
     if ('unreadable' in event) return facts.broken ? facts : { ...facts, broken: event.unreadable }
     if (facts.broken) return isLetGo(event) ? { ...facts, letGoAt: event[0] } : facts

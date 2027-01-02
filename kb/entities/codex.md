@@ -1,11 +1,38 @@
 ---
 {
+  "reviewed": "2027-01-01",
   "type": "external",
   "name": "Codex",
   "summary": "The Codex CLI's TUI, the tower's third runtime: one session per worker in a real PTY, configured by -c overrides alone and read through hooks the tower declares and trusts per session.",
   "in": "tower",
-  "reviewed": "2026-12-21",
-  "refs": ["hub/src/shared/codex.ts#CODEX_TESTED", "hub/src/shared/launch-codex.ts", "hub/src/shared/launch-codex.ts#viaAppServer", "hub/src/shared/launch-codex.ts#appServerLaunch", "hub/src/shared/codex.ts#runsAppServer", "hub/src/codex-session.ts#codexSession", "hub/src/codex-rpc.ts#connectCodex", "hub/src/shared/paths.ts#codexSocketPath", "hub/src/shared/launch-codex.ts#codexHookHash", "hub/src/codex.ts#codexModelsFact", "hub/src/shared/launch-codex.ts#skillsBlock", "hub/src/bridge/runtimes/codex.ts#normalizeCodex", "hub/src/bridge/runtimes/codex.ts#STATE", "hub/src/bridge/runtimes/codex-lines.ts#statedLines", "hub/src/bridge/runtimes/codex-asks.ts#codexAsks", "hub/src/bridge/runtimes/codex-asks.ts#readCodexDialog", "hub/src/bridge/asks.ts#otherPermission", "hub/src/bridge/asks.ts#pendingBeside", "hub/src/bridge/asks.ts#withFilesIn", "hub/src/bridge/runtimes/codex.ts#patchFiles", "hub/src/bridge/status.ts#Ask", "hub/src/bridge/board.ts#DECLARED", "hub/src/config-check.ts#codexPlugins", "hub/scripts/runtime-check.codex.scenarios.ts", "hub/test/codex.test.ts"],
+  "refs": [
+    "hub/src/shared/codex.ts#CODEX_TESTED",
+    "hub/src/shared/launch-codex.ts",
+    "hub/src/shared/launch-codex.ts#viaAppServer",
+    "hub/src/shared/launch-codex.ts#appServerLaunch",
+    "hub/src/shared/codex.ts#runsAppServer",
+    "hub/src/codex-session.ts#codexSession",
+    "hub/src/codex-rpc.ts#connectCodex",
+    "hub/src/shared/paths.ts#codexSocketPath",
+    "hub/src/shared/launch-codex.ts#codexHookHash",
+    "hub/src/codex.ts#codexModelsFact",
+    "hub/src/shared/launch-codex.ts#codexSkillsBlock",
+    "hub/src/shared/launch-codex.ts#codexInstructions",
+    "hub/src/bridge/runtimes/codex.ts#normalizeCodex",
+    "hub/src/bridge/runtimes/codex.ts#STATE",
+    "hub/src/bridge/runtimes/codex-lines.ts#statedLines",
+    "hub/src/bridge/runtimes/codex-asks.ts#codexAsks",
+    "hub/src/bridge/runtimes/codex-asks.ts#readCodexDialog",
+    "hub/src/bridge/asks.ts#otherPermission",
+    "hub/src/bridge/asks.ts#pendingBeside",
+    "hub/src/bridge/asks.ts#withFilesIn",
+    "hub/src/bridge/runtimes/codex.ts#patchFiles",
+    "hub/src/bridge/status.ts#Ask",
+    "hub/src/bridge/board.ts#DECLARED",
+    "hub/src/config-check.ts#codexPlugins",
+    "hub/scripts/runtime-check.codex.scenarios.ts",
+    "hub/test/codex.test.ts"
+  ],
   "links": [
     { "to": "host-daemon", "verb": "posts to", "carries": "every hook event Codex raises, by the same curl command Claude's hooks use, on the hooks socket" },
     { "to": "messaging-wakes", "verb": "takes", "carries": "the tower's notice, as a turn its wrapper starts on its app-server, under runtimes.codex.appServer" }
@@ -44,10 +71,12 @@ conversation too. The overrides:
   startup warning silenced: without it the model asks in prose and no question is an ask.
 - **The brief and the skills**, as `developer_instructions`: the tower's brief, the worktree line, what contributors
   add, and the session's skills, the tower's and its floor's extensions', listed by file in Codex's own
-  `<skills_instructions>` form ([`skillsBlock`](ref:hub/src/shared/launch-codex.ts#skillsBlock)), which the model reads
+  `<skills_instructions>` form ([`codexSkillsBlock`](ref:hub/src/shared/launch-codex.ts#codexSkillsBlock)), which the model reads
   when one matches or a prompt names it ([[extension-skills]]). Codex
   loads skills only from folders it scans and plugins installed in its home, so they are not in its `/skills` list.
-  The key replaces any `developer_instructions` of the user's own.
+  The key replaces any `developer_instructions` of the user's own. One function composes them
+  ([`codexInstructions`](ref:hub/src/shared/launch-codex.ts#codexInstructions)), for the launch and for the read
+  `runtimes/codex/launch` (`tower launch --runtime codex`), which shows them by part with their sizes.
 - **The model**, `--model`, and its effort, `model_reasoning_effort`; the first prompt is the positional argument,
   after `--`. A resume runs `codex resume <thread>` with the same overrides.
 
@@ -71,12 +100,14 @@ a worker moves either way on its next resume. Codex labels the app-server experi
 "Disconnected… To reconnect, run: codex --remote unix://…" as the last screen, and a hard kill leaves no socket.
 
 The `tower` command comes from the PATH every runtime inherits (`npm link` at setup): Codex has no plugin to put the
-mod's `bin` on it. Codex's sandbox and approvals stay the user's: by default a worker asks before a command that
-writes outside its folder or reaches the network, `tower` among them, which the sandbox stops at the tower's
-loopback port. The user lets it through with a rule of their own,
+mod's `bin` on it. Codex's sandbox and approvals stay the user's: a command that writes outside its folder or
+reaches the network needs an approval, `tower` among them, which the sandbox stops at the tower's loopback port. Since
+0.180.0 an eligible workspace-write session with no reviewer configured has its automatic review give or refuse it,
+with no dialog; `-c approvals_reviewer="user"` in the config's `argv` makes each one the user's ask, as the permission
+scenarios launch. The user lets it through with a rule of their own,
 `prefix_rule(pattern=["tower"], decision="allow")` in `~/.codex/rules/default.rules`: Codex then runs a command made
 of `tower …` alone outside its sandbox. The rule matches only what Codex can split into plain words (asked of 0.174.0): a
-heredoc, a redirect, `$(…)` or an escape inside a quote still asks, so the reviews skills have a Codex worker pass a note
+heredoc, a redirect, `$(…)` or an escape inside a quote still needs an approval, so the reviews skills have a Codex worker pass a note
 in one pair of single quotes. Rules load only from files, so no `-c` carries one per session; a per-session
 permission profile could allow one unix socket, but only on Codex's experimental network proxy and with the tower's API
 on a socket, so the tower doesn't. A contributor may pass no `-c` on Codex, since
@@ -112,11 +143,14 @@ the session that ran it. The lines with this protocol's escapes are the only lin
 session's output its facts read, found in the log's bytes without parsing any other
 ([`statedLines`](ref:hub/src/bridge/runtimes/codex-lines.ts#statedLines)). An escape the terminal's reads cut across two
 output lines is read whole: a line whose output ends inside one, its opening begun and no terminator, gives that end
-to the next output line, which is read with it first. A prompt queued behind a
+to the next output line, which is read with it first. The reader searches the whole output for a state change.
+Only the last 80 bytes of the JSON-encoded output can hold an unfinished escape that fits the carry limit, so
+[`cutAt`](ref:hub/src/bridge/runtimes/codex-lines.ts#cutAt) searches just that suffix for the final ESC.
+A prompt queued behind a
 request that fails for good joins its turn, which carries on and answers it, so nothing failed and Codex writes none.
 
 **Its asks.** Codex can settle a `PermissionRequest` automatically, with no dialog: its automatic review
-(`--approve-for-me`) settles the check itself. Checks are pending in the order their hooks came, as parallel calls
+(`--approve-for-me`, and since 0.180.0 the default reviewer of an eligible workspace-write session) settles the check itself. Checks are pending in the order their hooks came, as parallel calls
 can raise several, until each one's dialog shows, its call's `PostToolUse` answers it, or the turn ends. Only
 `state=blocked:app=codex:kind=permission` makes the oldest pending check a permission the user must answer; a
 question's blocked state (`kind=question`) is its call's own ask, and another dialog closing leaves the pending checks

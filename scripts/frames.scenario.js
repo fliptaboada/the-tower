@@ -3,8 +3,8 @@
  * Each `snap` is a stage: `state()` (without the real-time fps and frame ms, and what the last frame drew) and `shot()`. A step that throws is
  * recorded as `<name>:error` and the walk goes on, so a missing thing shows up as a difference rather than a crash.
  *
- * Extend it at the end, so older recordings still line up stage by stage; a recording made before the change has
- * fewer stages, and `compare` reports the extra ones as new.
+ * Give each new stage a name of its own: `compare` matches stages by name, so a recording made before the change
+ * lacks the new ones and `compare` says they are only in the newer one.
  */
 (async () => {
   const t = window.tower3d
@@ -190,18 +190,19 @@
       t.step(1)
       t.aimAt(desk)
       t.press('use')
-      document.querySelector('#desk-tabs [data-tab=changes]').click()
     })
-    await drawn('#desk-view td.ln[data-pick]')
+    await drawn('#desk [role=tab][data-tab^="tower/changes|"]')
+    tryDo('author-changes-tab', () => document.querySelector('#desk [role=tab][data-tab^="tower/changes|"]').click())
+    await drawn('#desk td.ln[data-pick]')
     t.step(5); snap('desk-changes')
     tryDo('pick-lines', () => {
-      const numbers = () => [...document.querySelectorAll('#desk-view td.ln[data-pick]')].filter((td) => td.cellIndex === 1)
+      const numbers = () => [...document.querySelectorAll('#desk td.ln[data-pick]')].filter((td) => td.cellIndex === 1)
       numbers()[3].click()
       numbers()[5].dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }))
     })
-    await drawn('#desk-view [data-note-text]')
+    await drawn('#desk [data-note-text]')
     tryDo('note-box', () => {
-      if (!document.querySelector('#desk-view [data-note-text]')) throw new Error('no note box under the picked lines')
+      if (!document.querySelector('#desk [data-note-text]')) throw new Error('no note box under the picked lines')
     }); t.step(1); snap('desk-picked')
   }
   const cabinet = t.acts('arcade')[0]
@@ -232,7 +233,7 @@
     tryDo('open-logbook', () => t.press('use'))
     await new Promise((resolve) => setTimeout(resolve))
     t.step(5); snap('logbook')
-    const past = document.querySelector('#desk-brief [data-replay]:not([data-replay=""])')
+    const past = document.querySelector('#desk [data-replay]:not([data-replay=""])')
     if (past) {
       past.click(); t.step(5); snap('replaying')
       t.key('Escape'); t.step(5); snap('replay-ended')

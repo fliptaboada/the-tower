@@ -5,6 +5,7 @@
  *   core:config     the config's path and the system root's, the config as the file holds it now, and the code the
  *                   tower started on (`servedNow`)
  *   core:system     the live view of every log, stream, collection and daemon (src/system.ts), and who hears it change
+ *   core:perf       server timings while observed, board-stream opens always (perf.ts)
  *   core:publisher  the board, and the clients of `GET /board` (publisher.ts)
  *   core:messaging  the messaging log's one writer and its verbs and reads (src/messaging/desk.ts)
  *   core:wakes      the wake engine: a worker's session logs a wake when messages arrive for it (wakes.ts)
@@ -25,6 +26,7 @@ import { messagingDesk } from '../messaging/desk.ts'
 import { dispatch } from './dispatch.ts'
 import { extensions, type ExtensionsResource } from './extensions.ts'
 import { httpServer } from './http.ts'
+import { perf } from './perf.ts'
 import { publisher, type PublisherResource } from './publisher.ts'
 import { screens } from './screens.ts'
 import { servedNow } from './served.ts'
@@ -62,13 +64,16 @@ export const system = defineResource({
 })
 export type SystemResource = StartedResource<typeof system>
 
-type MessagingDeps = { 'core:config': ConfigResource; 'core:system': SystemResource; 'core:publisher': PublisherResource }
+type MessagingDeps = { 'core:config': ConfigResource; 'core:system': SystemResource; 'core:publisher': PublisherResource; 'core:extensions': ExtensionsResource }
 
 /** Messaging's desk: closed until the http server, holding the port, opens it (decision `messaging-log`). */
 export const messaging = defineResource({
-  dependencies: ['core:config', 'core:system', 'core:publisher'],
-  start: ({ 'core:config': { paths, read }, 'core:system': system, 'core:publisher': { everyCard } }: MessagingDeps) =>
-    messagingDesk({ paths, readConfig: read, sessions: system.sessions, session: system.session, until: system.until, cards: () => everyCard(Date.now()), now: () => new Date(), onChange: system.onChange }),
+  dependencies: ['core:config', 'core:system', 'core:publisher', 'core:extensions'],
+  start: ({ 'core:config': { paths, read }, 'core:system': system, 'core:publisher': { everyCard, liveCards, cardsAt, latestBoard, mailFrom }, 'core:extensions': holder }: MessagingDeps) => {
+    const desk = messagingDesk({ claims: holder.claims, views: holder.views, paths, readConfig: read, sessions: system.sessions, session: system.session, until: system.until, cards: () => everyCard(Date.now()), board: latestBoard, liveCards: () => liveCards(Date.now()), cardReads: () => cardsAt(Date.now()), now: () => new Date(), onChange: system.onChange, blocks: holder.messageBlocks, providerOf: holder.providerOf })
+    mailFrom(desk, desk.onChange)
+    return desk
+  },
   halt: (desk) => desk.close(),
 })
 export type MessagingResource = StartedResource<typeof messaging>
@@ -86,6 +91,7 @@ export const tower = () => ({
   'core:config': config,
   'core:system': system,
   'core:extensions': extensions,
+  'core:perf': perf,
   'core:publisher': publisher,
   'core:messaging': messaging,
   'core:wakes': wakes,

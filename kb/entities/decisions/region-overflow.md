@@ -1,12 +1,12 @@
 ---
 {
+  "reviewed": "2027-01-01",
   "type": "decision",
   "name": "When a region is full: overflow forms the user picks, pins, and ranking in shared code",
   "summary": "A region says which overflow forms it can be drawn in (menu, count, wrap, scroll) and the user picks one per region through the layout's layers; what is drawn in place is a prefix of one ranked list, computed by pure shared code from the layout's pins and hides, never from a priority an extension declares; an extension lays out only the regions it declares; the user pins through a union over the layers with an unpinned list; and what is new to the viewer is kept as a seen set in tower.store, marked with a dot, and never reorders anything.",
   "in": "tower",
   "status": "accepted",
   "date": "2026-11-01",
-  "reviewed": "2026-12-22",
   "refs": [
     "hub/src/shared/subject-menu.ts#MENU_LINE_IDS",
     "hub/src/shared/subject-menu.ts#menuPins",
@@ -110,8 +110,8 @@ one renderer ([[renderer-is-disposable]]). And the tower stores only intent, fac
   pin from the page. Pinning un-hides what a lower layer hid, as ordering does. The viewer's layer is per renderer and
   per browser; the config is the path across renderers and machines. A viewer's `unpinned` id that no lower layer pins
   any more is dropped when the layout is read, so it is derived, not kept; until the viewer's next write of that
-  region, a config pin added again for it stays unpinned, and the menu's pin list says "pinned by your config,
-  unpinned here", so it is never silently lost.
+  region, a config pin added again for it stays unpinned, and the menu says "pinned by your config,
+  unpinned here" on that pin (a row's pin's tip and description, or the submenu's label), so it is never silently lost.
 - *One id space.* Pins, hides and "seen" name an action by its verb or `<cap>/<command>` and lines by capability
   ([`actionId`](ref:hub/src/shared/adds.ts#actionId)), in the same space as view ids, so a manifest that names a verb,
   a command or a view alike is refused. A region beside a subject also pins the subject's own menu lines, by ids the

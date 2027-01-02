@@ -1,13 +1,152 @@
 ---
 {
+  "reviewed": "2027-01-02",
   "type": "decision",
   "name": "Extensions: a manifest that declares, code that implements, resolved before anything runs",
   "summary": "An extension is a folder holding extension.json, a strict manifest declaring one capability, and optionally a server module that implements it; the tower resolves every manifest into an acyclic, fully met graph before anything runs, so the core grows by extensions rather than by every want and one broken extension costs only itself.",
   "in": "tower",
   "status": "accepted",
   "date": "2026-10-22",
-  "reviewed": "2026-12-22",
-  "refs": ["hub/src/bridge/launch.ts#startedFromFacts", "hub/extensions/drafts/server.ts", "hub/src/shared/settings-offered.ts#offeredSettings", "hub/src/shared/extensions.ts#Manifest", "hub/src/shared/extensions.ts#RESERVED", "hub/src/shared/extensions.ts#BUNDLED", "hub/src/shared/extensions.ts#LEGACY", "hub/src/shared/extensions.ts#streamFolder", "hub/src/shared/rate-limits.ts#RateLimitsReading", "hub/src/bridge/rate-limits.ts#readingStreams", "hub/src/shared/extensions.ts#StartCtx", "hub/src/shared/extensions.ts#CTX_SINCE", "hub/src/shared/extensions.ts#ExtensionView", "hub/src/shared/extensions.ts#Caller", "hub/src/shared/extensions.ts#qualifiedOf", "hub/src/shared/extensions.ts#tooDeep", "hub/src/bridge/extensions.ts#compileCalls", "hub/src/shared/api.ts#refusal", "hub/src/tower/calls.ts#extensionCalls", "hub/src/tower/dispatch.ts#call", "hub/src/tower/http.ts#callerOf", "hub/src/tower/http.ts#deprecate", "hub/src/tower/http.ts#read", "hub/src/tower/http.ts#route", "hub/src/bridge/extensions.ts#FILE_SERVED", "hub/src/bridge/extensions.ts#BYTES_SERVED", "hub/src/shared/extensions.ts#matchRead", "hub/test/fixtures/extensions/chime/extension.json", "hub/src/bridge/extensions.ts#resolve", "hub/src/bridge/extensions.ts#registry", "hub/src/bridge/stores.ts#offOn", "hub/src/extensions.ts#discover", "hub/src/tower/extensions.ts#runExtensions", "hub/src/tower/extensions.ts#startExtension", "hub/src/tower/extensions.ts#hashOf", "hub/src/tower/extensions.ts#readsOf", "hub/src/shared/extension-words.ts#onDiskLine", "hub/src/tower/extensions.ts#extensions", "hub/src/config-check.ts#floorExtensions", "hub/src/shared/extension-words.ts", "hub/src/shared/extensions-panel.ts#extensionsPanelHtml", "hub/src/views/extensions.ts#mount", "hub/src/doctor.ts#extensionVerdicts", "hub/test/extensions.test.ts", "hub/test/fixtures/extensions/pulse/extension.json", "hub/docs/config.md", "hub/src/bridge/stores.ts#floorCollections", "hub/src/bridge/stores.ts#ownedRefusal", "hub/src/bridge/stores.ts#sessionFacts", "hub/src/tower/stores.ts#storesOf", "hub/src/system.ts#foldOn", "hub/src/bridge/folds.ts#foldBoard", "hub/src/bridge/folds.ts#checkPart", "hub/src/bridge/extensions.ts#compileFolds", "hub/src/tower/publisher.ts#boardOf", "hub/src/tower/publisher.ts#boardNow", "hub/src/shared/adds.ts#startedUrl", "hub/src/shared/subjects.ts", "hub/src/shared/media.ts#mediaTypeOf", "hub/src/shared/adds.ts#rankedActions", "hub/src/tower/http.ts#clientFile", "hub/src/extensions.ts#clientSource", "hub/src/extensions.ts#foundIn", "hub/src/inside.ts#escapesIn", "hub/src/inside.ts#inside", "hub/src/bridge/extensions.ts#escapeProblems", "hub/src/tower/http.ts#servedFile", "hub/src/collections.ts#itemText", "hub/extensions/drafts/extension.json", "hub/extensions/reviews/extension.json", "hub/src/bridge/checkouts.ts#checkoutState", "hub/test/extension-folders.test.ts", "hub/renderers/page/added.js", "hub/test/folds.test.ts", "hub/src/bridge/extensions.ts#chainOrder", "hub/src/bridge/extensions.ts#targetProblems", "hub/src/tower/chains.ts#chainCalls", "hub/src/tower/chains.ts#hookDeadline", "hub/test/chains.test.ts", "hub/src/shared/api.ts#HOOKS", "hub/src/shared/flows.ts#FLOWS", "hub/src/directory.ts#flowLines", "hub/src/shared/api.ts#COMPOSITES", "hub/test/fixtures/extensions/tally/extension.json", "hub/src/shared/slots.ts", "hub/src/slots.ts#extensionSlots", "hub/src/slots.ts#slotCaller", "hub/src/tower/triggers.ts#boardCaller", "hub/src/slots.ts#runSlots", "hub/src/bridge/triggers.ts#triggerBoards", "hub/src/tower/triggers.ts#runBoardTrigger", "hub/src/tower/publisher.ts#publisher", "hub/src/doctor.ts#checkVerdicts", "hub/src/run.ts#runProcess", "hub/src/fresh-imports.ts#importFresh", "hub/src/lent-modules.ts", "hub/examples/extensions/files/package.json", "hub/src/bridge/extensions.ts#mismatchOf", "hub/src/bridge/extensions.ts#contractOf", "hub/src/bridge/extensions.ts#replacementProblem", "hub/src/extension-check.ts#checkFolder", "hub/src/extension-check.ts#freezeFolder", "hub/src/extension-start.ts", "hub/src/shared/paths.ts#extensionCachePath", "hub/src/shared/launches.ts#CORE_FLAGS", "hub/src/shared/launches.ts#spawnRequest", "hub/src/bridge/launch.ts#mergeParts", "hub/src/bridge/launch.ts#placeable", "hub/src/bridge/launch.ts#forkFacts", "hub/src/bridge/extensions.ts#compileFields", "hub/src/tower/dispatch.ts#contribute", "hub/src/tower/dispatch.ts#spawnFields", "hub/src/tower/dispatch.ts#gate", "hub/src/bridge/board.ts#absentAdds", "hub/src/shared/spawn-form.ts#formFields", "hub/test/launch.test.ts", "hub/test/fixtures/extensions/roles/extension.json", "hub/src/directory.ts#extensionCallLines", "hub/src/bridge/extensions.ts#projectedFold", "hub/examples/extensions/tabline/extension.json", "hub/src/bridge/extensions.ts#guidanceOf", "hub/src/directory.ts#guidanceLines", "hub/src/config-check.ts#guidanceProblems", "hub/src/bridge/extensions.ts#rendererLayoutProblems", "hub/src/bridge/extensions.ts#withRendererLayouts", "hub/examples/extensions/", "hub/docs/migrating-examples.md", "hub/src/extensions.ts#folderStamp", "hub/src/shared/extensions.ts#ADDS", "hub/src/shared/extensions.ts#LaunchParts", "hub/src/shared/extensions.ts#LegacyEntry", "hub/src/tower/dispatch.ts#tidyProject", "hub/src/tower/dispatch.ts#discardWorktree", "hub/src/bridge/launch.ts#spawnOnly", "hub/src/bridge/launch.ts#withFields"]
+  "refs": [
+    "hub/src/shared/fields.ts#fieldsOf",
+    "hub/src/bridge/extensions.ts#closedFacts",
+    "hub/src/bridge/launch.ts#startedFromFacts",
+    "hub/extensions/drafts/server.ts",
+    "hub/src/shared/settings-offered.ts#offeredSettings",
+    "hub/src/shared/extensions.ts#Manifest",
+    "hub/src/shared/extensions.ts#RESERVED",
+    "hub/src/shared/extensions.ts#BUNDLED",
+    "hub/src/shared/extensions.ts#LEGACY",
+    "hub/src/shared/extensions.ts#streamFolder",
+    "hub/src/shared/rate-limits.ts#RateLimitsReading",
+    "hub/src/bridge/rate-limits.ts#readingStreams",
+    "hub/src/shared/extensions.ts#StartCtx",
+    "hub/src/shared/extensions.ts#CTX_SINCE",
+    "hub/src/shared/extensions.ts#ExtensionView",
+    "hub/src/shared/extensions.ts#Caller",
+    "hub/src/shared/extensions.ts#qualifiedOf",
+    "hub/src/shared/extensions.ts#tooDeep",
+    "hub/src/bridge/extensions.ts#compileCalls",
+    "hub/src/shared/api.ts#refusal",
+    "hub/src/tower/calls.ts#extensionCalls",
+    "hub/src/tower/dispatch.ts#call",
+    "hub/src/tower/dispatch.ts#settledFor",
+    "hub/src/tower/http.ts#callerOf",
+    "hub/src/tower/http.ts#deprecate",
+    "hub/src/tower/http.ts#read",
+    "hub/src/tower/http.ts#route",
+    "hub/src/bridge/extensions.ts#FILE_SERVED",
+    "hub/src/bridge/extensions.ts#BYTES_SERVED",
+    "hub/src/shared/extensions.ts#matchRead",
+    "hub/test/fixtures/extensions/chime/extension.json",
+    "hub/src/bridge/extensions.ts#resolve",
+    "hub/src/bridge/extensions.ts#registry",
+    "hub/src/bridge/stores.ts#offOn",
+    "hub/src/extensions.ts#discover",
+    "hub/src/tower/extensions.ts#runExtensions",
+    "hub/src/tower/extensions.ts#startExtension",
+    "hub/src/tower/extensions.ts#hashOf",
+    "hub/src/tower/extensions.ts#readsOf",
+    "hub/src/shared/extension-words.ts#onDiskLine",
+    "hub/src/tower/extensions.ts#extensions",
+    "hub/src/config-check.ts#floorExtensions",
+    "hub/src/shared/extension-words.ts",
+    "hub/src/shared/extensions-panel.ts#extensionsPanelHtml",
+    "hub/src/views/extensions.ts#mount",
+    "hub/src/doctor.ts#extensionVerdicts",
+    "hub/test/extensions.test.ts",
+    "hub/test/fixtures/extensions/pulse/extension.json",
+    "hub/docs/config.md",
+    "hub/src/bridge/stores.ts#floorCollections",
+    "hub/src/bridge/stores.ts#ownedRefusal",
+    "hub/src/bridge/stores.ts#sessionFacts",
+    "hub/src/tower/stores.ts#storesOf",
+    "hub/src/system.ts#foldOn",
+    "hub/src/bridge/folds.ts#foldBoard",
+    "hub/src/bridge/folds.ts#checkPart",
+    "hub/src/bridge/extensions.ts#compileFolds",
+    "hub/src/tower/publisher.ts#boardOf",
+    "hub/src/shared/subjects.ts",
+    "hub/src/shared/media.ts#mediaTypeOf",
+    "hub/src/shared/adds.ts#rankedActions",
+    "hub/src/tower/http-clients.ts#clientFile",
+    "hub/src/extensions.ts#clientSource",
+    "hub/src/extensions.ts#foundIn",
+    "hub/src/inside.ts#escapesIn",
+    "hub/src/inside.ts#inside",
+    "hub/src/bridge/extensions.ts#escapeProblems",
+    "hub/src/tower/http-clients.ts#servedFile",
+    "hub/src/collections.ts#itemText",
+    "hub/extensions/drafts/extension.json",
+    "hub/extensions/reviews/extension.json",
+    "hub/src/bridge/checkouts.ts#checkoutState",
+    "hub/test/extension-folders.test.ts",
+    "hub/renderers/page/added.js",
+    "hub/test/folds.test.ts",
+    "hub/src/bridge/extensions.ts#chainOrder",
+    "hub/src/bridge/extensions.ts#targetProblems",
+    "hub/src/tower/chains.ts#chainCalls",
+    "hub/src/tower/chains.ts#hookDeadline",
+    "hub/test/chains.test.ts",
+    "hub/src/shared/api.ts#HOOKS",
+    "hub/src/shared/flows.ts#FLOWS",
+    "hub/src/directory.ts#flowLines",
+    "hub/src/shared/api.ts#COMPOSITES",
+    "hub/test/fixtures/extensions/tally/extension.json",
+    "hub/src/shared/slots.ts",
+    "hub/src/slots.ts#extensionSlots",
+    "hub/src/slots.ts#slotCaller",
+    "hub/src/tower/triggers.ts#boardCaller",
+    "hub/src/slots.ts#runSlots",
+    "hub/src/bridge/triggers.ts#triggerBoards",
+    "hub/src/tower/triggers.ts#runBoardTrigger",
+    "hub/src/tower/publisher.ts#publisher",
+    "hub/src/doctor.ts#checkVerdicts",
+    "hub/src/run.ts#runProcess",
+    "hub/src/fresh-imports.ts#importFresh",
+    "hub/src/lent-modules.ts",
+    "hub/examples/extensions/files/package.json",
+    "hub/src/bridge/extensions.ts#mismatchOf",
+    "hub/src/bridge/extensions.ts#contractOf",
+    "hub/src/bridge/extensions.ts#replacementProblem",
+    "hub/src/extension-check.ts#checkFolder",
+    "hub/src/extension-check.ts#freezeFolder",
+    "hub/src/extension-start.ts",
+    "hub/src/shared/paths.ts#extensionCachePath",
+    "hub/src/shared/launches.ts#CORE_FLAGS",
+    "hub/src/shared/launches.ts#spawnRequest",
+    "hub/src/bridge/launch.ts#mergeParts",
+    "hub/src/bridge/launch.ts#placeable",
+    "hub/src/bridge/launch.ts#forkFacts",
+    "hub/src/bridge/extensions.ts#compileFields",
+    "hub/src/tower/spawning.ts#contribute",
+    "hub/src/tower/spawning.ts#spawnFields",
+    "hub/src/tower/spawning.ts#gate",
+    "hub/src/bridge/board.ts#absentAdds",
+    "hub/src/shared/spawn-form.ts#formFields",
+    "hub/test/launch.test.ts",
+    "hub/test/fixtures/extensions/roles/extension.json",
+    "hub/src/directory.ts#extensionCallLines",
+    "hub/src/bridge/extensions.ts#projectionOf",
+    "hub/examples/extensions/tabline/extension.json",
+    "hub/src/bridge/extensions.ts#guidanceOf",
+    "hub/src/directory.ts#guidanceLines",
+    "hub/src/config-check.ts#guidanceProblems",
+    "hub/src/bridge/extensions.ts#rendererLayoutProblems",
+    "hub/src/bridge/extensions.ts#withRendererLayouts",
+    "hub/examples/extensions/",
+    "hub/docs/migrating-examples.md",
+    "hub/src/extensions.ts#folderStamp",
+    "hub/src/shared/extensions.ts#ADDS",
+    "hub/src/shared/extensions.ts#LaunchParts",
+    "hub/src/shared/extensions.ts#LegacyEntry",
+    "hub/src/tower/tidy.ts#tidyProject",
+    "hub/src/tower/dispatch.ts#discardWorktree",
+    "hub/src/bridge/launch.ts#spawnOnly",
+    "hub/src/bridge/launch.ts#withFields",
+    "hub/src/shared/adds.ts#startedUrl",
+    "hub/src/tower/publisher.ts#boardNow"
+  ]
 }
 ---
 **Problem.** Users want features of their own that a renderer can't hold: work the tower does on its own, data it keeps
@@ -52,7 +191,7 @@ extension can't be enters the core, in the order [[renderer-is-disposable]] give
   the config's `extensions.<id>.off` is `false`, so it acts only once the user turns it on, and `ExtensionView.offUntilOn`
   lets the board, the panel and `tower extensions` say "off until turned on" rather than an inverted `off`.
 - **One version for renderers and extensions.** The core is the capability `tower` at `API_VERSION`, and
-  `requires.tower` is mandatory. `requires.X: "M.m"` is met at major M, minor m or newer.
+  `requires.tower` is mandatory. `requires.X: "M.m"` is met at major M, minor m or newer; a version stamped pending in the checkout between releases is read as the number its release will give it ([[renderer-api-contract]]).
 - **Resolve, then start.** [`discover`](ref:hub/src/extensions.ts#discover) reads the checkout's `extensions/<id>/`
   and the config's `extensions` by `path`. [`resolve`](ref:hub/src/bridge/extensions.ts#resolve), pure, refuses what
   can't load, each with a problem at its path: `invalid` (the manifest, the config's entry, settings by the manifest's
@@ -77,7 +216,7 @@ extension can't be enters the core, in the order [[renderer-is-disposable]] give
   stays inside keeps working, and one that leads nowhere (gone, a loop, through a file) is no escape and costs
   nothing. A folder can change under a running extension, so each file is checked again against the extension's
   folder where it is used: a client, renderer, theme or item file as it is served answers `refused`
-  ([`inside`](ref:hub/src/inside.ts#inside), [`servedFile`](ref:hub/src/tower/http.ts#servedFile)), while a renderer
+  ([`inside`](ref:hub/src/inside.ts#inside), [`servedFile`](ref:hub/src/tower/http-clients.ts#servedFile)), while a renderer
   root the config sets outside the extension's folder is the user's and measured against itself; an item's text, read
   by folds, titles and `ctx.collections`, is never read through such a link, a `read` problem of the contributing
   extension ([`itemText`](ref:hub/src/collections.ts#itemText)); skills or a plugin folder a link leads out of are
@@ -104,42 +243,53 @@ extension can't be enters the core, in the order [[renderer-is-disposable]] give
   [`call`](ref:hub/src/tower/dispatch.ts#call) is the one dispatch for both: `POST /<cap>/<verb>` and `GET
   /<cap>/<read>` reach the provider looked up at call time ([`extensionCalls`](ref:hub/src/tower/calls.ts#extensionCalls)),
   `unavailable` while it starts, restarts or doesn't run, `refused` on a floor where it is off, its reply checked
-  against its schema. A throw or a reply off its schema answers `internal` naming the extension, and lists a `threw`
+  against its schema. A call from a user or a worker first waits, up to `SETTLED_WAIT_MS`, for the extensions to run
+  the config as it is now ([`settledFor`](ref:hub/src/tower/dispatch.ts#settledFor)): a config written since the last
+  reconcile is reconciled at once, behind any under way, so a call made right after a settings write reaches the new
+  instance with the new settings, never the old one about to halt. A call an extension makes doesn't wait, since the
+  restart may be waiting on that extension's own calls; and a halt lets the calls an instance is answering end first,
+  up to `DRAIN_MS`, so none runs on with its folds and timers cleared under it; `ctx.signal` aborts as the halt begins, so a handler that waits on it (a retrying slot) stops at once rather than holding the halt. A handler that calls the tower back through a child process is a call from outside, and waits on its own restart until the drain gives up. A throw or a reply off its schema answers `internal` naming the extension, and lists a `threw`
   or `shape` problem on it; a handler answers an `ApiError` to refuse. `/schema` lists each running extension's verbs
   and reads beside the core's, and `ExtensionView.verbs` each verb in words.
 - **A read may serve a file.** A read declaring `serves: "file"` has no `reply`: its handler answers `{file}`, an
   absolute path ([`FILE_SERVED`](ref:hub/src/bridge/extensions.ts#FILE_SERVED)), and the tower serves that file as it
-  serves a shown one ([`route`](ref:hub/src/tower/http.ts#route)): by its media type, sandboxed. Which paths it serves
+  serves a shown one ([`route`](ref:hub/src/tower/http.ts#route)): by its media type, sandboxed, except that anything
+  but a page, a script, a video, a sound or a PDF runs no script ([`serveRead`](ref:hub/src/tower/http-replies.ts#serveRead)): an extension may
+  serve what it fetched (a README's SVG), which opened in a tab of its own would otherwise run at the tower's address,
+  while a worker's own shown SVG keeps its scripts as its pages do. Which paths it serves
   is the handler's to confine, since only the extension knows its scope; the core holds no read of a checkout's files.
   A read path's last segment may be a rest param, `raw/<id>/<file...>`, taking every segment left joined by `/`
   ([`matchRead`](ref:hub/src/shared/extensions.ts#matchRead)), so a page served this way loads what lies beside it by
   relative URL. Without this an extension could answer JSON alone, and no view by type could draw a file it found.
   A read declaring `serves: "bytes"` has no `reply` either: its handler answers `ReadBytes`, bytes it made
   ([`BYTES_SERVED`](ref:hub/src/bridge/extensions.ts#BYTES_SERVED)), sent as the body with their media type under the
-  same sandbox headers, and `ctx.read` of it answers the same value. It is a read, not a verb, so a page can load it
+  same headers ([`serveMade`](ref:hub/src/tower/http-replies.ts#serveMade)), and `ctx.read` of it answers the same value. It is a read, not a verb, so a page can load it
   as any URL (`tower.blob`, an `<img src>`) and `tower x` writes it as a file read's; the cost is that its input rides
   in the URL. Bytes made in memory need no file on disk, which would be stored state with a cleanup of its own.
 - **ctx calls what it declares.** `ctx.call` and `ctx.read` take qualified names and reach the core, the extension
   itself, and the capabilities it requires or wants (`refused`, "declare requires.X", otherwise); messaging's
   (`messaging/post`, `messaging/facts`) are the core's by their own names, reachable with nothing declared, since every
-  extension may speak and read there ([[messaging-log]]); a core read answers
+  extension may speak and read there ([[messaging-desk]]); a core read answers
   through the same code as over HTTP, for the extension's caller, its reply a copy of its body, a text file's text
   as written, or any other file's bytes with its media type (`ReadBytes`), so server code reaches a binary its
   manifest's reads may serve, as a page does over HTTP ([`read`](ref:hub/src/tower/http.ts#read)). `ctx.deps.<cap>` holds one function per verb and per read of each
   declared provider's manifest, `undefined` while a wanted one is missing, which `GET /extensions` notes on the
   extension (an `info` problem, `unmet` at `wants.<cap>`).
-- **A caller on every call.** [`Caller`](ref:hub/src/shared/extensions.ts#Caller) is `{t, id?, via, within}`. Over
+- **A caller on every call.** [`Caller`](ref:hub/src/shared/extensions.ts#Caller) is `{t, id?, via, within, as?}`. Over
   HTTP it is what the CLI's headers claim ([`callerOf`](ref:hub/src/tower/http.ts#callerOf): `tower-session` names a
   worker, none is the user), not authenticated. A call made inside any handler keeps that handler's caller and
   appends its verb to `within`; only an extension's own `start` and timers call as `{t: 'extension'}`, a slot's
   handler as `{t: 'tower', id: 'slot', of}` and a board trigger's calls as `{t: 'tower', id: 'board', of}`, `of` the
   capability the extension provides, so what such a call writes says whose it is (messaging writes it as `x:<of>`;
   [`slotCaller`](ref:hub/src/slots.ts#slotCaller), [`boardCaller`](ref:hub/src/tower/triggers.ts#boardCaller)). A call nested
-  more than 8 deep is `refused`, its chain named ([`tooDeep`](ref:hub/src/shared/extensions.ts#tooDeep)). A core
+  more than 8 deep is `refused`, its chain named ([`tooDeep`](ref:hub/src/shared/extensions.ts#tooDeep)). Each call an
+  extension's code makes also carries `as`, set by the tower and never by a request: the capability and the manifest's
+  place of the code that made it (`verbs.<name>`, `triggers.board`, `start`), which is what messaging checks a
+  message's `x.<cap>` against ([[message-blocks]]). A core
   composite calls the verbs it does through the dispatch, for its caller, itself appended to `within`
   ([`COMPOSITES`](ref:hub/src/shared/api.ts#COMPOSITES), listed per verb at `GET /extensions`): Tidy removes,
   deletes, reaps and kills through `tower/worktree/remove`, `tower/branch/delete`, `tower/reap/process` and
-  `tower/kill`, an entry refused skipped and named in its reply ([`tidyProject`](ref:hub/src/tower/dispatch.ts#tidyProject));
+  `tower/kill`, an entry refused skipped and named in its reply ([`tidyProject`](ref:hub/src/tower/tidy.ts#tidyProject));
   archiving has no verb of its own, so Tidy does it itself, and an extension's entries go through `tower/tidy.apply`.
   An extension verb that does what a core verb does calls it the same way: the policies extension's `policies/run`
   spawns through `tower/spawn`.
@@ -189,7 +339,8 @@ extension can't be enters the core, in the order [[renderer-is-disposable]] give
   [[ui-model]]), so an open page imports the views and commands again and redraws. A folder changed since it was read is derived:
   `ExtensionView.changedOnDisk`, the stamp now against the stamp at the read, computed at each `GET /extensions` and
   for the board every few seconds (`ON_DISK_CHECK_MS`), and said as information with the command that loads it
-  ([`onDiskLine`](ref:hub/src/shared/extension-words.ts#onDiskLine)).
+  ([`onDiskLine`](ref:hub/src/shared/extension-words.ts#onDiskLine)); the Extensions panel says it with a quiet
+  Reload that calls `extension/restart` ([`mount`](ref:hub/src/views/extensions.ts#mount)).
 - **What server code imports.** `/lib/<module>.js` is the same line in server code and a client: a resolve hook maps
   the prefix to `src/lib/` ([`lent-modules.ts`](ref:hub/src/lent-modules.ts)), and an unknown module fails at
   import, listing the library's ([[library]]). A folder copied anywhere loads, with the core's instance shared, and a
@@ -208,10 +359,16 @@ extension can't be enters the core, in the order [[renderer-is-disposable]] give
   `board.extensions` ([`ExtensionView`](ref:hub/src/shared/extensions.ts#ExtensionView), bundled first, then by id,
   each with the `path` of the folder it is read from, so a fold can tie an extension to where it was put without
   reading the config), `GET /extensions` with braided's topology, `tower extensions`, and `tower doctor`'s lines, each with a fix
-  ([`extensionVerdicts`](ref:hub/src/doctor.ts#extensionVerdicts)). Renderers draw it with the library's Extensions
+  ([`extensionVerdicts`](ref:hub/src/doctor.ts#extensionVerdicts)). The server library’s `previewContributions` projects a manifest and its skill names without starting code, shared by the install preview and catalogs. The board also carries skill names, themes, renderers, additions by fold subject, triggers, collections and setting keys for discovery without loading code. Renderers draw it with the library's Extensions
   panel ([`extensionsPanelHtml`](ref:hub/src/shared/extensions-panel.ts#extensionsPanelHtml), `/lib/extensions-panel.js`):
-  every extension broken first, its state, version, where it is off, its brief, what it declares and each problem
-  with its fix; the core's view `tower/extensions` holds it in a renderer's main pane.
+  every extension broken first, its state, version, where it is off, its brief, what it declares and its problems
+  ([`extensionProblemsHtml`](ref:hub/src/shared/extensions-panel.ts#extensionProblemsHtml)): errors, then warnings,
+  each with its fix, its notes folded under their count, kept at their level; the core's view `tower/extensions` holds
+  it in a renderer's main pane. Registries' `home`, which replaces that view while registries runs, draws the same
+  problems list through the same function, and under an extension's head what its toggle would do to the others
+  ([`toggleLine`](ref:hub/src/shared/extensions-panel.ts#toggleLine), from `extensions/preview/toggle`): those that
+  stop, those that run without it, and, turned on, why it would not start itself. The core panel has no toggle and
+  says no such line.
 - **Stores.** A manifest declares `collections`, `streams` and session `facts`, each named by its capability: a
   collection `<cap>` or `<cap>.<name>`, a stream at `streams/{system|projects/<p>}/<cap>.<name>/`, a fact
   `tower.x.<cap>.<name>`. An owned collection declares five doors, each a read (of its owner's or the core's) to read
@@ -222,10 +379,23 @@ extension can't be enters the core, in the order [[renderer-is-disposable]] give
   folder of its own to a collection, read in place and joined to it on the floors where the extension is on
   ([[collections]]). `renderers` contributes renderers served at `/r/<name>/` while it is accepted
   ([[renderers-in-config]]), and `themes` offers a renderer named themes, of which the config's `renderers.<name>.theme` loads one ([[themes]]). A stream is
-  always its extension's: only its ctx appends, each fact checked by its code's schema, and its closed months are
+  always its extension's: only its ctx appends, each fact checked by its code's schema and stamped with its writer,
+  `<id>@<version>` ([`storesOf`](ref:hub/src/tower/stores.ts#storesOf)), since the stream passes to the next
+  implementation and only the stamp says who wrote a fact once its writer is replaced or gone. The schema is open: one closing
+  an object to the keys it names is `invalid`
+  ([`closedFacts`](ref:hub/src/bridge/extensions.ts#closedFacts)), since every implementation of the capability reads
+  the stream and would read past a fact with one more field; a session fact's schema and a spawn field's, logged as
+  one, are open by the same rule from a later version, and so is each message block a place declares
+  ([[message-blocks]]), from the version of the message rule. A member an appended fact holds that its schema doesn't
+  name is written and said once until it restarts, for its first such fact, a `contract` note ([`undeclaredIn`](ref:hub/src/shared/json-schema.ts#undeclaredIn)),
+  so a writer reserves a member's type before another implementation types it otherwise. It refuses a manifest whose `requires.tower` reaches the
+  rule's version and warns one below it, so a manifest written before the rule keeps running and is told the fix. Its closed months are
   archived as the core's are ([[log-retention]]). ctx carries `streams`, `facts` (logged through the host's `fact`,
   [[let-go]]), `collections` and `own` ([`storesOf`](ref:hub/src/tower/stores.ts#storesOf)): each `reduce` folded by
-  [[live-system]] as its stream grows ([`foldOn`](ref:hub/src/system.ts#foldOn)), each `parse` cached by the item's
+  [[live-system]] as its stream grows ([`foldOn`](ref:hub/src/system.ts#foldOn)), stepping only the facts that hold
+  to its own manifest's schema for their code: the stream is the capability's, shared by its implementations, so a
+  fact another wrote to its own schema is read past, counted as a `read-past` problem (a note for an unknown code, a
+  warning for one off its schema, each naming the first stamped one's writer) and never edited, each `parse` cached by the item's
   version, and a session's facts over its lineage
   ([`sessionFacts`](ref:hub/src/bridge/stores.ts#sessionFacts)), all frozen. Handlers and folds read the same state,
   so `FoldCtx.own` is built from those accessors, never a second fold.
@@ -236,7 +406,9 @@ extension can't be enters the core, in the order [[renderer-is-disposable]] give
   `floor:<project>`, `board`, `conversation:<id>`, `item.<collection>:<project>/<id>`, `shown:<card>/<at>` (what a
   worker showed), `collection:<project>/<collection>` and `shelf:<project>/<n>`, or `<cap>.<kind>:<instance>/<key>`
   for an extension's own kinds, declared in `subjects` (where their keyed entries sit in its part) and keyed by the
-  subject they were found in.
+  subject they were found in. A kind that claims message links may declare no `list`: the board holds none of its
+  subjects, nothing of it is folded, `subjectAt` finds none and its `views` name them; one that declares neither is
+  refused.
   [`subjects.ts`](ref:hub/src/shared/subjects.ts) spells every key, names each subject's parent (`parentOf`) and
   resolves any key on the board (`subjectAt`, own kinds through `ExtensionView.subjects`). A subject whose content is
   text or a file says where it is, `value.text` a read path or `value.body` the text, and `value.type` its media type
@@ -246,8 +418,17 @@ extension can't be enters the core, in the order [[renderer-is-disposable]] give
   card, `asks`, `slots` on a floor or the board); the loader refuses an own kind not declared, another's of a
   capability it doesn't declare, a subject list that isn't a keyed array of its fold's `x`, an `x` on what holds none
   (an item's is its collection's extension's), and a command's `accepts` with no `on` to narrow
-  ([`compileFolds`](ref:hub/src/bridge/extensions.ts#compileFolds)), and `start` must return a fold per kind. The
-  core's board is built, then [`foldBoard`](ref:hub/src/bridge/folds.ts#foldBoard) runs, pure, over a frozen copy:
+  ([`compileFolds`](ref:hub/src/bridge/extensions.ts#compileFolds)), and `start` must return a fold per kind.
+  **Fields.** One extension's data about another's subject (a priority on a task) lives in its own floor or board part,
+  never in the owner's entries: a top-level property of its `x` marked `x-tower-fields` is a map keyed by subject key,
+  its entries' members the fields, each entry holding at `@` who wrote each field and when (`{writer, at}`), which its
+  fold fills from the stream line it took. The loader refuses a marked map off a floor or the board, not an object of
+  open object entries, or with a member named `@`; a fold's part fails on a key that isn't a subject key or a
+  provenance of another shape. One pure reader, [`fieldsOf`](ref:hub/src/shared/fields.ts#fieldsOf) in `/lib/board.js`,
+  joins the board with the served shapes into `(subject, capability, member, label, schema, value, writer, at)`, for
+  every surface and the core read `/fields`, and a column is qualified by its capability, never merged. Grafting the
+  contributions into the owner's entries was rejected: it overwrote an owner's own member of the same name and couldn't
+  reach a subject on no list. The core's board is built, then [`foldBoard`](ref:hub/src/bridge/folds.ts#foldBoard) runs, pure, over a frozen copy:
   each running extension in resolved order folds its kinds in a fixed order, on floors where it is on, each fold seeing
   the subject with only its own parts and its requires' and wants' (an undeclared read can't hide in the order). A
   part is checked against the manifest ([`checkPart`](ref:hub/src/bridge/folds.ts#checkPart): only what it declares,
@@ -258,13 +439,27 @@ extension can't be enters the core, in the order [[renderer-is-disposable]] give
   `threw` or `shape` problem (lane `fold`, with the subject); over 50 ms of one board is a `slow` warning. Those
   problems are the latest board's, derived on each build
   ([`extensions`](ref:hub/src/tower/extensions.ts#extensions)'s `folded`), never stored, so a failing fold can't make
-  the board change on its own. `ctx.board()` inside a fold throws
+  the board change on its own. An extension's problems are ordered and cut by
+  [`shownProblems`](ref:hub/src/bridge/extensions.ts#shownProblems): its call, start and load problems in the
+  registry, which the core board folds are handed, then with the latest board's fold problems put first
+  ([`withFoldProblems`](ref:hub/src/bridge/extensions.ts#withFoldProblems)) on the published board. Each cut orders
+  errors, then warnings, then notes, keeps 20, and counts by level in `problemsLeft` what every cut left out, so a burst
+  of notes never hides a warning and twenty shown is never read as twenty found. `ctx.board()` inside a fold throws
   ([`boardOf`](ref:hub/src/tower/publisher.ts#boardOf)); `FoldCtx.callsignOf(session)` names the worker any session
   the tower has known ran as, archived ones too ([`callsignLookup`](ref:hub/src/bridge/board.ts#callsignLookup)), and
-  `FoldCtx.cards()` gives every card the core built for that board, archived ones too, frozen once as they are built
-  ([`foldBoard`](ref:hub/src/bridge/folds.ts#foldBoard)): what a fold reads of a worker gone from the board.
+  `FoldCtx.cards()` gives every card of that board's system, archived ones too, frozen, built at a build's first call
+  ([`foldBoard`](ref:hub/src/bridge/folds.ts#foldBoard)): what a fold reads of a worker gone from the board. A build
+  no fold asks it of makes only the cards the board can hold ([[board-archive]]). `FoldCtx.card(session)` and
+  `CallCtx.card(session)` give one session's card, the same card `cards()` holds
+  ([`cardReads`](ref:hub/src/bridge/board.ts#cardReads)): taken from the cards the board can hold, or built with what
+  its crew is derived from and the workers on duty or live, whose cards say which checkouts are held.
+  `cardsSince(at)` gives the cards `cards()` holds of the workers on duty or gone home at or after `at`
+  ([`homeSince`](ref:hub/src/bridge/board.ts#homeSince)), building only those off the board, so its cost follows how
+  many went home since. A fold's reads run over the build of the cards the board was cut from
+  ([`cardReadsOf`](ref:hub/src/bridge/board.ts#cardReadsOf)), so a board build makes those cards once; a handler's
+  reads share one build per call it answers.
 - **Commands and drawing.** A manifest's `client` folder is served at `/x/<cap>/` with CORS
-  ([`clientFile`](ref:hub/src/tower/http.ts#clientFile)), a `.ts` module bundled at its name with `.js`
+  ([`clientFile`](ref:hub/src/tower/http-clients.ts#clientFile)), a `.ts` module bundled at its name with `.js`
   ([`clientSource`](ref:hub/src/extensions.ts#clientSource)), so a client stays typechecked and importable from
   source; while no provider runs, the bundled extension's folder is served, so a renderer built on a bundled client
   keeps loading with it off. A `command` is one of its modules' exports, offered on every subject of the kinds its
@@ -279,7 +474,8 @@ extension can't be enters the core, in the order [[renderer-is-disposable]] give
   alone, so an SVG it names that its extension doesn't serve draws no glyph), [`badgeHtml`](ref:hub/src/shared/adds.ts#badgeHtml)
   (a badge as every place draws it, with `badgeCss`; a badge marked `usual`, such as roles' default role, is left out
   where many subjects are named side by side, the authors in Messages, and drawn on the subject's own card, row and
-  head), and
+  head; a region declared `optIn` that holds badges draws only those of the folds naming it in their `optsInto`,
+  [`optedBadges`](ref:hub/src/shared/adds.ts#optedBadges)), and
   [`runCommandWith`](ref:hub/src/shared/run-command.ts#runCommandWith), which imports the module and calls its export with
   `{tower, board, target, args}` and the kit the renderer lends (`target` the subject: its `value`, `key`, `kind`). Asks join the attention order beside the waits ([[attention-list]]); `tower whoami`
   prints a card's lines. Where the tower page draws each contribution is its own
@@ -316,7 +512,7 @@ extension can't be enters the core, in the order [[renderer-is-disposable]] give
   first (`core`). On a floor where nothing that takes part answers a hook with `absent` words and no `core`, the board
   carries those words as the core's badge on the floor ([`absentAdds`](ref:hub/src/bridge/board.ts#absentAdds)).
 - **The gate.** `tower/spawn.gate` is raised on every spawn, resume and fork once the launch contributors merged and
-  before the crew edge, the cut and the host ([`gate`](ref:hub/src/tower/dispatch.ts#gate)), so a gate of any kind
+  before the crew edge, the cut and the host ([`gate`](ref:hub/src/tower/spawning.ts#gate)), so a gate of any kind
   can't be gone around by forking. The core answers first with the floor's hiring limits on a hire
   ([[hiring-limits]]), then each answerer in fold order; the first refusal (`{code: 'limited' | 'refused', message}`)
   refuses the verb, its message followed by `(<cap>'s gate)`. A failed answer, here an `ApiError` or no answer within
@@ -385,8 +581,15 @@ extension can't be enters the core, in the order [[renderer-is-disposable]] give
   found, [`foundIn`](ref:hub/src/extensions.ts#foundIn)). At load, a name gone from it at the same major is
   `contract`, an error for a bundled extension and a warning for a user's; a user's extension replacing a bundled
   capability that lacks a name of the bundled `contract.json` at its major is refused
-  ([`replacementProblem`](ref:hub/src/bridge/extensions.ts#replacementProblem)). Every bundled extension and every
-  example under `examples/extensions/` is loaded by `npm test` as `check` reads it
+  ([`replacementProblem`](ref:hub/src/bridge/extensions.ts#replacementProblem)). Beside it freeze writes
+  `contract.schemas.json`, each stored shape's schema as first frozen at the major
+  ([`frozenShapes`](ref:hub/src/bridge/extensions.ts#frozenShapes)): a later freeze keeps the earlier schema where the
+  manifest's takes less, so a value's type is fixed when it is first declared, and the load warns on a shape narrowed
+  against it, the bundled one's or a sibling's, never refusing; a separate file, so an older tower, which reads
+  `contract.json` strictly, keeps its names check. Every bundled extension and every
+  example under `examples/extensions/` is loaded by `npm test` as `check` reads it, and a bundled extension that
+  ships a `contract.json` ships both files as a freeze would write them now
+  ([`frozenIn`](ref:hub/src/extension-check.ts#frozenIn)), so a name it gained is held before it lands
   ([`extension-folders.test.ts`](ref:hub/test/extension-folders.test.ts)).
 - **The inert check.** `GET /extensions/preview?id&path&entry`
   ([`previewIn`](ref:hub/src/extensions.ts#previewIn), [`previewOf`](ref:hub/src/bridge/extensions.ts#previewOf))
@@ -399,27 +602,33 @@ extension can't be enters the core, in the order [[renderer-is-disposable]] give
   folder's code yet, such as an installer before the user agrees, still learns whether it would load and what it would
   take down. It says only what `resolve` says: a bundled extension's id is refused, since the config never replaces
   its folder, and a declared client or renderer folder that is missing is no problem of the preview's, so an installer
-  checks the folders it wrote itself.
+  checks the folders it wrote itself. Its sibling `GET /extensions/preview/toggle?id&off`
+  ([`previewToggleIn`](ref:hub/src/extensions.ts#previewToggleIn)) answers for any extension found, bundled ones
+  included, with only its entry's `off` changed, over the same `previewOf`: an extension that requires it is refused
+  (`unmet`) and those further along `skipped`; one that wants it stays accepted with an `unmet` note on `wants.<cap>`.
+  It is what registries' Extensions home asks for the extension the user has open, to say beside its toggle what
+  turning it off or on would do, with no confirmation, since turning it back restores everything.
 - **Launch.** A manifest's `spawn.fields` each take a value's `schema`, `words`, `form` (drawn on every spawn form
   unless `false`) and `options.from`, a path into its own floor part where its floor fold's `x` declares an array
   ([`compileFields`](ref:hub/src/bridge/extensions.ts#compileFields)); `plugins` is keyed by a runtime the tower knows.
   A spawn's `x.<cap>.<field>` is parsed by the field's schema
-  ([`spawnFields`](ref:hub/src/tower/dispatch.ts#spawnFields): a capability nobody provides, off on the floor, or a
+  ([`spawnFields`](ref:hub/src/tower/spawning.ts#spawnFields): a capability nobody provides, off on the floor, or a
   field it doesn't declare is `invalid`, one that doesn't run `unavailable`) and logged as `tower.x.<cap>.<field>` in
   the host's spawn, before the PTY starts; `tower hire` sets one as `x.<cap>.<field> <value>`, gathered by the form's
   own [`spawnForm`](ref:hub/src/shared/spawn-form.ts#spawnForm), its value a string. `spawn.launch` means `start` returns `launch`, called for every spawn,
   resume and fork on floors where it is on, in resolved order, with its
   [`LaunchRequest`](ref:hub/src/shared/extensions.ts#LaunchRequest) (`hire` and `by` as the spawn's gate weighs them:
   a resume or fork is no hire and has no `by`) and `LaunchCtx` (the floor's settings, reads, its
-  collections' list and read) ([`contribute`](ref:hub/src/tower/dispatch.ts#contribute)). Its parts
+  collections' list and read) ([`contribute`](ref:hub/src/tower/spawning.ts#contribute)). Its parts
   ([`LaunchParts`](ref:hub/src/shared/extensions.ts#LaunchParts)) are intents the runtime places: `systemPrompt` after
-  the tower's brief, `prompt` after the first, `env` in Claude's `--settings` through the parent-session scrub (and so
+  the tower's brief, one contributor's parts together and each contributor set apart by a rule
+  ([`instructionsOf`](ref:hub/src/shared/launch.ts#instructionsOf)), `prompt` after the first, `env` in Claude's `--settings` through the parent-session scrub (and so
   logged with the session's argv in its header for good, no place for secrets), `defaults` only where the spawn left a
   model or effort out, `fields` (values for its own spawn fields the spawn left unset: parsed by each field's schema,
   a field the spawn set keeping the spawn's value and the contributor's left unread, a field it doesn't declare or a
   value off its schema being a part the runtime can't place,
   [`withFields`](ref:hub/src/bridge/launch.ts#withFields), and logged as the spawn's own are), `args.<runtime>` one flag each,
-  placed before the core's, `exempt` and `reportsTo`; `prompt`, `defaults`, `fields`, `exempt` and `reportsTo` are a
+  placed before the core's, `exempt` and `reportsTo` (with `stays`, which only goes beside it); `prompt`, `defaults`, `fields`, `exempt`, `reportsTo` and `stays` are a
   spawn's only, since a resume or fork keeps its transcript's prompt and model, its lineage's facts and its worker's
   crew and limits ([`placeable`](ref:hub/src/bridge/launch.ts#placeable),
   [`mergeParts`](ref:hub/src/bridge/launch.ts#mergeParts)). A filled field is what lets a launch contributor's
@@ -428,11 +637,23 @@ extension can't be enters the core, in the order [[renderer-is-disposable]] give
   `env` sets (Claude's settings would override it in silence), and a flag, env key, `defaults` member or `reportsTo`
   two contributors give, refuse the launch naming both, a `conflict` problem on each. A contributor that throws,
   doesn't settle within 10 s, or returns what the runtime can't place refuses a spawn carrying its fields
-  (`internal`), and is otherwise dropped with a `launch` problem. Each `exempt` is logged as `tower.exempt {from, by}`
-  and a `reportsTo` as `tower.reports-to {callsign, session, by}`: core facts the core's crews and hiring limits read
+  (`internal`), and is otherwise dropped with a `launch` problem. The reads `runtimes/<runtime>/launch` (`tower launch
+  [--runtime]`), one per runtime, each composed by the same pure function as that runtime's launch, ask
+  the contributors as for a spawn in the floor's main checkout, the user's or a hire (`hire`), with the spawn fields `x`
+  gives parsed as a spawn's are, starts and logs nothing, and gives
+  the text a worker of that runtime would be launched with by part, each with its bytes and who adds it, a failed
+  contributor named in `dropped` rather than as a problem ([`LAUNCH_TEXTS`](ref:hub/src/bridge/launch.ts#LAUNCH_TEXTS)),
+  so a user sees what each extension they turn on adds to every worker's requests. Each `exempt` is logged as `tower.exempt {from, by}`
+  and a `reportsTo` as `tower.reports-to {callsign, session, by, stays?}`: core facts the core's crews and hiring limits read
   ([[crews]], [[hiring-limits]]), drawn on the card as a badge and listed per extension at `GET /extensions`
   (`exempted`). A resume logs nothing again; a fork carries copies of its lineage's `tower.x.*` facts and neither core
-  fact ([`forkFacts`](ref:hub/src/bridge/launch.ts#forkFacts)). Each running extension's `runtimes.claude.plugins` joins the
+  fact ([`forkFacts`](ref:hub/src/bridge/launch.ts#forkFacts)). A contributor returning `restricts: true` confines the
+  session (registries' reviewer profile): every spawn, resume and fork it restricts logs `tower.restricted {by}`
+  ([`restrictedFacts`](ref:hub/src/bridge/launch.ts#restrictedFacts)), and a resume or fork of a lineage holding one is
+  refused unless that capability restricts it again
+  ([`unrestricted`](ref:hub/src/bridge/launch.ts#unrestricted)): off on the floor, not running, throwing or no longer
+  restricting all fail closed, since the dropped parts would leave the session on the user's own settings with the
+  text it was confined against. Each running extension's `runtimes.claude.plugins` joins the
   config's plugins on its floors ([[plugins]]); a folder that isn't a Claude plugin is a warning
   ([`claudePluginProblems`](ref:hub/src/bridge/extensions.ts#claudePluginProblems)), and so is a skills folder that
   gives none: `skills` reach every runtime's sessions ([[extension-skills]]). The spawn form draws the fields
@@ -445,19 +666,30 @@ extension can't be enters the core, in the order [[renderer-is-disposable]] give
   `extraUsage?`, `runtime?`, Claude's when it names none, `command?`, the default command's when it names none), which
   the core folds from each extension's system stream beside the sessions' turns' ([[probes]]), from every manifest
   resolved, started, off or failed, but one refused as `invalid`
-  ([`readingStreams`](ref:hub/src/bridge/rate-limits.ts#readingStreams)).
-- **Writable facts: a value with no server code.** A fact declaring `writable` (`user`, `self`) has a door,
+  ([`readingStreams`](ref:hub/src/bridge/rate-limits.ts#readingStreams)); a fact of a kinded code off the kind's
+  schema, which another implementation of the capability may have written, is read past there too. A fact that throws
+  in that fold stops it before the fact, and the board says so as a `threw` problem at `streams.<name>` of the
+  extension whose manifest declared the stream first, running or not.
+- **Writable facts: a value with no server code.** A fact declaring `writable` (`user`, `self`, `workers`) has a door,
   `POST /<cap>/facts/<name> {session?, value}`, dispatched beside the verbs by
   [`call`](ref:hub/src/tower/dispatch.ts#call) and answered by the core
   ([`extensionCalls`](ref:hub/src/tower/calls.ts#extensionCalls)'s `door`): the value checked by the fact's schema or
-  `null`, logged through the host's `fact` as `ctx.facts.append` logs it, and nothing else stored. `user` is a caller
-  with no session, naming the session; `self` a worker writing its own; both claims under the same-user trust, any
-  other caller refused, and the capability off on the session's floor refuses it. A verb's name holds no `/`, so
-  `facts/<name>` takes no verb's. No `around` link wraps a door: `around` names verbs and hooks, and a door is
-  neither, a stated limit. `folds.card.project.lines: {from: 'fact:<name>', pick: 'last'}` is the fold the manifest
-  writes ([`projectedFold`](ref:hub/src/bridge/extensions.ts#projectedFold)): the newest value of that fact over the
-  card's lineage, none when blank or `null`, as one line. It is one rule and nothing more; anything that computes is a
-  server fold. `examples/extensions/tabline` is the proof: a manifest, and a client command that asks for the line.
+  `null`, logged through the host's `fact` as `ctx.facts.append` logs it, with `by`, who wrote it (`user` or the
+  writing worker's session), and nothing else stored. Who wrote a fact is part of what happened, so the log records it,
+  and a renderer can say it. `session` names a session by its id or a worker by its callsign, the way workers know each
+  other. `user` is a caller with no session, naming the session; `self` a worker writing its own; `workers` any worker on
+  any worker's session, so a coordinator can name its crew; all claims under the same-user trust, any other caller
+  refused, and the capability off on the session's floor refuses it. A spawn's field facts carry `by` the same way. A
+  verb's name holds no `/`, so `facts/<name>` takes no verb's. No `around` link wraps a door: `around` names verbs and
+  hooks, and a door is neither, a stated limit. `folds.card.project.lines: {from: 'fact:<name>', pick: 'last'}` is the
+  fold the manifest writes ([`projectionOf`](ref:hub/src/bridge/extensions.ts#projectionOf)): the newest value of
+  that fact over the card's lineage, none when blank or `null`, as one line, and the projected values as the
+  extension's part `x`, by their facts' names and schemas; a value its fact's schema no longer takes still shows and
+  stays out of `x`, said as one warning per fact by the board's fold ([`foldBoard`](ref:hub/src/bridge/folds.ts#foldBoard)). Publishing the part is what lets another extension compose
+  on a manifest-only one through `requires`/`wants`, the one way a fold sees another's data, with no copy kept and no
+  server code written; reading the provider's facts directly was rejected, since it couples the reader to how the
+  provider stores them. It is one rule and nothing more; anything that computes is a server fold.
+  `examples/extensions/tabline` is the proof: a manifest, and a client command that asks for the line.
 - **The built-ins move into bundled extensions, their old names kept until 2.0.** A bundled extension's code imports
   the core's library, never the reverse. Through 1.x an old module URL, verb, read or board field kept answering as
   what it moved to; 2.0 dropped them all. [`LEGACY`](ref:hub/src/shared/extensions.ts#LEGACY) keeps what outlives
@@ -516,7 +748,7 @@ extension can't be enters the core, in the order [[renderer-is-disposable]] give
   the second puts every extension's text in every session.
 
 **Impact.** The core holds the mechanism and what extensions stand on; drafts, policies, quota, reviews, autotidy,
-floors, guides, pins, session exports, Messages, the phone and Tower 3D are bundled extensions, and `examples/extensions/` holds folders to copy. The examples
+floors, guides, pins, server timings, session exports, Messages, the phone and Tower 3D are bundled extensions, and `examples/extensions/` holds folders to copy. The examples
 but `tower-design` (the tower's own design rules, which CI reads) also live in the first registry, tower-commons, and
 leave the tower at the next major release; `docs/migrating-examples.md` moves a config that names one by path to
 the registry's copy with `registries/adopt`, keeping its settings. Every addition to the manifest or ctx

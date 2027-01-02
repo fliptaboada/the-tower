@@ -1,13 +1,51 @@
 ---
 {
+  "reviewed": "2027-01-02",
   "type": "decision",
   "name": "One keymap: commands as data, defaults in the module, overrides in the config",
   "summary": "Every shared keyboard command is data in src/shared/keymap.ts (keymap.ts): an id, a scope (global, terminal, field), a group, what it does, its default chords and, for a command that opens a worker's tab, that tab's view and name, listed as PANES, from which every table of panes derives; panesOf adds each worker's tab of a started extension with a chord bound. The config's keys replaces a command's chords by id (null unbinds it), checked by tower config check; the board carries the result as board.keys, so every renderer and every sheet follows shared chords live. Tower Native adds its window commands locally. ⌥Esc leaves a terminal, and ⌃⇧1–4 show a worker's panes, from inside the terminal too.",
   "in": "tower",
   "status": "accepted",
   "date": "2026-10-08",
-  "reviewed": "2026-12-22",
-  "refs": ["hub/src/shared/keymap.ts#COMMANDS", "hub/src/shared/keymap.ts#keysProblems", "hub/src/shared/keymap.ts#keymapOf", "hub/src/shared/keymap.ts#commandOf", "hub/src/shared/keymap.ts#typedInto", "hub/extensions/tower3d/renderer/src/controls.ts#startControls", "hub/src/shared/keymap.ts#frameCommandOf", "hub/src/tower/frame-keys.js", "hub/src/tower/http.ts#serveSandboxed", "hub/src/shared/shelf-page.ts#FromPage", "hub/renderers/page/page.js#frameKey", "hub/src/shared/keymap.ts#keymapSheetHtml", "hub/src/shared/keymap.ts#keyshortcuts", "hub/src/shared/keymap.ts#keysHint", "hub/src/shared/termkeys.ts#terminalKeymap", "hub/src/shared/termkeys.ts#deadKeys", "hub/src/shared/termkeys.ts#leftToComposition", "hub/src/shared/term-view.ts#mountTermView", "hub/src/shared/term-view.ts#keepTextareaEmpty", "hub/src/shared/model.ts#configuredKeys", "hub/src/config-check.ts#configProblems", "hub/src/bridge/board.ts#Board", "hub/renderers/page/page.js#run", "hub/renderers/page/screen.js#leaveTerminal", "hub/extensions/tower3d/renderer/src/panels.ts#runCommand", "hub/docs/config.md", "hub/src/shared/keymap.ts#addedKeys", "hub/src/shared/keymap.ts#addedCommandOf", "hub/src/shared/keymap.ts#panesOf", "hub/src/shared/keymap.ts#chordsOf", "hub/renderers/page/page.js#pressAdded", "hub/renderers/page/page.js#escapeDismisses", "hub/src/shared/duty.ts#offDutyVerb", "hub/apps/native/keys.ts#nativeKeys", "hub/apps/native/core.ts#keyReader", "hub/apps/native/Sources/Keys.swift#run", "hub/apps/native/Sources/Keys.swift#shortcut"]
+  "refs": [
+    "hub/src/shared/keymap.ts#COMMANDS",
+    "hub/src/shared/keymap.ts#keysProblems",
+    "hub/src/shared/keymap.ts#keymapOf",
+    "hub/src/shared/keymap.ts#commandOf",
+    "hub/src/shared/keymap.ts#typedInto",
+    "hub/extensions/tower3d/renderer/src/controls.ts#startControls",
+    "hub/src/shared/keymap.ts#frameCommandOf",
+    "hub/src/tower/frame-keys.js",
+    "hub/src/tower/http-replies.ts#serveSandboxed",
+    "hub/src/shared/shelf-page.ts#FromPage",
+    "hub/renderers/page/page.js#frameKey",
+    "hub/src/shared/keymap.ts#keymapSheetHtml",
+    "hub/src/shared/keymap.ts#keyshortcuts",
+    "hub/src/shared/keymap.ts#keysHint",
+    "hub/src/shared/termkeys.ts#terminalKeymap",
+    "hub/src/shared/termkeys.ts#deadKeys",
+    "hub/src/shared/termkeys.ts#leftToComposition",
+    "hub/src/shared/term-view.ts#mountTermView",
+    "hub/src/shared/term-view.ts#keepTextareaEmpty",
+    "hub/src/shared/model.ts#configuredKeys",
+    "hub/src/config-check.ts#configProblems",
+    "hub/src/bridge/board.ts#Board",
+    "hub/renderers/page/page.js#run",
+    "hub/renderers/page/screen.js#leaveTerminal",
+    "hub/extensions/tower3d/renderer/src/panels.ts#runCommand",
+    "hub/docs/config.md",
+    "hub/src/shared/keymap.ts#addedKeys",
+    "hub/src/shared/keymap.ts#addedCommandOf",
+    "hub/src/shared/keymap.ts#panesOf",
+    "hub/src/shared/keymap.ts#chordsOf",
+    "hub/renderers/page/page.js#pressAdded",
+    "hub/renderers/page/page.js#escapeDismisses",
+    "hub/src/shared/duty.ts#offDutyVerb",
+    "hub/apps/native/keys.ts#nativeKeys",
+    "hub/apps/native/core.ts#keyReader",
+    "hub/apps/native/Sources/Keys.swift#shortcut",
+    "hub/apps/native/Sources/Keys.swift#run"
+  ]
 }
 ---
 **Problem.** The keys lived in several places (shared constants, the page's shortcuts and hand-written `?` sheet,
@@ -95,8 +133,8 @@ every other key, and reach every renderer the way `user.name` does.
   a shelf page or a kept item. A document frame (a srcdoc the renderer wrote, `allow-same-origin` and never scripts:
   [[markdown-safe]]) is the renderer's own, and it listens on the frame's document at each load. A script frame (an
   html file the tower serves sandboxed, a framed renderer) runs [`/frame-keys.js`](ref:hub/src/tower/frame-keys.js),
-  which the tower appends to every html page it serves sandboxed
-  ([`serveSandboxed`](ref:hub/src/tower/http.ts#serveSandboxed)) and `/tower.js` runs first: a key none of the page's
+  which the tower adds first after the doctype of every html page it serves sandboxed
+  ([`serveSandboxed`](ref:hub/src/tower/http-replies.ts#serveSandboxed)) and `/tower.js` runs first: a key none of the page's
   handlers took (`preventDefault`), typing in a field excepted, is posted to the parent as `{ t: 'key' }`
   ([`FromPage`](ref:hub/src/shared/shelf-page.ts#FromPage)), with no token. The page hears it only from the frame
   drawn with scripts that holds focus (`e.source` is `document.activeElement`'s window), never a `url` frame's, and

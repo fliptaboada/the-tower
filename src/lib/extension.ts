@@ -5,6 +5,9 @@ export {
   spawnProblems,
 } from '../shared/api.ts'
 export {
+  previewContributions,
+} from '../bridge/contributions.ts'
+export {
   READ_BYTES_LIMIT,
 } from '../shared/extensions.ts'
 export type {
@@ -13,13 +16,17 @@ export type {
 export type {
   ApiError,
   Call,
+  MachineRead,
   Replies,
+  ServerTimings,
+  StreamOpens,
   /** @provisional */ Verb,
   Verbs,
 } from '../shared/api.ts'
 export type {
   Action,
   Added,
+  AddedHue,
   /** @provisional */ AddedLine,
   AddedTidy,
   Ask,
@@ -28,6 +35,7 @@ export type {
   /** @provisional */ BoardAsk,
   CallCtx,
   FoldCtx,
+  Hue,
   LaunchParts,
   LaunchRequest,
   Mark,

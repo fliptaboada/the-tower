@@ -43,8 +43,9 @@ export function relay(from: Element, to: Element, names: string[]) {
 
 /** For an element of the tower's that is itself a part of an SDK primitive, as `<tower-popover-button>` is a popover's trigger. */
 export { createParts, wrappedButton } from '@ui-sdk/web'
+export { matchRanges } from '@ui-sdk/core/text-match'
 export { popover } from '@ui-sdk/core/popover'
 export { hoverCard } from '@ui-sdk/core/hover-card'
 export { collapsible } from '@ui-sdk/core/collapsible'
 export { toolbar } from '@ui-sdk/core/toolbar'
-export { createViewport, definePrimitive } from '@ui-sdk/core'
+export { bindViewport, createViewport, definePrimitive } from '@ui-sdk/core'

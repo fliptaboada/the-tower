@@ -4,12 +4,16 @@ export {
   base,
   /** @provisional */ clockAt,
   /** @provisional */ commandName,
+  dayHeading,
+  dayKey,
+  distinctNames,
   esc,
   modelName,
   noun,
   plain,
   plural,
   span,
+  timeOfDay,
   when,
 } from '../shared/format.ts'
 export {

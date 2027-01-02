@@ -1,17 +1,16 @@
-import { heededWaits, HOST_MEANS, UNRESUMABLE_NAME, UNRESUMABLE_TITLE, whyNot } from '/lib/cards.js'
+import { heldWhy as reasonHeld, UNRESUMABLE_NAME, UNRESUMABLE_TITLE } from '/lib/cards.js'
 import { esc } from '/lib/words.js'
 import { keyedText } from './kit.js'
 
 /**
  * @import { Board, Card, Unresumable } from '/lib/board.js'
- * @import { DaemonVerb, Heed } from '/lib/cards.js'
+ * @import { DaemonVerb } from '/lib/cards.js'
  */
 
 /**
  * @typedef {{
  *   findCard: (id: string | undefined) => Card | undefined,
  *   board: () => Board,
- *   heed: () => Heed,
  *   lostAt: () => number | undefined,
  * }} BoardKitDeps
  */
@@ -22,7 +21,7 @@ import { keyedText } from './kit.js'
  * @param {BoardKitDeps} deps
  */
 export function boardKit(deps) {
-  const { findCard, board, heed, lostAt } = deps
+  const { findCard, board, lostAt } = deps
   /** @param {string} id */
   const callsign = (id) => /** @type {Card} */ (findCard(id)).callsign
 
@@ -34,8 +33,6 @@ export function boardKit(deps) {
     return color ? `--p:${esc(color)}` : ''
   }
 
-  /** The workers waiting on you that you heed, in the order to go to them. */
-  const waitsOnYou = () => heededWaits(board(), heed()).map((w) => /** @type {Card} */ (findCard(w.id)))
 
   /** Top floor first, like an elevator panel. */
   const floorsTopDown = () => [...board().floors].reverse()
@@ -44,11 +41,7 @@ export function boardKit(deps) {
   const unresumableHtml = (why) => `<span class="unresumable" data-tip="${esc(UNRESUMABLE_TITLE[why])}">${UNRESUMABLE_NAME[why]}</span>`
 
   /** Why a daemon verb can't run now: the tower lost (its board is stale), or a daemon it needs down (`whyNot`). @param {DaemonVerb} verb */
-  const heldWhy = (verb) => (lostAt() ? HOST_MEANS.unknown : whyNot(board(), verb))
-
-  /** A verb `heldWhy` holds back: drawn, inert, its tip saying why. @param {DaemonVerb} verb @param {string} label @param {string} inner */
-  const heldHtml = (verb, label, inner, cls = '') =>
-    `<button class="held ${cls}" aria-disabled="true" aria-label="${esc(label)}" data-tip="${esc(heldWhy(verb))}">${inner}</button>`
+  const heldWhy = (verb) => reasonHeld(board(), Boolean(lostAt()), verb)
 
   /** @param {string} what @param {string} id */
   const withKeys = (what, id) => keyedText(board().keys, what, id)
@@ -56,5 +49,5 @@ export function boardKit(deps) {
   /** @param {string} project */
   const floorOf = (project) => board().floors.find((f) => f.id === project)
 
-  return { callsign, cards, paint, waitsOnYou, floorsTopDown, unresumableHtml, heldWhy, heldHtml, withKeys, floorOf }
+  return { callsign, cards, paint, floorsTopDown, unresumableHtml, heldWhy, withKeys, floorOf }
 }

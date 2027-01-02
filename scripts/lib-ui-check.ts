@@ -6,13 +6,15 @@
  * (`custom`) by Enter alone; `<tower-trigger-menu>` opened by `@` at a word's start and not inside one, narrowed by
  * typing, chosen by Enter without its form hearing it, closed by Escape; `<tower-menu>` opened by a right-click on a `<tower-menu-area>` and by Enter on a
  * `<tower-menu-button>`, its submenu, its action, its focus coming back and its subject said again on an opening for
- * the same one, and one opened from a button of the page's own by ↓ and ↑, typing, a checkbox item keeping it open;
+ * the same one, and one opened from a button of the page's own by ↓ and ↑, typing, a checkbox item keeping it open, the hint of the item a key highlights in a tip beside it, as lines, or hidden;
+ * an item's pin toggled by ⌥↩ with the menu open, said in a status and in the item's description;
  * `<tower-split>` stepped by its keys, its size written back and held as it narrows and widens, its grip naming its
- * sized pane; `<tower-dialog>` holding a frame, closed by an Escape pressed inside the frame (`passEscapeOut`);
+ * sized pane; a worker's tab row in the scroll form, its edges faded as it scrolls and as its tabs come and go;
+ * `<tower-dialog>` holding a frame, closed by an Escape pressed inside the frame (`passEscapeOut`);
  * a `<tower-menu>` inside a `<tower-dialog>`, one Escape closing the menu alone though its `openchange` bubbles
  * through the dialog, a second the dialog; and `<tower-popover>` beside a button redrawn the same way, opened by Enter and by a click, closed by Escape, its button
  * again, a press into a frame with no script, of another origin or of its own, and a press outside; `<tower-worker-card>`
- * opened on a name by keyboard focus and by the pointer resting on it, saying what its worker runs, Tab into it and Escape out, its Allow answering the
+ * opened on a name by keyboard focus and by the pointer resting on it, saying its worker's title and what it runs, Tab into it and Escape out, its Allow answering the
  * permission waited on and its action fired; `<tower-toolbar>` redrawn the same way, one tab stop
  * whose arrows move and wrap, its buttons' tips standing on the side its `data-tip-side` names, Tab leaving it and Shift+Tab coming back to the button focused last, Enter pressing it;
  * `<tower-collapsible>` redrawn the same way, folded
@@ -29,7 +31,11 @@
  * region of actions beside each section, on its own section; a worker's brief at a phone's width, its earlier session's
  * fold drawn as it opens and let go as it closes, following its end
  * through a tool call opened, let go by a wheel up, counting the messages that arrive on its "N new" button, and
- * following again when it is pressed; a page that imports `/lib/settings.js` alone drawing a working ring choice, the
+ * following again when it is pressed; a coordinator's brief with its messages, those it only acknowledged on a line
+ * each, one opened drawn as a whole row, Messages naming four participants and "N more", a long name cut; a coordinator's brief of 300 turns following its end
+ * with only the entries in view rendered, a turn arriving counting the lines of its own words alone, a turn far above found
+ * by a search and copied with a selection, its first long prompt folded with its count of lines after the draws since; Messages
+ * linking `m412` and `#channel` in each of a set of tricky words exactly where `referencedIn` reads them; a page that imports `/lib/settings.js` alone drawing a working ring choice, the
  * library defining it; `<tower-markdown-editor>` redrawn through the morph, giving back its text byte for byte, what
  * is typed landing at the caret and firing `input`, one undo taking it back, the markers hidden off the caret's lines,
  * `value` set replacing the text with no event, `change` as the focus leaves, `readonly` keeping keys out, N, ? (Chrome
@@ -42,7 +48,8 @@
  * zoomed in and out at the pointer by a plain wheel, turned by `r` and back by Shift+R, zoomed in by its slider's large step
  * and its arrow, out by `-`, its bar's buttons pressed, its bar still driving it once
  * taken out of the page and put back and its slider's range following the frame as it grows, and in Chrome its bar walked by Tab and the
- * toolbar's arrows; each checked as it happens by the scene's own steps
+ * toolbar's arrows; a phone-width page that follows the viewport, its root holding the viewport's measures and its
+ * whole-screen dialog filling them, nothing left once stopped; each checked as it happens by the scene's own steps
  * (`playground.act`); a check failing fails the run.
  * Run it on every bump of the UI SDK, in both engines:
  *
@@ -60,12 +67,7 @@
  * without reading the page first.
  */
 import { spawn } from 'node:child_process'
-import { existsSync, readFileSync, statSync } from 'node:fs'
-import { createServer } from 'node:http'
 import path from 'node:path'
-import { fontFile } from '../src/packages.ts'
-import { designCss, fonts } from '../src/shared/design.ts'
-import { servedModule } from '../src/tower/served.ts'
 import { rowPoint, SUBJECTS } from '../renderers/playground/scenes/menu.js'
 import { POINTS } from '../renderers/playground/scenes/popover.js'
 import { POINTS as CARD_POINTS } from '../renderers/playground/scenes/worker-card.js'
@@ -73,7 +75,9 @@ import { POINTS as FOLD_POINTS } from '../renderers/playground/scenes/collapsibl
 import { POINTS as CHOICE_POINTS } from '../renderers/playground/scenes/choice.js'
 import { POINTS as LISTBOX_POINTS } from '../renderers/playground/scenes/listbox.js'
 import { POINTS as ZOOM_POINTS } from '../renderers/playground/scenes/zoom.js'
-import { freePort, sleep, withPage } from './drive.ts'
+import { withPage } from './drive.ts'
+import { servePlayground } from './playground-serve.ts'
+import { sleep } from '../src/headless.ts'
 
 const ENGINES = ['chrome', 'webkit'] as const
 type Engine = (typeof ENGINES)[number]
@@ -102,8 +106,6 @@ const grab = (from: [number, number]): Step[] => [{ hover: from }, { wait: 200 }
 /** The mouse moved from `from` to `to` in ten steps. */
 const glide = (from: [number, number], to: [number, number]): Step[] =>
   Array.from({ length: 10 }, (_, i): Step => ({ hover: [from[0] + ((to[0] - from[0]) * (i + 1)) / 10, from[1] + ((to[1] - from[1]) * (i + 1)) / 10] }))
-
-const PLAYGROUND = path.join(import.meta.dirname, '..', 'renderers', 'playground')
 
 /** A scene drawn alone in the default look, its frame over the whole window. */
 const sceneUrl = (base: string, scene: string) => `${base}?alone&bare&scene=${scene}&scheme=light`
@@ -202,10 +204,26 @@ const MENU = (shots: (name: string) => Step[]): Step[] => {
   return [
     READY,
     m('start'),
+    m('hints', 'lines'),
     { rclick: rowPoint(1) },
     { wait: 500 },
     m('menuAt', SUBJECTS[1]!.id, rowPoint(1), 'Open'),
+    m('iconsLined', ['Open', 'Message', 'Export', 'Send home']),
+    m('hints', ''),
     { key: 'ArrowDown' },
+    { key: 'Alt+Enter' },
+    { wait: 200 },
+    m('pinned', `${SUBJECTS[1]!.id}/message`, true),
+    { key: 'ArrowDown' },
+    { key: 'Alt+Enter' },
+    { wait: 200 },
+    m('pinned', `${SUBJECTS[1]!.id}/export`, false),
+    { key: 'ArrowDown' },
+    { key: 'Alt+Enter' },
+    { wait: 300 },
+    m('altEnterOnUnpinnable', `${SUBJECTS[1]!.id}/send home`),
+    { key: 'ArrowUp' },
+    ...shots('pins'),
     { key: 'ArrowDown' },
     { key: 'ArrowDown' },
     { key: 'ArrowRight' },
@@ -220,6 +238,7 @@ const MENU = (shots: (name: string) => Step[]): Step[] => {
     { wait: 500 },
     m('menuAt', SUBJECTS[0]!.id, null, 'New worker'),
     m('anchored', 0),
+    m('iconsLined', ['New worker']),
     ...shots('button'),
     { key: 'Escape' },
     { wait: 500 },
@@ -229,7 +248,7 @@ const MENU = (shots: (name: string) => Step[]): Step[] => {
     { key: 'End' },
     { key: 'Enter' },
     { wait: 500 },
-    m('checked', `${SUBJECTS[0]!.id}/open`),
+    m('checked', `${SUBJECTS[0]!.id}/open-here`),
     { rclick: rowPoint(3) },
     { wait: 500 },
     m('menuAt', SUBJECTS[3]!.id, rowPoint(3), 'Open'),
@@ -251,7 +270,22 @@ const MENU = (shots: (name: string) => Step[]): Step[] => {
     { key: 'ArrowDown' },
     { wait: 500 },
     m('moreOpen', 'Stats'),
+    m('moreHint', false),
+    m('moreTip', '3 this week'),
     ...shots('more'),
+    { key: 'ArrowDown' },
+    { wait: 200 },
+    m('moreTip', null),
+    m('hints', 'lines'),
+    { key: 'ArrowUp' },
+    { wait: 200 },
+    m('moreHint', true),
+    m('moreTip', null),
+    ...shots('more-hint-lines'),
+    m('hints', 'hide'),
+    m('moreHint', false),
+    ...shots('more-hidden-hints'),
+    m('hints', ''),
     { key: 'l' },
     { wait: 200 },
     m('moreOpen', 'Learning center'),
@@ -388,6 +422,38 @@ const POPOVER = (shots: (name: string) => Step[]): Step[] => {
     p('stop'),
     p('ownAttributes'),
     p('errors'),
+  ]
+}
+
+const POPOVER_SHEET = (shots: (name: string) => Step[]): Step[] => {
+  const p = (step: string, ...args: unknown[]) => act('popover-sheet', step, ...args)
+  return [
+    READY,
+    p('openOuter'),
+    { wait: 500 },
+    p('focusChip', 'callsign'),
+    { key: 'Enter' },
+    { wait: 500 },
+    p('presents', 'callsign', 'popover'),
+    { key: 'n' },
+    { key: 'o' },
+    { key: 'Escape' },
+    { wait: 500 },
+    p('closedTo', 'callsign'),
+    p('focusChip', 'where'),
+    { key: 'Enter' },
+    { wait: 700 },
+    p('presents', 'where', 'sheet'),
+    ...shots('popover-sheet'),
+    { key: 'x' },
+    { key: 'Escape' },
+    { wait: 700 },
+    p('closedTo', 'where'),
+    p('values', { callsign: 'no', name: 'x' }),
+    p('said', ['where opened', 'where closed']),
+    { key: 'Escape' },
+    { wait: 700 },
+    p('outerClosed'),
   ]
 }
 
@@ -700,6 +766,16 @@ const BRIEF = (shots: (name: string) => Step[]): Step[] => {
   ]
 }
 
+const BRIEF_MESSAGES = (shots: (name: string) => Step[]): Step[] => {
+  const b = (step: string, ...args: unknown[]) => act('brief-messages', step, ...args)
+  return [READY, b('everything'), b('openAcked'), ...shots('brief-messages-everything'), b('choose', 'messages'), b('messages'), ...shots('brief-messages-messages'), b('more'), b('choose', 'everything'), b('everything')]
+}
+
+const BRIEF_LONG = (shots: (name: string) => Step[]): Step[] => {
+  const b = (step: string, ...args: unknown[]) => act('brief-long', step, ...args)
+  return [READY, b('following'), b('add'), b('add'), b('following'), ...shots('brief-long'), b('findAndCopy'), b('topFolded'), b('add'), b('jump'), b('following'), b('steadyUp'), b('hiddenDraw'), b('steadyUp')]
+}
+
 /** In the markdown editor's scene: the first task's box, and the toolbar's Bold over the paragraph's first word selected. */
 const TASK_BOX: [number, number] = [35, 336]
 const BOLD: [number, number] = [47, 94]
@@ -729,6 +805,11 @@ const MARKDOWN_EDITOR = (shots: (name: string) => Step[]): Step[] => {
   return [
     READY,
     m('untouched'),
+    m('focus'),
+    m('appended'),
+    { key: 'Meta+z' },
+    { wait: 300 },
+    m('undone'),
     m('start'),
     m('focus'),
     { key: 'h' },
@@ -992,7 +1073,8 @@ const DOCUMENT = (shots: (name: string) => Step[]): Step[] => {
 /**
  * `<tower-trigger-menu>`: `@` typed at a word's start opens the list above the caret, a letter narrows it, ↓ moves the
  * highlight and Enter chooses without the form hearing it; Enter again sends; Escape closes a list and keeps the text;
- * an `@` inside a word opens nothing, and Enter sends a message ending in an `@word` no item matches.
+ * an `@` inside a word opens nothing, and Enter sends a message ending in an `@word` no item matches; a keyword finds
+ * its item, listed after the items whose label matches and leading its hint, so Enter takes the label's match.
  */
 const TRIGGER_MENU = (shots: (name: string) => Step[]): Step[] => {
   const t = (step: string, ...args: unknown[]) => act('trigger-menu', step, ...args)
@@ -1010,10 +1092,10 @@ const TRIGGER_MENU = (shots: (name: string) => Step[]): Step[] => {
     t('listing', ['HERMES-43', 'HOLMES-42', 'ODIN-07'], 'HERMES-43'),
     { key: 'o' },
     { wait: 300 },
-    t('listing', ['HOLMES-42', 'ODIN-07'], 'HOLMES-42'),
+    t('listing', ['HOLMES-42', 'ODIN-07', 'HERMES-43'], 'HOLMES-42'),
     { key: 'ArrowDown' },
     { wait: 200 },
-    t('listing', ['HOLMES-42', 'ODIN-07'], 'ODIN-07'),
+    t('listing', ['HOLMES-42', 'ODIN-07', 'HERMES-43'], 'ODIN-07'),
     ...shots('trigger-menu'),
     { key: 'Enter' },
     { wait: 300 },
@@ -1045,6 +1127,65 @@ const TRIGGER_MENU = (shots: (name: string) => Step[]): Step[] => {
     { key: 'Tab' },
     { wait: 300 },
     t('closed', 'See #review ', ['Ask @ODIN-07 ', 'hi @ mail a@', 'bump to @node-24']),
+    t('insert', 'and @rev'),
+    { wait: 300 },
+    t('listing', ['HERMES-43', 'HOLMES-42'], 'HERMES-43'),
+    t('hinted', 'HOLMES-42', 'reviewer · the-tower'),
+    { key: 'Backspace' },
+    { key: 'Backspace' },
+    { key: 'Backspace' },
+    { key: 'h' },
+    { wait: 300 },
+    t('hinted', 'HOLMES-42', 'the-tower'),
+    { key: 'Escape' },
+    { wait: 300 },
+    t('closed', 'See #review and @h', ['Ask @ODIN-07 ', 'hi @ mail a@', 'bump to @node-24']),
+    t('insert', ' @odin'),
+    { wait: 300 },
+    t('listing', ['ODIN-07', 'HERMES-43'], 'ODIN-07'),
+    t('hinted', 'HERMES-43', 'reviews ODIN-07 · the-tower'),
+    { key: 'Enter' },
+    { wait: 300 },
+    t('closed', 'See #review and @h @ODIN-07 ', ['Ask @ODIN-07 ', 'hi @ mail a@', 'bump to @node-24']),
+  ]
+}
+
+/** The worker's panes' tabs in the scroll form: the fades at the crowded row's edges follow its scroll and its tabs. */
+const CARD_HEAD = (shots: (name: string) => Step[]): Step[] => {
+  const c = (step: string, ...args: unknown[]) => act('card-head', step, ...args)
+  return [
+    READY,
+    c('scrollForm'),
+    { wait: 300 },
+    c('edges', ['after']),
+    c('scrollTo', 'end'),
+    { wait: 300 },
+    c('edges', ['before']),
+    ...shots('card-head'),
+    c('scrollTo', 'start'),
+    { wait: 300 },
+    c('edges', ['after']),
+    c('shrink'),
+    c('shrink'),
+    { wait: 300 },
+    c('edges', []),
+    c('redraw'),
+    { wait: 300 },
+    c('edges', []),
+    c('widenFixed', 40),
+    { wait: 300 },
+    c('edges', ['after']),
+    c('scrollTo', 'end'),
+    { wait: 300 },
+    c('edges', ['before']),
+    c('widenFixed', 80),
+    { wait: 300 },
+    c('edges', ['before', 'after']),
+    c('scrollTo', 'start'),
+    c('grow'),
+    c('grow'),
+    { wait: 300 },
+    c('edges', ['after']),
   ]
 }
 
@@ -1068,16 +1209,19 @@ const WORKER_CARD = (shots: (name: string) => Step[]): Step[] => {
     w('focusName', 'mention'),
     { wait: 1000 },
     w('opened', 'HUGIN-02', 'trigger-focus', false),
+    w('titled', 'Worker card look'),
     w('relations', ['reviewer', 'reviews ODIN-07'], 'hired by ODIN-07'),
     w('runs', 'Codex · gpt-5.5 · medium'),
     w('focusName', 'author'),
     { wait: 1000 },
     w('opened', 'ODIN-07', 'trigger-focus', true),
+    w('titled', 'Run the checks before pushing.'),
     w('runs', 'Claude Code · opus 4.7 · high'),
     ...shots('worker-card'),
     w('focusName', 'gone'),
     { wait: 1000 },
     w('wentHome', 'TYR-12'),
+    w('titled', null),
     ...shots('worker-card-gone'),
     w('focusName', 'lost'),
     { wait: 1000 },
@@ -1152,30 +1296,62 @@ const ZOOM = (shots: (name: string) => Step[]): Step[] => {
   ]
 }
 
-const RUNS = { combobox: COMBOBOX, 'trigger-menu': TRIGGER_MENU, menu: MENU, split: SPLIT, 'escape-out': ESCAPE_OUT, 'menu-in-dialog': MENU_IN_DIALOG, popover: POPOVER, 'worker-card': WORKER_CARD, toolbar: TOOLBAR, collapsible: COLLAPSIBLE, toasts: TOASTS, choice: CHOICE, listbox: LISTBOX, tabs: TABS, 'markdown-editor': MARKDOWN_EDITOR, settings: SETTINGS, document: DOCUMENT, defined: DEFINED, brief: BRIEF, zoom: ZOOM }
+const COMPOSER = (): Step[] => [
+  READY,
+  act('composer', 'checkToolRow'),
+  act('composer', 'checkSubject'),
+  act('composer', 'focus'),
+  { key: 'a' },
+  { key: 'Enter' },
+  { key: 'Meta+Enter' },
+  act('composer', 'check'),
+  act('composer', 'focusStart'),
+  { key: 'Meta+Enter' },
+  act('composer', 'checkStart'),
+  act('composer', 'focusTool'),
+  { key: 'Enter' },
+  act('composer', 'checkTool'),
+]
 
-/** Serves the playground, the design and every module it reaches. */
-async function serve() {
-  const server = createServer(async (req, res) => {
-    const url = (req.url ?? '/').split('?')[0]!
-    try {
-      const own = path.join(PLAYGROUND, url === '/' ? 'index.html' : url)
-      if (own.startsWith(PLAYGROUND + path.sep) && existsSync(own) && statSync(own).isFile())
-        return res.writeHead(200, { 'content-type': own.endsWith('.html') ? 'text/html' : 'text/javascript' }).end(readFileSync(own))
-      if (url === '/design.css') return res.writeHead(200, { 'content-type': 'text/css' }).end(designCss())
-      const font = fonts.find((f) => url === `/fonts/${f.file}`)
-      if (font) return res.writeHead(200, { 'content-type': 'font/woff2' }).end(readFileSync(fontFile(font)))
-      const module = servedModule(url)
-      if (!module) return res.writeHead(404).end()
-      res.writeHead(200, { 'content-type': 'text/javascript' }).end(await module)
-    } catch (err) {
-      res.writeHead(500).end(String(err))
-    }
-  })
-  const port = await freePort()
-  await new Promise<void>((r) => server.listen(port, '127.0.0.1', r))
-  return { url: `http://127.0.0.1:${port}/`, close: () => server.close() }
+const PICKER = (): Step[] => [
+  READY,
+  act('picker', 'focus'),
+  { key: 'ArrowDown' },
+  { key: 'Enter' },
+  { key: 'Enter' },
+  { key: 'k' },
+  { key: 'Enter' },
+  { key: 'Escape' },
+  { key: 'ArrowLeft' },
+  { key: 'Backspace' },
+  act('picker', 'check'),
+]
+
+const REVIEW_ROUND = (): Step[] => [
+  READY,
+  act('review-round', 'ready'),
+  act('review-round', 'focusFold'),
+  { key: 'Enter' },
+  { wait: 100 },
+  act('review-round', 'opened'),
+  act('review-round', 'focusRethink'),
+  { key: ' ' },
+  { wait: 100 },
+  act('review-round', 'rethinkPressed'),
+  act('review-round', 'pick'),
+  act('review-round', 'send'),
+]
+
+/** `followViewport`: the root holds the viewport's measures, the whole-screen dialog fills it, and stopping clears them. */
+const VIEWPORT = (shots: (name: string) => Step[]): Step[] => {
+  const v = (step: string, ...args: unknown[]) => act('viewport', step, ...args)
+  return [READY, v('follows'), v('fills'), ...shots('viewport'), v('stop'), v('follows'), v('fills'), v('errors')]
 }
+
+/** Messages draws `m412` and `#channel` as links exactly where `referencedIn` reads them, the definition `messaging/refs` counts by. */
+const MENTION_LINKS = (shots: (name: string) => Step[]): Step[] => [READY, act('mention-links', 'agree'), ...shots('mention-links')]
+
+const RUNS = { 'mention-links': MENTION_LINKS, viewport: VIEWPORT, picker: PICKER, composer: COMPOSER, 'review-round': REVIEW_ROUND, combobox: COMBOBOX, 'trigger-menu': TRIGGER_MENU, menu: MENU, split: SPLIT, 'escape-out': ESCAPE_OUT, 'menu-in-dialog': MENU_IN_DIALOG, popover: POPOVER, 'popover-sheet': POPOVER_SHEET, 'worker-card': WORKER_CARD, 'card-head': CARD_HEAD, toolbar: TOOLBAR, collapsible: COLLAPSIBLE, toasts: TOASTS, choice: CHOICE, listbox: LISTBOX, tabs: TABS, 'markdown-editor': MARKDOWN_EDITOR, settings: SETTINGS, document: DOCUMENT, defined: DEFINED, brief: BRIEF, 'brief-messages': BRIEF_MESSAGES, 'brief-long': BRIEF_LONG, zoom: ZOOM }
 
 /**
  * Runs the steps in headless Chrome, a failed check throwing. The page says it is on a Mac wherever Chrome runs, as the
@@ -1233,10 +1409,10 @@ async function inWebKit(url: string, steps: Step[]) {
 
 async function main() {
   const [engine, flag, dir] = process.argv.slice(2) as [Engine | 'serve', string | undefined, string | undefined]
-  if (engine === 'serve') return console.log(`${(await serve()).url}?alone`)
+  if (engine === 'serve') return console.log(`${(await servePlayground()).url}?alone`)
   if (!ENGINES.includes(engine) || (flag && (flag !== '--shots' || !dir))) throw new Error(`usage: tsx scripts/lib-ui-check.ts ${ENGINES.join('|')} [--shots <dir>]`)
   const shots = (name: string): Step[] => (dir ? [{ shot: path.resolve(dir, `${engine}-${name}.png`) }] : [])
-  const served = await serve()
+  const served = await servePlayground()
   try {
     for (const [scene, steps] of Object.entries(RUNS)) await (engine === 'chrome' ? inChrome : inWebKit)(sceneUrl(served.url, scene), steps(shots))
     console.log(`\n${engine}: every check passed`)

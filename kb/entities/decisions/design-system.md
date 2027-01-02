@@ -1,13 +1,47 @@
 ---
 {
+  "reviewed": "2026-12-31",
   "type": "decision",
   "name": "One design system, served from one module",
   "summary": "Every renderer speaks one visual language, Wayfinding on paper, whose tokens, faces, terminal theme and sky live in src/shared/design.ts; colour is attention, computed on the board.",
   "in": "tower",
   "status": "accepted",
   "date": "2026-10-03",
-  "reviewed": "2026-12-22",
-  "refs": ["hub/src/shared/design.ts", "hub/src/shared/design.ts#size", "hub/src/shared/design.ts#space", "hub/src/shared/design.ts#controls", "hub/src/shared/design.ts#iconSize", "hub/src/shared/design.ts#roles", "hub/src/shared/design.ts#character", "hub/src/shared/icons.ts#ICON", "hub/src/shared/icons.ts#withIcons", "hub/src/shared/design.ts#fonts", "hub/src/shared/design.ts#terminalTheme", "hub/src/shared/design.ts#terminalThemeOn", "hub/src/shared/design.ts#ansi", "hub/src/shared/term-view.ts", "hub/src/shared/design.ts#designCss", "hub/src/shared/design.ts#skyAt", "hub/src/shared/design.ts#documentCss", "hub/src/bridge/board.ts", "hub/src/tower/http.ts#design", "hub/renderers/page/index.html", "hub/renderers/page/page.js", "hub/src/tower/tower.js", "hub/extensions/tower3d/renderer/src/outside.ts", "hub/extensions/tower3d/renderer/src/cards.ts#WORLD", "hub/extensions/tower3d/renderer/src/ui.ts", "hub/extensions/tower3d/renderer/src/toon.ts#loadFaces", "hub/src/shared/design.ts#projectTones", "hub/extensions/tower3d/renderer/src/sign.ts#paintSign", "hub/extensions/tower3d/renderer/src/palette.ts#floorPalette", "hub/scripts/contrast.ts", "hub/scripts/tells.ts", "hub/examples/extensions/tower-design/skills/design/SKILL.md"]
+  "refs": [
+    "hub/src/shared/design.ts",
+    "hub/src/shared/design.ts#size",
+    "hub/src/shared/design.ts#space",
+    "hub/src/shared/design.ts#controls",
+    "hub/src/shared/design.ts#iconSize",
+    "hub/src/shared/design.ts#roles",
+    "hub/src/shared/design.ts#character",
+    "hub/src/shared/icons.ts#ICON",
+    "hub/src/shared/icons.ts#withIcons",
+    "hub/src/shared/design.ts#fonts",
+    "hub/src/shared/design.ts#terminalTheme",
+    "hub/src/shared/design.ts#terminalThemeOn",
+    "hub/src/shared/design.ts#ansi",
+    "hub/src/shared/term-view.ts",
+    "hub/src/shared/theme-read.ts#perTheme",
+    "hub/src/shared/design.ts#designCss",
+    "hub/src/shared/design.ts#skyAt",
+    "hub/src/shared/design.ts#documentCss",
+    "hub/src/bridge/board.ts",
+    "hub/src/tower/http-clients.ts#design",
+    "hub/renderers/page/index.html",
+    "hub/renderers/page/page.js",
+    "hub/src/tower/tower.js",
+    "hub/extensions/tower3d/renderer/src/outside.ts",
+    "hub/extensions/tower3d/renderer/src/cards.ts#WORLD",
+    "hub/extensions/tower3d/renderer/src/ui.ts",
+    "hub/extensions/tower3d/renderer/src/toon.ts#loadFaces",
+    "hub/src/shared/design.ts#projectTones",
+    "hub/extensions/tower3d/renderer/src/sign.ts#paintSign",
+    "hub/extensions/tower3d/renderer/src/palette.ts#floorPalette",
+    "hub/scripts/contrast.ts",
+    "hub/scripts/tells.ts",
+    "hub/examples/extensions/tower-design/skills/design/SKILL.md"
+  ]
 }
 ---
 **Problem.** The tower page and Tower 3D looked generic and unlike each other, every status colour equally loud,
@@ -24,7 +58,7 @@ terminal that is a block of the ink colour.
   text in `termFg`), the faces and the sky through the day
   ([`skyAt`](ref:hub/src/shared/design.ts#skyAt)). It imports nothing, so it runs in Node, in the browser and in
   Tower 3D's bundle.
-- The tower serves it three ways ([`design`](ref:hub/src/tower/http.ts#design)): `/design.css`
+- The tower serves it three ways ([`design`](ref:hub/src/tower/http-clients.ts#design)): `/design.css`
   ([`designCss`](ref:hub/src/shared/design.ts#designCss): the order of a page's cascade layers ([[cascade-layers]]),
   then faces, and in the design's layer the `--` variables and the shared components, among
   them the attention classes, every button's pressed, held and busy states, [[press-feedback]], and `.tower-fit`, the
@@ -43,8 +77,8 @@ terminal that is a block of the ink colour.
 - **Two schemes, one set of roles.** `palettes.light` (a soft parchment) and `palettes.dark` fill the same roles,
   `ink` for text and `enamel` for dark surfaces, so components never name a scheme. How the viewer's choice reaches
   pages, terminals and framed shelf pages is [[viewer-prefs]]. A page's terminal reads no palette: its view
-  ([`term-view.ts`](ref:hub/src/shared/term-view.ts)) takes `--enamel`, `--term-fg` and the sixteen `--ansi-*` as the page computes them at
-  its box, again on a change of scheme, prefs or themes, so whatever sets the tokens (a scheme, more contrast, a theme)
+  ([`term-view.ts`](ref:hub/src/shared/term-view.ts)) takes `--enamel`, `--term-fg` and the sixteen `--ansi-*` as the page's theme computes them,
+  read once per theme for every terminal in the document ([`perTheme`](ref:hub/src/shared/theme-read.ts#perTheme)), again on a change of scheme, prefs or themes, so whatever sets the tokens (a scheme, more contrast, a theme)
   recolours it. A canvas, which reads no CSS, takes the scheme's
   ([`terminalTheme`](ref:hub/src/shared/design.ts#terminalTheme)). A renderer that draws natively reads every colour
   token the same way, in a document of its own ([`computedColors`](ref:hub/src/shared/computed-color.ts#computedColors), [[themes]]).
@@ -67,6 +101,8 @@ terminal that is a block of the ink colour.
   and a focus ring). The attention colours are fills, each with a text tone of its hue and a text on it; `deco` is
   for what is never read. Every pair is data in [`contrast.ts`](ref:hub/scripts/contrast.ts): `npm run tool:contrast`
   fails on one under AA, so a token change, or a new use of a token as text, is re-measured before it lands.
+  Counts on `accent` use `panel` for text, the inverse of a link. The check measures this pair in every bundled
+  page theme too, since a theme can give `primary` and `accent` opposite lightness.
   The design's rules, each with the anti-pattern it stops, are a skill a worker can be given, the example extension
   [`tower-design`](ref:hub/examples/extensions/tower-design/skills/design/SKILL.md), off unless the config names it.
   They are numbered for good, a new rule added at the end whatever its section, since reviews and designs name a rule

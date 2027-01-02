@@ -1,12 +1,12 @@
 ---
 {
+  "reviewed": "2027-01-01",
   "type": "decision",
   "name": "A worker ends itself with its own callsign, once its turn ends",
   "summary": "tower home naming the worker's own callsign logs tower.leave in its own log; the card is leaving until the user types to it, its outcome waiting on nobody meanwhile, and once the main loop's turn completes the tower runs the card's send-home, each kill named as the worker's own act.",
   "in": "tower",
   "status": "accepted",
   "date": "2026-10-13",
-  "reviewed": "2026-12-22",
   "refs": [
     "hub/src/directory.ts",
     "hub/src/bridge/facts.ts#LEAVE",
@@ -15,6 +15,8 @@
     "hub/src/bridge/board.ts#Card",
     "hub/src/tower/dispatch.ts#sendLeaversHome",
     "hub/src/shared/status-words.ts#statusName",
+    "hub/src/shared/crews.ts#jobsLeftBy",
+    "hub/src/shared/duty.ts#jobsLeftWords",
     "hub/src/mod/skills/handbook/SKILL.md"
   ],
   "links": [
@@ -35,7 +37,7 @@ answer, and a next run reading its predecessors would find no handoff note.
   in the session's own log, as `tower show` does ([[agent-show]]): no host change. A bare `tower home` stays a usage error, so ending oneself
   takes reading one's callsign (`tower whoami`). Naming anyone else is that worker's `send-home`, unchanged ([[crews]]).
 - *Folded, not stored.* The fold sets `facts.leaveAt`; a later `prompt.submit` from a user
-  origin clears it ([`USER_ORIGINS`](ref:hub/src/bridge/conversation.ts#USER_ORIGINS), a worker's `tower x reviews send` excepted),
+  origin clears it ([`USER_ORIGINS`](ref:hub/src/bridge/conversation.ts#USER_ORIGINS), a worker's `tower x reviews send` excepted, which older logs hold from before review notes were mail),
   so someone typing to the worker keeps it on duty. Any other prompt, a peer's message, a task notification or a
   cross-session notice, leaves it set: such a prompt is often delivered as the turn ends, and a leave it cleared was
   never armed again. The worker answers it and goes when that turn ends, or, arriving before the sweep sees its turn
@@ -46,9 +48,16 @@ answer, and a next run reading its predecessors would find no handoff note.
   main-loop turn runs (`turnStartedAt` cleared by `turn.complete`, after the answer is folded). On every change of the
   live system the tower server ([`sendLeaversHome`](ref:hub/src/tower/dispatch.ts#sendLeaversHome)) takes each leaving
   card that `leavesNow` (computing the cards only when a live session does, or a departure is in flight) and runs its `send-home` through the public `kill` handler, each body parsed by the verb's schema as
-  a `POST` would be: everyone under it that runs, deepest first, then itself.
+  a `POST` would be: a move up a crew for each worker under it whose edge stays ([[crews]]), then everyone else under
+  it that runs, deepest first, then itself.
   Each kill is `by` the leaving worker ([[worker-prompts]]). A worker is sent once while it is leaving; a host that goes away ends the card's leaving until it is back, which sends the worker again, and a config the tower can't take holds the leave until it is fixed. The leave lives in
   the log, so a turn that completed while the tower was down is acted on when it starts.
+- *Its jobs are named, not cancelled.* A job outlives its owner ([[jobs-own-daemon]]), and it may serve another
+  worker or the user, so going home leaves it running. `tower home`, for oneself or a worker sent home, names each job
+  that those going home started, from any session of their lineage, and that still runs: its id, owner, command,
+  folder and age, and `tower job cancel <id>`. Send home on the page, the phone or Tower 3D asks with the same words
+  ([`jobsLeftWords`](ref:hub/src/shared/duty.ts#jobsLeftWords), in the shared `sendHome`). Both read the board's `jobs`
+  ([`jobsLeftBy`](ref:hub/src/shared/crews.ts#jobsLeftBy), in `/lib/board.js` for any renderer), and store nothing.
 - *Drawn as a word.* `statusName` adds `going home` (`working, going home`), which every renderer and `tower agents`
   read. The `tower:handbook` skill says to end oneself with one's own callsign, after this turn.
 

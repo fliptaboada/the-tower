@@ -113,3 +113,16 @@ tokens (`src/shared/design.ts`) or a shared rule, never on one screen: the same 
     `min-width: 0` on the text), then let the text take what is left.
     *Anti-pattern:* a long name with no spaces that pushes an icon off the edge or slides under a button, as it did on
     a crew card, in the Brief's tool calls and on the tab row.
+32. **Pair text with its fill.** Use `--panel` on `--accent` for counts and reserve `--on-primary` for `--primary`.
+    *Anti-pattern:* a theme's dark button text on a dark accent badge, as in Flamingo light.
+33. **Carry what the user reached.** An action invoked on a thing opens with that thing already chosen. Never ask the
+    user to name, type or find again what they reached by navigating to it. Where the action can take more, the thing
+    is the first of several, not the only one.
+    *Anti-pattern:* Export pressed in a thread's head opens a form asking for the thread's number; Ask on a document
+    refuses because "no worker showed this document".
+34. **An opened fold draws exactly the whole item.** A row that folds (one line, "Show all", a collapsed event line)
+    opens into what the same item draws when it was never folded: the same head, marks, spacing and body, once. The
+    folded summary's parts are replaced, not kept above the opened body. Check it with a shot of the item folded then
+    opened beside the same item drawn whole: the two match pixel for pixel apart from position.
+    *Anti-pattern:* an acknowledged message opened in place that sits 20 px low and loses its ✓; a scheduled prompt
+    opened with its first line in both the head and the body.

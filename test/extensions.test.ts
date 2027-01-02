@@ -1,11 +1,24 @@
+import { z } from 'zod'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { chainOrder, mismatchOf, registry, resolve, settingsOn, withRendererLayouts, type Found, type Link, type Outcome, type Resolved } from '../src/bridge/extensions.ts'
-import { floorSettingsOf, matchRead, MAX_DEPTH, nestedIn, qualifiedOf, settingsOf, tooDeep, type Caller } from '../src/shared/extensions.ts'
+import { undeclaredIn } from '../src/shared/json-schema.ts'
+import { unseenBy } from '../src/bridge/replay.ts'
+import { narrowings } from '../src/shared/narrowings.ts'
+import { chainOrder, contractOf, frozenShapes, goneFrom, mismatchOf, registry, resolve, settingsOn, withRendererLayouts, type Found, type Link, type Outcome, type Resolved } from '../src/bridge/extensions.ts'
+import { floorSettingsOf, matchRead, MAX_DEPTH, nestedIn, qualifiedOf, settingsOf, tooDeep, type Caller, type ExtensionView } from '../src/shared/extensions.ts'
 import { extensionFactOf, type Session } from '../src/bridge/facts.ts'
 import { collectionItems, contributedTo, floorCollections, ownedRefusal, sessionFacts } from '../src/bridge/stores.ts'
 import type { Config } from '../src/shared/model.ts'
 import { stateName } from '../src/shared/extension-words.ts'
+import { replacingView } from '../src/shared/views.ts'
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { appendFact } from '../src/streams.ts'
+import { streamFacts, type StreamFact } from '../src/bridge/streams.ts'
+import { offOwnSchema, readPastProblem } from '../src/bridge/own-facts.ts'
+import { foldOn, type StreamFold } from '../src/system.ts'
+import { API_VERSION } from '../src/shared/api.ts'
 
 const TOWER = '1.81'
 const NOW = Date.parse('2026-10-24T12:00:00Z')
@@ -134,6 +147,24 @@ test('views are read in their shape: a view\'s regions its own, one region id on
   assert.match(r.refused.get('loose')!.problems[0].message, /declares region card\.cell, which regions doesn't hold/)
   const clash = at([ext('one', { requires: { tower: '1.104' }, views: { grid }, regions: { 'card.cell': cell } }), ext('two', { requires: { tower: '1.104' }, views: { grid }, regions: { 'card.cell': { ...cell, scale: 'row' } } })])
   assert.deepEqual([codes(clash, 'one'), codes(clash, 'two')], [['conflict'], ['conflict']])
+})
+
+test('a view replaces a core view by id; two replacing one are both a problem, and neither replaces it', () => {
+  const home = { module: 'home.js', export: 'mount', on: ['board'], scales: ['pane'], words: { label: 'Home' }, replaces: 'tower/extensions' }
+  const at = (found: Found[]) => resolve(found, config({ extensions: added(found) }), '2.144')
+  const views = (r: Resolved) => [...r.accepted.values()].map((a) => ({ state: 'started' as ExtensionView['state'], problems: a.problems.map((p) => ({ ...p, at: NOW, count: 1 })), views: Object.entries(a.manifest.views ?? {}).map(([name, v]) => ({ id: `${a.provides}/${name}`, ...v })) }))
+  const one = at([ext('mine', { requires: { tower: '2.144' }, views: { home } })])
+  assert.deepEqual(one.accepted.get('mine')!.problems, [])
+  assert.equal(replacingView(views(one), 'tower/extensions'), 'mine/home')
+  assert.match(at([ext('typo', { requires: { tower: '2.144' }, views: { home: { ...home, replaces: 'tower/nowhere' } } })]).refused.get('typo')!.problems[0].message, /replaces tower\/nowhere, which is no core view/)
+  const two = at([ext('one', { requires: { tower: '2.144' }, views: { home } }), ext('two', { requires: { tower: '2.144' }, views: { home } })])
+  assert.deepEqual(['one', 'two'].map((id) => two.accepted.get(id)!.problems.map((p) => [p.level, p.code, p.path])), [[['warn', 'conflict', 'views.home.replaces']], [['warn', 'conflict', 'views.home.replaces']]])
+  assert.equal(replacingView(views(two), 'tower/extensions'), 'tower/extensions')
+  const [first, second] = views(two)
+  for (const state of ['failed', 'skipped', 'restarting'] as const) assert.equal(replacingView([{ ...first!, state }, second!], 'tower/extensions'), 'tower/extensions')
+  const [only] = views(one)
+  assert.equal(replacingView([{ ...first!, state: 'off', problems: [] }, only!], 'tower/extensions'), 'mine/home')
+  assert.equal(replacingView([{ ...only!, state: 'restarting' }], 'tower/extensions'), 'tower/extensions')
 })
 
 test('a capability off on a floor turns off every extension that requires it there, derived, never restarted', () => {
@@ -292,16 +323,30 @@ const PROJECTED = { card: { project: { lines: { from: 'fact:line', pick: 'last' 
 const atWritable = (found: Found[]) => resolve(found, config({ extensions: added(found) }), '1.126')
 const lined = (id: string, fields: Fields) => ext(id, { ...fields, requires: { tower: '1.126' } })
 
-test("a projected card fold is the newest value of its fact over the lineage, none when empty or null; start returns no fold for it", () => {
+test("a projected card fold is the newest value of its fact over the lineage, none when empty or null, published as its x; start returns no fold for it", () => {
   const tabline = atWritable([lined('tabline', { facts: { line: LINE }, folds: PROJECTED })]).accepted.get('tabline')!
   assert.deepEqual(tabline.problems, [])
-  const { adds, projected } = tabline.folds.get('card')!
+  const { adds, projected, x } = tabline.folds.get('card')!
   assert.deepEqual(adds, ['lines'])
   const own = (...values: unknown[]) => ({ own: { streams: {}, collections: {}, facts: values.map((value, at) => ({ name: 'line', value, at, session: 's' })) } }) as never
-  assert.deepEqual(projected!({}, own('first', 'then')), { lines: ['then'] })
-  assert.deepEqual([projected!({}, own('first', '')), projected!({}, own('first', '  ')), projected!({}, own('first', null)), projected!({}, own())], [{}, {}, {}, {}])
+  assert.deepEqual(projected!({} as never, own('first', 'then')), { part: { lines: ['then'], x: { line: 'then' } }, outside: [] })
+  assert.ok(x!.safeParse({ line: 'then' }).success, "its x by the fact's schema")
+  assert.ok(!x!.safeParse({ line: 'x'.repeat(81) }).success)
+  assert.ok(!x!.safeParse({ other: 'then' }).success, 'only the facts it projects')
+  assert.deepEqual([own('first', ''), own('first', '  '), own('first', null), own()].map((ctx) => projected!({} as never, ctx).part), [{}, {}, {}, {}])
   assert.equal(mismatchOf({}, tabline.manifest), undefined)
   assert.match(mismatchOf({ folds: { card: () => ({}) } }, tabline.manifest)!, /which its manifest projects/)
+})
+
+test('a projected fact logged under an older, wider schema still puts its line on the card: its x holds no value its schema refuses, and says which it left out', () => {
+  const tabline = atWritable([lined('tabline', { facts: { line: LINE }, folds: PROJECTED })]).accepted.get('tabline')!
+  const { projected, x } = tabline.folds.get('card')!
+  const logged = 'x'.repeat(81)
+  const { part, outside } = projected!({} as never, { own: { streams: {}, collections: {}, facts: [{ name: 'line', value: logged, at: 0, session: 's' }] } } as never)
+  assert.deepEqual(part.lines, [logged])
+  assert.ok(part.x === undefined || x!.safeParse(part.x).success, 'checkPart refuses the whole part, line included, when its x is off the schema')
+  assert.deepEqual(outside.map((o) => o.name), ['line'], 'and it says which fact it left out of x')
+  assert.match(outside[0].why, /^line: /)
 })
 
 test("a projection is refused off a card, beside x or adds, from a fact not declared or not a string; a read a door shadows is a conflict", () => {
@@ -486,4 +531,292 @@ test("a collection's items: the user's and the extensions' on the floor, the fir
       ['z.md', undefined, undefined],
     ],
   )
+})
+
+test("a name another capability's provider lacks leaves only that part idle, with a warning naming it, under requires as under wants", () => {
+  const HOOK = { failure: 'reported', payload: { type: 'object' }, answer: { type: 'object' } }
+  const LIST = { type: 'object', properties: { tasks: { type: 'array', items: { type: 'object', properties: { key: { type: 'string' } }, required: ['key'] } } } }
+  const board = ext('tasks-a', { provides: 'tasks', version: '1.2', client: 'client', verbs: {}, hooks: { added: HOOK }, folds: { floor: { x: LIST } }, subjects: { task: { in: 'floor', list: 'tasks' } } })
+  const kanban = { ...ext('kanban', { provides: 'tasks', version: '1.2', client: 'client', folds: { floor: { x: LIST } }, subjects: { item: { in: 'floor', list: 'tasks' } } }), client: { exports: {}, imports: {}, unreadable: {}, svgs: [] } }
+  const view = { module: 'v.js', export: 'mount', scales: ['pane'], words: { label: 'Plan' } }
+  const gantt = {
+    ...ext('gantt', {
+      requires: { tasks: '1.0' },
+      client: 'client',
+      verbs: { plan: { scope: 'system', input: { type: 'object' }, reply: { type: 'object' } } },
+      answers: { 'tasks/added': {} },
+      folds: { 'tasks.task': { adds: ['badges'] } },
+      views: { chart: { ...view, on: ['tasks.task'] } },
+    }),
+    client: { exports: { 'v.js': ['mount'] }, imports: { 'v.js': ['/x/tasks/board.js'] }, unreadable: {}, svgs: [] },
+  }
+  const triage = ext('triage', { wants: { tasks: '1.0' }, answers: { 'tasks/added': {} } })
+  const withBoard = resolved([{ ...board, client: { exports: { 'board.js': ['rows'] }, imports: {}, unreadable: {}, svgs: [] } }, gantt, triage])
+  assert.equal(withBoard.refused.size, 0)
+  assert.deepEqual(['gantt', 'triage'].map((id) => withBoard.accepted.get(id)!.problems), [[], []], 'the original board holds every name')
+  const r = resolved([kanban, gantt, triage])
+  assert.equal(r.refused.size, 0, 'a missing hook no longer refuses its answerer, wanted or required')
+  const lines = (id: string) => r.accepted.get(id)!.problems.map((p) => [p.level, p.code, p.path, p.message])
+  assert.deepEqual(lines('gantt'), [
+    ['warn', 'unmet', 'answers.tasks/added', 'kanban provides tasks 1.2, which has no hook added, so this answer stays idle until it does'],
+    ['warn', 'unmet', 'folds.tasks.task', 'kanban provides tasks 1.2, which has no subject kind task, so this fold stays idle until it does'],
+    ['warn', 'unmet', 'views.chart.on', 'kanban provides tasks 1.2, which has no subject kind task, so this view stays idle until it does'],
+    ['warn', 'unmet', 'client.v.js', 'imports /x/tasks/board.js, and kanban provides tasks 1.2, which serves no client module board.js: what uses it fails in the page'],
+  ])
+  assert.deepEqual(lines('triage').map(([level, , path]) => [level, path]), [['warn', 'answers.tasks/added']])
+  const outOfRange = resolved([kanban, ext('old', { requires: { tasks: '2.0' }, answers: { 'tasks/added': {} } })])
+  assert.deepEqual(codes(outOfRange, 'old'), ['unmet'], 'a provider out of range is unmet, as before, and its names are not read')
+  assert.match(resolved([ext('mine', { answers: { 'tower/nothing': {} } })]).refused.get('mine')!.problems[0].message, /tower has no hook nothing/, "the core's names stay an error")
+})
+
+test("a contract names a manifest's hooks, subject kinds, regions and its folds' top-level x; a kind of name this tower doesn't derive is read past", () => {
+  const LIST = { type: 'object', properties: { threads: { type: 'array', items: { type: 'object', properties: { key: { type: 'string' } }, required: ['key'] } }, open: { type: 'integer' } } }
+  const manifest = {
+    id: 'reviews',
+    version: '2.1',
+    title: 'Reviews',
+    requires: { tower: TOWER },
+    hooks: { noted: { failure: 'reported', payload: { type: 'object' }, answer: { type: 'object' } } },
+    folds: { floor: { x: LIST }, card: { adds: ['badges'] } },
+    subjects: { thread: { in: 'floor', list: 'threads' } },
+    regions: { 'reviews.round': { subject: 'reviews.thread', holds: ['view'] } },
+  } as never
+  const contract = contractOf(manifest, undefined)
+  assert.deepEqual(contract.names, ['hooks.noted', 'subjects.thread', 'regions.reviews.round', 'x.floor.threads', 'x.floor.open'])
+  assert.deepEqual(goneFrom({ ...contract, names: [...contract.names, 'x.floor.rounds', 'shapes.thread'] }, manifest, undefined), ['x.floor.rounds'])
+})
+
+test("a provider lacking a name another implementation of its capability froze at its major is warned, never refused; a later sibling's names, another major's and a bundled one's are not its", () => {
+  const sibling = (id: string, version: string, names: string[]) => ({ ...ext(id, { provides: 'tasks', version }), contract: JSON.stringify({ provides: 'tasks', major: Number(version.split('.')[0]), names }) })
+  const mine = ext('mine', { provides: 'tasks', version: '1.2', verbs: { add: { scope: 'system', input: { type: 'object' }, reply: { type: 'object' } } } })
+  const found = [mine, sibling('ours', '1.1', ['verbs.add', 'verbs.archive']), sibling('newer', '1.4', ['verbs.later']), sibling('next', '2.0', ['verbs.other'])]
+  const r = resolved(found, { extensions: { ...added(found), ours: { path: '/ext/ours', off: true }, newer: { path: '/ext/newer', off: true }, next: { path: '/ext/next', off: true } } })
+  assert.deepEqual(
+    r.accepted.get('mine')!.problems.map((p) => [p.level, p.code, p.message]),
+    [['warn', 'contract', "mine provides tasks 1.2 but has no verbs.archive, which the contract of ours (tasks 1.x) holds: whatever used it there finds nothing here"]],
+  )
+})
+
+test("the members a fact holds that its schema doesn't name are found below declared properties and through items, never where the schema gives the rest a schema", () => {
+  const schema = { type: 'object', properties: { key: { type: 'string' }, steps: { type: 'array', items: { type: 'object', properties: { title: { type: 'string' } } } }, meta: { type: 'object', additionalProperties: { type: 'string' } }, any: {} } }
+  const fact = { key: 'a1', priority: 'high', steps: [{ title: 'one', owner: 'x' }, { title: 'two', owner: 'y', due: 1 }], meta: { free: 'yes' }, any: { whatever: 1 } }
+  assert.deepEqual(undeclaredIn(schema, fact), ['priority', 'steps[].owner', 'steps[].due'])
+  assert.deepEqual(undeclaredIn(schema, { key: 'a2' }), [])
+  assert.deepEqual(undeclaredIn({ type: 'object' }, { anything: 1 }), [])
+  const loose = z.toJSONSchema(z.looseObject({ key: z.string(), steps: z.array(z.looseObject({ t: z.string() })) }))
+  assert.deepEqual(undeclaredIn(loose, { key: 'a', extra: 1, steps: [{ t: 'x', owner: 'y' }] }), ['extra', 'steps[].owner'])
+  assert.deepEqual(undeclaredIn({ type: 'object', properties: { a: {} }, allOf: [{ properties: { b: {} } }], anyOf: [{ properties: { c: {} } }] }, { a: 1, b: 2, c: 3, d: 4 }), ['d'])
+})
+
+test("a later schema narrows an earlier one where it takes less: a member gone, another type, newly required, a value dropped, a bound tightened; widening says nothing", () => {
+  const before = {
+    type: 'object',
+    required: ['key'],
+    properties: {
+      key: { type: 'string' },
+      days: { type: 'number' },
+      priority: { type: 'string' },
+      state: { anyOf: [{ const: 'open', title: 'Open' }, { const: 'done', title: 'Done' }, { type: 'string' }] },
+      kind: { enum: ['bug', 'task'] },
+      note: { type: 'string', maxLength: 200 },
+      tags: { type: 'array', items: { type: 'string' } },
+    },
+  }
+  assert.deepEqual(narrowings(before, before), [])
+  const wider = { ...before, properties: { ...before.properties, kind: { enum: ['bug', 'task', 'epic'] }, note: { type: 'string', maxLength: 400 }, days: { type: ['number', 'string'] }, extra: { type: 'boolean' } } }
+  assert.deepEqual(narrowings(before, wider), [])
+  const { days: _, ...rest } = before.properties
+  const narrower = {
+    ...before,
+    required: ['key', 'priority'],
+    properties: { ...rest, priority: { type: 'number' }, state: { anyOf: [{ const: 'open', title: 'Open' }, { type: 'string' }] }, kind: { enum: ['bug'] }, note: { type: 'string', maxLength: 100, pattern: '^[a-z ]*$' }, tags: { type: 'array', items: { type: 'integer' } } },
+  }
+  assert.deepEqual(narrowings(before, narrower), [
+    { at: 'priority', words: 'is newly required' },
+    { at: 'days', words: 'is gone (removed or renamed)' },
+    { at: 'priority', words: 'changes type from string to number' },
+    { at: 'kind', words: 'no longer takes "task"' },
+    { at: 'note', words: 'adds pattern "^[a-z ]*$"' },
+    { at: 'note', words: 'tightens maxLength from 200 to 100' },
+    { at: 'tags[]', words: 'changes type from string to integer' },
+  ])
+  assert.deepEqual(narrowings({ type: 'string' }, { type: 'string', enum: ['a'] }), [{ at: '', words: 'takes only "a"' }])
+  const openMap = { type: 'object', additionalProperties: { type: 'object', properties: { n: { type: 'number' } } } }
+  const closedMap = { type: 'object', additionalProperties: { type: 'object', properties: { n: { type: 'number' } }, additionalProperties: false } }
+  assert.deepEqual(narrowings(openMap, closedMap), [{ at: '{}', words: 'closes to the members it names (additionalProperties false)' }])
+  assert.deepEqual(narrowings({ type: 'object' }, { type: 'object', unevaluatedProperties: false }), [{ at: '', words: 'closes to the members it names (unevaluatedProperties false)' }])
+  assert.deepEqual(narrowings(closedMap, openMap), [], 'opening one is widening')
+  assert.deepEqual(narrowings({ type: 'object', additionalProperties: false }, { type: 'object', unevaluatedProperties: false }), [], 'closed by either keyword before, it closes nothing')
+  assert.deepEqual(narrowings({ type: 'integer' }, { type: 'number' }), [])
+  const open = { anyOf: [{ const: 'open' }, { type: 'string' }] }
+  assert.deepEqual(narrowings(open, { enum: ['open'] }), [{ at: '', words: 'takes only "open"' }])
+  assert.deepEqual(narrowings(open, { anyOf: [{ const: 'open' }] }), [{ at: '', words: 'takes only "open"' }])
+  assert.deepEqual(narrowings(open, { anyOf: [{ const: 'open' }, { const: 'done' }, { type: 'string' }] }), [])
+  assert.deepEqual(narrowings({ enum: ['a', 'b'] }, { type: 'string', enum: ['a', 'b'] }), [])
+  assert.deepEqual(narrowings({ anyOf: [{ type: 'string' }, { type: 'number' }] }, { type: ['string', 'number'] }), [])
+  assert.deepEqual(narrowings({ anyOf: [{ type: 'string' }, { type: 'number' }] }, { type: 'string' }), [{ at: '', words: 'changes type from string or number to string' }])
+  const one = { type: 'object', properties: { key: { type: 'string' }, role: { type: 'string' } } }
+  assert.deepEqual(narrowings(one, { anyOf: [one, { type: 'array', items: one }] }), [])
+  assert.deepEqual(narrowings({ type: 'object', properties: { assignee: one } }, { type: 'object', properties: { assignee: { anyOf: [one, { type: 'array', items: one }] } } }), [])
+  assert.deepEqual(narrowings({ type: 'string', maxLength: 200 }, { anyOf: [{ type: 'string', maxLength: 200 }, { type: 'array', items: { type: 'string' } }] }), [])
+  assert.deepEqual(narrowings(one, { anyOf: [{ type: 'object', properties: {} }, { type: 'array', items: one }] }), [
+    { at: 'key', words: 'is gone (removed or renamed)' },
+    { at: 'role', words: 'is gone (removed or renamed)' },
+  ])
+  assert.deepEqual(narrowings({ type: 'string' }, { anyOf: [{ const: 'a' }, { type: 'string' }] }), [])
+  const ab = { type: 'object', properties: { a: { type: 'string' }, b: { type: 'string' } } }
+  assert.deepEqual(narrowings(ab, { ...ab, anyOf: [{ properties: { c: { type: 'number' } } }, { properties: { d: { type: 'number' } }, required: ['d'] }] }), [])
+  const map = (priority: object) => ({ type: 'object', additionalProperties: { type: 'object', properties: { priority } } })
+  assert.deepEqual(narrowings(map({ type: 'string' }), map({ type: 'number' })), [{ at: '{}.priority', words: 'changes type from string to number' }])
+})
+
+test("a stored shape that takes less than one frozen at its major is warned against its own freeze, the bundled one it replaces and its siblings, never refused; freeze keeps the shape first frozen", () => {
+  const log = (priority: object) => ({ log: { scope: 'system', facts: { a: { schema: { type: 'object', properties: { key: { type: 'string' }, priority } } } } } })
+  const shapes = (provides: string, priority: object) => JSON.stringify({ provides, major: 1, schemas: { 'streams.log.a': { type: 'object', properties: { key: { type: 'string' }, priority } } } })
+  const mine = { ...ext('mine', { provides: 'tasks', version: '1.2', streams: log({ type: 'number' }) }), contract: JSON.stringify({ provides: 'tasks', major: 1, names: ['streams.log.a'] }), shapes: shapes('tasks', { type: 'string' }) }
+  const ours = { ...ext('ours', { provides: 'tasks', version: '1.1' }), contract: JSON.stringify({ provides: 'tasks', major: 1, names: [] }), shapes: shapes('tasks', { type: 'string' }) }
+  const r = resolved([mine, ours], { extensions: { ...added([mine]), ours: { path: '/ext/ours', off: true } } })
+  assert.deepEqual(
+    r.accepted.get('mine')!.problems.map((p) => [p.level, p.code, p.path, p.message]),
+    [
+      ['warn', 'contract', 'streams.log.facts.a.schema', 'streams.log.a takes less than its own contract.schemas.json froze at tasks 1.x: priority changes type from string to number. What was written to it before may no longer be read: widen it back, or write the narrower shape under a new name'],
+      ['warn', 'contract', 'streams.log.facts.a.schema', 'streams.log.a takes less than ours froze at tasks 1.x: priority changes type from string to number. What was written to it before may no longer be read: widen it back, or write the narrower shape under a new name'],
+    ],
+  )
+  const wider = { ...mine, text: ext('mine', { provides: 'tasks', version: '1.2', streams: log({ type: ['string', 'number'] }) }).text }
+  assert.deepEqual(resolved([wider]).accepted.get('mine')!.problems, [])
+  const broken = { ...wider, shapes: '{"provides":' }
+  assert.deepEqual(resolved([broken]).accepted.get('mine')!.problems.map((p) => [p.level, p.code]), [['warn', 'contract']])
+  const manifest = (priority: object, version = '1.2') => JSON.parse(ext('mine', { provides: 'tasks', version, streams: log(priority) }).text!)
+  const held = JSON.parse(shapes('tasks', { type: 'string' }))
+  assert.deepEqual(frozenShapes(manifest({ type: 'number' }), held), { shapes: held, narrowed: ['streams.log.a.priority changes type from string to number'] })
+  assert.deepEqual(frozenShapes(manifest({ type: 'number' }, '2.0'), held).shapes.schemas['streams.log.a'], manifest({ type: 'number' }).streams.log.facts.a.schema)
+  const heldOpen = JSON.parse(shapes('tasks', { type: 'object' }))
+  assert.deepEqual(frozenShapes(manifest({ type: 'object', additionalProperties: false }), heldOpen), { shapes: heldOpen, narrowed: ['streams.log.a.priority closes to the members it names (additionalProperties false)'] }, 'a freeze keeps the open schema and says the closing, which a load says once, as closedFacts')
+})
+
+test("a replay through two implementations says what each no longer sees of the other's facts: a moved stream, a split code, a renamed member", () => {
+  const reader = (id: string, streams: object) => {
+    const r = resolved([ext(id, { provides: 'tasks', version: '1.0', streams })]).accepted.get(id)!
+    return { stamp: `${id}@1.0`, manifest: r.manifest, schemas: r.schemas }
+  }
+  const task = (properties: object) => ({ schema: { type: 'object', required: ['key'], properties: { key: { type: 'string' }, ...properties } } })
+  const a = reader('tasks-a', { log: { scope: 'system', facts: { a: task({ days: { type: 'number' }, assignee: { type: 'string' } }) } } })
+  const b = reader('tasks-b', { log: { scope: 'system', facts: { a: task({ duration: { type: 'number' } }), s: task({ assignee: { type: 'string' } }) } }, items: { scope: 'system', facts: { a: task({}) } } })
+  const at = Date.parse('2026-12-01T00:00:00Z')
+  const streams = new Map([
+    ['tasks.log', [
+      [at, 'a', { key: 't1', days: 3, assignee: 'x' }, 'tasks-a@1.0'],
+      [at + 1, 'a', { key: 't2', duration: 2 }, 'tasks-b@1.0'],
+      [at + 2, 's', { key: 't2', assignee: 'y' }, 'tasks-b@1.0'],
+      [at + 3, 'a', { key: 't3', days: 1 }, 'tasks-a@1.0'],
+    ] as StreamFact[]],
+    ['tasks.items', [[at + 4, 'a', { key: 't4' }, 'tasks-b@1.0']] as StreamFact[]],
+  ])
+  const words = (unseen: ReturnType<typeof unseenBy>) => unseen.map((u) => [u.stream, u.code, u.writer, u.why, u.count])
+  assert.deepEqual(words(unseenBy(a, b, streams)), [
+    ['tasks.log', 'a', 'tasks-b@1.0', "doesn't declare duration", 1],
+    ['tasks.log', 's', 'tasks-b@1.0', 'declares no code s', 1],
+    ['tasks.log', 'a', 'tasks-b@1.0', "declares days, which tasks-b@1.0 doesn't declare and none of its facts holds", 1],
+    ['tasks.log', 'a', 'tasks-b@1.0', "declares assignee, which tasks-b@1.0 doesn't declare and none of its facts holds", 1],
+    ['tasks.items', 'a', 'tasks-b@1.0', 'declares no stream items', 1],
+  ])
+  assert.deepEqual(words(unseenBy(b, a, streams)), [
+    ['tasks.log', 'a', 'tasks-a@1.0', "doesn't declare days", 2],
+    ['tasks.log', 'a', 'tasks-a@1.0', "doesn't declare assignee", 1],
+    ['tasks.log', 'a', 'tasks-a@1.0', "declares duration, which tasks-a@1.0 doesn't declare and none of its facts holds", 2],
+  ])
+})
+
+test("items into a collection of a capability it wants are a note while that capability doesn't run, and a warning when it runs without the collection", () => {
+  const items = (id: string, fields: Fields) => ({ ...ext(id, { items: { 'mdp.langs': 'langs' }, ...fields }), items: { 'mdp.langs': { dir: `/ext/${id}/langs`, within: `/ext/${id}`, items: [] } } })
+  const rust = items('rust', { wants: { mdp: '1.0' } })
+  const off = resolved([rust, ext('mdp', { collections: { 'mdp.langs': { label: 'Languages', description: 'Grammars' } } })], { extensions: { rust: { path: '/ext/rust' }, mdp: { path: '/ext/mdp', off: true } } })
+  assert.deepEqual(off.accepted.get('rust')!.problems.map((p) => [p.level, p.path]), [['info', 'wants.mdp'], ['info', 'items.mdp.langs']])
+  const bare = resolved([rust, ext('mdp')])
+  assert.deepEqual(bare.accepted.get('rust')!.problems.map((p) => [p.level, p.code, p.path]), [['warn', 'invalid', 'items.mdp.langs']])
+})
+
+test("a stream another implementation wrote to folds as the reader's own facts alone: the rest read past and counted, the log untouched, an added field still read", () => {
+  const task = (properties: object) => ({ schema: { type: 'object', required: ['key', 'title'], properties: { key: { type: 'string' }, title: { type: 'string' }, ...properties } } })
+  const reader = resolved([ext('tasks-a', { provides: 'tasks', streams: { log: { scope: 'system', facts: { a: task({ priority: { type: 'string' } }) } } } })]).accepted.get('tasks-a')!
+  const dir = mkdtempSync(path.join(tmpdir(), 'read-past-'))
+  const at = Date.parse('2026-12-01T00:00:00Z')
+  const own: Required<StreamFact>[] = [
+    [at + 1000, 'a', { key: 'a1', title: 'one' }, 'tasks-a@1.0'],
+    [at + 4000, 'a', { key: 'a2', title: 'two', priority: 'high' }, 'tasks-a@1.0'],
+    [at + 6000, 'a', { key: 'a3', title: 'three', due: '2027-01-01' }, 'tasks-a@1.0'],
+  ]
+  const theirs: Required<StreamFact>[] = [
+    [at + 2000, 'a', { key: 'p2', title: 'four', priority: 3 }, 'tasks-prio@2.1'],
+    [at + 3000, 'a', { key: 'p3', title: 'five', priority: 4 }, 'tasks-prio@2.1'],
+    [at + 5000, 't', { id: 'b1', name: 'six' }, 'tasks-prio@2.1'],
+  ]
+  const write = (facts: Required<StreamFact>[], into: string) => {
+    for (const [when, code, fact, writer] of [...facts].sort((x, y) => x[0] - y[0])) appendFact(into, 'tasks.log', when, code, fact, writer)
+    const [file] = readdirSync(into)
+    return path.join(into, file)
+  }
+  try {
+    const mixed = write([...own, ...theirs], path.join(dir, 'mixed'))
+    const alone = write(own, path.join(dir, 'alone'))
+    const bytes = readFileSync(mixed)
+    const fold: StreamFold = { stream: 'tasks.log', scope: 'system', init: [], step: (keys, [, , fact]) => [...(keys as string[]), (fact as { key: string }).key], readsPast: offOwnSchema(reader, 'log'), label: 'tasks-a' }
+    const folded = foldOn(fold, streamFacts(readFileSync(mixed, 'utf8')).facts, undefined)
+    assert.deepEqual(folded.state, foldOn(fold, streamFacts(readFileSync(alone, 'utf8')).facts, undefined).state)
+    assert.deepEqual(folded.state, ['a1', 'a2', 'a3'])
+    assert.equal(folded.count, 6)
+    const problems = [...folded.past].map(([code, tally]) => readPastProblem('log', undefined, code, tally))
+    assert.deepEqual(
+      problems.map((p) => [p.level, p.code, p.path]),
+      [
+        ['warn', 'read-past', 'streams.log.facts.a'],
+        ['info', 'read-past', 'streams.log'],
+      ],
+    )
+    assert.match(problems[0].message, /^2 facts of code a read past, off its schema \(the first at priority: .*; the first stamped written by tasks-prio@2\.1\)$/)
+    assert.match(problems[1].message, /^1 fact of code t read past: its manifest declares no such code \(the first stamped written by tasks-prio@2\.1\)$/)
+    assert.deepEqual(readFileSync(mixed), bytes)
+    const header = JSON.stringify({ stream: 'tasks.log', startedAt: at, version: 1 })
+    const unstamped = streamFacts(`${header}\n[2,"a",{"key":"p2","title":"four","priority":3}]\n`).facts
+    assert.deepEqual(unstamped, [[at + 2000, 'a', { key: 'p2', title: 'four', priority: 3 }]])
+    const [[, before]] = foldOn(fold, unstamped, undefined).past
+    assert.match(readPastProblem('log', undefined, 'a', before).message, /; each written unstamped, its writer unknown\)$/)
+    const thenStamped = streamFacts(`${header}\n[2,"a",{"key":"p2","title":"four","priority":3}]\n[3,"a",{"key":"p3","title":"five","priority":4},"tasks-prio@2.1"]\n`).facts
+    const [[, after]] = foldOn(fold, thenStamped, undefined).past
+    assert.match(readPastProblem('log', undefined, 'a', after).message, /^2 facts .*\(the first at priority: .*; the first stamped written by tasks-prio@2\.1\)$/)
+  } finally {
+    rmSync(dir, { recursive: true })
+  }
+  const closed = (tower: string) => [ext('closed', { requires: { tower }, streams: { log: { scope: 'system', facts: { a: { schema: { type: 'object', properties: { at: { anyOf: [{ type: 'object', additionalProperties: false }, { type: 'string' }] } } } } } } } })]
+  const refusedAt = (tower: string) => resolve(closed(tower), config({ extensions: added(closed(tower)) }), tower).refused.get('closed')!.problems.map((p) => [p.level, p.code, p.path])
+  const nextMajor = `${Number(API_VERSION.split('.')[0]) + 1}.0`
+  for (const tower of [API_VERSION, nextMajor]) assert.deepEqual(refusedAt(tower), [['error', 'invalid', 'streams.log.facts.a.schema.properties.at.anyOf.0']])
+  const warned = resolved(closed(TOWER)).accepted.get('closed')!.problems
+  assert.deepEqual(warned.map((p) => [p.level, p.code, p.path]), [['warn', 'invalid', 'streams.log.facts.a.schema.properties.at.anyOf.0']])
+})
+
+test("a session fact's and a spawn field's schema are open as a stream fact's: closed, warned below the tower that opened them and refused from it, a plain value never", () => {
+  const closedObject = { type: 'object', properties: { who: { type: 'string' } }, additionalProperties: false }
+  const closed = (tower: string) => [
+    ext('closed', { requires: { tower }, facts: { pick: { schema: closedObject }, count: { schema: { type: 'integer' } } }, spawn: { fields: { role: { schema: { type: 'array', items: closedObject }, words: { label: 'Role' } } } } }),
+  ]
+  const at = [['invalid', 'facts.pick.schema'], ['invalid', 'spawn.fields.role.schema.items']]
+  const refused = resolve(closed(API_VERSION), config({ extensions: added(closed(API_VERSION)) }), API_VERSION).refused.get('closed')!.problems
+  assert.deepEqual(refused.map((p) => [p.level, p.code, p.path]), at.map((a) => ['error', ...a]))
+  assert.match(refused[1].message, /^a spawn field's schema is open/)
+  const warned = resolved(closed(TOWER)).accepted.get('closed')!.problems
+  assert.deepEqual(warned.map((p) => [p.level, p.code, p.path]), at.map((a) => ['warn', ...a]))
+})
+
+test("a message block's shape is open as a fact's: closed at the root or a place, warned below the tower of the message rule and refused from it", () => {
+  const closedObject = { type: 'object', properties: { verdict: { type: 'string' } }, additionalProperties: false }
+  const verb = { scope: 'system', input: { type: 'object' }, reply: { type: 'object' }, message: { type: 'object', properties: { by: closedObject } } }
+  const closed = (tower: string) => [ext('closed', { requires: { tower }, message: closedObject, verbs: { verdict: verb } })]
+  const at = [['invalid', 'message'], ['invalid', 'verbs.verdict.message.properties.by']]
+  const refused = resolve(closed(API_VERSION), config({ extensions: added(closed(API_VERSION)) }), API_VERSION).refused.get('closed')!.problems
+  assert.deepEqual(refused.map((p) => [p.level, p.code, p.path]), at.map((a) => ['error', ...a]))
+  assert.match(refused[0].message, /^a message block's shape is open/)
+  const warned = resolved(closed(TOWER)).accepted.get('closed')!.problems
+  assert.deepEqual(warned.map((p) => [p.level, p.code, p.path]), at.map((a) => ['warn', ...a]))
 })

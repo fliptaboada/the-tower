@@ -1,11 +1,20 @@
 ---
 {
+  "reviewed": "2026-12-31",
   "type": "runbook",
   "name": "No host answering",
   "summary": "Nothing answers on control.sock: the board shows the host down, running sessions turn lost, and every session verb fails as unavailable until a host is started.",
   "in": "host",
-  "reviewed": "2026-12-21",
-  "refs": ["hub/src/shared/paths.ts#systemPaths", "hub/src/shared/client.ts#connectHost", "hub/src/machine.ts#hostLive", "hub/src/machine.ts#bringUp", "hub/src/machine.ts#bringDown", "hub/src/shared/socket.ts#claimSocket", "hub/src/bridge/status.ts#withLiveness", "hub/src/tower/dispatch.ts#daemon"]
+  "refs": [
+    "hub/src/shared/paths.ts#systemPaths",
+    "hub/src/shared/client.ts#connectHost",
+    "hub/src/machine.ts#hostLive",
+    "hub/src/machine.ts#bringUp",
+    "hub/src/machine.ts#bringDown",
+    "hub/src/shared/socket.ts#claimSocket",
+    "hub/src/bridge/status.ts#withLiveness",
+    "hub/src/tower/dispatch.ts#daemon"
+  ]
 }
 ---
 **Symptom.**
@@ -35,12 +44,12 @@ a tower started with another `TOWER_CONFIG` looks at another root.
   session; a crash leaves no `x`, hence `lost`.
 - The host failed to start. On start it claims both sockets
   ([`claimSocket`](ref:hub/src/shared/socket.ts#claimSocket)) and refuses a path over 103 bytes ("Move the
-  config to a shorter directory") or one something still answers on. `tower up` waits 15 s for the socket, then
-  fails pointing at `host.log` ([`bringUp`](ref:hub/src/machine.ts#bringUp)).
+  config to a shorter directory") or one something still answers on. `tower up` waits for the socket while the host
+  runs, and fails pointing at `host.log` once it exits ([`bringUp`](ref:hub/src/machine.ts#bringUp)).
 - A socket file left by a dead host does not count: liveness is a connect, not the file
   ([`hostLive`](ref:hub/src/machine.ts#hostLive)), and the next host removes it.
 
-**Fix.** `tower up` (or `npm run up`) starts whatever does not answer, detached; `npm run host` runs one in
+**Fix.** `tower up` starts whatever does not answer, detached; `npm run host` runs one in
 the foreground. Then resume the sessions that were running ([[resume]]). `tower down` stops only daemons `tower up`
 started: it trusts `host.pid` only while that pid still runs the host's script, and refuses a host started by
 hand, which is stopped where it runs ([`bringDown`](ref:hub/src/machine.ts#bringDown)). Never stop or restart

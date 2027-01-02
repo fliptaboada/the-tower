@@ -27,6 +27,9 @@
           "palette": [
             "Meta+K"
           ],
+          "note-passage": [
+            "Alt+Meta+M"
+          ],
           "scheme": [],
           "settings": [],
           "theme": [],
@@ -86,6 +89,10 @@
             "Meta+Enter",
             "Ctrl+Enter"
           ],
+          "start-again": [
+            "Alt+Meta+Enter",
+            "Ctrl+Alt+Enter"
+          ],
           "cancel-pick": [
             "Escape"
           ],
@@ -105,6 +112,7 @@
             "worktrees": [
               {
                 "name": "stage-docs",
+                "id": "stage-docs",
                 "repos": [
                   {
                     "dir": "/work/ops",
@@ -126,6 +134,7 @@
               },
               {
                 "name": "stage-bench",
+                "id": "stage-bench",
                 "repos": [
                   {
                     "dir": "/work/ops",
@@ -176,7 +185,9 @@
                 }
               ],
               "logs": [],
-              "streams": []
+              "streams": [],
+              "splits": [],
+              "screens": []
             },
             "cards": [
               {
@@ -213,6 +224,7 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [
                   {
                     "pid": 5101,
@@ -221,6 +233,7 @@
                       8080
                     ],
                     "orphan": true,
+                    "id": "5101",
                     "actions": [
                       {
                         "verb": "reap",
@@ -239,6 +252,7 @@
                     "command": "tail -f build.log",
                     "ports": [],
                     "orphan": true,
+                    "id": "5102",
                     "actions": [
                       {
                         "verb": "reap",
@@ -333,12 +347,14 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [
                   {
                     "pid": 5201,
                     "command": "esbuild --watch --outdir=out",
                     "ports": [],
                     "orphan": false,
+                    "id": "5201",
                     "actions": [
                       {
                         "verb": "reap",
@@ -441,6 +457,7 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [],
                 "shown": [],
                 "conversations": [
@@ -469,6 +486,24 @@
                     "verb": "prompt",
                     "call": [
                       "submit/at-prompt",
+                      {
+                        "id": "20261004-090014-opsx"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "clear-and-prompt",
+                    "call": [
+                      "submit/after-clear",
+                      {
+                        "id": "20261004-090014-opsx"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "follow-up",
+                    "call": [
+                      "submit/follow-up",
                       {
                         "id": "20261004-090014-opsx"
                       }
@@ -522,6 +557,7 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [],
                 "shown": [],
                 "conversations": [
@@ -550,6 +586,24 @@
                     "verb": "prompt",
                     "call": [
                       "submit/at-prompt",
+                      {
+                        "id": "20261004-090021-opsx"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "clear-and-prompt",
+                    "call": [
+                      "submit/after-clear",
+                      {
+                        "id": "20261004-090021-opsx"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "follow-up",
+                    "call": [
+                      "submit/follow-up",
                       {
                         "id": "20261004-090021-opsx"
                       }
@@ -604,6 +658,7 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [],
                 "shown": [],
                 "conversations": [
@@ -622,6 +677,24 @@
                     "verb": "submit",
                     "call": [
                       "submit",
+                      {
+                        "id": "20261004-090028-opsx"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "follow-up",
+                    "call": [
+                      "submit/follow-up",
+                      {
+                        "id": "20261004-090028-opsx"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "interrupt",
+                    "call": [
+                      "interrupt",
                       {
                         "id": "20261004-090028-opsx"
                       }
@@ -676,6 +749,7 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [
                   {
                     "pid": 5301,
@@ -684,6 +758,7 @@
                       5173
                     ],
                     "orphan": false,
+                    "id": "5301",
                     "actions": [
                       {
                         "verb": "reap",
@@ -715,6 +790,24 @@
                     "verb": "submit",
                     "call": [
                       "submit",
+                      {
+                        "id": "20261004-090035-opsx"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "follow-up",
+                    "call": [
+                      "submit/follow-up",
+                      {
+                        "id": "20261004-090035-opsx"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "interrupt",
+                    "call": [
+                      "interrupt",
                       {
                         "id": "20261004-090035-opsx"
                       }
@@ -787,6 +880,7 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [],
                 "shown": [],
                 "conversations": [
@@ -816,6 +910,24 @@
                     "verb": "prompt",
                     "call": [
                       "submit/at-prompt",
+                      {
+                        "id": "20261004-090042-opsx"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "clear-and-prompt",
+                    "call": [
+                      "submit/after-clear",
+                      {
+                        "id": "20261004-090042-opsx"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "follow-up",
+                    "call": [
+                      "submit/follow-up",
                       {
                         "id": "20261004-090042-opsx"
                       }
@@ -884,6 +996,7 @@
                   }
                 ],
                 "runtimeUntested": false,
+                "pluginUnloaded": false,
                 "resources": [],
                 "shown": [],
                 "conversations": [
@@ -912,6 +1025,24 @@
                     "verb": "prompt",
                     "call": [
                       "submit/at-prompt",
+                      {
+                        "id": "20261004-090049-opsx"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "clear-and-prompt",
+                    "call": [
+                      "submit/after-clear",
+                      {
+                        "id": "20261004-090049-opsx"
+                      }
+                    ]
+                  },
+                  {
+                    "verb": "follow-up",
+                    "call": [
+                      "submit/follow-up",
                       {
                         "id": "20261004-090049-opsx"
                       }
@@ -989,7 +1120,9 @@
                         }
                       ],
                       "logs": [],
-                      "streams": []
+                      "streams": [],
+                      "splits": [],
+                      "screens": []
                     }
                   }
                 ]
@@ -999,6 +1132,13 @@
           }
         ],
         "waiting": [],
+        "finished": [],
+        "snoozed": [],
+        "finishedDays": 3,
+        "openWith": {},
+        "dismissed": [],
+        "mail": [],
+        "pending": {},
         "archiveAt": 0,
         "limits": [
           {
@@ -1009,7 +1149,7 @@
           {
             "id": "reviews",
             "provides": "reviews",
-            "version": "2.2",
+            "version": "3.2",
             "title": "Review threads",
             "bundled": true,
             "state": "started",
@@ -1023,7 +1163,7 @@
               {
                 "kind": "reviews.thread",
                 "in": "floor",
-                "list": "threads"
+                "list": "homes"
               }
             ],
             "views": [
@@ -1047,7 +1187,7 @@
                 ],
                 "words": {
                   "label": "Reviews",
-                  "hint": "the review thread of the worker's checkout: notes from you, its workers and reviewers"
+                  "hint": "the review of the worker's checkout: its current round, notes and verdicts from you, its workers and reviewers"
                 }
               },
               {
@@ -1066,7 +1206,22 @@
                 ],
                 "words": {
                   "label": "Review thread",
-                  "hint": "a checkout's review thread: notes from you, its workers and reviewers"
+                  "hint": "a checkout's review: its current round, notes and verdicts from you, its workers and reviewers"
+                }
+              },
+              {
+                "id": "reviews/glance",
+                "module": "thread.js",
+                "export": "glance",
+                "on": [
+                  "reviews.thread"
+                ],
+                "scales": [
+                  "glance"
+                ],
+                "words": {
+                  "label": "Review glance",
+                  "hint": "whether a checkout's current review round can land, and who is on each side"
                 }
               },
               {
@@ -1086,24 +1241,6 @@
                   "label": "Note",
                   "hint": "a note on these lines, on the review thread of the worker's checkout"
                 }
-              },
-              {
-                "id": "reviews/tray",
-                "module": "tray.js",
-                "export": "mount",
-                "on": [
-                  "collection.reviews"
-                ],
-                "scales": [
-                  "row"
-                ],
-                "needs": [
-                  "display"
-                ],
-                "words": {
-                  "label": "Review threads",
-                  "hint": "the floor's review threads by checkout, and those filed once their work landed"
-                }
               }
             ],
             "regions": []
@@ -1112,6 +1249,7 @@
         "viewers": {},
         "themes": {},
         "offeredThemes": {},
+        "renderersAt": "",
         "adds": {},
         "asks": [],
         "today": {
@@ -1131,7 +1269,7 @@
             "defaults": {},
             "untested": [],
             "tested": {
-              "lowest": "2.1.292",
+              "lowest": "2.1.326",
               "highest": "2.1.349"
             },
             "statuses": [
@@ -1188,7 +1326,10 @@
                 ]
               }
             ],
-            "absent": []
+            "absent": [],
+            "capabilities": {
+              "midTurn": "queue"
+            }
           }
         },
         "shells": [],
@@ -1199,9 +1340,7 @@
       "archive": []
     }
   ],
-  "threads": {},
   "drafts": {},
   "games": {},
-  "changes": {},
-  "anchors": {}
+  "changes": {}
 }

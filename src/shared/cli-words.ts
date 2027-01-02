@@ -5,6 +5,7 @@
  * code runs in the command and each text an agent acts on can be held by a test.
  */
 import { FACT_DOOR, matchRead, paramsOf, type Manifest, type Scope } from './extensions.ts'
+import { shellWord } from './format.ts'
 
 /** How a flag's value is taken: a string as typed, a number or boolean converted, anything structured as JSON. */
 export type Takes = 'string' | 'integer' | 'number' | 'boolean' | 'json'
@@ -76,7 +77,7 @@ export const wordsOf = (manifest: Manifest): Word[] => [
       ...(fact.description !== undefined && { description: fact.description }),
       fields: [
         { name: 'value', ...takesOf(fact.schema), required: true },
-        { name: 'session', takes: 'string', many: false, required: false, description: "The session it is about: the caller's own when left out." },
+        { name: 'session', takes: 'string', many: false, required: false, description: "The worker it is about, by its session or its callsign: the caller's own when left out." },
       ],
       positional: [],
     })),
@@ -142,7 +143,6 @@ export const unknownWordLines = (cap: string, words: Word[], name: string): { me
   return { message: `${cap} has no word "${name}"`, fix: nearestSaid(nearest(name, typed), `\`tower x ${cap}\` lists its words`) }
 }
 
-const shellWord = (text: string) => (/^[\w@%+=:,./-]+$/.test(text) ? text : `'${text.replaceAll("'", `'\\''`)}'`)
 
 const typedName = (word: Word) => word.word ?? word.name
 
@@ -163,12 +163,19 @@ const holeOf = (field: WordField) => (field.takes === 'boolean' ? `--${field.nam
  */
 export const typedLine = (at: string, word: Word, input: Record<string, unknown>): string => {
   const given = (f: WordField) => input[f.name] !== undefined
-  const positional = word.positional.flatMap((name) => {
+  const asPositional = new Set<string>()
+  for (const name of word.positional) {
     const field = word.fields.find((f) => f.name === name)!
-    return given(field) ? valueWords(field, input[name]) : field.required ? [`<${name}>`] : []
+    if (name === word.stdin || (!given(field) && !field.required)) break
+    asPositional.add(name)
+    if (field.many) break
+  }
+  const positional = [...asPositional].flatMap((name) => {
+    const field = word.fields.find((f) => f.name === name)!
+    return given(field) ? valueWords(field, input[name]) : [`<${name}>`]
   })
   const flags = word.fields
-    .filter((f) => !word.positional.includes(f.name) && f.name !== word.stdin)
+    .filter((f) => !asPositional.has(f.name) && f.name !== word.stdin)
     .flatMap((f) => {
       if (isDoorValue(word, f) && input[f.name] === null && f.takes === 'string') return ['--value ""']
       if (!given(f)) return f.required && !fillsProject(word, f) ? [holeOf(f)] : []
@@ -186,13 +193,13 @@ export const usageOf = (word: Word): string => {
   if (word.usage) return word.usage
   const positional = word.positional.map((name) => {
     const field = word.fields.find((f) => f.name === name)!
-    return optional(`<${name}>${field.many ? ' …' : ''}`, field.required)
+    return optional(`<${name}>${field.many ? ' …' : ''}`, field.required && name !== word.stdin)
   })
   const flags = word.fields
     .filter((f) => !word.positional.includes(f.name) && f.name !== word.stdin)
     .map((f) => optional(`${holeOf(f)}${f.many ? ' …' : ''}`, f.required && !fillsProject(word, f)))
   const stdin = word.fields.find((f) => f.name === word.stdin)
-  return [typedName(word), ...positional, ...flags, ...(stdin ? [optional(STDIN_WORDS, stdin.required)] : [])].join(' ')
+  return [typedName(word), ...positional, ...flags, ...(stdin ? [optional(STDIN_WORDS, stdin.required && !word.positional.includes(stdin.name))] : [])].join(' ')
 }
 
 const TAKES_WORDS: Record<Takes, string> = { string: 'a string', integer: 'an integer', number: 'a number', boolean: 'true or false', json: 'JSON' }
@@ -275,6 +282,7 @@ export const parseWord = (at: string, word: Word, args: string[]): Parsed => {
     }
   }
   if (free.length) return bad(`${typedName(word)} takes no argument ${JSON.stringify(free[0])}`)
+  if (word.stdin && input[word.stdin] === '-') return bad(`\`-\` is not read as stdin: ${typedName(word)} would take it as its ${word.stdin}`, `give the ${word.stdin} on stdin alone: ${typedLine(at, word, input)}`)
   return { t: 'input', input }
 }
 
@@ -318,6 +326,18 @@ const JSON_REFUSED = 'tower x takes flags, not a JSON argument'
 export const jsonRefusal = (cap: string, word: Word, body: unknown): { message: string; fix: string } => {
   if (word.kind === 'door' && isRecord(body) && body.value === null && !['string', 'json'].includes(word.fields[0].takes)) return { message: `${JSON_REFUSED}, and a null has no typed form on ${typedName(word)}`, fix: 'a door that needs one should offer a verb' }
   return { message: JSON_REFUSED, fix: isTypable(word, body) ? `type ${typedLine(`tower x ${cap}`, word, body)}` : `\`tower x ${cap} ${typedName(word)} --help\` lists its flags` }
+}
+
+/**
+ * What to say when a word's `cli.stdin` field is given both as an argument and on stdin: refuse before anything is
+ * published, naming the fix and a copyable example without the duplicate argument.
+ */
+export const stdinConflict = (at: string, word: Word, input: Record<string, unknown>): { message: string; fix: string } => {
+  const field = word.stdin!
+  return {
+    message: `${typedName(word)} was given ${field} both as an argument and on stdin`,
+    fix: `give the ${field} as an argument or on stdin, not both: ${typedLine(at, word, input)}`,
+  }
 }
 
 /** The first required field nothing gave, as what to say and an example, which leaves out the floor a worker's word fills; none when the input is whole. */

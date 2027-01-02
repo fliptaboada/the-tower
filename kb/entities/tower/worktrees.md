@@ -1,11 +1,38 @@
 ---
 {
+  "reviewed": "2026-12-30",
   "type": "library",
   "name": "Worktrees",
   "summary": "Git for the tower: cutting and forking a worktree per name in every repo of a project, reading each repo's worktrees and branches, tidying what has landed, and reading what a worker changed.",
   "in": "tower-core",
-  "reviewed": "2026-12-17",
-  "refs": ["hub/src/worktrees.ts#cut", "hub/src/worktrees.ts#fork", "hub/src/worktrees.ts#snapshot", "hub/src/worktrees.ts#readRepo", "hub/src/worktrees.ts#rereadRepo", "hub/src/worktrees.ts#rereadRefs", "hub/src/worktrees.ts#rereadCheckouts", "hub/src/worktrees.ts#fetchOrigin", "hub/src/worktrees.ts#tidyable", "hub/src/worktrees.ts#linksIn", "hub/src/worktrees.ts#linkedSources", "hub/src/worktrees.ts#againstFor", "hub/src/worktrees.ts#rollback", "hub/src/worktrees.ts#recutBranch", "hub/src/worktrees.ts#recutWorktree", "hub/src/worktrees.ts#restoreWorktree", "hub/src/worktrees.ts#pruneWorktree", "hub/src/worktrees.ts#removeWorktree", "hub/src/worktrees.ts#deleteBranch", "hub/src/repo-reader.ts", "hub/src/worktrees.ts#landingOf", "hub/src/worktrees.ts#discardable", "hub/src/worktrees.ts#discard", "hub/src/changes.ts#changesIn", "hub/src/changes.ts#repoChanges", "hub/src/changed-files.ts#changedSince"]
+  "refs": [
+    "hub/src/worktrees.ts#cut",
+    "hub/src/worktrees.ts#fork",
+    "hub/src/worktrees.ts#snapshot",
+    "hub/src/worktrees.ts#readRepo",
+    "hub/src/worktrees.ts#rereadRepo",
+    "hub/src/worktrees.ts#rereadRefs",
+    "hub/src/worktrees.ts#rereadCheckouts",
+    "hub/src/worktrees.ts#fetchOrigin",
+    "hub/src/worktrees.ts#tidyable",
+    "hub/src/worktrees.ts#linksIn",
+    "hub/src/worktrees.ts#linkedSources",
+    "hub/src/worktrees.ts#againstFor",
+    "hub/src/worktrees.ts#rollback",
+    "hub/src/worktrees.ts#recutBranch",
+    "hub/src/worktrees.ts#recutWorktree",
+    "hub/src/worktrees.ts#restoreWorktree",
+    "hub/src/worktrees.ts#pruneWorktree",
+    "hub/src/worktrees.ts#removeWorktree",
+    "hub/src/worktrees.ts#deleteBranch",
+    "hub/src/repo-reader.ts",
+    "hub/src/worktrees.ts#landingOf",
+    "hub/src/worktrees.ts#discardable",
+    "hub/src/worktrees.ts#discard",
+    "hub/src/changes.ts#changesIn",
+    "hub/src/changes.ts#repoChanges",
+    "hub/src/changed-files.ts#changedSince"
+  ]
 }
 ---
 `src/worktrees.ts` is the only code that changes the tower's worktrees and branches. The tower server calls it; what
@@ -29,6 +56,9 @@ as old as the last fetch.
   keeps the rest from its last parts. It is two reads composed: [`rereadRefs`](ref:hub/src/worktrees.ts#rereadRefs),
   where the repo's git lives and its own facts, origin's branches among them, a few calls; then
   [`rereadCheckouts`](ref:hub/src/worktrees.ts#rereadCheckouts), every checkout and kept branch judged on those facts.
+  Each branch's oldest reflog entry, while git still holds it, says when it was created (`createdAt`) and how many
+  commits it gained since (`own`): when a checkout's current generation of work began, which a reused name, a resume
+  or a re-created worktree folder can't move, since only a new branch has a new creation entry.
   The board's reads ask the two apart on a thread of their own (`src/repo-reader.ts`, started by [[live-system]]), the
   refs' git calls ahead of every checkouts read's ([`ahead`](ref:hub/src/git.ts#ahead)), so a floor offers a cut
   before its checkouts are read. Both remember what never changes for a commit: whether it is [[absorbed]] or [[carried]], what

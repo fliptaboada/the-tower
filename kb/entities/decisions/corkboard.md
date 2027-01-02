@@ -1,12 +1,12 @@
 ---
 {
+  "reviewed": "2027-01-01",
   "type": "decision",
   "name": "Corkboard and carrying: drafts as notes in Tower 3D",
   "summary": "A floor keeping drafts shows them as notes on a corkboard; E takes one into your hand, H hands it to a worker (submit) or to the open desk (a hire on it), and the draft is deleted only once its words reach a session. Drafts are edited in a panel beside the world, by the same editor module the drafts extension's own editor uses.",
   "in": "tower3d",
   "status": "accepted",
   "date": "2026-10-04",
-  "reviewed": "2026-12-22",
   "refs": [
     "hub/extensions/drafts/client/drafts.ts",
     "hub/extensions/tower3d/renderer/src/layout.ts#corkFor",
@@ -17,8 +17,9 @@
     "hub/extensions/tower3d/renderer/src/spawn.ts#sendCarried",
     "hub/extensions/tower3d/renderer/src/panels.ts#openDraftPanel",
     "hub/extensions/tower3d/renderer/src/hands.ts#holdNote",
-    "hub/renderers/page/index.html", "hub/renderers/page/page.js",
-    "hub/src/tower/http.ts#clientFile"
+    "hub/renderers/page/index.html",
+    "hub/renderers/page/page.js",
+    "hub/src/tower/http-clients.ts#clientFile"
   ]
 }
 ---
@@ -36,7 +37,7 @@ tower page.
   a save) is [`extensions/drafts/client/drafts.ts`](ref:hub/extensions/drafts/client/drafts.ts): DOM-free, its
   collection reads and writes passed in. It is the client file of the bundled drafts extension ([[extensions]]): the
   extension's own editor runs on it, and Tower 3D imports it as `/x/drafts/drafts.js` (served by
-  [`clientFile`](ref:hub/src/tower/http.ts#clientFile)), going on without drafts when a replacing extension serves no such file
+  [`clientFile`](ref:hub/src/tower/http-clients.ts#clientFile)), going on without drafts when a replacing extension serves no such file
   ([`clients.ts`](ref:hub/extensions/tower3d/renderer/src/clients.ts)). Each keeps its own textarea, layout and autosave timer. The tower's server never imports it:
   what drafts mean stays with renderers.
 - **The corkboard** ([`corkFor`](ref:hub/extensions/tower3d/renderer/src/layout.ts#corkFor)): only on floors where the

@@ -16,6 +16,7 @@ export type {
 export {
   /** @provisional */ MENU_LINE_IDS,
   /** @provisional */ menuPins,
+  openWithCall,
   /** @provisional */ subjectMenu,
 } from '../shared/subject-menu.ts'
 export type {
@@ -26,5 +27,14 @@ export type {
   /** @provisional */ MenuPick,
   /** @provisional */ MenuSub,
   /** @provisional */ Opened,
+  OpenWithPick,
   /** @provisional */ SubjectMenu,
 } from '../shared/subject-menu.ts'
+export {
+  /** @provisional */ menuItemOf,
+  /** @provisional */ placedKey,
+  /** @provisional */ subjectMenus,
+} from '../shared/subject-menus.ts'
+export type {
+  /** @provisional */ SubjectMenusDeps,
+} from '../shared/subject-menus.ts'

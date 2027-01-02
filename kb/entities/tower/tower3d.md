@@ -1,11 +1,90 @@
 ---
 {
+  "reviewed": "2027-01-02",
   "type": "container",
   "name": "Tower 3D",
   "summary": "A first-person renderer over the renderer API: walk a tower with a floor per project, and sit at a worker's desk to drive its session.",
   "in": "tower-core",
-  "reviewed": "2026-12-22",
-  "refs": ["hub/extensions/tower3d/extension.json", "hub/extensions/tower3d/renderer/index.html", "hub/src/shared/shelf-words.ts#renderersHtml", "hub/extensions/tower3d/renderer/src/outside.ts#outside", "hub/extensions/tower3d/renderer/src/outside.ts#traffic", "hub/extensions/tower3d/renderer/src/system.ts", "hub/extensions/tower3d/renderer/src/app.ts#Db", "hub/extensions/tower3d/renderer/src/layers.ts#reconcile", "hub/extensions/tower3d/renderer/src/layout.ts#plan", "hub/extensions/tower3d/renderer/src/layers.ts#stationsOf", "hub/extensions/tower3d/renderer/src/layers.ts#notesOf", "hub/extensions/tower3d/renderer/src/layers.ts#cabinetsOf", "hub/extensions/tower3d/renderer/src/arcade.ts", "hub/extensions/tower3d/renderer/src/filing.ts#buildFiling", "hub/extensions/tower3d/renderer/src/archive.ts#readArchives", "hub/extensions/tower3d/renderer/src/desk.ts#dressBinder", "hub/extensions/tower3d/renderer/src/panels.ts#openLogbook", "hub/extensions/tower3d/renderer/src/cork.ts", "hub/extensions/tower3d/renderer/src/layout.ts#pigeonholeFor", "hub/extensions/tower3d/renderer/src/pigeonhole.ts#buildPigeonhole", "hub/extensions/tower3d/renderer/src/gallery.ts", "hub/extensions/tower3d/renderer/src/running.ts#buildRunning", "hub/extensions/tower3d/renderer/src/layers.ts#runningOn", "hub/extensions/tower3d/renderer/src/layers.ts#galleryAfter", "hub/extensions/tower3d/renderer/src/showing.ts#posterOf", "hub/extensions/tower3d/renderer/src/showing.ts#playFilms", "hub/extensions/tower3d/renderer/src/desk.ts#dressSide", "hub/extensions/tower3d/renderer/src/desk.ts#holdUp", "hub/extensions/tower3d/renderer/src/term.ts#mountTerm", "hub/extensions/tower3d/renderer/src/models.ts#instance", "hub/extensions/tower3d/renderer/src/zones.ts#furnish", "hub/extensions/tower3d/renderer/src/kit.ts#fillLayer", "hub/extensions/tower3d/renderer/src/zones.ts#cityModel", "hub/scripts/tour.ts", "hub/extensions/tower3d/renderer/src/room.ts#buildRoom", "hub/extensions/tower3d/renderer/src/party.ts#buildParty", "hub/extensions/tower3d/renderer/src/layout.ts#danceFloors", "hub/extensions/tower3d/renderer/src/party.ts#buildDanceFloors", "hub/extensions/tower3d/renderer/src/party.ts#mug", "hub/extensions/tower3d/renderer/src/avatar.ts#avatar", "hub/extensions/tower3d/renderer/src/palette.ts#floorPalette", "hub/extensions/tower3d/renderer/src/palette.ts#tintOf", "hub/extensions/tower3d/renderer/src/music.ts#band", "hub/extensions/tower3d/renderer/src/tv.ts#startShare", "hub/extensions/tower3d/renderer/src/sign.ts#paintSign", "hub/extensions/tower3d/renderer/src/world.ts#paintDirectory", "hub/extensions/tower3d/renderer/src/world.ts#paintStatsBoard", "hub/extensions/tower3d/renderer/models/kit.py", "hub/extensions/tower3d/renderer/models/catkit.py", "hub/extensions/tower3d/renderer/src/life.ts#catAt", "hub/extensions/tower3d/renderer/src/life.ts#guestAt", "hub/extensions/tower3d/renderer/src/life.ts#watcherOf", "hub/extensions/tower3d/renderer/src/life.ts#steer", "hub/extensions/tower3d/renderer/src/hands.ts#poseHands", "hub/extensions/tower3d/renderer/src/hands.ts#drawHands", "hub/extensions/tower3d/renderer/src/hands.ts#holdNote", "hub/extensions/tower3d/renderer/src/hands.ts#holdBeer", "hub/extensions/tower3d/renderer/models/hands.py", "hub/extensions/tower3d/renderer/src/pet.ts", "hub/extensions/tower3d/renderer/src/life.ts#purr", "hub/extensions/tower3d/renderer/src/compass.ts#pointers", "hub/package.json", "hub/src/shared/offered.ts#can", "hub/extensions/tower3d/renderer/src/acts.ts#offersOf", "hub/extensions/tower3d/renderer/src/acts.ts#KEY", "hub/extensions/tower3d/renderer/src/door.ts", "hub/extensions/tower3d/renderer/src/input.ts", "hub/extensions/tower3d/renderer/src/fixtures.ts#startFixture", "hub/scripts/tower3d-fixtures.ts", "hub/extensions/tower3d/renderer/src/contract.ts#CONTRACT", "hub/extensions/tower3d/renderer/src/lab.ts", "hub/scripts/drive.ts", "hub/scripts/sandbox.ts", "hub/scripts/frames.ts", "hub/extensions/tower3d/renderer/src/life.ts#chase", "hub/extensions/tower3d/renderer/src/outside.ts#airfield", "hub/extensions/tower3d/renderer/src/outside.ts#flight", "hub/extensions/tower3d/renderer/models/plane.py"],
+  "refs": [
+    "hub/extensions/tower3d/extension.json",
+    "hub/extensions/tower3d/renderer/index.html",
+    "hub/src/shared/shelf-words.ts#renderersHtml",
+    "hub/extensions/tower3d/renderer/src/outside.ts#outside",
+    "hub/extensions/tower3d/renderer/src/outside.ts#traffic",
+    "hub/extensions/tower3d/renderer/src/system.ts",
+    "hub/extensions/tower3d/renderer/src/app.ts#Db",
+    "hub/extensions/tower3d/renderer/src/layers.ts#reconcile",
+    "hub/extensions/tower3d/renderer/src/layout.ts#plan",
+    "hub/extensions/tower3d/renderer/src/layers.ts#stationsOf",
+    "hub/extensions/tower3d/renderer/src/layers.ts#notesOf",
+    "hub/extensions/tower3d/renderer/src/layers.ts#cabinetsOf",
+    "hub/extensions/tower3d/renderer/src/arcade.ts",
+    "hub/extensions/tower3d/renderer/src/filing.ts#buildFiling",
+    "hub/extensions/tower3d/renderer/src/archive.ts#readArchives",
+    "hub/extensions/tower3d/renderer/src/desk.ts#dressBinder",
+    "hub/extensions/tower3d/renderer/src/panels.ts#openLogbook",
+    "hub/extensions/tower3d/renderer/src/cork.ts",
+    "hub/extensions/tower3d/renderer/src/layout.ts#pigeonholeFor",
+    "hub/extensions/tower3d/renderer/src/pigeonhole.ts#buildPigeonhole",
+    "hub/extensions/tower3d/renderer/src/gallery.ts",
+    "hub/extensions/tower3d/renderer/src/running.ts#buildRunning",
+    "hub/extensions/tower3d/renderer/src/layers.ts#runningOn",
+    "hub/extensions/tower3d/renderer/src/layers.ts#galleryAfter",
+    "hub/extensions/tower3d/renderer/src/showing.ts#posterOf",
+    "hub/extensions/tower3d/renderer/src/showing.ts#playFilms",
+    "hub/extensions/tower3d/renderer/src/desk.ts#dressSide",
+    "hub/extensions/tower3d/renderer/src/desk.ts#holdUp",
+    "hub/extensions/tower3d/renderer/src/term.ts#mountTerm",
+    "hub/extensions/tower3d/renderer/src/models.ts#instance",
+    "hub/extensions/tower3d/renderer/src/zones.ts#furnish",
+    "hub/extensions/tower3d/renderer/src/kit.ts#fillLayer",
+    "hub/extensions/tower3d/renderer/src/zones.ts#cityModel",
+    "hub/scripts/tour.ts",
+    "hub/extensions/tower3d/renderer/src/room.ts#buildRoom",
+    "hub/extensions/tower3d/renderer/src/party.ts#buildParty",
+    "hub/extensions/tower3d/renderer/src/layout.ts#danceFloors",
+    "hub/extensions/tower3d/renderer/src/party.ts#buildDanceFloors",
+    "hub/extensions/tower3d/renderer/src/party.ts#mug",
+    "hub/extensions/tower3d/renderer/src/avatar.ts#avatar",
+    "hub/extensions/tower3d/renderer/src/palette.ts#floorPalette",
+    "hub/extensions/tower3d/renderer/src/palette.ts#tintOf",
+    "hub/extensions/tower3d/renderer/src/music.ts#band",
+    "hub/extensions/tower3d/renderer/src/tv.ts#startShare",
+    "hub/extensions/tower3d/renderer/src/sign.ts#paintSign",
+    "hub/extensions/tower3d/renderer/src/world.ts#paintDirectory",
+    "hub/extensions/tower3d/renderer/src/world.ts#paintStatsBoard",
+    "hub/extensions/tower3d/renderer/models/kit.py",
+    "hub/extensions/tower3d/renderer/models/catkit.py",
+    "hub/extensions/tower3d/renderer/src/life.ts#catAt",
+    "hub/extensions/tower3d/renderer/src/life.ts#guestAt",
+    "hub/extensions/tower3d/renderer/src/life.ts#watcherOf",
+    "hub/extensions/tower3d/renderer/src/life.ts#steer",
+    "hub/extensions/tower3d/renderer/src/hands.ts#poseHands",
+    "hub/extensions/tower3d/renderer/src/hands.ts#drawHands",
+    "hub/extensions/tower3d/renderer/src/hands.ts#holdNote",
+    "hub/extensions/tower3d/renderer/src/hands.ts#holdBeer",
+    "hub/extensions/tower3d/renderer/models/hands.py",
+    "hub/extensions/tower3d/renderer/src/pet.ts",
+    "hub/extensions/tower3d/renderer/src/life.ts#purr",
+    "hub/extensions/tower3d/renderer/src/compass.ts#pointers",
+    "hub/package.json",
+    "hub/src/shared/offered.ts#can",
+    "hub/extensions/tower3d/renderer/src/acts.ts#offersOf",
+    "hub/extensions/tower3d/renderer/src/acts.ts#KEY",
+    "hub/extensions/tower3d/renderer/src/door.ts",
+    "hub/extensions/tower3d/renderer/src/input.ts",
+    "hub/extensions/tower3d/renderer/src/fixture-file.ts#startFixture",
+    "hub/scripts/tower3d-fixtures.ts",
+    "hub/extensions/tower3d/renderer/src/contract.ts#CONTRACT",
+    "hub/extensions/tower3d/renderer/src/lab.ts",
+    "hub/scripts/drive.ts",
+    "hub/scripts/sandbox.ts",
+    "hub/scripts/frames.ts",
+    "hub/extensions/tower3d/renderer/src/life.ts#chase",
+    "hub/extensions/tower3d/renderer/src/outside.ts#airfield",
+    "hub/extensions/tower3d/renderer/src/outside.ts#flight",
+    "hub/extensions/tower3d/renderer/models/plane.py"
+  ],
   "links": [
     { "to": "tower-server", "verb": "calls", "carries": "through /tower.js: the board, the API's verbs and reads, and screen and shell streams on /mux" }
   ]
@@ -50,9 +129,11 @@ frame, and which verbs a thing offers comes from the board's verbs ([[board-verb
 outside) are [`onKey`](ref:hub/extensions/tower3d/renderer/src/controls.ts#onKey)'s. A stopped worker's desk offers resume first
 and shows its last screen read-only; a stranded one offers Let go beside Resume ([[let-go]], [[carry-on]]). Beside
 every keyboard lies the worker's logbook ([[logbook]]). Each floor's Running board
-([`buildRunning`](ref:hub/extensions/tower3d/renderer/src/running.ts#buildRunning)) lists what the floor's workers left running
+([`buildRunning`](ref:hub/extensions/tower3d/renderer/src/running.ts#buildRunning)) lists what the floor's workers run or left running
 and the hires whose work landed, ended from there or from the floor panel's Tidy ([[tidy]], [[carried]],
-[[discard]], [[press-feedback]]). Where you stand is kept with `tower.remember`. What you keep for every renderer of
+[[discard]], [[press-feedback]]). A running worker's listening process reads as a server, never an orphan: its row's
+act and the floor panel open it beside the worker through `show`, on a page served on loopback
+([`showServerCall`](ref:hub/src/shared/tidy.ts#showServerCall), [[leftover]]). Where you stand is kept with `tower.remember`. What you keep for every renderer of
 yours in `tower.store` is read again on every board and on each key it, or a shelf page it relays, sets, as the page
 does ([[web-tower]]).
 
@@ -78,19 +159,27 @@ collection, [[collection-trays]]); the floor's shells on a bench. Under the deck
 bookcase, TV or poster per entry ([[shelf-items]]), and the game room, on a floor keeping games, the arcade
 ([[arcade]]). In the nook by the archive stand the filing cabinet, the floor's archive by day ([[logbook]],
 [`readArchives`](ref:hub/extensions/tower3d/renderer/src/archive.ts#readArchives)) and the Running board. A floor keeping
-review threads has a pigeonhole holding them on the game room's outer wall, between its back and its door
+reviews has a pigeonhole on the game room's outer wall, between its back and its door, a slot per review home of a
+checkout whose work is live, a sheet in it per message waiting on the worker on duty there, the reviews with messages
+waiting first, then by name, those past its twelve slots counted as more in Messages
 ([`pigeonholeFor`](ref:hub/extensions/tower3d/renderer/src/layout.ts#pigeonholeFor),
-[`buildPigeonhole`](ref:hub/extensions/tower3d/renderer/src/pigeonhole.ts#buildPigeonhole), [[review-threads]]). A [[reviewer]] sits beside its author with a notebook, and notes new to a worker lie on its
+[`buildPigeonhole`](ref:hub/extensions/tower3d/renderer/src/pigeonhole.ts#buildPigeonhole), [[review-rounds]]). A [[reviewer]] sits beside its author with a notebook, and notes new to a worker lie on its
 desk.
+
+The desk head runs extension verbs and commands. It uses the shared `seenMarker` on focus and on a press. A command can open a dialog over the desk, as Export does
+on the worker whose button was pressed. The desk’s Send home asks first. Holding the world shortcut confirms the same shared action ([[renderer-shared-modules]]). Resume opens the arriving worker’s desk.
 
 **Panels and world** ([[design-system]]). The panels are the shared components of `/design.css` in the viewer's
 scheme and the page's theme (`themesOf: "page"`, [[themes]]): the HUD ([`hudHtml`](ref:hub/extensions/tower3d/renderer/src/ui.ts#hudHtml); at the end of its limits, the views extensions
 draw on them, [`limitsFoot`](ref:hub/extensions/tower3d/renderer/src/hosting.ts#limitsFoot)), the prompt card, the elevator list, the
-floor panel and directory, the desk panel (Terminal, Logbook, Changes, Reviews and a tab per showing,
-[[shared-panels]]; Changes and Reviews are the page's views, mounted through the library's view host,
-[`deskViews`](ref:hub/extensions/tower3d/renderer/src/hosting.ts#deskViews)) and the reader (a checkout's review thread where no
+floor panel and directory, the desk panel (the page's `tower/card`: its head and its tabs, Terminal, Brief, Changes, Reviews and a tab per
+showing, each the page's view, mounted through the library's view host,
+[`deskCard`](ref:hub/extensions/tower3d/renderer/src/hosting.ts#deskCard), [[tower3d-desk]]) and the reader (a checkout's review thread where no
 worker is on duty: the reviews extension's `reviews/checkout-thread` view, mounted through the same view host,
-[`readerView`](ref:hub/extensions/tower3d/renderer/src/hosting.ts#readerView)). What is drawn into the scene keeps one palette with them, and the building's
+[`readerView`](ref:hub/extensions/tower3d/renderer/src/hosting.ts#readerView)). The view host lends views the subject
+menu's ⋯ (`menuButton`, the page's `subjectButtonHtml`), and the panels' one subject menu reads what views publish on
+Tower 3D's bus (`held`), so a view's ⋯ on its own subject (a document's head, the Files tab's open file, a message)
+opens the same menu as on the page ([`viewHosting`](ref:hub/extensions/tower3d/renderer/src/hosting.ts#viewHosting)). What is drawn into the scene keeps one palette with them, and the building's
 signage is the panels' floor sign painted on canvas
 ([`paintSign`](ref:hub/extensions/tower3d/renderer/src/sign.ts#paintSign),
 [`paintDirectory`](ref:hub/extensions/tower3d/renderer/src/world.ts#paintDirectory)).
@@ -156,7 +245,7 @@ a model, who opens it by its address or a shelf entry. `dresser.html` dresses, p
 **The door** ([[tower3d-door]]): `window.tower3d` ([`door.ts`](ref:hub/extensions/tower3d/renderer/src/door.ts)) is how an
 agent drives and sees it: intents in ([`input.ts`](ref:hub/extensions/tower3d/renderer/src/input.ts)), a simulated clock
 stepped frame by frame, a seeded `random`, and fixture boards
-([`startFixture`](ref:hub/extensions/tower3d/renderer/src/fixtures.ts#startFixture)) whose tower opens no streams
+([`startFixture`](ref:hub/extensions/tower3d/renderer/src/fixture-file.ts#startFixture)) whose tower opens no streams
 ([`fixtureTower`](ref:hub/extensions/tower3d/renderer/src/fixtures.ts#fixtureTower)), so two loads with the same seed and steps
 give the same pixels. The fixture boards are data the page fetches; their scenarios live in core tooling,
 [`tower3d-fixtures.ts`](ref:hub/scripts/tower3d-fixtures.ts), which builds them with the bridge into

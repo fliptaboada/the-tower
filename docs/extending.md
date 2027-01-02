@@ -37,6 +37,25 @@ on every change, `port` aside.
 Check every edit with `tower config check`: it reads the config as the tower does and prints each problem at its
 key path.
 
+## Who follows up after a settings change?
+
+Changing an extension's settings restarts its server. A view or worker can call it again as soon as the write
+succeeds. The tower waits for the new instance, so pass it what it needs from the first reply. Anything held only
+in the old instance is lost. If the work must happen even when the view closes, let the new instance derive it
+from the settings and recorded facts.
+
+For example, adding a registry should trigger its first check even if the user closes the page.
+
+1. `registries/add` validates the source, writes it to `settings.sources` and returns its key. The view can use
+   that key to select the source. The reply promises no catalog yet.
+2. On startup, [registries](../extensions/registries/server.ts) builds the board's source list from the settings
+   and the `seen` stream. Its board trigger requests `registries/check` for each source with no `checkedAt` and
+   no fetch in progress.
+3. Until the board catches up, `checkedAtStart` keeps the trigger from asking twice for the same key. That set
+   lasts one start. The next instance can make the same decision from the board.
+
+See [the restart lifecycle](extending/extensions.md#the-restart-lifecycle) for which calls wait and how long.
+
 ## The references
 
 Each extension point has its reference in `docs/extending/`, one file per topic:
@@ -119,7 +138,10 @@ is a client of the same API: what it does, a script does with curl, and it claim
 `~/.tower/sessions/<id>.jsonl` is everything that happened in a session: a header line (the session, and its `runtime`,
 `claude`, absent from the logs of older hosts), then `[t, code, data]` events, `t` in seconds since it started: `o`
 output, `i` input, `r` resize, `h` a hook or mod event, `x` its exit (`exitCode`, and `signal` when a signal it
-didn't catch ended it). An archived log is `<id>.jsonl.gz`, the same lines gzipped. Read them with anything:
+didn't catch ended it). An archived log is `<id>.jsonl.gz`, the same lines gzipped. Tidy archives a log in two: `<id>.jsonl.gz`
+holds every line but the screen output after the session's first prompt, and `<id>.screen.gz` that output, each line
+as `[k,<line>]` after a first line `{"of":<plain bytes of the facts part>,"rule":…}`, where `k` is the number of the
+facts part's lines it follows. Facts read from the first file alone, and the two merge back to the log. Read them with anything:
 
 ```sh
 tail -n +2 ~/.tower/sessions/<id>.jsonl | jq -c 'select(.[1] == "h") | .[2].hook_event_name'
@@ -135,6 +157,8 @@ A stream keeps its old folder for good: the quota stream's facts stay in `probe.
   small and knows no Claude flags; what sessions start with is the config's `env` and each runtime's own part,
   `runtimes.<id>` (`argv`, `plugins`, a floor's `command`). A runtime is a core module, not an extension: the runtimes
   the tower knows are the ids of `board.runtimes`, and a renderer draws one from its entry there, never by its id.
+  An entry marked `unconfigured` (since 2.188) is one the config dropped that a card still ran: draw its
+  cards from it, and offer it to start no worker.
 - **Writing to the log files.** A log holds facts the host observed. A line written into one by anyone else is a fact
   that never happened, and every view computed from it inherits the lie. To say something on a session's log, declare
   a [fact](extending/extensions.md#extensions): the host writes it. Keep other data of your own in a stream or a collection,

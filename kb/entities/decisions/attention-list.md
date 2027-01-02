@@ -1,13 +1,14 @@
 ---
 {
+  "reviewed": "2027-01-01",
   "type": "decision",
   "name": "Attention as one list: blocked screens, waits on the board, what a viewer does about them shared",
   "summary": "A session held by Claude's trust or sign-in screen is a blocked status folded from its boot-time output; the board lists waits in the order to go to them, extensions' asks and offers after them; transitions, round-robin N, dismissals and the ring setting are shared code and the viewer's tower.store, never facts.",
   "in": "bridge",
   "status": "accepted",
   "date": "2026-10-06",
-  "reviewed": "2026-12-22",
-  "refs": ["hub/src/shared/waits.ts#nextAttended", 
+  "refs": [
+    "hub/src/shared/waits.ts#nextAttended",
     "hub/src/bridge/blocked.ts#blockedBy",
     "hub/src/bridge/status.ts#nextState",
     "hub/src/tail.ts#factEvents",
@@ -28,7 +29,8 @@
     "hub/src/shared/viewer.ts#VIEWER_KEYS",
     "hub/extensions/tower3d/renderer/src/compass.ts#pointers",
     "hub/extensions/tower3d/renderer/src/navigation.ts#goToAsk",
-    "hub/renderers/page/index.html", "hub/renderers/page/page.js"
+    "hub/renderers/page/index.html",
+    "hub/renderers/page/page.js"
   ]
 }
 ---
@@ -47,7 +49,8 @@ only by typing, one chime covered a question and an answer alike, and every wait
 - The live fold skips output before parsing it: [`factEvents`](ref:hub/src/tail.ts#factEvents) folds the session's
   state over what it keeps and keeps output only while the state reads it, so the filter and the fold agree by
   construction. Past a session's start, only Codex terminal state lines are kept ([[codex]]).
-- `board.waiting` lists one wait per card waiting on you, in the order to go to them; its shape, its rank and whom a
+- `board.waiting` lists one wait per card waiting on you, in the order to go to them, of the floors the board has: a
+  floor taken out of the config takes its workers' waits with it, so no renderer meets a wait whose card it can't find; its shape, its rank and whom a
   wait is on are in [[waiting-on-you]].
 - Attention ([`attentionOf`](ref:hub/src/bridge/life.ts#attentionOf)): `needs` a screen or a question, `ready` an
   unread answer, `broken` a failure. The colour says what the worker holds, `waiting` whether it is yours; a count or a

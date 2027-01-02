@@ -31,9 +31,9 @@
  */
 import type { SchemeChoice } from './shelf-page.ts'
 import { BRIEF_MARKDOWNS, BRIEF_MARKDOWN_LABEL, BRIEF_MARKDOWN_MEANS } from './brief.ts'
-import type { BriefMarkdown, DocSide } from './viewer.ts'
-import { REMIND_MS, RINGS, esc, type Ring, type Sound } from './cards.ts'
-import type { SOUNDS } from './rings.ts'
+import { WORKER_OPENS, type BriefMarkdown, type DocSide, type WorkerOpens } from './viewer.ts'
+import { esc } from './format.ts'
+import { type SOUNDS, REMIND_MS, RINGS, type Ring, type Sound } from './rings.ts'
 import { ICON } from './icons.ts'
 import { GENERIC_FACES, PREFS_DEFAULT, PREF_CHOICES, TERM_SIZES, faceFamily, type Prefs } from './prefs.ts'
 import { type } from './design.ts'
@@ -138,6 +138,17 @@ export const markdownBody = (markdown: BriefMarkdown) => choiceRow('brief', 'bri
 /** How the brief draws prompts and answers, as a section of the popover (`markdownBody`). */
 export const markdownSection = (markdown: BriefMarkdown) => section('Brief', 'prompts and answers', markdownBody(markdown))
 
+const WORKER_OPENS_LABEL: Record<WorkerOpens, string> = { terminal: 'Terminal', brief: 'Brief', last: 'Last used' }
+const WORKER_OPENS_MEANS: Record<WorkerOpens, string> = {
+  terminal: 'its terminal while it runs, its Brief once it stops',
+  brief: 'its Brief, prompts and answers with the chat box under them',
+  last: 'the tab you last picked on any worker',
+}
+
+/** The tab a worker opens on when you go to it: its terminal, its Brief, or the tab last used. @since 2.196 */
+export const workersBody = (opens: WorkerOpens) =>
+  choiceRow('Workers open on', 'worker-opens', opens, WORKER_OPENS.map((w) => ({ value: w, label: WORKER_OPENS_LABEL[w], means: WORKER_OPENS_MEANS[w] })))
+
 /** Whether Changes draws its file tree beside the diffs, the same choice as the Files button in its head. @since 2.47 */
 export const changesBody = (tree: boolean) =>
   choiceRow('changes', 'changes-files', tree ? 'shown' : 'hidden', [
@@ -217,6 +228,7 @@ export const PREF_GROUPS = [
   { name: 'type', title: 'Type', tab: 'appearance', keys: ['ui', 'display', 'mono', 'termSize'] },
   { name: 'size', title: 'Text size', tab: 'appearance', keys: ['scale'] },
   { name: 'access', title: 'Motion, contrast and waits', tab: 'access', keys: ['motion', 'contrast', 'waits'] },
+  { name: 'menus', title: 'Menus', tab: 'layout', keys: ['hints'] },
 ] as const satisfies readonly { name: string; title: string; tab: SettingsTab; keys: readonly PrefSetting['key'][] }[]
 
 /**
@@ -227,7 +239,7 @@ export type PrefChoice = { value: string | number; label: string; means?: string
 
 /** A setting of `tower.prefs`, drawn by its kind: a segmented choice, a face by name, a size in px. */
 export type PrefSetting =
-  | { kind: 'choice'; key: 'scheme' | 'motion' | 'contrast' | 'waits' | 'scale'; label?: string; choices: PrefChoice[] }
+  | { kind: 'choice'; key: 'scheme' | 'motion' | 'contrast' | 'waits' | 'scale' | 'hints'; label?: string; choices: PrefChoice[] }
   | { kind: 'face'; key: 'ui' | 'display' | 'mono'; label: string; means: string; shipped: string; suggestions: string[] }
   | { kind: 'size'; key: 'termSize'; label: string; means: string; min: number; max: number }
 
@@ -273,6 +285,16 @@ export const PREF_SECTIONS: PrefSection[] = [
       ] },
       { kind: 'choice', key: 'scale', label: 'Text size', choices: PREF_CHOICES.scale.map((value) => ({ value, label: `${value}%`,
         means: `every panel’s text at ${value}% of this browser’s text size; terminals keep the Terminal size` })) },
+    ],
+  },
+  {
+    title: 'Menus', aside: 'each ⋯ and right-click',
+    settings: [
+      { kind: 'choice', key: 'hints', label: 'Hints', choices: [
+        { value: '', label: 'Beside', means: 'what the action under the pointer or the keys does, beside the menu; on a touch screen, under each action' },
+        { value: 'lines', label: 'Under each row', means: 'a line under each action saying what it does or what it is about' },
+        { value: 'hide', label: 'Hidden', means: 'each action its words alone; a screen reader still reads what it does' },
+      ] },
     ],
   },
 ]

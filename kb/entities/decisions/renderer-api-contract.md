@@ -1,13 +1,46 @@
 ---
 {
+  "reviewed": "2027-01-02",
   "type": "decision",
   "name": "The renderer API is declared once, as schemas",
-  "summary": "Every verb of the renderer API is a zod schema of its input and reply in one module; the tower parses every request with it and answers failures as typed errors, each action the board offers carries its ready request, and the schemas are served as JSON Schema for renderers in any language. Its version is major.minor, and only a major breaks a renderer. What the tower serves for renderers to build on (/tower.js, /design.css and the shared modules) is part of the contract: removing or renaming an export is a major, adding one a minor, held by a test over a checked-in list of every served name.",
+  "summary": "Every verb of the renderer API is a zod schema of its input and reply in one module; the tower parses every request with it and answers failures as typed errors, each action the board offers carries its ready request, and the schemas are served as JSON Schema for renderers in any language. Its version is major.minor, moved once per release: pull requests stamp what they add pending, the tower reads a pending stamp as the number its release will give it, and the release writes the numbers; only a major breaks a renderer. What the tower serves for renderers to build on (/tower.js, /design.css and the shared modules) is part of the contract: removing or renaming an export is a major, adding one a minor, held by a test over a checked-in list of every served name.",
   "in": "tower",
   "status": "accepted",
   "date": "2026-10-04",
-  "reviewed": "2026-12-22",
-  "refs": ["hub/src/shared/api.ts#VERBS", "hub/src/shared/board-patch.ts#change", "hub/src/shared/extensions.ts#MANIFEST_SCHEMA", "hub/src/shared/api.ts#ApiError", "hub/src/tower/http.ts#command", "hub/src/tower/http.ts#READS", "hub/src/tower/http.ts#apiSchema", "hub/src/shared/api.ts#API_VERSION", "hub/scripts/api-version-check.ts", "hub/src/tower/tower.js", "hub/src/tower/served.ts#towerClient", "hub/src/tower/served.ts#libraryUrls", "hub/test/served.test.ts", "hub/test/served-exports.json", "hub/docs/extending/api.md", "hub/src/bridge/verbs.ts#cardOffers", "hub/test/board.test.ts", "hub/src/shared/api.ts#ERROR_STATUS", "hub/src/shared/api.ts#ERROR_CODES", "hub/src/collections.ts#itemVersion", "hub/scripts/board-schema.ts", "hub/test/board-schema.test.ts", "hub/src/shared/shelf-page.ts#Tower", "hub/tsconfig.client.json", "hub/tsconfig.page.json", "hub/src/shared/views.ts"]
+  "refs": [
+    "hub/src/shared/api.ts#VERBS",
+    "hub/src/shared/board-patch.ts#change",
+    "hub/test/board-lists.test.ts#ATOMIC",
+    "hub/src/shared/extensions.ts#MANIFEST_SCHEMA",
+    "hub/src/shared/api.ts#ApiError",
+    "hub/src/tower/http.ts#command",
+    "hub/src/tower/http.ts#READS",
+    "hub/src/tower/http.ts#apiSchema",
+    "hub/src/shared/api.ts#API_VERSION",
+    "hub/src/shared/api.ts#API_STAMP",
+    "hub/src/shared/versions.ts#readStamps",
+    "hub/src/shared/released.ts#RELEASED",
+    "hub/scripts/stamps.ts",
+    "hub/src/update.ts#update",
+    "hub/test/stamps.test.ts",
+    "hub/src/tower/tower.js",
+    "hub/src/tower/served.ts#towerClient",
+    "hub/src/tower/served.ts#libraryUrls",
+    "hub/test/served.test.ts",
+    "hub/test/served-exports.json",
+    "hub/docs/extending/api.md",
+    "hub/src/bridge/verbs.ts#cardOffers",
+    "hub/test/board.test.ts",
+    "hub/src/shared/api.ts#ERROR_STATUS",
+    "hub/src/shared/api.ts#ERROR_CODES",
+    "hub/src/collections.ts#itemVersion",
+    "hub/scripts/board-schema.ts",
+    "hub/test/board-schema.test.ts",
+    "hub/src/shared/shelf-page.ts#Tower",
+    "hub/tsconfig.client.json",
+    "hub/tsconfig.page.json",
+    "hub/src/shared/views.ts"
+  ]
 }
 ---
 **Problem.** The [[renderer-api]] is the contract the next renderer reads, and that renderer may not be written in
@@ -42,7 +75,8 @@ went wrong, and know which changes can break it.
   repeated it apart.
 - **The contract is served.** `GET /schema` answers the verbs' input and reply schemas, every GET route as a read
   (with its reply's schema where [`READ_REPLIES`](ref:hub/src/shared/api.ts#READ_REPLIES) declares one, as for
-  [[board-summary]]) and the error as JSON Schema ([`apiSchema`](ref:hub/src/tower/http.ts#apiSchema), [[tower-server]]), and its `streams`: the board's message as the JSON Schema of
+  [[board-summary]]), the shapes of the data each running extension writes (`shapes`, each capability's fingerprinted
+  on its `board.extensions` entry so a reader refetches only the one that moved) and the error as JSON Schema ([`apiSchema`](ref:hub/src/tower/http.ts#apiSchema), [[tower-server]]), and its `streams`: the board's message as the JSON Schema of
   the TypeScript type `BoardMsg`, JSDoc as descriptions. `npm run schema:board`
   ([`board-schema.ts`](ref:hub/scripts/board-schema.ts)) writes the committed `src/shared/board.schema.json` from the
   type, and [`board-schema.test.ts`](ref:hub/test/board-schema.test.ts) fails when it is stale. `tower api board`
@@ -55,9 +89,7 @@ went wrong, and know which changes can break it.
 - **One version, `major.minor`, and only a major breaks.** It lives only in
   [`API_VERSION`](ref:hub/src/shared/api.ts#API_VERSION), filled into `tower.js` as it is served
   ([`towerClient`](ref:hub/src/tower/served.ts#towerClient)), and carried by `GET /board`, `GET /board/changes` and the tunnel's `board`
-  message alike. Two pull requests that set the same number merge with no conflict, so CI refuses one whose own diff moves it
-  without passing the base's ([`api-version-check`](ref:hub/scripts/api-version-check.ts)), against the base as of that run: a green check stays green after main moves, so a landing re-runs it against the fresh base. The fork allows one correction from the merge of #60 to the exact upstream v2.54.0 API file, matching the base commit and file blob.
-  An addition an older renderer reads past (a board field, a verb, a read, a stream) moves the minor; a
+  message alike. An addition an older renderer reads past (a board field, a verb, a read, a stream) moves the minor; a
   rename, a removal or a changed meaning a renderer would misread moves the major, and the release's notes say why
   ([[releases]]). A changed meaning every renderer still reads right moves the minor: the rule protects renderers, and
   a verb that now also clears what a read lists leaves every reader right, the read listing less. `tower.js` reads a board from a
@@ -66,11 +98,47 @@ went wrong, and know which changes can break it.
   or an older minor; a page that names none moves with the tower. `tower.version` is the full version. A new
   reserved first segment ([`RESERVED`](ref:hub/src/shared/extensions.ts#RESERVED)) is an addition too: a user's
   extension of that name is refused until renamed, the refusal and the release's notes saying so (`config`, 1.147).
-- **The board's changes are part of the contract.** `GET /board/changes` and `tower.onChange` carry a change in three
+  An extension others contribute to holds its own version to the same rule from the other side: at a minor it may
+  accept more of what they supply (answers to its hooks, items in its collections, views in its regions), and asking
+  more of them is a major of that extension, never of the tower. Nothing checks it; the tower's refusal of a dependent
+  whose required major doesn't match enforces it once the author keeps it ([[extensions]]).
+- **The version moves once per release.** Renderers see releases, so the minor moves once for all a release adds, and
+  no pull request writes a number. One that adds sets [`API_STAMP`](ref:hub/src/shared/api.ts#API_STAMP) pending, the
+  major then `.%NEXT:tower%`, and stamps what it adds the same way: a `@since`, a doc's "since", a manifest's
+  `requires.tower`, a served name's `since` (`served:update` stamps one new since the branch left origin/main with `API_STAMP`, on every run); an extension's own
+  version bump is the major then `.%NEXT:<id>%`, as is a `wants` of it. A breaking change writes the next major the
+  same way. Every pull request writes the same text, so parallel ones merge with no conflict, and one that lands after
+  a release still gets the next number. The tower reads a pending stamp as the number its release will give it, the
+  minor after the last release's at its major, or the major's `.0`
+  ([`readStamps`](ref:hub/src/shared/versions.ts#readStamps), from the record of the last release,
+  [`RELEASED`](ref:hub/src/shared/released.ts#RELEASED)), wherever it reads a version: `API_VERSION`, every manifest it
+  reads, `x-since`, and the text of `/schema` and of `tower types`. So a checkout running unreleased (a worktree, a
+  sandbox, a hub on `main`) serves `<major>.<minor>` like a release, the number its release will carry, and a page
+  loaded from it keeps reading the tower once that release is cut. The release step, `npm run tool:stamps -- release`
+  ([`stamps.ts`](ref:hub/scripts/stamps.ts)), writes each pending stamp as that number and the record as the versions
+  released; nothing else writes the record. `tool:stamps -- tag` is the only way to tag: it refuses a commit not on
+  `origin/main`, or one holding a pending stamp or a record that isn't its own, and release.yml checks the tagged tree on push.
+  A hand-made tag can reach a checkout before that check runs, so [`tower update`](ref:hub/src/update.ts#update)
+  independently refuses to move to a tag with any pending stamp, including an extension's ([[releases]]).
+  CI holds the rest: `tool:stamps -- check`, on every tree, refuses a number stamped above the record (a version field,
+  a served `since`, or one written the way the tower writes its own, at the API's major: after since, API,
+  `API_VERSION`, tower, minor, added in, or in parentheses) and a pending stamp the version it names doesn't carry;
+  `tool:stamps -- added HEAD^1`, on a pull request, refuses a new served name or a changed board schema while
+  `API_STAMP` is still the release's. A verb, read, stream or hook added with `API_STAMP` left alone passes it: nothing
+  lists them as data, so that stays the review's to catch ([`stamps.test.ts`](ref:hub/test/stamps.test.ts)). A branch
+  opened before stamps were pending, rebased, runs `tool:stamps -- unstamp`: its numbers above the record become
+  pending stamps. A branch that missed a release reads its pending stamps as a number that release already gave out,
+  until it is rebased.
+- **The board's changes are part of the contract.** `GET /board/changes` names each board it brings by an event id,
+  `<run>.<version>`, which a reader passes back as `since` to resume; the id is opaque, and the run makes one from
+  before a restart miss. `GET /board/changes` and `tower.onChange` carry a change in three
   node shapes, `{to}`, `{keys, gone}` and `{items, order}`, with one rule for which a part takes: a list whose every
   element has a unique string `id` is diffed by id, by that key alone, forever ([`board-patch.ts`](ref:hub/src/shared/board-patch.ts#change),
   [[renderer-api]]). A reader takes `{to}` at any node, so the board growing only makes a part coarser; renaming or
-  reshaping a node is a major. Boards handed to a page are read-only, frozen by `tower.js`.
+  reshaping a node is a major. Boards handed to a page are read-only, frozen by `tower.js`. A test walks the board's
+  schema and every extension's declared board parts, and fails on a list of objects whose items don't require a string
+  `id`, unless its committed list of lists sent whole names it with why
+  ([`ATOMIC`](ref:hub/test/board-lists.test.ts#ATOMIC)): a list that can't be diffed is caught where it is added.
 - **The served modules are part of the contract.** Every module of the library ([`/lib/`](ref:hub/src/tower/served.ts#libraryUrls)),
   each of the tower's elements ([`/lib-ui/`](ref:hub/src/tower/served.ts#libUiUrls): a `tower-*` tag's attributes,
   properties, events and custom states, never the SDK parts it builds inside, [[tower-elements]]),
@@ -99,6 +167,16 @@ went wrong, and know which changes can break it.
 - The board as a zod schema too: a large type only the bridge builds, already pinned by the board tests; its schema is
   generated from the type instead.
 - One integer that moves on every change: a renderer kept apart breaks on each addition it would have read past.
+- A number per pull request, the next free minor, restamped by the lander when another took it: parallel pull requests
+  touched the same lines in `api.ts`, the served list and the manifests for stamps alone, so each landing was a rebase
+  and a restamp. Every pull request writing the release's next number (the record's minor plus one): conflict-free,
+  but one that lands after that release silently carries a number already released, and a number written in words
+  can't be told from a reference. Reading the last release from its tag instead of a record: rebase-merge rewrites
+  the release's commit, so it can't be tagged before it lands, and its pull request, holding numbers above the last
+  tag, looks exactly like a number written by hand. Serving a pending stamp as it is, read as newer than every
+  release of its major: a renderer or extension doing its own feature check meets a version that isn't
+  `<major>.<minor>`, a page loaded from it refuses the release that follows, and every place a person reads a version
+  needs a formatter to keep the token from them.
   Full semver: a patch says nothing to a renderer.
 - Served modules outside the contract, or frozen: outside, every copied renderer breaks silently on a rename; frozen,
   they collect dead names and stop moving with the renderers that need them.

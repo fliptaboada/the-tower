@@ -1,28 +1,34 @@
 ---
 {
+  "reviewed": "2027-01-02",
   "type": "decision",
   "name": "A reviewer is a worker hired in a fork of the author's checkout",
   "summary": "Any worker's card offers Review, the reviews extension's `reviews/hire`: a spawn in a new worktree forked from a snapshot of the author's checkout (uncommitted work included), started on the extension's `reviews:review` skill; the reviewer reads the author's goal and diff, runs checks in its own copy, leaves one note per finding on the author's thread, and stops after one round. The pair is logged at its spawn: its `of` field, and the crew edge and hiring exemption reviews' launch contributor gives; a worker that logged none of them is no reviewer, whatever its prompt.",
   "in": "tower",
   "status": "accepted",
   "date": "2026-10-06",
-  "reviewed": "2026-12-22",
   "refs": [
     "hub/src/worktrees.ts#fork",
     "hub/src/worktrees.ts#snapshot",
-    "hub/src/tower/dispatch.ts#spawnCut",
+    "hub/src/tower/spawning.ts#spawnCut",
     "hub/src/shared/api.ts",
     "hub/extensions/reviews/server.ts#launch",
     "hub/extensions/reviews/server.ts#unreviewable",
     "hub/extensions/reviews/server.ts#ofCard",
     "hub/extensions/reviews/server.ts#pinnedRefusal",
+    "hub/extensions/reviews/server.ts#readsFork",
+    "hub/extensions/reviews/server.ts#alsoReviewing",
+    "hub/extensions/reviews/client/rounds.ts#hiredOf",
+    "hub/extensions/reviews/server.ts#settleReviewer",
     "hub/extensions/reviews/extension.json",
     "hub/src/bridge/board.ts#withReports",
     "hub/extensions/reviews/client/reviews.ts#reviewerOf",
     "hub/src/shared/worker-details.ts#pairLineOf",
     "hub/extensions/reviews/skills/review/SKILL.md",
+    "hub/extensions/reviews/skills/threads/SKILL.md",
     "hub/src/directory.ts",
-    "hub/renderers/page/index.html", "hub/renderers/page/page.js",
+    "hub/renderers/page/index.html",
+    "hub/renderers/page/page.js",
     "hub/extensions/tower3d/renderer/src/acts.ts#KEY",
     "hub/extensions/tower3d/renderer/src/seating.ts#seatsOf",
     "hub/extensions/tower3d/renderer/src/desk.ts#makeVisitor",
@@ -31,7 +37,7 @@
     "hub/scripts/sandbox.ts"
   ],
   "links": [
-    { "to": "review-threads", "verb": "writes", "carries": "one note per finding and a closing verdict, on the author's checkout" },
+    { "to": "review-rounds", "verb": "writes", "carries": "one note per finding and a closing verdict, in the round of the author's checkout" },
     { "to": "tower-cuts-worktrees", "verb": "uses", "carries": "a fork: a cut from a snapshot of a checkout" },
     { "to": "extensions", "verb": "uses", "carries": "the reviews extension's `reviews/hire`, its `of` spawn field and launch contributor" },
     { "to": "agents-have-every-capability", "verb": "follows", "carries": "any worker can hire a reviewer, its own included" }
@@ -72,26 +78,69 @@ and how its findings reach the author.
 - *The skill* (`extensions/reviews/skills/review/SKILL.md`): read the goal (`tower agent`), the thread so far, and the diff
   (`git diff <towerBase>...HEAD` in the fork, the same change the author's Changes pane shows); run the project's
   checks if cheap; review against the goal and the project's stated rules (those its CLAUDE.md or AGENTS.md name,
-  the tower's own [[principles]]), a breach a finding naming the rule; prove what it can with a test committed in the fork. It never edits the
+  the tower's own [[principles]]), a breach a finding naming the rule, and whether the change reaches every place its content appears, per the PR's Surfaces lines ([[surface-parity]]); prove what it can with a test committed in the fork. It never edits the
   author's checkout, never pushes, and uses its own sandbox root and port for anything shared.
 - *Findings are notes.* One `tower x reviews note --on <author's checkout> --at repo:path:lines` per finding, its body led by a
   severity (**bug**, **risk**, **nit**) and a category, with a concrete failure scenario; then a closing note with the
-  verdict (**ship**, **fix first**, **rethink**), what was run, and the snapshot reviewed. Anchors on a checkout your
+  verdict (**ship**, **fix first**, **rethink**) naming the commit reviewed, what was run, and the snapshot reviewed. Anchors on a checkout your
   own worktree forked are quoted from your fork, the version read, so the Reviews tab marks them "changed since" once
   the author moves on.
-- *Delivery.* By default the notes wait on the thread for the user, who reads them in the Reviews tab and sends them on.
-  With `tell` after the callsign, the reviewer runs `tower x reviews send <CALLSIGN>`, which submits
-  [`sendText`](ref:hub/extensions/reviews/client/reviews.ts#sendText): a pointer naming the reviewer's callsign and the notes new to
-  the author, and, when the author was hired, its hirer to report to once they are answered. `submit` takes the reviewer as `by` and names it in the author's log first ([[worker-prompts]]). An author hiring its own reviewer
-  passes `tell`. When the author was hired, the reviewer also tells the author's hirer the verdict in one line
-  (`SendMessage`, or at the end of its last answer on a runtime where workers can't message each other), so the hirer knows the review is in even if the author stalls; the author, once it has answered
-  the notes, reports to its hirer what changed and whether the work is ready (the handbook's Reviews).
+- *Delivery* is messaging's addressing ([[review-rounds]]). Without `tell`, the reviewer's notes are addressed to its
+  hirer (a worker, else the user), who forwards them with `tower x reviews send <CALLSIGN>`. With `tell`, which the
+  hire records as the reviewer's `x.reviews.tell` fact, they are addressed to the author's side on duty. Either way
+  they wait in pending. A send is one reply in the round, `to` the target, carrying the notes the target hadn't had as
+  message refs; its text names the target's lead to report to once they are answered (its `reportsTo`: its crew lead,
+  otherwise its hirer), and the send copies that lead when the notes hold the sender's own verdict, so the lead knows
+  the review is in even if the author stalls. An author hiring its own reviewer passes `tell`. The author, once it has
+  answered the notes, reports to its lead what changed and whether the work is ready (the `reviews:threads` skill).
 - *A hire.* `tower x reviews review` calls `reviews/review`, which shares `reviews/hire`'s function, with the calling worker as `by`, a spawn with `hire` like `tower hire`, so the tower logs
   `tower.hire` in the hirer's log and the reviewer's card names who hired it; the floor's hiring limits never refuse a
   review ([[hiring-limits]]): reviews' launch contributor ([`launch`](ref:hub/extensions/reviews/server.ts#launch))
   returns `exempt: ['hiring']` and `reportsTo: <CALLSIGN>` on a spawn whose `of` is set (never on a resume or a fork),
   logged as `tower.exempt` and `tower.reports-to` before the worker starts ([[extensions]], [[crews]]).
-- *One round.* The reviewer stops after delivering. A re-review is a new request: a new fork from a new snapshot.
+- *A review on another checkout.* A successor that took a lane over in a worktree of its own still answers to
+  the pull request's checkout, whose round holds the review. `--on <checkout>` (`on` on `hire` and `review`) names
+  it. The reviewer forks the worker's own checkout as ever, and its `on` fact (`tower.x.reviews.on`, logged at its
+  spawn) makes that checkout its card's thread: its default for `thread`, `note`, `verdict` and `resolve`, the
+  checkout a `send` to it names, the one its moved-crew mail points to, and the one its verdict settles its crew edge
+  on ([`settleReviewer`](ref:hub/extensions/reviews/server.ts#settleReviewer)). It still reads and quotes from its
+  fork there ([`readsFork`](ref:hub/extensions/reviews/server.ts#readsFork)). The hire writes itself on that round, as
+  its hirer and addressed to nobody: a message whose reviews field `hired` (the reviewer, the worker it reviews by
+  worker key, that worker's worktree) only the hire verbs write
+  ([`hiredOf`](ref:hub/extensions/reviews/client/rounds.ts#hiredOf), by its `via`). The round read puts each worker
+  a hire names on the round's author's side ([[review-rounds]]), so the successor's answers settle findings there and
+  its own verdict can't clear its pull request. The side is read from the round, never from a card's part: the cards a
+  round read gets are the core's, and a reviewer leaves the board. A name git doesn't know on the
+  author's floor is refused.
+- *Direct hires.* A custom brief with `tower hire x.reviews.of <CALLSIGN>` establishes the same crew edge.
+  Without a snapshot fork, reviews takes the checkout from the author's card by the session `reportsTo` names,
+  including through resumes. A role alone identifies no author. If the author's card is missing on that floor,
+  the worker must name the checkout explicitly.
+- *One round, and re-checks when sent back.* The reviewer stops after delivering. Its verdict names the head it read,
+  so fixing its notes in new commits leaves the head without a ship ([[landing-rule]]). The reviewer stays on duty
+  after its verdict until its author goes home, so the author sends it back (`tower x reviews send <REVIEWER>`), and it
+  re-checks only the commits since the head it named, which its fork reaches through the refs its worktree shares with
+  the author's (`git range-diff` skips a rebased commit whose patch is unchanged), then posts a verdict on the new head
+  (the `reviews:review` skill's *Sent back*). The rule doesn't change: every patch that lands was read by a reviewer, the
+  earlier ones in its first verdict and the fix-ups in its re-check. A reviewer gone home means a fresh review: a new
+  fork from a new snapshot. Running `review` again while a reviewer is on duty still hires, since a second,
+  independent review (another model or runtime) is a real ask. Its answer names that worker's reviewers still on
+  duty, each with the heads its last verdict read, and the `send` that has one re-check instead
+  ([`alsoReviewing`](ref:hub/extensions/reviews/server.ts#alsoReviewing)). It doesn't pick one: a checkout can
+  hold several pull requests, each with its own reviewer, and the heads say which read this work. The threads skill
+  gives both paths.
+- *A review outlives its author.* The launch contributor gives the reviewer's crew edge `stays` ([[crews]]), so when its
+  author is sent home, by the user, by its hirer or by itself, before the verdict, `send-home` moves the reviewer up to
+  the author's own lead instead of ending it, and its notes still land in the author's round. Authors hand off mid-review, and
+  a reviewer ended with its author was rehired from scratch. Its verdict (`reviews/verdict`, a field of its message that [[landing-rule]] counts) on its author's checkout makes the verb call `crew/move` to its current lead without `stays` ([`settleReviewer`](ref:hub/extensions/reviews/server.ts#settleReviewer)), so a reviewer done with its review goes home
+  with whoever it reports to. A move up a crew is seen by the extension's board trigger
+  ([`movedReviewers`](ref:hub/extensions/reviews/server.ts#movedReviewers)), which mails the new lead, copying the
+  reviewer, once per move, read from the edge (a new session where the old edge stayed, logged by `crew/move`) and never
+  from `reportsTo`, which a resumed lead also changes: whose work it reviews, whom it reports to now, and the `send … --cc <lead>` that delivers the verdict
+  to both. The author is read from the reviewer's `of` fact, never the moved edge
+  ([`ofCard`](ref:hub/extensions/reviews/server.ts#ofCard)), so its thread, badge and default checkout stay. An
+  author with no lead takes its reviewer home, as do a crash or a lost session, which have no send-home: the reviewer
+  then stays until its lead's own exit or `tower m retire`.
 - *The pair is logged.* The reviewer's `of` fact (`tower.x.reviews.of`) names its author at its spawn, and the crew edge
   by reviews names the same callsign (a fork carries the fact and no edge). That edge is the card's `x.reviews.of`
   ([`ofCard`](ref:hub/extensions/reviews/server.ts#ofCard),
@@ -132,6 +181,10 @@ and how its findings reach the author.
 - *Claude's `/code-review` alone.* No goal, nothing kept. The skill may use it for the bug hunt.
 - *Agents iterate until the reviewer approves.* Cost and drift are unbounded with nobody watching; rounds stay one
   request each.
+- *A ship covers later commits that only answer its notes.* Saves the re-check, but no code can tell such a commit from
+  any other, so patches would land that no reviewer read.
+- *A fresh reviewer for each fix-up.* Reads the whole change again for a one-line fix, and was what authors did: four
+  reviewers for two small pull requests.
 - *Tower 3D: the reviewer at its own desk, with a clipboard or a ribbon naming the author.* Reads as two workers
   who happen to share a word.
 - *Gate Review on `floor.bases`*: a fork needs no base on origin, so floors of local repos would lose it; `floor.git`

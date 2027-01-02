@@ -3,8 +3,6 @@ import type { Heed } from './cards.ts'
 import type { Port } from './port.ts'
 
 /** What the app decided, read through the port, and the dispatches that are one event each: the same wherever they are read. */
-export type Now = ReturnType<typeof nowOf>
-
 export function nowOf(port: Port) {
   /** What the building took, the board it stands on and the shelf entry this page is. */
   const buildingNow = () => port.state().building
@@ -41,7 +39,7 @@ export function nowOf(port: Port) {
 
   const motionNow = () => port.state().motion
 
-  const deskTabNow = () => port.state().deskTab
+  const deskPaneNow = () => port.state().deskPane
 
   const replayNow = () => port.state().replay
 
@@ -54,5 +52,5 @@ export function nowOf(port: Port) {
    */
   const aimNow = () => port.state().aim
 
-  return { buildingNow, boardNow, selfNow, captured, unlock, letGo, atDesk, panelNow, panelAs, go, patchPanel, viewNow, motionNow, deskTabNow, replayNow, heed, aimNow }
+  return { buildingNow, boardNow, selfNow, captured, unlock, letGo, atDesk, panelNow, panelAs, go, patchPanel, viewNow, motionNow, deskPaneNow, replayNow, heed, aimNow }
 }

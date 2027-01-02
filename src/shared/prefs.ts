@@ -14,12 +14,17 @@
  *   waits      '' | 'flash'               `data-waits` on the root: flash makes what waits on the viewer flash, and points
  *                                         to one scrolled out of sight (the tower page's sidebar and skyline, Tower 3D's lamps)
  *   scale      % of the browser's text    `--scale` on the root: every size of text the type scale draws (design.ts `size`)
+ *   hints      '' | 'lines' | 'hide'      `data-hints` on the root: where a menu shows what each item does or is about.
+ *                                         '' beside the menu, for the item highlighted, where a pointer can hover (a
+ *                                         touch screen and a sheet draw lines); lines under each item; hide nowhere.
+ *                                         A screen reader reads it whichever (`hints` @since 2.204)
  */
 import type { SchemeChoice } from './shelf-page.ts'
 
 export type Motion = '' | 'reduce' | 'full'
 export type Contrast = '' | 'more'
 export type Waits = '' | 'flash'
+export type Hints = '' | 'lines' | 'hide'
 
 export type Prefs = {
   scheme: SchemeChoice
@@ -31,13 +36,14 @@ export type Prefs = {
   contrast: Contrast
   waits: Waits
   scale: number
+  hints: Hints
 }
 
 /** The viewer's prefs before they pick any: every face, scheme and motion the design's own. */
-export const PREFS_DEFAULT: Prefs ={ scheme: '', ui: '', display: '', mono: '', termSize: 13, motion: '', contrast: '', waits: '', scale: 100 }
+export const PREFS_DEFAULT: Prefs = { scheme: '', ui: '', display: '', mono: '', termSize: 13, motion: '', contrast: '', waits: '', scale: 100, hints: '' }
 
 /** The values each choice may take. tower.js keeps a record to them as it takes one in, from storage, a frame or `set`. */
-export const PREF_CHOICES = { scheme: ['', 'light', 'dark'], motion: ['', 'reduce', 'full'], contrast: ['', 'more'], waits: ['', 'flash'], scale: [90, 100, 125, 150] }
+export const PREF_CHOICES = { scheme: ['', 'light', 'dark'], motion: ['', 'reduce', 'full'], contrast: ['', 'more'], waits: ['', 'flash'], scale: [90, 100, 125, 150], hints: ['', 'lines', 'hide'] }
 
 /** The range of `termSize` a viewer may pick, in px. */
 export const TERM_SIZES = { min: 9, max: 24 }

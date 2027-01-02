@@ -89,6 +89,15 @@ export const rankedActions = (actions: Added<Action>[], entry: LayoutEntry | und
 export const rankedBadges = (board: Board, subject: Subject): Added<Badge>[] =>
   (board.adds[subject.key]?.badges ?? []).toSorted((a, b) => SEVERITY.indexOf(toneOf(a)) - SEVERITY.indexOf(toneOf(b)))
 
+/**
+ * The badges folds add beside `subject` that the opt-in region `region` draws: those of the extensions whose fold on
+ * its kind names the region in its `optsInto`, ranked as `rankedBadges` ranks them. @since 2.204
+ */
+export const optedBadges = (board: Board, subject: Subject, region: string): Added<Badge>[] => {
+  const opted = new Set(board.extensions.filter((e) => e.optsInto?.[subject.kind]?.includes(region)).map((e) => e.provides))
+  return rankedBadges(board, subject).filter((b) => opted.has(b.cap))
+}
+
 /** A card's exemptions as badges: drawn with its identity and never tucked, so no lifted limit goes unseen. @since 1.138 */
 export const exemptionsOf = (board: Board, subject: Subject): Added<Badge>[] =>
   subject.kind === 'card' ? ((subject.value as Card).exempt ?? []).map((e) => ({ label: 'exempt', tone: 'offered' as const, hint: exemptionWords(e), cap: e.by })) : []
@@ -124,9 +133,11 @@ export const marksOf = (board: Board, card: string): AddedMark[] => board.adds[`
 export const actionWords = (board: Board, action: Added<Action>): Words => {
   if (action.words) return action.words
   if (isCommand(action)) return commandOf(board, action)?.words ?? { label: action.command }
-  const at = action.verb.indexOf('/')
-  return board.extensions.find((e) => e.provides === action.verb.slice(0, at))?.verbs.find((v) => v.name === action.verb)?.words ?? { label: action.verb.slice(at + 1) }
+  return verbOf(board, action.verb)?.words ?? { label: action.verb.slice(action.verb.indexOf('/') + 1) }
 }
+
+/** A qualified verb (`<cap>/<name>`) as its provider's manifest declares it, while its extension runs. */
+const verbOf = (board: Board, verb: string) => board.extensions.find((e) => e.provides === verb.slice(0, verb.indexOf('/')))?.verbs.find((v) => v.name === verb)
 
 /** Where a client command's module is served. */
 export const commandUrl = (cap: string, module: string) => `/x/${cap}/${module}`
@@ -158,18 +169,21 @@ const glyphFor = (cap: string, icon: string): Glyph => glyphAt(icon, (path) => c
 export const rendererGlyphOf = (renderer: { name: string; icon?: string }): Glyph | undefined =>
   renderer.icon ? glyphAt(renderer.icon, (path) => `/r/${encodeURIComponent(renderer.name)}/${path}`) : undefined
 
-/** The glyph an action's words name: a command's, while its extension runs; none for a verb, or a command that names none. */
+/** The glyph an action's command or verb names in its manifest, while its extension runs; none when it names none. */
 export const glyphOf = (board: Board, action: Added<Action>): Glyph | undefined => {
-  if (!isCommand(action)) return undefined
-  const icon = commandOf(board, action)?.words.icon
-  return icon ? glyphFor(action.cap, icon) : undefined
+  if (isCommand(action)) {
+    const icon = commandOf(board, action)?.words.icon
+    return icon ? glyphFor(action.cap, icon) : undefined
+  }
+  const icon = verbOf(board, action.verb)?.words?.icon
+  return icon ? glyphFor(action.verb.slice(0, action.verb.indexOf('/')), icon) : undefined
 }
 
 /** The glyph a view's words name: one of the core's icons, or an SVG its extension serves; none when they name none. @since 2.49 */
 export const viewGlyphOf = (view: { cap: string; words: { icon?: string } }): Glyph | undefined => (view.words.icon ? glyphFor(view.cap, view.words.icon) : undefined)
 
 /** A glyph as html: a core icon inline, an extension's SVG as a mask in the ink around it (`.glyph` of `/design.css`). @since 2.49 */
-export const glyphHtml = (glyph: Glyph): string => (glyph.t === 'core' ? ICON[glyph.name] : `<span class="icon glyph" style="--glyph: url(&quot;${esc(glyph.href)}&quot;)"></span>`)
+export const glyphHtml = (glyph: Glyph): string => (glyph.t === 'core' ? ICON[glyph.name] : `<span class="icon glyph" style="mask-image: url(&quot;${esc(glyph.href)}&quot;)"></span>`)
 
 /** The glyph a badge names, drawn with it in its ink; none when it names none. @since 2.36 */
 export const badgeGlyphOf = (badge: Added<Badge>): Glyph | undefined => (badge.icon ? glyphFor(badge.cap, badge.icon) : undefined)
@@ -187,6 +201,9 @@ export const badgeHtmlWith = (badge: Added<Badge>, attrs: string): string => {
 
 /** A badge as html (`badgeHtmlWith`, no attributes of its own). @since 2.125 */
 export const badgeHtml = (badge: Added<Badge>): string => badgeHtmlWith(badge, '')
+
+/** A subject's badges: a link when one has `href`. @since 2.184 */
+export const badgesHtml = (board: Board, subject: Subject) => badgesOf(board, subject).map(badgeHtml).join('')
 
 /** Calls a verb an extension offers, with its call: no subject needed, the call holds what it acts on. */
 export const runVerb = (action: VerbAction): Promise<unknown> => towerOf().call(action.verb as never, action.call as never)

@@ -25,7 +25,8 @@ import { startStage, type Stage } from './stage.ts'
 import { startTerminal } from './term.ts'
 import { screensOf } from './screens.ts'
 import { picturesOf } from './showing.ts'
-import { fixtureTower, startFixture, type Fixture } from './fixtures.ts'
+import { startFixture, type Fixture } from './fixture-file.ts'
+import { fixtureTower } from './fixtures.ts'
 import { startToasts } from './toasts.ts'
 import { startTitles } from './titles.ts'
 import { startArchive } from './archive.ts'
@@ -124,13 +125,13 @@ const world = defineResource({
 })
 
 const views = defineResource({
-  dependencies: ['tower', 'clock', 'port', 'toasts', 'assets'],
+  dependencies: ['tower', 'clock', 'port', 'toasts', 'assets', 'terminal'],
   start: startViews,
   halt: () => {},
 })
 
 const spawn = defineResource({
-  dependencies: ['tower', 'clients', 'titles', 'port', 'toasts', 'events', 'world'],
+  dependencies: ['tower', 'clients', 'titles', 'port', 'toasts', 'events', 'world', 'views'],
   start: startSpawn,
   halt: () => {},
 })
@@ -185,7 +186,7 @@ const feed = defineResource({
 })
 
 const door = defineResource({
-  dependencies: ['walker', 'sim', 'pictures', 'stage', 'input', 'port', 'events', 'world', 'navigation', 'panels', 'app', 'controls', 'frames', 'feed'],
+  dependencies: ['walker', 'sim', 'pictures', 'stage', 'input', 'port', 'events', 'world', 'views', 'navigation', 'panels', 'app', 'controls', 'frames', 'feed'],
   start: startDoor,
   halt: () => {},
 })

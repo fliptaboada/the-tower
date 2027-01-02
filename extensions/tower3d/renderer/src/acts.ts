@@ -2,7 +2,7 @@ import type * as THREE from 'three'
 import type { ShelfEntry } from '/lib/board.js'
 import type { Board, Card, GalleryShowing } from './api.ts'
 import type { Added, VerbAction } from '/lib/extension.js'
-import { HOST_MEANS, addedActions, base, can, cardSubject, cardsOf, sentHome, current, defaultWhere, findCard, hireBlocked, landedRow, whyNot, type DaemonVerb, pictureOf, sendTarget, shelfKind, shownTitle, addedTidyOf, tidyLine, waitingCards } from './cards.ts'
+import { heldWhy, addedActions, SERVERS_UNREACHED, base, can, cardSubject, cardsOf, sentHome, current, defaultWhere, findCard, hireBlocked, landedRow, type DaemonVerb, pictureOf, sendTarget, shelfKind, shownTitle, addedTidyOf, tidyLine, waitingCards } from './cards.ts'
 import { drawerLabel, type Archive } from './archive.ts'
 import type { Clients } from './clients.ts'
 import { gameItem } from './games.ts'
@@ -17,7 +17,7 @@ export type Act =
   | { kind: 'binder'; id: string }
   /** A drawer of a floor's filing cabinet, by its place from the top: a day of its archive. */
   | { kind: 'drawer'; project: string; n: number }
-  /** A checkout's slot in its floor's pigeonhole: its review thread. */
+  /** A checkout's slot in its floor's pigeonhole: its review. */
   | { kind: 'thread'; project: string; checkout: string }
   /** A free workstation; the open one is where the floor's next worker sits, lit while the floor can spawn. */
   | { kind: 'station'; project: string; n: number; open: boolean }
@@ -79,20 +79,20 @@ export const reachOf = (a: Act) => (a.kind === 'tile' ? 9 : a.kind === 'tv' ? 12
  * What can be done to an aimed thing. `use` is the thing's own action (sit, read, watch, open its panel); the rest
  * are the board's verbs for what it stands for, plus the building's own (`next`, `overview`, `stop`).
  */
-export type Verb = 'use' | 'resume' | 'goto' | 'next' | 'brief' | 'overview' | 'review' | 'thread' | 'spawn' | 'shell' | 'editor' | 'kill' | 'let-go' | 'stop' | 'reap' | 'hand' | 'send'
+export type Verb = 'use' | 'resume' | 'goto' | 'next' | 'brief' | 'overview' | 'review' | 'thread' | 'spawn' | 'shell' | 'editor' | 'interrupt' | 'kill' | 'let-go' | 'stop' | 'reap' | 'hand' | 'send'
 
 /**
  * Each verb's key, the same on every object, grouped by meaning: E use, F go on, Q look closer, Y hire a reviewer, T a
- * review thread (or a shell at the console), X end, H hand over what you carry or the review notes to their worker.
+ * review thread (or a shell at the console), I interrupt a worker's turn, X end, H hand over what you carry or the review notes to their worker.
  * Verbs sharing a key are never offered together. An aimed verb's key comes before the building's own (H, the
  * overview, while a carried note or review notes can be handed over).
  */
 export const KEY: Record<Verb, string> = {
-  use: 'E', resume: 'F', goto: 'F', next: 'F', brief: 'Q', overview: 'Q', review: 'Y', thread: 'T', spawn: 'G', shell: 'T', editor: 'C', kill: 'X', 'let-go': 'X', stop: 'X', reap: 'Z', hand: 'H', send: 'H',
+  use: 'E', resume: 'F', goto: 'F', next: 'F', brief: 'Q', overview: 'Q', review: 'Y', thread: 'T', spawn: 'G', shell: 'T', editor: 'C', interrupt: 'I', kill: 'X', 'let-go': 'X', stop: 'X', reap: 'Z', hand: 'H', send: 'H',
 }
 
 /** Verbs that end something run only once their key or the mouse button is held: the hold is the confirmation. */
-export const HELD: ReadonlySet<Verb> = new Set(['kill', 'let-go', 'stop', 'reap'])
+export const HELD: ReadonlySet<Verb> = new Set(['interrupt', 'kill', 'let-go', 'stop', 'reap'])
 export const HOLD_MS = 1200
 /** How full a hold started at `start` is at `now`, 0 to 1: it runs at 1. */
 export const holdFill = (start: number, now: number) => Math.min(1, (now - start) / HOLD_MS)
@@ -107,12 +107,10 @@ export type Carried = Held & { title: string; tag: string }
 
 /**
  * What the building around you is doing, and what you carry, for the verbs that depend on them. `lost`: the tower
- * stopped answering, so the board on show can't say a daemon verb would run.
+ * stopped answering, so the board on show can't say a daemon verb would run. `servers`: the page reaches a worker's
+ * servers (`reachesServers`).
  */
-export type Scene = { sharing: boolean; framed: boolean; music: boolean; carrying: Carried | undefined; beer: boolean; cats: CatNames; lost: boolean; galleries: GalleryShowing[]; now: number }
-
-/** Why a daemon verb can't run now: the tower lost (`lost`), or a daemon it needs down (`whyNot`). */
-export const heldWhy = (board: Board, lost: boolean, verb: DaemonVerb) => (lost ? HOST_MEANS.unknown : whyNot(board, verb))
+type Scene = { servers: boolean; sharing: boolean; framed: boolean; music: boolean; carrying: Carried | undefined; beer: boolean; cats: CatNames; lost: boolean; galleries: GalleryShowing[]; now: number }
 
 /** `offer` held back with its reason while `heldWhy` holds its verb. */
 const holding = (board: Board, scene: Scene, verb: DaemonVerb, offer: Offer): Offer => {
@@ -136,9 +134,9 @@ const floorOf = (board: Board, project: string) => board.floors.find((f) => f.id
 
 /**
  * What an act's offers read beyond the board and the scene: the extensions' words (a draft, a worker's review notes,
- * a floor's threads) and the drawers its archive's latest read fills.
+ * a floor's review homes) and the drawers its archive's latest read fills.
  */
-export type OfferReads = Pick<Clients, 'draftItem' | 'cardReviews' | 'floorThreadsOf' | 'keepsThreads' | 'threadCheckout'> & Pick<Archive, 'drawersAt'>
+type OfferReads = Pick<Clients, 'draftItem' | 'cardReviews' | 'floorHomesOf' | 'keepsThreads' | 'threadCheckout'> & Pick<Archive, 'drawersAt'>
 
 /** Whether a floor keeps review threads. */
 export const keepsThreads = (board: Board, project: string, reads: Pick<OfferReads, 'keepsThreads'>) => {
@@ -172,7 +170,8 @@ const workerOffers = (board: Board, scene: Scene, c: Card, drive: string, reads:
     ...(can(c, 'brief') ? [{ verb: 'brief' as const, label: 'logbook' }] : []),
     ...threadOffer(board, c, reads),
     ...(reviewAction(board, c) ? [holding(board, scene, 'spawn', { verb: 'review', label: 'hire a reviewer' })] : []),
-    ...(can(c, 'reap') ? [{ verb: 'reap' as const, label: `reap ${c.resources.length} leftover${c.resources.length === 1 ? '' : 's'}` }] : []),
+    ...(can(c, 'interrupt') ? [{ verb: 'interrupt' as const, label: 'stop its turn' }] : []),
+    ...(can(c, 'reap') ? [{ verb: 'reap' as const, label: c.live ? `end ${c.resources.length} process${c.resources.length === 1 ? '' : 'es'}` : `reap ${c.resources.length} leftover${c.resources.length === 1 ? '' : 's'}` }] : []),
     ...(can(c, 'send-home') ? [{ verb: 'kill' as const, label: homeLabel(board, c) }] : []),
     ...(can(c, 'let-go') ? [holding(board, scene, 'let-go', { verb: 'let-go', label: 'let go' })] : []),
   ]
@@ -224,12 +223,12 @@ const OFFERS: ByKind<Offer[], [Board, Scene, OfferReads]> = {
   },
   thread(a, board, _, reads) {
     const f = floorOf(board, a.project)
-    const t = (f ? reads.floorThreadsOf(f) : []).find((t) => t.checkout === a.checkout)
+    const t = (f ? reads.floorHomesOf(f) : []).find((t) => t.checkout === a.checkout)
     if (!t) return []
     const to = sendTarget(f!, a.checkout, undefined)
     const unseen = to && reads.cardReviews(to)?.unseen
     return [
-      { verb: 'thread', label: `read the thread of ${a.checkout}: ${notes(t.messages)}` },
+      { verb: 'thread', label: `read the review of ${a.checkout}` },
       ...(to && unseen ? [{ verb: 'send' as const, label: `send ${notes(unseen)} new to ${to.callsign}` }] : []),
     ]
   },
@@ -262,11 +261,12 @@ const OFFERS: ByKind<Offer[], [Board, Scene, OfferReads]> = {
       ...(picture.card?.onDuty ? [{ verb: 'goto' as const, label: `go to ${picture.worker.callsign}'s desk` }] : []),
     ]
   },
-  leftover(a, board) {
+  leftover(a, board, scene) {
     const c = findCard(board, a.id)
     const r = c?.resources.find((r) => r.pid === a.pid)
     if (!c || !r) return []
     return [
+      ...(c.live && r.ports.length ? [{ verb: 'use' as const, label: `open :${r.ports[0]} beside`, ...(!scene.servers && { whyNot: SERVERS_UNREACHED }) }] : []),
       ...(can(r, 'reap') ? [{ verb: 'reap' as const, label: `end ${r.pid}${r.ports.length ? ` :${r.ports.join(' :')}` : ''}` }] : []),
       ...(c.onDuty ? [{ verb: 'goto' as const, label: `go to ${c.callsign}'s desk` }] : []),
     ]

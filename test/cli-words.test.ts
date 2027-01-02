@@ -3,8 +3,10 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
 import { movedLine, type WordOwner } from '../src/cli-verbs.ts'
-import { helpLines, jsonArgument, jsonRefusal, missingLine, nearest, parseWord, printedOf, readUrl, typedLine, unknownWordLines, usageOf, wordNamed, wordsOf, type Word } from '../src/shared/cli-words.ts'
+import { addressed, MESSAGING_WORDS, namesBare } from '../src/messaging/words.ts'
+import { helpLines, jsonArgument, jsonRefusal, missingLine, nearest, parseWord, printedOf, readUrl, stdinConflict, typedLine, unknownWordLines, usageOf, wordNamed, wordsOf, type Word } from '../src/shared/cli-words.ts'
 import { Manifest } from '../src/shared/extensions.ts'
+import { readStamps } from '../src/shared/versions.ts'
 
 const manifest = Manifest.parse(JSON.parse(readFileSync(path.join(import.meta.dirname, 'fixtures', 'extensions', 'typed', 'extension.json'), 'utf8')))
 const WORDS = wordsOf(manifest)
@@ -159,4 +161,83 @@ test('a capability or its word typed at the top names its form under tower x, a 
   assert.deepEqual(movedLine('quota', [owner('quota', [], 'off')]), { message: '"quota" is under tower x: tower x quota (quota: off)', fix: '`tower extensions` lists each extension and its state' })
   assert.deepEqual(movedLine('say', owners), { message: '"say" is under tower x: tower x narrate say (narrate: failed to start)', fix: '`tower extensions` lists each extension and its state' })
   assert.equal(movedLine('x-typo', owners), undefined)
+})
+
+test('the names right after a send\'s home or a reply\'s message are its recipients, bare ones read from who is on duty', () => {
+  const send = wordNamed(MESSAGING_WORDS, 'send')!
+  const reply = wordNamed(MESSAGING_WORDS, 'reply')!
+  const onDuty = { callsigns: new Set(['ARYA-50', 'JEEVES-79']), user: 'Ada' }
+  assert.deepEqual(addressed(send, ['@ARYA-50', '@JEEVES-79'], onDuty), ['@ARYA-50', '--to', '@JEEVES-79'])
+  assert.deepEqual(addressed(send, ['ARYA-50', 'JEEVES-79', 'ada', 'the text', 'ARYA-50'], onDuty), ['@ARYA-50', '--to', '@JEEVES-79', '--to', '@user', 'the text', 'ARYA-50'])
+  assert.deepEqual(addressed(send, ['--dry-run', '#releases', '--ref', 'm3', 'ARYA-50'], onDuty), ['--dry-run', '#releases', '--ref', 'm3', '--to', '@ARYA-50'])
+  assert.deepEqual(addressed(send, ['@ARYA-50', '--', 'JEEVES-79'], onDuty), ['@ARYA-50', '--', 'JEEVES-79'])
+  assert.deepEqual(addressed(reply, ['m12', 'JEEVES-79', '@user'], onDuty), ['m12', '--to', '@JEEVES-79', '--to', '@user'])
+  assert.deepEqual(addressed(send, ['@ARYA-50', 'BOB-12'], onDuty), {
+    t: 'bad',
+    message: 'No worker on duty is named BOB-12',
+    fix: '`@BOB-12` addresses a worker off duty too; `tower agents --all` lists those on duty; to send "BOB-12" as the text, put `--` before it',
+  })
+  assert.deepEqual(addressed(send, ['@ARYA-50', '#releases'], onDuty), { t: 'bad', message: 'A thread opens at one home, and #releases came after @ARYA-50', fix: "name the channel first and the workers after it: tower m send '#releases' @CALLSIGN …" })
+  assert.equal(namesBare(send, ['@ARYA-50', '@JEEVES-79']), false)
+  assert.equal(namesBare(send, ['#releases', 'the text here']), false)
+  assert.equal(namesBare(reply, ['m12', 'JEEVES-79']), true)
+  assert.equal(namesBare(send, ['-h']), false)
+  assert.deepEqual(addressed(send, ['BOB-12', '--help'], onDuty), ['BOB-12', '--help'])
+  assert.deepEqual(parseWord('tower m', send, addressed(send, ['@ARYA-50', '@JEEVES-79', 'hi'], onDuty) as string[]), { t: 'input', input: { home: '@ARYA-50', to: ['@JEEVES-79'], text: 'hi' } })
+})
+
+test('a bare `-` as a stdin field is refused, naming the heredoc', () => {
+  const reply = wordNamed(MESSAGING_WORDS, 'reply')!
+  assert.deepEqual(parseWord('tower m', reply, ['m12', '-']), {
+    t: 'bad',
+    message: '`-` is not read as stdin: reply would take it as its text',
+    fix: "give the text on stdin alone: tower m reply m12 <<'EOF' … EOF",
+  })
+  assert.deepEqual(parseWord('tower x typed', word('note'), ['--re', '3', '--body', '-']), {
+    t: 'bad',
+    message: '`-` is not read as stdin: note would take it as its body',
+    fix: "give the body on stdin alone: tower x typed note --re 3 <<'EOF' … EOF",
+  })
+})
+
+test('a stdin field given both as an argument and on stdin is refused with a copyable example', () => {
+  const send = wordNamed(MESSAGING_WORDS, 'send')!
+  const reply = wordNamed(MESSAGING_WORDS, 'reply')!
+  assert.deepEqual(stdinConflict('tower m', send, { home: '#releases', text: 'hi' }), {
+    message: 'send was given text both as an argument and on stdin',
+    fix: "give the text as an argument or on stdin, not both: tower m send '#releases' <<'EOF' … EOF",
+  })
+  assert.deepEqual(stdinConflict('tower m', reply, { m: 'm12', text: 'hi' }), {
+    message: 'reply was given text both as an argument and on stdin',
+    fix: "give the text as an argument or on stdin, not both: tower m reply m12 <<'EOF' … EOF",
+  })
+  assert.deepEqual(stdinConflict('tower x typed', word('note'), { re: 3, body: 'hi' }), {
+    message: 'note was given body both as an argument and on stdin',
+    fix: "give the body as an argument or on stdin, not both: tower x typed note --re 3 <<'EOF' … EOF",
+  })
+  assert.deepEqual(stdinConflict('tower x typed', word('resolve'), { notes: [3, 4], body: 'hi' }), {
+    message: 'resolve was given body both as an argument and on stdin',
+    fix: "give the body as an argument or on stdin, not both: tower x typed resolve 3 4 <<'EOF' … EOF",
+  })
+  assert.equal(missingLine('tower m', reply, { m: 'm12' }), "reply needs its text on stdin: tower m reply m12 <<'EOF' … EOF")
+  assert.equal(usageOf(reply), "reply <m> [<text>] [--to <to> …] [--ref <ref> …] [--quote <quote> …] [--ack <ack> …] [--keep] [<<'EOF' … EOF]")
+
+  const registries = Manifest.parse(JSON.parse(readStamps(readFileSync(path.join(import.meta.dirname, '..', 'extensions', 'registries', 'extension.json'), 'utf8'))))
+  const verdict = wordNamed(wordsOf(registries), 'verdict')!
+  const userArgs = ['--verdict', 'pass', '--url', 'https://example.org/r', '--dir', 'ext', '--commit', 'abc123', '--report', 'arg']
+  const parsed = parseWord('tower x registries', verdict, userArgs)
+  assert.equal(parsed.t, 'input')
+  const conflict = stdinConflict('tower x registries', verdict, parsed.input)
+  assert.deepEqual(conflict, {
+    message: 'verdict was given report both as an argument and on stdin',
+    fix: "give the report as an argument or on stdin, not both: tower x registries verdict --url https://example.org/r --dir ext --commit abc123 --verdict pass <<'EOF' … EOF",
+  })
+  const suggested = conflict.fix.split(': ')[1]!.replace(" <<'EOF' … EOF", '').split(' ').slice(4)
+  const reparsed = parseWord('tower x registries', verdict, suggested)
+  const { report: _, ...expected } = parsed.input
+  assert.deepEqual(reparsed, { t: 'input', input: expected })
+  assert.equal(
+    stdinConflict('tower x registries', verdict, { review: 'r1', verdict: 'pass', report: 'arg' }).fix,
+    "give the report as an argument or on stdin, not both: tower x registries verdict r1 pass <<'EOF' … EOF",
+  )
 })

@@ -22,11 +22,12 @@ import {
   SUBJECT_KEY,
   type Subject,
 } from '../shared/subjects.ts'
-import type { Board, Card, Floor } from './board.ts'
+import { homeSince, type Board, type Card, type Floor } from './board.ts'
 import { ownKindOf, type CompiledFold } from './extensions.ts'
 import { withAddedTidy } from './verbs.ts'
 import { frozen } from '../shared/frozen.ts'
 import { thrownWords } from '../shared/thrown.ts'
+import { isHue } from '../shared/design.ts'
 
 /** A build's folds of one extension over this many ms is `slow`. */
 export const SLOW_MS = 50
@@ -52,27 +53,37 @@ export type Folder = {
   own(at: OwnAt): FoldCtx['own']
 }
 
-/** Where an own kind's subjects sit: `in` its owner's part at a card, a floor or the board, `list` the array there. */
-export type SubjectDecl = { in: 'board' | 'floor' | 'card'; list: string }
+/**
+ * Where an own kind's subjects sit: `in` its owner's part at a card, a floor or the board, `list` the array there; a
+ * kind that only claims `links` has no list, and nothing of it is folded.
+ */
+export type SubjectDecl = { in: 'board' | 'floor' | 'card'; list?: string; links?: string[] }
 
 /** A problem a fold found, by the id of the extension it counts against. */
 export type FoldProblem = { id: string; problem: Omit<ExtensionProblem, 'at' | 'count'> }
 
-/** `cards`: every card the system holds, frozen, as `FoldCtx.cards()` gives them. */
-export type FoldInput = { board: Board; cards: Card[]; callsignOf: FoldCtx['callsignOf']; folders: Folder[]; subjects: Map<string, SubjectDecl>; now: number; clock: () => number }
+/**
+ * `cards`: every card the system holds, frozen, as `FoldCtx.cards()` gives them, built on a fold's first call; `card`,
+ * one session's, as `FoldCtx.card` gives it; `cardsSince`, as `FoldCtx.cardsSince` gives them.
+ */
+type FoldInput = { board: Board; cards: () => Card[]; card: (session: string) => Card | undefined; cardsSince: (at: number) => Card[]; callsignOf: FoldCtx['callsignOf']; folders: Folder[]; subjects: Map<string, SubjectDecl>; now: number; clock: () => number }
 
 const ActionShape = z.union([
   z.strictObject({ verb: z.string(), call: z.unknown(), words: WordsShape.optional() }).refine((a) => 'call' in a, { message: 'a verb action holds its call, the verb\'s input' }),
   z.strictObject({ command: z.string(), args: z.unknown().optional(), words: WordsShape.optional() }),
 ])
+/** A badge an extension contributes, on a subject's part or in what its `views` say of a claimed link. */
+export const BadgeShape = z.strictObject({ label: z.string().min(1), tone: z.enum(BADGE_TONES).optional(), hint: z.string().optional(), href: z.string().optional(), icon: IconShape.optional(), usual: z.boolean().optional() })
 const PartShape = z.strictObject({
   x: z.unknown().optional(),
   actions: z.array(ActionShape).optional(),
-  badges: z.array(z.strictObject({ label: z.string().min(1), tone: z.enum(BADGE_TONES).optional(), hint: z.string().optional(), href: z.string().optional(), icon: IconShape.optional(), usual: z.boolean().optional() })).optional(),
+  badges: z.array(BadgeShape).optional(),
   tidy: z
     .array(z.strictObject({ key: z.string().min(1), label: z.string().min(1), hint: z.string().optional(), does: z.string().min(1).optional(), kind: z.strictObject({ one: z.string().min(1), many: z.string().min(1) }).optional(), checkout: z.string().min(1).optional() }))
     .optional(),
   lines: z.array(z.string()).optional(),
+  title: z.strictObject({ text: z.string().min(1), by: z.string().min(1).optional() }).optional(),
+  hue: z.strictObject({ hue: z.string().refine(isHue, 'one of the named hues or #rrggbb'), look: z.enum(['title', 'wash', 'swatch']), head: z.boolean().optional() }).optional(),
   asks: z
     .array(
       z.strictObject({
@@ -145,7 +156,7 @@ const kindOrder = (kinds: string[]): string[] => {
  * The board with every running extension's folds on it, the problems they found, and the ms each extension's folds
  * took (`spent`, by id). With no folder, the core's board as it was built.
  */
-export const foldBoard = ({ board: built, cards: everyCard, callsignOf, folders, subjects, now, clock }: FoldInput): { board: Board; problems: FoldProblem[]; spent: Map<string, number> } => {
+export const foldBoard = ({ board: built, cards: everyCard, card: oneCard, cardsSince: someCards, callsignOf, folders, subjects, now, clock }: FoldInput): { board: Board; problems: FoldProblem[]; spent: Map<string, number> } => {
   if (!folders.length) return { board: built, problems: [], spent: new Map() }
   const core = frozen(structuredClone(built))
   /** Each subject's parts, by key, then capability. */
@@ -156,7 +167,10 @@ export const foldBoard = ({ board: built, cards: everyCard, callsignOf, folders,
   const asks: BoardAsk[] = []
   const problems: FoldProblem[] = []
   const spentBy = new Map<string, number>()
-  const cards = () => everyCard
+  let held: Card[] | undefined
+  const cards = () => (held ??= everyCard())
+  const card = (session: string) => (held ? held.find((c) => c.id === session) : oneCard(session))
+  const cardsSince = (at: number) => (held ? held.filter(homeSince(at)) : someCards(at))
 
   /** `value` with the parts of `allowed` (every capability's when none) at `x`, as `key`'s subject holds them. */
   const withX = <T extends object>(value: T, key: string, allowed?: ReadonlySet<string>): T => {
@@ -196,6 +210,8 @@ export const foldBoard = ({ board: built, cards: everyCard, callsignOf, folders,
     if (part.lines?.length) into.lines = [...(into.lines ?? []), ...part.lines.map((text) => ({ text, cap }))]
     if (part.slots?.length) into.slots = [...(into.slots ?? []), ...tagged(cap, part.slots)]
     if (part.marks?.length) into.marks = [...(into.marks ?? []), ...tagged(cap, part.marks)]
+    if (part.title && !into.title) into.title = { ...part.title, cap }
+    if (part.hue && !into.hue) into.hue = { ...part.hue, cap }
     if (!Object.keys(into).length) delete adds[key]
   }
 
@@ -203,6 +219,8 @@ export const foldBoard = ({ board: built, cards: everyCard, callsignOf, folders,
     const allowed = new Set([folder.cap, ...folder.requires, ...folder.wants])
     const on = (project: string | undefined) => project === undefined || !folder.off.includes(project)
     let spent = 0
+    /** Each fact a projection showed and left out of x this build, by name: on how many subjects, the first, and why. */
+    const outsideX = new Map<string, { count: number; subject: string; why: string }>()
 
     /** Folds `subject` (`value` as `folder` sees it) with its fold of `kind`, at the floor `at.project`. */
     const foldOne = (kind: string, subject: Subject, value: unknown, at: OwnAt) => {
@@ -212,11 +230,19 @@ export const foldBoard = ({ board: built, cards: everyCard, callsignOf, folders,
         drop(key, folder.cap)
         problems.push({ id: folder.id, problem: { lane: 'fold', level: 'error', code, message, path: `folds.${kind}`, subject: key } })
       }
-      const ctx: FoldCtx = { now, settings: folder.settings(at.project), board: core, callsignOf, cards, own: folder.own(at) }
+      const ctx: FoldCtx = { now, settings: folder.settings(at.project), board: core, callsignOf, cards, card, cardsSince, own: folder.own(at) }
       const started = clock()
       let part: unknown
       try {
-        part = folder.folds[kind](value, ctx)
+        const projected = folder.specs.get(kind)!.projected
+        if (projected) {
+          const projection = projected(value as Card, ctx)
+          for (const { name, why } of projection.outside) {
+            const held = outsideX.get(name)
+            outsideX.set(name, held ? { ...held, count: held.count + 1 } : { count: 1, subject: key, why })
+          }
+          part = projection.part
+        } else part = folder.folds[kind](value, ctx)
       } catch (err) {
         return failed('threw', thrownWords(err))
       } finally {
@@ -256,7 +282,7 @@ export const foldBoard = ({ board: built, cards: everyCard, callsignOf, folders,
         } else if (kind === 'floor') foldOne(kind, floorSubject(f), floorView(f, allowed), { project: f.id })
         else if (own) {
           const decl = subjects.get(kind)
-          if (!decl || decl.in === 'board') continue
+          if (decl?.list === undefined || decl.in === 'board') continue
           const holders = decl.in === 'floor' ? [floorSubject(f)] : f.cards.map(cardSubject)
           for (const holder of holders) {
             for (const entry of entriesOf(parts.get(holder.key)?.get(own.cap), decl.list)) foldOne(kind, ownSubject(kind, entry, holder), entry, { project: f.id })
@@ -264,9 +290,13 @@ export const foldBoard = ({ board: built, cards: everyCard, callsignOf, folders,
         }
       }
       const decl = own && subjects.get(kind)
-      if (own && decl && decl.in === 'board') {
+      if (own && decl && decl.list !== undefined && decl.in === 'board') {
         for (const entry of entriesOf(parts.get('board')?.get(own.cap), decl.list)) foldOne(kind, ownSubject(kind, entry, boardSubject(core)), entry, {})
       }
+    }
+    for (const [name, { count, subject, why }] of outsideX) {
+      const message = `facts.${name}.schema doesn't take its newest value on ${count === 1 ? 'one card' : `${count} cards`}, the first failing at ${why}: it shows, but stays out of x until you widen facts.${name}.schema back to take it`
+      problems.push({ id: folder.id, problem: { lane: 'fold', level: 'warn', code: 'shape', message, path: `facts.${name}.schema`, subject } })
     }
     spentBy.set(folder.id, spent)
     if (spent > SLOW_MS) problems.push({ id: folder.id, problem: { lane: 'fold', level: 'warn', code: 'slow', message: `its folds took ${Math.round(spent)} ms of one board, over ${SLOW_MS} ms: the tower can't stop a fold, so every board waits on it`, path: 'folds' } })

@@ -14,6 +14,7 @@ import { BUNDLED, OFF_UNTIL_ON, type ExtensionPreview } from './shared/extension
 import type { Config, ExtensionConfig } from './shared/model.ts'
 import { escapeOf, escapesIn, escapeWords } from './inside.ts'
 import { skillsIn } from './skills.ts'
+import { readStamps } from './shared/versions.ts'
 
 /** Where the bundled extensions live: one folder each, named by its id. */
 export const BUNDLED_DIR = path.join(import.meta.dirname, '..', 'extensions')
@@ -24,6 +25,8 @@ export const isBundledDir = (dir: string): boolean => dir.startsWith(BUNDLED_DIR
 export const MANIFEST_FILE = 'extension.json'
 
 export const CONTRACT_FILE = 'contract.json'
+/** The stored shapes' schemas `tower extensions freeze` writes beside the contract, apart from it so an older tower reads the contract as before. */
+export const SHAPES_FILE = 'contract.schemas.json'
 
 /** What makes a folder a Claude plugin. */
 const CLAUDE_PLUGIN_FILE = path.join('.claude-plugin', 'plugin.json')
@@ -39,12 +42,14 @@ const MODULE_FILE = /^(?!.*\.d\.ts$).*\.(js|ts)$/
 /** The path a client source is served at below `/x/<cap>/`. */
 export const servedAs = (file: string) => file.replace(/\.ts$/, '.js')
 
-/** The names a module exports, read without running it. */
-const exportsOf = (file: string): string[] =>
-  Object.values(buildSync({ entryPoints: [file], format: 'esm', write: false, metafile: true, logLevel: 'silent' }).metafile.outputs)[0].exports
+/** The names a module exports, and what it imports below `/x/` (static, and dynamic by a literal), read without running it. */
+const shapeOf = (file: string): { exports: string[]; imports: string[] } => {
+  const output = Object.values(buildSync({ entryPoints: [file], format: 'esm', write: false, metafile: true, logLevel: 'silent' }).metafile.outputs)[0]
+  return { exports: output.exports, imports: [...new Set(output.imports.map((i) => i.path).filter((spec) => spec.startsWith('/x/')))] }
+}
 
 /** Every module of the client folder `dir`, by the path it is served at; a `.js` beside a `.ts` of the same name is the one served. */
-export const clientModules = (dir: string): Map<string, string> =>
+const clientModules = (dir: string): Map<string, string> =>
   new Map(
     readdirSync(dir, { recursive: true, encoding: 'utf8' })
       .filter((file) => MODULE_FILE.test(file))
@@ -58,12 +63,14 @@ const clientSvgs = (dir: string): string[] =>
     .filter((file) => file.endsWith('.svg'))
     .map((file) => file.split(path.sep).join('/'))
 
-/** What a client folder exports, module by module, why a module that doesn't parse can't be read, and its SVGs. */
+/** What a client folder exports and imports from other extensions, module by module, why a module that doesn't parse can't be read, and its SVGs. */
 const clientRead = (dir: string): ClientRead => {
-  const read: ClientRead = { exports: {}, unreadable: {}, svgs: clientSvgs(dir) }
+  const read: ClientRead = { exports: {}, imports: {}, unreadable: {}, svgs: clientSvgs(dir) }
   for (const [module, file] of clientModules(dir)) {
     try {
-      read.exports[module] = exportsOf(file)
+      const shape = shapeOf(file)
+      read.exports[module] = shape.exports
+      if (shape.imports.length) read.imports[module] = shape.imports
     } catch (err) {
       read.unreadable[module] = (err as Error).message.split('\n')[0]
     }
@@ -120,9 +127,9 @@ const claudePluginLack = (dir: string, text: string | undefined): Found['claudeP
 }
 
 /** Why the skills folder a manifest names, or a folder in it, gives no skill; nothing when it names none. */
-const skillLacks = (dir: string, text: string | undefined): string[] => {
+const skillInfo = (dir: string, text: string | undefined) => {
   const { skills } = peeked(text)
-  return typeof skills === 'string' ? skillsIn(path.join(dir, skills)).lacks : []
+  return typeof skills === 'string' ? skillsIn(path.join(dir, skills)) : { skills: [], lacks: [] }
 }
 
 /** Each path a manifest names inside its folder, by the key that names it: what the tower serves, reads or hands a runtime from there. */
@@ -150,7 +157,7 @@ const escapesOf = (dir: string, text: string | undefined): NonNullable<Found['es
 
 /** The manifest and contract files of `dir` that a link takes outside it, in words: neither is read then. */
 const ownEscapes = (dir: string): NonNullable<Found['escapes']> =>
-  [MANIFEST_FILE, CONTRACT_FILE].flatMap((name) => {
+  [MANIFEST_FILE, CONTRACT_FILE, SHAPES_FILE].flatMap((name) => {
     const escape = escapeOf(dir, path.join(dir, name))
     return escape ? [{ key: name, message: escapeWords(escape, dir) }] : []
   })
@@ -162,15 +169,17 @@ const ownEscapes = (dir: string): NonNullable<Found['escapes']> =>
 export const foundIn = (id: string, bundled: boolean, dir: string): Found => {
   const own = ownEscapes(dir)
   if (own.length) return { id, bundled, dir, escapes: own }
-  const text = fileIn(dir, MANIFEST_FILE)
+  const manifest = fileIn(dir, MANIFEST_FILE)
+  const text = manifest === undefined ? undefined : readStamps(manifest)
   const escapes = escapesOf(dir, text)
   if (escapes.length) return { id, bundled, dir, text, escapes }
   const contract = fileIn(dir, CONTRACT_FILE)
+  const shapes = fileIn(dir, SHAPES_FILE)
   const client = clientDir(dir, text)
   const lack = claudePluginLack(dir, text)
-  const lacks = skillLacks(dir, text)
+  const { lacks, skills } = skillInfo(dir, text)
   const items = itemsRead(dir, text)
-  return { id, bundled, dir, text, ...(contract !== undefined && { contract }), ...(client && { client: clientRead(client) }), ...(lack && { claudePluginLack: lack }), ...(lacks.length && { skillLacks: lacks }), ...(items && { items }) }
+  return { id, bundled, dir, text, ...(contract !== undefined && { contract }), ...(shapes !== undefined && { shapes }), ...(client && { client: clientRead(client) }), ...(lack && { claudePluginLack: lack }), ...(skills.length && { skills: skills.map((s) => s.name) }), ...(lacks.length && { skillLacks: lacks }), ...(items && { items }) }
 }
 
 /** The client folder of the bundled extension that provides `cap`, when one does and has a client folder. */
@@ -213,7 +222,7 @@ const configuredIn = (id: string, entry: ExtensionConfig | undefined): Found => 
 }
 
 /** An extension the config doesn't hold yet, or a new folder for one it does: its id, its folder and the rest of its entry. */
-export type Candidate = { id: string; path: string; entry: Omit<ExtensionConfig, 'path'> }
+type Candidate = { id: string; path: string; entry: Omit<ExtensionConfig, 'path'> }
 
 /**
  * What the config would make of `candidate` added to it, read from disk and resolved as a reconcile would, with
@@ -221,9 +230,23 @@ export type Candidate = { id: string; path: string; entry: Omit<ExtensionConfig,
  * folder for an extension keeps its `off` and `settings` unless the candidate sets them.
  */
 export const previewIn = (config: Config, { id, path: dir, entry }: Candidate): ExtensionPreview => {
-  const withIt: Config = { ...config, extensions: { ...config.extensions, [id]: { ...config.extensions?.[id], ...entry, path: dir } } }
+  const withIt = withEntry(config, id, { ...config.extensions?.[id], ...entry, path: dir })
   return previewOf(resolve(discover(config), config, API_VERSION), resolve(discover(withIt), withIt, API_VERSION), id)
 }
+
+/**
+ * What the config would make of the extension `id` turned off or on, with nothing started: what `GET
+ * /extensions/preview/toggle` answers. Its folders are read once, since `off` moves none. Undefined for an id no
+ * extension folder has.
+ */
+export const previewToggleIn = (config: Config, { id, off }: { id: string; off: boolean }): ExtensionPreview | undefined => {
+  const found = discover(config)
+  if (!found.some((f) => f.id === id)) return undefined
+  return previewOf(resolve(found, config, API_VERSION), resolve(found, withEntry(config, id, { ...config.extensions?.[id], off }), API_VERSION), id)
+}
+
+/** The config with `entry` as the extension `id`'s entry. */
+const withEntry = (config: Config, id: string, entry: ExtensionConfig): Config => ({ ...config, extensions: { ...config.extensions, [id]: entry } })
 
 /** The renderers the extensions the config would accept contribute, as a process with no running tower reads them. */
 export const contributedIn = (config: Config): Contributed => contributedRenderers(resolve(discover(config), config, API_VERSION).accepted.values())

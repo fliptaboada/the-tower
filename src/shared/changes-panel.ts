@@ -4,8 +4,9 @@
  */
 import type { CheckoutState } from '../bridge/checkouts.ts'
 import type { DiffFile, Hunk, RepoChanges } from './repo-changes.ts'
-import { esc, plural } from './cards.ts'
+import { esc, plural } from './format.ts'
 import { ICON } from './icons.ts'
+import { keepNewest } from './newest.ts'
 import { highlightLines, highlightOpen } from './highlight.ts'
 import { markRanges, wordRanges } from './words.ts'
 import type { AddedMark } from './extensions.ts'
@@ -155,9 +156,7 @@ function rowCode(f: DiffFile): string[] {
     code[s.old] = markRanges(code[s.old], words.old, 'word')
     code[s.now] = markRanges(code[s.now], words.now, 'word')
   }
-  highlighted.set(id, code)
-  if (highlighted.size > HIGHLIGHTED_KEPT) highlighted.delete(highlighted.keys().next().value!)
-  return code
+  return keepNewest(highlighted, id, code, HIGHLIGHTED_KEPT)
 }
 
 const CHANGE_MARK: Record<DiffFile['change'], string> = { added: 'A', deleted: 'D', modified: 'M', renamed: 'R' }
@@ -306,7 +305,7 @@ function fileBodyHtml(v: ReadView, repo: RepoChanges, f: DiffFile) {
     const marks = r.now === undefined ? undefined : noted.get(r.now)
     const tips = (notes: string[] | undefined) => [...(notes ?? []), ...(v.pickable ? [v.pickTip] : [])].join('; ')
     const ln = (n: number | undefined, notes: string[] | undefined) => `<td class="ln ${notes ? 'noted' : ''}" ${r.cls === 'eof' || !v.pickable ? '' : `data-pick="${esc(key)}|${i}"`} ${
-      tips(notes) ? `data-tip="${tips(notes)}"` : ''}>${n ?? ''}</td>`
+      tips(notes) ? `data-tip="${esc(tips(notes))}"` : ''}>${n ?? ''}</td>`
     const line = `<tr class="${r.cls} ${on ? 'picked' : ''}">${ln(r.old, undefined)}${ln(r.now, marks)}<td><span class="m">${esc(r.line[0])}</span>${code[i]}</td></tr>`
     return on && i === range[1] && !v.picking ? line + v.underPick(v, 3) : line
   })
@@ -323,7 +322,7 @@ function splitBodyHtml(v: ReadView, key: string, f: DiffFile, range: readonly [n
     const notes = n === 'now' && r.now !== undefined ? noted.get(r.now) : undefined
     const tip = [...(notes ?? []), ...(v.pickable ? [v.pickTip] : [])].join('; ')
     const cls = `${r.cls} ${on(i) ? 'picked' : ''}`
-    return `<td class="ln ${cls} ${notes ? 'noted' : ''}" ${r.cls === 'eof' || !v.pickable ? '' : `data-pick="${esc(key)}|${i}"`} ${tip ? `data-tip="${tip}"` : ''}>${r[n] ?? ''}</td>` +
+    return `<td class="ln ${cls} ${notes ? 'noted' : ''}" ${r.cls === 'eof' || !v.pickable ? '' : `data-pick="${esc(key)}|${i}"`} ${tip ? `data-tip="${esc(tip)}"` : ''}>${r[n] ?? ''}</td>` +
       `<td class="code ${cls}"><span class="m">${esc(r.line[0])}</span>${code[i]}</td>`
   }
   const pairs = splitRows(rows)

@@ -2,15 +2,16 @@ import type { FitAddon } from '@xterm/addon-fit'
 import type { UnicodeGraphemesAddon } from '@xterm/addon-unicode-graphemes'
 import type { WebLinksAddon } from '@xterm/addon-web-links'
 import type { ILink, Terminal } from '@xterm/xterm'
-import { computedColor } from './computed-color.ts'
+import { tokenColors } from './computed-color.ts'
 import { ansi, terminalThemeOn, type Ansi } from './design.ts'
 import type { Keys } from './keymap.ts'
 import { loop, timers, type Handlers, type StateEffect, type TimerEffect } from './loop.ts'
 import type { ScreenMsg, TerminalMsg, Tower } from './shelf-page.ts'
-import { fitSize, loadTerminalFont, reportWheel, type TermFont } from './terminal.ts'
+import { copyToClipboard, fitSize, loadTerminalFont, reportWheel, type TermFont } from './terminal.ts'
 import { SHELL_SCROLLBACK, type ShellStream } from './terms.ts'
 import { terminalKeymap } from './termkeys.ts'
-import { base64Of, uploadRefusal } from './uploads.ts'
+import { perTheme } from './theme-read.ts'
+import { uploadAll } from './uploads.ts'
 
 /**
  * A terminal a viewer has open on a PTY, every renderer's: `termHandlers` its steps, `mountTermView` the xterm.js view
@@ -320,22 +321,42 @@ const keepTextareaEmpty = (e: KeyboardEvent) => e.metaKey || (e.ctrlKey && !e.al
 
 const ansiToken = (name: string) => `--ansi-${name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`
 
-/** The terminal's theme in the colours the page computes at `el`: `--enamel` behind, `--term-fg` its text, `--ansi-*` its sixteen. */
-const themeAt = (el: HTMLElement) =>
-  terminalThemeOn({
-    enamel: computedColor(el, '--enamel'),
-    termFg: computedColor(el, '--term-fg'),
-    ansi: Object.fromEntries(Object.keys(ansi).map((name) => [name, computedColor(el, ansiToken(name))])) as Ansi,
-  })
+/**
+ * The terminal's theme in the colours a document's theme computes: `--enamel` behind, `--term-fg` its text, `--ansi-*`
+ * its sixteen, tokens of the root that every terminal in the document shares.
+ */
+const themeIn = perTheme((doc: Document) => {
+  const names = Object.keys(ansi)
+  const [enamel, termFg, ...colours] = tokenColors(doc.body, ['--enamel', '--term-fg', ...names.map(ansiToken)])
+  return terminalThemeOn({ enamel, termFg, ansi: Object.fromEntries(names.map((name, i) => [name, colours[i]])) as Ansi })
+})
 
-/** Opens a view of a PTY's stream in `host`, which it fits and watches for resizes, until `close`. */
-export function mountTermView(host: HTMLElement, xterm: Xterm, io: TermViewIo): TermViewHandle {
+/**
+ * Opens a view of a PTY's stream in `host`, which it fits and watches for resizes, until `close`. The terminal takes
+ * focus as the first snapshot opens a live PTY's: the view is where the viewer types. What the program copies (OSC 52)
+ * reaches the clipboard of the viewer whose terminal has focus, a failed copy said through `io.error`.
+ * @since 2.190 for the copy
+ */
+export const mountTermView = (host: HTMLElement, xterm: Xterm, io: TermViewIo): TermViewHandle => mountTerm(host, xterm, io, (term) => term.focus())
+
+/**
+ * Opens a view of a PTY's stream in `host` as `mountTermView` does, the terminal taking focus only as the viewer gives
+ * it: a press in it, or the renderer's `term()?.focus()` once they ask to type. For a terminal shown inside a view of
+ * the renderer's own (a dialog, a viewer), whose keys would otherwise reach the PTY: an Escape meant to close it
+ * interrupts Claude. @since 2.186
+ */
+export const mountTermViewUnfocused = (host: HTMLElement, xterm: Xterm, io: TermViewIo): TermViewHandle => mountTerm(host, xterm, io, () => {})
+
+/**
+ * The view both mounts run, `opened` given the first live PTY's terminal a snapshot opens. A later snapshot (the stream
+ * reconnecting) leaves focus where the viewer has it, in the terminal or elsewhere on the page.
+ */
+function mountTerm(host: HTMLElement, xterm: Xterm, io: TermViewIo, opened: (term: Terminal) => void): TermViewHandle {
   let term: Terminal | undefined
+  let liveBefore = false
   let fit: FitAddon | undefined
   let fontShown = io.font()
   const openLink = linkOpener(io)
-  /** Colours asked for while the box was out of the document, where no token resolves: taken when it is back. */
-  let recolour = false
   const hasBox = () => host.clientWidth > 0 && host.clientHeight > 0
   const typed = (data: string) => document.activeElement === term?.textarea && machine.dispatch({ type: 'typed', data })
   const timing = timers<TermEvent>()
@@ -345,10 +366,11 @@ export function mountTermView(host: HTMLElement, xterm: Xterm, io: TermViewIo): 
     execute: {
       ...timing,
       open: ({ data, cols, rows, exited }) => {
+        /** A stream that reconnects opens a fresh terminal: one the viewer had focused keeps it. */
+        const held = term !== undefined && document.activeElement === term.textarea
         term?.dispose()
         const font = io.font()
-        recolour = !host.isConnected
-        term = new xterm.Terminal({ cols, rows, fontSize: fitSize(host, cols, rows, font), fontFamily: font.family, cursorBlink: false, scrollback: io.scrollback, theme: recolour ? undefined : themeAt(host), linkHandler: { activate: openLink }, allowProposedApi: true })
+        term = new xterm.Terminal({ cols, rows, fontSize: fitSize(host, cols, rows, font), fontFamily: font.family, cursorBlink: false, scrollback: io.scrollback, theme: themeIn(host.ownerDocument), linkHandler: { activate: openLink }, allowProposedApi: true })
         fit = new xterm.FitAddon()
         term.loadAddon(fit)
         if (xterm.WebLinksAddon) term.loadAddon(new xterm.WebLinksAddon(openLink))
@@ -369,8 +391,11 @@ export function mountTermView(host: HTMLElement, xterm: Xterm, io: TermViewIo): 
         if (exited) return term.attachCustomKeyEventHandler(terminalKeymap(io.keymap, io.run, () => {}))
         term.attachCustomKeyEventHandler(terminalKeymap(io.keymap, io.run, typed))
         term.onData(typed)
+        copyToClipboard(term, io.error)
         if (io.wheelReports) reportWheel(term, (data) => machine.dispatch({ type: 'wheeled', data }))
-        term.focus()
+        if (held) term.focus()
+        else if (!liveBefore) opened(term)
+        liveBefore = true
       },
       fit: ({ then }, dispatch) => {
         if (!hasBox()) return dispatch({ type: 'unfitted', then })
@@ -405,10 +430,7 @@ export function mountTermView(host: HTMLElement, xterm: Xterm, io: TermViewIo): 
    * Claude takes a pasted image's path as the image. A past session's terminal takes none.
    */
   async function pasteFiles(upload: NonNullable<TermViewIo['upload']>, files: File[]) {
-    const refusal = files.map((file) => uploadRefusal(file.name, file.size)).find(Boolean)
-    if (refusal) throw new Error(refusal)
-    const paths = []
-    for (const file of files) paths.push(await upload(file.name, await base64Of(file)))
+    const paths = await uploadAll(files, upload)
     if (!term || machine.state().t === 'exited') return
     term.focus()
     paths.forEach((path, i) => (i && term!.paste(' '), term!.paste(path)))
@@ -442,14 +464,9 @@ export function mountTermView(host: HTMLElement, xterm: Xterm, io: TermViewIo): 
   host.addEventListener('drop', onDrop)
   host.addEventListener('dragover', onDragOver)
   const takeColours = () => {
-    if (!term) return
-    recolour = !host.isConnected
-    if (!recolour) term.options.theme = themeAt(host)
+    if (term) term.options.theme = themeIn(host.ownerDocument)
   }
-  const observer = new ResizeObserver(() => {
-    if (recolour) takeColours()
-    machine.dispatch({ type: 'pane' })
-  })
+  const observer = new ResizeObserver(() => machine.dispatch({ type: 'pane' }))
   observer.observe(host)
   return {
     term: () => term,

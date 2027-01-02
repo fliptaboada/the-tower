@@ -29,7 +29,7 @@ const ID = String.raw`[A-Za-z_$][\w$]*`
 const HEADER = /^\s*\/\*\*[\s\S]*?\*\/\s*/
 const RE_EXPORT = new RegExp(String.raw`^export( type)? \{([^{}]*)\} from '(\.\./[\w./-]+\.ts)'\s*`)
 const ALIAS_IMPORT = new RegExp(String.raw`^import( type)? \{[^{}]*\} from '\.\./[\w./-]+\.ts'\s*`)
-const ALIAS = new RegExp(String.raw`^/\*\* @deprecated (\d+\.\d+): use (${ID}) \*/\s*export (const|type) (${ID}) = ${ID}\s*`)
+const ALIAS = new RegExp(String.raw`^/\*\* @deprecated (\d+\.(?:\d+|%NEXT:tower%)): use (${ID}) \*/\s*export (const|type) (${ID}) = ${ID}\s*`)
 const NAME = new RegExp(String.raw`^(/\*\* @provisional \*/ )?(${ID})$`)
 
 /**
@@ -190,7 +190,7 @@ export async function elementsOf(url: string): Promise<ElementsModule> {
     name: 'no-sdk',
     setup(b) {
       b.onResolve({ filter: /\/(?:sdk|markdown-engine)\.ts$/ }, () => ({ path: 'sdk', namespace: 'no-sdk' }))
-      b.onLoad({ filter: /.*/, namespace: 'no-sdk' }, () => ({ contents: 'export const relay = () => {}; export const createParts = () => {}; export const wrappedButton = () => {}; export const popover = {}; export const hoverCard = {}; export const collapsible = {}; export const toolbar = {}; export const createEditor = () => {}; export const definePrimitive = () => ({}); export const createViewport = () => ({})', loader: 'js' }))
+      b.onLoad({ filter: /.*/, namespace: 'no-sdk' }, () => ({ contents: 'export const relay = () => {}; export const matchRanges = () => []; export const createParts = () => {}; export const wrappedButton = () => {}; export const popover = {}; export const hoverCard = {}; export const collapsible = {}; export const toolbar = {}; export const createEditor = () => {}; export const definePrimitive = () => ({}); export const createViewport = () => ({}); export const bindViewport = () => () => {}', loader: 'js' }))
     },
   }
   const { outputFiles } = await build({ entryPoints: [urlSource(url)!], bundle: true, format: 'iife', globalName: 'served', write: false, logLevel: 'silent', plugins: [sdk] })

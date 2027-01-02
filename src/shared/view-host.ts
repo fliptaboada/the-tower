@@ -1,10 +1,11 @@
 import type { Board } from '../bridge/board.ts'
 import { actionId, actionWords, addedActions, commandUrl, glyphHtml, glyphOf, heldActions, isCommand, rankedActions, runVerb, startedOf, startedUrl, viewGlyphOf } from './adds.ts'
-import { esc } from './cards.ts'
+import { esc } from './format.ts'
 import { domId } from './dom-id.ts'
 import { toolbarButtonHtml, toolbarHtml } from './elements.ts'
 import type { Action, Added } from './extensions.ts'
 import { importServed } from './import-served.ts'
+import { frameCommandOf, keysHint, keyshortcuts, type KeyPress } from './keymap.ts'
 import { loop, timers, type Handlers, type StateEffect, type TimerEffect } from './loop.ts'
 import { morph } from './morph.ts'
 import type { KitMember, Layout, Region, Scale } from './regions.ts'
@@ -14,6 +15,20 @@ import type { Subject } from './subjects.ts'
 import type { TermViewHandle } from './term-view.ts'
 import { unlent } from './unlent.ts'
 import { offeredIn, ordered, pickView, type Kit, type Mount, type Mounted, type RegionHandle, type RegionOptions, type Tab, type TabWords, type View } from './views.ts'
+
+type PassageKey = { press: KeyPress & { repeat: boolean }; editable: boolean }
+
+/**
+ * Offers a key from the focused frame to its open passage toolbar. Plain Tab focuses the toolbar and the
+ * note-passage chord opens its first view. Returns whether the toolbar took the key. A renderer forwarding
+ * script-frame keys checks the sender and focus first. @since 2.178
+ */
+export function passageKey(frame: HTMLElement, press: KeyPress & { repeat: boolean }, editable: boolean): boolean {
+  const id = frame.getAttribute('aria-details')
+  if (!id || frame.ownerDocument.querySelector(':modal, ui-dialog-content:not([hidden])')) return false
+  const bar = frame.ownerDocument.getElementById(id)?.querySelector('tower-toolbar')
+  return !!bar && !bar.dispatchEvent(new CustomEvent<PassageKey>('passage-key', { cancelable: true, detail: { press, editable } }))
+}
 
 /** What takes the focus in a view: its fields and controls, less those turned off. */
 const FOCUSABLE = 'textarea:not([disabled]), input:not([disabled]), select:not([disabled]), button:not([disabled]), [tabindex]:not([tabindex="-1"]), a[href]'
@@ -29,7 +44,7 @@ let mounts = 0
  * if a view calls it. `spawn` is told `open`, whether the view that asked still stands. The host makes `region` and
  * `showing`, and keeps `terminal` and `bus` to close what a view opened with them.
  */
-export type Lent = Partial<Pick<Kit, 'terminal' | 'display' | 'displays' | 'toast' | 'notice' | 'confirm' | 'run' | 'go' | 'bus' | 'href' | 'location' | 'now'>> & {
+export type Lent = Partial<Pick<Kit, 'terminal' | 'display' | 'displays' | 'toast' | 'notice' | 'confirm' | 'run' | 'go' | 'bus' | 'href' | 'location' | 'now' | 'menuArea' | 'menuButton'>> & {
   spawn?(on: Subject, open: () => boolean): Promise<string | undefined>
 }
 
@@ -62,12 +77,11 @@ export type HostDeps = {
   fills: Fills
 }
 
-/** Where a view is mounted: its scale, its options, and `showing`, told what it shows below its subject, where a renderer names that. */
 /**
  * Where a view is mounted: its region's scale, its options, `showing` (`kit.showing`), its location's `args`, and
  * `kept`, what it kept of itself when the viewer last left it there (`Mounted.kept`), handed as `ctx.kept`.
  */
-export type Placed = { scale: Scale | undefined; options: Record<string, unknown>; showing?: (subject: Subject) => void; args?: string[]; kept?: unknown }
+export type Placed = { scale: Scale | undefined; options: Record<string, unknown>; showing?: (subject: Subject) => void; close?: () => void; args?: string[]; kept?: unknown }
 
 /** What a hosted view was asked while it isn't mounted, handed to it once it is: `seen` only once told, `pending` the subjects `show` was handed. */
 type Asked = { subject: Subject; options: Record<string, unknown>; seen: boolean | undefined; pending: Subject[] }
@@ -257,6 +271,8 @@ export function viewHost(deps: HostDeps) {
   const mute = new Set<string>()
   const arrivals = new Set<() => void>()
   const arrived = () => arrivals.forEach((fn) => fn())
+  /** Each view it mounted, inner regions' included, still on its way: what `settled` waits on. */
+  const arriving = new Set<Promise<void>>()
 
   /** Where a view's module is imported from: an address of its extension's running instance, new at each restart. */
   const urlOf = (view: View) => startedUrl(board(), view.cap, view.module as string)
@@ -325,11 +341,11 @@ export function viewHost(deps: HostDeps) {
   })
 
   /**
-   * A view mounted into `el` on `subject`, `el` fitting the pane it sits in (`.tower-fit`): its kit lends the renderer's terminals and regions, each closed with it, and
-   * `showing`; `show` handed before the mount settles waits for it; new options are handed to its `options`, else it is
+   * A view mounted into `el` on `subject`, `el` fitting the pane it sits in (`.tower-fit`): its kit lends the renderer's terminals and regions, each closed with it,
+   * `showing`, and `close` where the region holding it closes it; `show` handed before the mount settles waits for it; new options are handed to its `options`, else it is
    * mounted afresh.
    */
-  function mountView(view: View, el: HTMLElement, subject: Subject, { scale, options, showing, args, kept }: Placed) {
+  function mountView(view: View, el: HTMLElement, subject: Subject, { scale, options, showing, close, args, kept }: Placed) {
     el.dataset.view = view.id
     el.classList.add('tower-fit')
     const scope = `v${++mounts}`
@@ -363,6 +379,7 @@ export function viewHost(deps: HostDeps) {
       ...lent,
       spawn: askedSpawn && ((on) => askedSpawn(on, () => machine.state().t !== 'closed')),
       showing,
+      ...(close && { close }),
       terminal: opened
         ? (host, path) => {
             const handle = opened(host, path)
@@ -453,6 +470,9 @@ export function viewHost(deps: HostDeps) {
     })
 
     machine.dispatch({ type: 'open' })
+    const onItsWay = machine.until((now) => now.t !== 'importing' && now.t !== 'mounting').then(() => {})
+    arriving.add(onItsWay)
+    void onItsWay.then(() => arriving.delete(onItsWay))
 
     return {
       view,
@@ -487,7 +507,7 @@ export function viewHost(deps: HostDeps) {
       /** Where it stands: on its way (`importing`, `mounting`), `mounted`, `failed` or `closed`. @since 2.114 */
       stage: (): HostedView['t'] => machine.state().t,
       /** Resolves once it is no longer on its way: mounted, failed or closed, whichever comes first. @since 2.129 */
-      settled: (): Promise<void> => machine.until((now) => now.t !== 'importing' && now.t !== 'mounting').then(() => {}),
+      settled: (): Promise<void> => onItsWay,
       /** The first terminal its kit opened, as a press of its tab's chord focuses it. */
       terminal: () => [...own][0]?.term(),
       close: () => machine.dispatch({ type: 'close' }),
@@ -514,11 +534,18 @@ export function viewHost(deps: HostDeps) {
 
   /**
    * A region holding one view on its subject, the one the layout picks among those it offers, picked again on every
-   * update and mounted again when the pick changes. A row with none to draw is hidden, as a row beside contributions
-   * is: a pane with none says so.
+   * update and mounted again when the pick changes. What `host` held when the region was asked for is its fallback when
+   * it holds an element or text past whitespace: left as it is, at any scale, while no view is offered, set aside whole
+   * from the moment one is picked, put back as it was when none is again, and left in the host as the region closes. A
+   * view offered that fails says so in its place. Without a fallback, a row with none to draw is hidden, as a row beside
+   * contributions is: a pane with none says so.
    */
   function one(host: HTMLElement, region: Region, subject: Subject, options: Record<string, Record<string, unknown>>): RegionHandle {
     host.dataset.region = region.id
+    const own = [...host.childNodes]
+    const fallback = own.some((n) => n.nodeType === Node.ELEMENT_NODE || (n.nodeType === Node.TEXT_NODE && n.textContent?.trim()))
+    /** The host's own nodes back in it, as it drew them, where a view or a line took their place. */
+    const restore = () => void (own.some((n) => n.parentNode !== host) && host.replaceChildren(...own))
     let at = subject
     let asked = options
     let seen = true
@@ -527,18 +554,27 @@ export function viewHost(deps: HostDeps) {
     const optionsOf = (next: Record<string, Record<string, unknown>>, id: string) => ({ ...layout()[region.id]?.options?.[id], ...next[id] })
     const pick = () => pickView(board(), offeredIn(views(), region, layout(), deps.kit, at), layout()[region.id]?.order, at)
 
-    function mount() {
-      const view = pick()
-      held.hosted?.close()
+    const root = () => {
       const el = document.createElement('div')
       el.className = 'view-root'
       host.replaceChildren(el)
-      host.hidden = !view?.module && region.scale === 'row'
-      if (!view?.module) {
-        if (!host.hidden) failed(el, region.id, `nothing here draws ${at.key}`)
-        held = { id: view?.id, hosted: undefined }
-        return
-      }
+      return el
+    }
+
+    function none() {
+      host.hidden = !fallback && region.scale === 'row'
+      if (fallback) return restore()
+      const el = root()
+      if (!host.hidden) failed(el, region.id, `nothing here draws ${at.key}`)
+    }
+
+    function mount() {
+      const view = pick()
+      held.hosted?.close()
+      held = { id: view?.id, hosted: undefined }
+      if (!view?.module) return none()
+      host.hidden = false
+      const el = root()
       const hosted = mountView(view, el, at, { scale: region.scale, options: optionsOf(asked, view.id) })
       if (!seen) hosted.visible(false)
       held = { id: view.id, hosted }
@@ -559,7 +595,7 @@ export function viewHost(deps: HostDeps) {
       },
       show: (s) => held.hosted?.show(s) ?? false,
       visible: (on) => ((seen = on), held.hosted?.visible(on)),
-      close: () => (held.hosted?.close(), host.replaceChildren(), (host.hidden = false), delete host.dataset.region, delete host.dataset.subject),
+      close: () => (held.hosted?.close(), fallback ? restore() : host.replaceChildren(...own), (host.hidden = false), delete host.dataset.region, delete host.dataset.subject),
     }
   }
 
@@ -627,8 +663,12 @@ export function viewHost(deps: HostDeps) {
     const bar = host.querySelector<HTMLElement & { body: HTMLElement }>('tower-toolbar')!
 
     /** A button of the toolbar: what it opens or runs (`data-toolbar-view` or `data-toolbar-act`), its glyph or label, its label the tip. */
-    const button = (attr: string, label: string, glyph: string | undefined) =>
-      toolbarButtonHtml(`<button type="button" class="icon-btn" data-owned="attributes" ${attr} aria-label="${esc(label)}" data-tip="${esc(label)}">${glyph ?? `<small>${esc(label)}</small>`}</button>`)
+    const button = (attr: string, label: string, glyph: string | undefined, command: string) => {
+      const keys = board().keys
+      const hint = keysHint(keys, command)
+      const tip = hint ? `${label} (${hint})` : label
+      return toolbarButtonHtml(`<button type="button" class="icon-btn" data-owned="attributes" ${attr} aria-label="${esc(label)}" data-tip="${esc(tip)}" aria-keyshortcuts="${esc(keyshortcuts(keys, command))}">${glyph ?? `<small>${esc(label)}</small>`}</button>`)
+    }
 
     const draw = () => {
       if (opened) return
@@ -638,13 +678,14 @@ export function viewHost(deps: HostDeps) {
       morph(
         bar.body,
         [
-          ...shown.map((v) => {
+          ...shown.map((v, i) => {
             const glyph = viewGlyphOf(v)
-            return button(`data-toolbar-view="${esc(v.id)}"`, v.words.label, glyph && glyphHtml(glyph))
+            const command = region.id === 'passage.acts' && i === 0 ? 'note-passage' : ''
+            return button(`data-toolbar-view="${esc(v.id)}"`, v.words.label, glyph && glyphHtml(glyph), command)
           }),
           ...acts.map((a) => {
             const glyph = glyphOf(board(), a)
-            return button(`data-toolbar-act="${esc(actionId(a))}"`, actionWords(board(), a).label, glyph && glyphHtml(glyph))
+            return button(`data-toolbar-act="${esc(actionId(a))}"`, actionWords(board(), a).label, glyph && glyphHtml(glyph), '')
           }),
         ].join(''),
       )
@@ -664,6 +705,27 @@ export function viewHost(deps: HostDeps) {
       if (isCommand(action)) void run(actionId(action), at)
       else void runVerb(action)
       host.dispatchEvent(new Event('done', { bubbles: true }))
+    }
+
+    if (region.id === 'passage.acts') {
+      const note = (press: KeyPress & { repeat: boolean }, editable: boolean) => {
+        if (frameCommandOf(board().keys, press, editable ? 'field' : 'page') !== 'note-passage') return false
+        const first = offered()[0]
+        if (!first) return false
+        if (!press.repeat) open(first)
+        return true
+      }
+      bar.addEventListener('keydown', (e) => {
+        if (!e.defaultPrevented && note(e, false)) e.preventDefault()
+      })
+      bar.addEventListener('passage-key', (e) => {
+        const { press, editable } = (e as CustomEvent<PassageKey>).detail
+        if (note(press, editable)) return e.preventDefault()
+        if (!editable && press.key === 'Tab' && !press.shiftKey && !press.altKey && !press.metaKey && !press.ctrlKey) {
+          e.preventDefault()
+          bar.focus()
+        }
+      })
     }
 
     bar.addEventListener('click', (e) => {
@@ -795,6 +857,13 @@ export function viewHost(deps: HostDeps) {
     /** A view's module, when it has arrived. */
     loaded: (view: View) => modules.get(urlOf(view)),
     failed,
+    /**
+     * Resolves once no view it mounted is on its way: each mounted, failed or closed, those mounted inside a view's
+     * regions on its way included. A view mounted after it resolved is waited on by the next call. @since 2.208
+     */
+    settled: async (): Promise<void> => {
+      while (arriving.size) await Promise.all(arriving)
+    },
     /**
      * `fn` told as each module arrives, and (since 2.88) as one that `tabWords` asked for breaks importing: for what
      * waits on one. Each listener is kept until the function it answers with is called (since 2.88; before, the last

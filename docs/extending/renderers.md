@@ -33,13 +33,18 @@ writes, and the config adds the extension by its folder. `renderer` names the on
 - A name the core declares (`page`, `week`, `doc`) overrides that renderer's fields as an extension's does: `{ "week": { "settings": … } }`
   keeps its root. No extension may take one of those names.
 
+Use plain paths in module imports. Unless the page supplies its own import map, the tower adds one and can
+give renderer modules a `?tower-hash=…` query for immutable caching. You will see it in `import.meta.url`.
+Resolve nearby files with `new URL('./asset.svg', import.meta.url)`, which drops the query. Reload the page
+if a module revision has expired.
+
 A renderer says where it draws in `renderer.json` at its root, and `GET /renderers` serves what it declares beside its
 fields; a renderer with no file declares nothing. The tower page's is `renderers/page/renderer.json`:
 
 ```json
 {
   "regions": [{ "id": "card.head", "subject": "card", "holds": ["badges", "lines", "verbs", "commands"], "description": "the worker's header" }],
-  "kit": ["terminal", "region", "run", "display", "displays", "go", "bus", "toast", "notice", "confirm", "href", "showing", "location", "spawn", "now"],
+  "kit": ["terminal", "region", "run", "display", "displays", "go", "bus", "toast", "notice", "confirm", "href", "showing", "location", "spawn", "now", "menuArea", "menuButton", "close"],
   "keeps": [],
   "layout": { "card.head": { "lines": 1 } }
 }
@@ -50,11 +55,20 @@ Its keys are those a `Renderer` of `/lib/board.js` carries, each region a `Regio
 
 - `regions`: each place it draws for one subject kind, `<kind>.<place>`, with what it `holds`; `tower extensions
   check` and the table under [Extensions](extensions.md#extensions) are read from them. A region holding views may
-  offer only the views that ask for it (`optIn`), and a view or a command may leave one (`optsOut`:
+  offer only the views that ask for it (`optIn`), a region holding badges only the badges of the folds that ask for it
+  (since 2.204: `optedBadges`), and a view or a command may leave one (`optsOut`:
   [Views](views.md#views)); its `overflows` are
   [When a region is full](regions.md#when-a-region-is-full).
+  Give each place a `short` heading beside its `description`. Mark a region that opens views on any subject
+  with `anySubject: true`. Its `presents` can list `palette`, `spawn`, `themes`, `renderers` and `screen` for commands without
+  a subject, hire fields, theme choices, rail entries and screen-specific notices. Pass the renderer list from `GET /renderers` with the drawer to distinguish those notices. The library's `placements` uses these declarations
+  to group an extension's contributions when a reader opens its details.
 - `kit`: what it lends the views it hosts: a view is offered only where the kit holds every member it `needs`
-  ([Views](views.md#views)).
+  ([Views](views.md#views)). A renderer that draws subject menus (`subjectMenus` of `/lib/palette.js`) lends
+  `menuArea`, `subjectAreaHtml` of `/lib/elements.js`, so a view's rows open their subject's menu on a right-click
+  (since 2.188), and `menuButton`, `subjectButtonHtml`, the ⋯ that opens it on a press (since 2.190). A renderer with a
+  region over the page (`board.dialog`) lends `close` to the view it holds, which closes it: `viewDialog` of
+  `/lib/view.js` does, given to `mountView` as `close` (since 2.193).
 - `keeps`: the chords it takes for itself, as the config's `keys` writes them: no extension's default chord takes one.
 - `layout`: its own default arrangement of its regions, by region id. The config's `renderers.<name>.layout` lies over
   it, and the viewer's, kept in `tower.store` under `layoutKey(name)`, over both: draw by
@@ -311,9 +325,11 @@ that loads its own data or models is a `renderer`. The viewer's appearance follo
 asks the framing page to change it. A `url` entry's frame gets the colour scheme alone, as `{t: 'scheme', scheme}`.
 
 Every page the tower frames forwards the tower's global keys (⌘K, Escape, the pane chords), with nothing to add:
-`/tower.js` sends them, and the tower appends `/frame-keys.js`, which sends keys and nothing else, to every html file
-it serves sandboxed. It appends `/frame-picks.js` too, which sends the page's selection as `{ t: 'pick' }` and clears
-it on `{ t: 'unpick' }`: `tower/html` takes it as a `passage` only from a frame showing a worker's file, with the
+`/tower.js` sends them, and the tower adds `/frame-keys.js`, which sends keys and nothing else, to every html file
+it serves sandboxed, first after the page's doctype, so it loads before any Content-Security-Policy the page declares in
+a `<meta>`. It adds `/frame-picks.js` the same way, which sends the page's selection as `{ t: 'pick' }` and clears
+it on `{ t: 'unpick' }`: `tower/html` takes it as a `passage` only from a frame showing a page with a source (a worker's
+shown file, or since 2.190 a document by its `doc:` home, as Messages' discussion dialog draws it), with the
 token that frame's first document was given (`{ t: 'picks', token }`), and only while the frame holds the focus.
 A key one of the page's handlers took stays in the page, as does typing in a field: a page that handles a key (Escape
 closing its own dialog) calls `preventDefault` to keep it. A renderer that frames pages hears them as `{ t: 'key' }`

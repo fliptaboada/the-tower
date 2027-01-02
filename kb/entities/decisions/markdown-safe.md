@@ -1,25 +1,28 @@
 ---
 {
+  "reviewed": "2027-01-01",
   "type": "decision",
   "name": "Markdown is drawn through one shared module, safe by construction for unvetted words",
   "summary": "Every renderer draws markdown through markdown.ts: markdownHtml for Claude's answers, prompts and workers' words (raw HTML escaped, links only http(s), mailto or relative, images only the tower's own), safe in any element; documentHtml for a shown, shelved or kept file, raw HTML kept as written for a frame without scripts, its markdown links held to safeHref; the frame contains a document's raw HTML; inside a document frame the renderer holds what it made by reference and hears nothing (WebKit calls no listener in a document that can't run scripts): it writes where each link goes as it draws, by one rule, empties what could hold a document of its own, follows the frame's scroll from the page, and draws a section's commands in a gutter beside the frame, never in it.",
   "in": "tower-core",
   "status": "accepted",
   "date": "2026-10-08",
-  "reviewed": "2026-12-21",
   "refs": [
     "hub/src/shared/markdown.ts",
     "hub/src/shared/markdown.ts#markdownHtml",
     "hub/src/shared/markdown.ts#markdownKept",
     "hub/src/shared/markdown.ts#markdownMentions",
     "hub/src/shared/markdown.ts#documentHtml",
+    "hub/src/shared/markdown.ts#readmeHtml",
+    "hub/src/shared/markdown.ts#readmeRefs",
     "hub/src/shared/markdown.ts#safeHref",
     "hub/src/shared/markdown.ts#imagePath",
     "hub/src/shared/markdown.ts#relativeHref",
     "hub/src/shared/subjects.ts#linkedFile",
     "hub/src/tower/served.ts#libraryUrls",
     "hub/test/markdown.test.ts",
-    "hub/src/shared/view-frame.ts#writeLinks", "hub/src/shared/view-frame.ts#writeImageLinks",
+    "hub/src/shared/view-frame.ts#writeLinks",
+    "hub/src/shared/view-frame.ts#writeImageLinks",
     "hub/src/shared/view-frame.ts#linkTo",
     "hub/src/shared/view-frame.ts#contain",
     "hub/src/shared/view-frame.ts#DOCUMENT_SANDBOX",
@@ -32,6 +35,7 @@
     "hub/src/views/link.ts#mount",
     "hub/src/views/brief.ts#mount",
     "hub/extensions/tower3d/renderer/src/ui.ts#docHtml",
+    "hub/extensions/tower3d/renderer/src/md-page.ts#mdPage",
     "hub/extensions/tower3d/renderer/src/showing.ts",
     "hub/src/shared/picks.ts"
   ],
@@ -53,10 +57,11 @@ own files and may use raw HTML on purpose.
 attribute at every call site is not held by anything a test can check. A renderer written from `docs/extending.md`
 would reach for a markdown library's `parse` and draw it inline.
 
-**How.** [`markdown.ts`](ref:hub/src/shared/markdown.ts), whose names the library serves as `/lib/markdown.js`, holds two `Marked` instances
-(none mutates marked's global) and two functions:
+**How.** [`markdown.ts`](ref:hub/src/shared/markdown.ts), whose names the library serves as `/lib/markdown.js`, holds its own `Marked`
+instances (none mutates marked's global) and two functions:
 - [`markdownHtml`](ref:hub/src/shared/markdown.ts#markdownHtml), for words nobody vetted: the `html` renderer returns
-  the raw HTML escaped (a block one as a paragraph), the `link` renderer keeps a link only when
+  the raw HTML escaped (a block one as a paragraph), the `text` renderer escapes every text (marked calls what follows a
+  raw `<code>`, `<kbd>`, `<pre>` or `<script>` escaped already, in later blocks too), the `link` renderer keeps a link only when
   [`safeHref`](ref:hub/src/shared/markdown.ts#safeHref) allows it and otherwise draws its words, and the `image`
   renderer keeps only an image that resolves to the tower's own origin (a path), drawing any other as a link to it.
   Markdown syntax emits only a fixed set of tags, so with raw HTML escaped and URLs allowlisted the output is safe by
@@ -70,6 +75,13 @@ would reach for a markdown library's `parse` and draw it inline.
   ([`imagePath`](ref:hub/src/shared/markdown.ts#imagePath)), and markdown links obey
   `safeHref`. Raw HTML is kept as written, a `javascript:` anchor or a `<script>` included: containing it is the
   frame's job, without `allow-scripts`, and the test pins that `documentHtml` does not.
+- [`readmeHtml`](ref:hub/src/shared/markdown.ts#readmeHtml), for an extension's README shown before any review: soft
+  breaks flow as spaces, explicit hard breaks remain, and a short list of the raw HTML a README on a forge opens with is kept (`p` and headings by
+  `align`, `img`, `a`, `picture` and `source`, `br`, `b`, `kbd`, `details` and `summary`, `sub` and `sup`), each with
+  only the attributes it allows, entities decoded before a value is checked and escaped as checked; every other tag
+  shows as its text and a comment is dropped. Each kept tag left open is closed at the end and a closing tag that closes
+  nothing is dropped, so the html is safe beside other html; the tag scan is linear, an attribute name holding no `<`. Every image and link goes where the caller's `ReadmeRefs` resolves it
+  (drawn, a link to it, or its words), and `readmeRefs` lists the addresses it names, so the caller serves only those.
 - `safeHref` resolves a href against a placeholder origin and allows `http:`, `https:` and `mailto:`; a relative path
   resolves to `http:`. The href written is the string checked, escaped, so an entity (`&#106;avascript:`) reaches the
   browser as the text it was checked as.
@@ -92,7 +104,10 @@ would reach for a markdown library's `parse` and draw it inline.
   markdown with `markdownHtml`, and a shown or shelf document with `documentHtml` in a frame where no script runs,
   `allow-same-origin` like the page's document frames so the panel keeps where it was scrolled when the file is drawn
   again ([`docHtml`](ref:hub/extensions/tower3d/renderer/src/ui.ts#docHtml)). `/marked.js` is served outside the
-  contract; Tower 3D keeps marked's lexer to typeset pages on canvas.
+  contract. Tower 3D typesets a shown page on canvas from
+  [`markdownBlocks`](ref:hub/src/shared/markdown.ts#markdownBlocks): the page's blocks as plain words in the library's own
+  shape (headings, paragraphs with their images, quotes, code, lists), so marked's tokens stay inside `markdown.ts` and
+  Tower 3D bundles no second marked.
 - *The binding rule.* A document's raw HTML can hold elements that mimic the renderer's (a
   `<button data-action>`, a fake heading or section). So inside a document frame the renderer holds the elements it
   creates by reference, never delegates an event by selector and never finds one of its own by selector.
@@ -145,7 +160,9 @@ would reach for a markdown library's `parse` and draw it inline.
   the page anywhere. Every link's target is written by the rule and nested frames are emptied, so the page goes only
   to its own address; in Tower.app a web address in the main frame opens in the default browser anyway. The page's other document frames
   (`tower/text`, `tower/link`) and Tower 3D's are sandboxed without top navigation and write no links: a
-  `<base target="_blank">` opens each link in a tab of its own
+  `<base target="_blank">` opens each link in a tab of its own. Tower 3D's hold a policy that runs no script
+  ([`mdPage`](ref:hub/extensions/tower3d/renderer/src/md-page.ts#mdPage)), so a raw `javascript:` link opens nothing: the
+  tab would leave the sandbox with the tower's origin, and WebKit asks for one where Chrome refuses
   ([`mount`](ref:hub/src/views/text.ts#mount), [`docHtml`](ref:hub/extensions/tower3d/renderer/src/ui.ts#docHtml)).
 - *An image opens alone* ([`writeImageLinks`](ref:hub/src/shared/view-frame.ts#writeImageLinks)). In a document drawn
   by sections, each image the tower serves that no link holds is made a link, by the same rule: to the page location

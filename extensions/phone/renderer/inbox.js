@@ -1,13 +1,15 @@
 /**
- * The Inbox screen: what needs the user first, as cards, each answered in place only where one tap answers it (a
- * permission that writes nothing, Claude's trust screen); anything more opens the ask sheet. Then the news, one row
- * each, with Done. Pure: html from the board and the Inbox the `inbox` extension derives.
+ * What needs the user on the Inbox screen, as cards: a worker's ask or failure, an extension's offer, a worker stranded
+ * on duty. Each is answered in place only where one tap answers it (a permission that writes nothing, Claude's trust
+ * screen, an offer's choice); anything more opens the ask sheet. Pure: html from the board and the Inbox the `inbox`
+ * extension derives.
  */
 import { answerKind } from '/lib/answer.js'
-import { lampOf } from '/lib/cards.js'
+import { drawnTitle, headName, headOf, lampOf, snoozeSaid } from '/lib/cards.js'
+import { ICON } from '/lib/view.js'
 import { actionWords } from '/lib/layout.js'
 import { domId } from '/lib/morph.js'
-import { esc, span } from '/lib/words.js'
+import { esc, plural, span } from '/lib/words.js'
 
 /**
  * @import { Board, Card, Wait } from '/lib/board.js'
@@ -16,16 +18,13 @@ import { esc, span } from '/lib/words.js'
  */
 
 /**
- * What the screen reads besides the board: a worker by id, a floor's name and colour as html, the hash of the screen a
- * subject opens on (undefined where the phone has none), a shown document's title, and the waits an answer is on its way for.
- * @typedef {{ card: (id: string) => Card | undefined, floorHtml: (project: string) => string, hrefOf: (subject: string) => string | undefined, shownTitle: (subject: string) => string | undefined, sending: Set<string> }} InboxDeps
+ * What the cards read besides the board: a worker by id, a floor's name and colour as html, and the waits an answer is
+ * on its way for.
+ * @typedef {{ card: (id: string) => Card | undefined, floorHtml: (project: string) => string, sending: Set<string> }} InboxDeps
  */
 
 /** A worker's terminal, as the phone names it: it shows none. */
 export const TERMINAL = 'its terminal on the computer'
-
-/** @param {number} n @param {string} one */
-const counted = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`
 
 /** How long ago `at` was, as a row says it. @param {number} at */
 export const ago = (at) => {
@@ -46,7 +45,7 @@ export const whyOf = (c, w) => {
 }
 
 /** What a permission writes, by its lines. @param {import('/lib/board.js').WritesLines} writes */
-const linesSaid = (writes) => ('lines' in writes ? `+${writes.lines} lines` : `${counted(writes.edits, 'edit')} · +${writes.new} −${writes.old}`)
+const linesSaid = (writes) => ('lines' in writes ? `+${writes.lines} lines` : `${plural(writes.edits, 'edit')} · +${writes.new} −${writes.old}`)
 
 /** @param {string} attrs @param {string} label @param {string} [cls] */
 const btn = (attrs, label, cls = '') => `<button type="button" class="act ${cls}" ${attrs}>${esc(label)}</button>`
@@ -70,21 +69,17 @@ const askBody = (c, w, deps) => {
   return `${ask.description ? `<p class="what">${esc(ask.description)}</p>` : ''}<pre class="code">${esc(ask.touches.value)}</pre><div class="acts pair">${btn(`data-row-answer="deny" data-card="${id}"${off}`, 'Deny', 'deny')}${btn(`data-row-answer="allow" data-card="${id}"${off}`, 'Allow', 'primary')}</div>`
 }
 
-/** The head of a card about a worker: its lamp, callsign, floor and how long ago. @param {Card} c @param {number} at @param {string} why */
-const workerHead = (c, at, why) =>
-  `<a class="head" href="#w/${encodeURIComponent(c.id)}"><span class="lamp"></span><span class="call">${esc(c.callsign)}</span><span class="floors"></span><span class="age">${esc(ago(at))}</span></a><p class="why">${esc(why)}</p>`
-
 /**
- * A message pending for the user: who wrote it, its words, and Done, which acknowledges it. Its author's name opens
- * their worker, where they have one.
- * @param {Extract<InboxItem, { t: 'mail' }>} item @param {InboxDeps} deps
+ * The head of a card about a worker: its title (`headOf`) over its lamp, callsign, floor and how long ago.
+ * @param {Board} board @param {Card} c @param {number} at @param {string} why
  */
-const mailHtml = (item, deps) => {
-  const c = item.subject.startsWith('card:') ? deps.card(item.subject.slice('card:'.length)) : undefined
-  const who = `<span class="call">${esc(item.author)}</span>${c ? deps.floorHtml(c.project) : ''}<span class="age">${esc(ago(item.at))}</span>`
-  const head = c ? `<a class="head" href="#w/${encodeURIComponent(c.id)}"><span class="lamp"></span>${who}</a>` : `<span class="head">${who}</span>`
-  return `<article class="need mail needs" id="${domId('need', item.key)}"><div class="top">${head}${btn(`data-done="${esc(item.key)}"`, 'Done', '')}</div><p class="why">wrote to you · m${item.m}</p><p class="what">${esc(item.text)}</p></article>`
+const workerHead = (board, c, at, why) => {
+  const title = headOf(board, c)
+  return `<a class="head${title ? ' titled' : ''}" href="#w/${encodeURIComponent(c.id)}"${title ? ` aria-label="${esc(headName(title, c.callsign))}"` : ''}>${title ? `<span class="title">${esc(drawnTitle(board, c, title))}</span>` : ''}<span class="lamp"></span><span class="call">${esc(c.callsign)}</span><span class="floors"></span><span class="age">${esc(ago(at))}</span></a><p class="why">${esc(why)}</p>`
 }
+
+/** A worker card's ⋯: its sheet, which snoozes it, dismisses what it holds you on, and the rest the worker offers. @param {Card} c */
+const moreHtml = (c) => `<button class="more card-more" type="button" data-menu="${esc(c.id)}" aria-label="More on ${esc(c.callsign)}">${ICON.more}</button>`
 
 /** @param {InboxItem} item @param {Board} board @param {InboxDeps} deps */
 const needHtml = (item, board, deps) => {
@@ -94,11 +89,10 @@ const needHtml = (item, board, deps) => {
     const acts = ask.actions.map((a, n) => { const words = actionWords(board, a); return btn(`data-offer="${esc(ask.key)}" data-n="${n}"`, words.label, words.destructive ? 'deny' : '') }).join('')
     return `<article class="need offer" id="${domId('need', item.key)}"><p class="why">${esc(ask.title)}</p>${ask.hint ? `<p class="what">${esc(ask.hint)}</p>` : ''}${acts ? `<div class="acts">${acts}</div>` : ''}</article>`
   }
-  if (item.t === 'mail') return mailHtml(item, deps)
   const c = deps.card(item.subject.slice('card:'.length))
   if (!c) return ''
-  const head = (/** @type {string} */ why) => workerHead(c, item.at, why).replace('<span class="floors"></span>', deps.floorHtml(c.project))
-  const open = `<article class="need ${esc(lampOf(c))}" id="${domId('need', item.key)}">`
+  const head = (/** @type {string} */ why) => workerHead(board, c, item.at, why).replace('<span class="floors"></span>', deps.floorHtml(c.project))
+  const open = `<article class="need ${esc(lampOf(c))}" id="${domId('need', item.key)}">${moreHtml(c)}`
   if (item.t === 'failed') {
     const said = c.broken?.message ?? c.failure
     return `${open}${head('failed')}${said ? `<p class="what">${esc(said)}</p>` : ''}</article>`
@@ -111,41 +105,29 @@ const needHtml = (item, board, deps) => {
   return `${open}${head(whyOf(c, w))}${askBody(c, w, deps)}</article>`
 }
 
-/** A row of news: what it is, where it opens, and Done. @param {InboxItem} item @param {InboxDeps} deps */
-const newsHtml = (item, deps) => {
-  const card = item.subject.startsWith('card:') ? deps.card(item.subject.slice('card:'.length)) : undefined
-  const by = item.t === 'shown' ? deps.card(item.subject.slice('shown:'.length).split('/')[0]) : card
-  const title =
-    item.t === 'answer' ? `${card?.callsign ?? 'A worker'} answered` : item.t === 'shown' ? (deps.shownTitle(item.subject) ?? 'A document') : item.t === 'note' ? `Review note ${item.n}` : item.key
-  const line =
-    item.t === 'answer' ? (item.unread > 1 ? `${item.unread} turns you haven't read` : "a turn you haven't read") : item.t === 'shown' ? `shown by ${by?.callsign ?? 'a worker'}` : item.t === 'note' ? `from ${item.author}` : ''
-  const href = deps.hrefOf(item.subject)
-  const main = `<span class="main"><span class="top"><span class="call">${esc(title)}</span>${by ? deps.floorHtml(by.project) : ''}<span class="age">${esc(ago(item.at))}</span></span><span class="gist">${esc(line)}</span></span>`
-  return `<div class="news ${item.t}" id="${domId('news', item.key)}">${href === undefined ? `<span class="row">${main}</span>` : `<a class="row" href="${esc(href)}">${main}</a>`}<button type="button" class="done" data-done="${esc(item.key)}" aria-label="Done">✓</button></div>`
-}
-
-/** The Inbox screen. @param {Board} board @param {InboxItem[]} items @param {(item: InboxItem) => boolean} needs @param {InboxDeps} deps */
-export const inboxHtml = (board, items, needs, deps) => {
-  const [need, news] = [items.filter(needs), items.filter((i) => !needs(i))]
-  const needHtmls = need.map((i) => needHtml(i, board, deps)).filter(Boolean)
-  return `<div class="scroll" data-scroller>${
-    needHtmls.length ? `<h2 class="group-h">Needs you <span class="count">${needHtmls.length}</span></h2><div class="need-cards">${needHtmls.join('')}</div>` : ''
-  }${news.length ? `<div class="group-head"><h2 class="group-h">New <span class="count">${news.length}</span></h2><button type="button" class="clear" data-clear-news>Clear all</button></div><div>${news.map((i) => newsHtml(i, deps)).join('')}</div>` : ''}${
-    needHtmls.length || news.length ? '' : '<p class="empty">Nothing waits on you, and nothing is new.</p>'
-  }</div>`
+/**
+ * The cards of what needs the user, under their heading; nothing when nothing does.
+ * @param {Board} board @param {InboxItem[]} needs @param {InboxDeps} deps
+ */
+export const needsHtml = (board, needs, deps) => {
+  const cards = needs.map((i) => needHtml(i, board, deps)).filter(Boolean)
+  return cards.length ? `<h2 class="group-h">Needs you <span class="count">${cards.length}</span></h2><div class="need-cards">${cards.join('')}</div>` : ''
 }
 
 /**
- * What Clear all asks before it clears `news`: it can't be undone, a worker's mark never going back.
- * @param {InboxItem[]} news
+ * The workers snoozed, folded under their heading, each with when it wakes and its ⋯, whose sheet wakes it; nothing
+ * while nobody is snoozed.
+ * @param {Board} board @param {InboxDeps} deps @param {number} now @param {boolean} open whether the viewer opened the fold
  */
-export const clearAsk = (news) => {
-  const notes = news.filter((i) => i.t === 'note').length
-  return `Clear ${counted(news.length, 'new item')}?\n\nEvery worker is marked seen up to its turns, with what it showed${notes ? `, and ${notes === 1 ? 'the review note is' : `the ${notes} review notes are`} marked done` : ''}, on every device. What needs you stays.`
+export const snoozedHtml = (board, deps, now, open) => {
+  const rows = board.snoozed.flatMap((s) => {
+    const c = deps.card(s.id)
+    if (!c) return []
+    const title = headOf(board, c)
+    return [`<li class="snoozed-row" id="${domId('snoozed', c.id)}"><a href="#w/${encodeURIComponent(c.id)}"><span class="call">${esc(title ? drawnTitle(board, c, title) : c.callsign)}</span>${title ? `<span class="who">${esc(c.callsign)}</span>` : ''}<span class="until">${esc(snoozeSaid(s, now))}</span></a>${moreHtml(c)}</li>`]
+  })
+  return rows.length ? `<details class="snoozed"${open ? ' open' : ''}><summary class="group-h">Snoozed <span class="count">${rows.length}</span></summary><ul>${rows.join('')}</ul></details>` : ''
 }
 
-/** What the bar says under the Inbox's title. @param {InboxItem[]} items @param {(item: InboxItem) => boolean} needs */
-export const inboxLine = (items, needs) => {
-  const n = items.filter(needs).length
-  return `${n} need${n === 1 ? 's' : ''} you · ${items.length - n} new`
-}
+/** What the bar says under the Inbox's title: how many things need the user, and how many messages wait on them. @param {number} needs @param {number} messages */
+export const inboxLine = (needs, messages) => `${needs} need${needs === 1 ? 's' : ''} you · ${plural(messages, 'message')}`

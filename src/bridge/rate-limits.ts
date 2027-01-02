@@ -5,10 +5,10 @@
  */
 import type { CommandLimits } from './board.ts'
 import { limitsRead, type Facts, type RateLimit } from './facts.ts'
-import type { StreamFact } from './streams.ts'
+import { offSchema, type ReadPast, type StreamFact } from './streams.ts'
 import { capabilityOf, streamFolder, type Manifest } from '../shared/extensions.ts'
 import { commandNames, type Config, type SessionHeader } from '../shared/model.ts'
-import type { RateLimitsReading } from '../shared/rate-limits.ts'
+import { RateLimitsReading } from '../shared/rate-limits.ts'
 
 /**
  * Extra usage: credits spent past the plan's limits, up to a monthly limit, in `currency` units, as read `at` (epoch
@@ -42,7 +42,7 @@ const risesTo = (rises: LimitFacts['rises'], before: Facts['rateLimits'], at: nu
   }, rises)
 
 /** One reading folded on, at its moment: a reading with no limits keeps the last, as one without extra usage does. */
-export const limitsStep = (facts: LimitFacts, at: number, { limits, extraUsage }: RateLimitsReading): LimitFacts => {
+const limitsStep = (facts: LimitFacts, at: number, { limits, extraUsage }: RateLimitsReading): LimitFacts => {
   const extra = extraUsage ? { at, ...extraUsage } : facts.extraUsage
   return {
     ...facts,
@@ -69,10 +69,10 @@ export const limitFacts = (facts: StreamFact[], reading: (code: string, fact: un
 export type LimitsFrom = 'session' | 'probe'
 
 /** One account's limits: the newest reading of its sessions' turns or its streams. */
-export type LimitsRead = Pick<CommandLimits, 'rateLimits' | 'rateLimitsAt' | 'rateLimitsFrom'>
+type LimitsRead = Pick<CommandLimits, 'rateLimits' | 'rateLimitsAt' | 'rateLimitsFrom'>
 
 /** The newest of the readings. */
-export const newestReading = (readings: Facts['rateLimits'][]): Facts['rateLimits'] =>
+const newestReading = (readings: Facts['rateLimits'][]): Facts['rateLimits'] =>
   readings.reduce<Facts['rateLimits']>((latest, r) => (r && (!latest || r.at > latest.at) ? r : latest), undefined)
 
 /**
@@ -96,13 +96,13 @@ export const accountLimits = (sessions: Pick<Facts, 'rateLimits'>[], streams: Li
 }
 
 /** The newest reading's extra usage among the streams'. */
-export const extraUsageOf = (streams: LimitFacts[]): { extraUsage?: ExtraUsage } => {
+const extraUsageOf = (streams: LimitFacts[]): { extraUsage?: ExtraUsage } => {
   const newest = streams.reduce<ExtraUsage | undefined>((a, s) => (s.extraUsage && (!a || s.extraUsage.at > a.at) ? s.extraUsage : a), undefined)
   return newest ? { extraUsage: newest } : {}
 }
 
 /** What one account's limits are read from: `command` in `argv`, absent in single-command mode. */
-export type Account<S> = { command?: string; sessions: S[]; streams: LimitFacts[] }
+type Account<S> = { command?: string; sessions: S[]; streams: LimitFacts[] }
 
 /**
  * Every command's sessions and streams of readings, in `argv`'s order, the default command's first. What names no
@@ -131,8 +131,12 @@ export const commandLimits = ({ command, sessions, streams }: Account<{ facts: P
   }
 }
 
-/** A system stream whose facts hold rate-limit readings: its folder, and what of a fact is one (`undefined` for none). */
-export type ReadingStream = { folder: string; reading: (code: string, fact: unknown) => RateLimitsReading | undefined }
+/**
+ * A system stream whose facts hold rate-limit readings: its folder, the extension whose manifest declared it first
+ * (`id`) and the stream's name there, what of a fact is one (`undefined` for none), and which facts the core reads
+ * past: one of a kinded code off the kind's schema, which another implementation of the capability may have written.
+ */
+type ReadingStream = { folder: string; id: string; stream: string; reading: (code: string, fact: unknown) => RateLimitsReading | undefined; readsPast: (fact: StreamFact) => ReadPast | undefined }
 
 /**
  * Every system stream of `manifests` whose fact codes declare the kind, once per folder. Read from what the manifests
@@ -146,7 +150,16 @@ export const readingStreams = (manifests: Manifest[]): ReadingStream[] => {
       const folder = streamFolder(`${capabilityOf(manifest)}.${name}`)
       const kinded = new Set(Object.entries(stream.facts).flatMap(([code, f]) => (f.kind === 'tower/rate-limits' ? [code] : [])))
       if (found.has(folder) || !kinded.size) continue
-      found.set(folder, { folder, reading: (code, fact) => (kinded.has(code) ? (fact as RateLimitsReading) : undefined) })
+      found.set(folder, {
+        folder,
+        id: manifest.id,
+        stream: name,
+        reading: (code, fact) => (kinded.has(code) ? (fact as RateLimitsReading) : undefined),
+        readsPast: ([, code, fact]) => {
+          const read = kinded.has(code) ? RateLimitsReading.safeParse(fact) : undefined
+          return read?.success === false ? offSchema(read.error.issues) : undefined
+        },
+      })
     }
   }
   return [...found.values()]

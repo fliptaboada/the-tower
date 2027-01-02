@@ -1,25 +1,28 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, writeFileSync } from 'node:fs'
-import os from 'node:os'
+import { mkdtempSync, readdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
 import { foldLog } from '../src/checkpoints.ts'
 import { factsOf } from '../src/bridge/facts.ts'
-import { board, placedOn, unresumableAt, type Card, type Floor } from '../src/bridge/board.ts'
+import { allCards, board, boardOf, cardReads, heardMovesAt, homeSince, onBoard, placedOn, presentBuild, presentCards, unresumableAt, type Card } from '../src/bridge/board.ts'
+import { bucketStart } from '../src/bridge/stats.ts'
 import { heldBy, resumeName } from '../src/bridge/chains.ts'
 import { CALLSIGNS, callsigns } from '../src/shared/callsign.ts'
-import { gistLine, statusName, statusTitle } from '../src/shared/cards.ts'
+import { gistLine, statusName, statusTitle } from '../src/shared/status-words.ts'
 import { speechOf } from '../extensions/tower3d/renderer/src/cards.ts'
 import type { Config, SessionLog } from '../src/shared/model.ts'
 import type { BranchRead, RepoRead, TreeRead } from '../src/bridge/worktrees.ts'
 import { HOST_PROTOCOL, type HostLive } from '../src/shared/protocol.ts'
 import { tagOf } from '../src/shared/tags.ts'
 import { CARRY_ON } from '../src/shared/launch.ts'
-import { cardPart, floorThreads, type ThreadFile } from '../extensions/reviews/threads.ts'
+import { cardPart, floorHomes } from '../extensions/reviews/threads.ts'
 import { fixture } from './replay.ts'
 import { keptRead, reposOf, repoRead, treeRead } from './repos.ts'
 import { viewOf } from './view.ts'
 import { callsOf, verbsOf } from './actions.ts'
+import { scratchDir } from './scratch.ts'
+
+const SCRATCH = scratchDir('tower-board-')
 
 const callsign = callsigns(CALLSIGNS)
 
@@ -45,6 +48,39 @@ test("boardOf: commands and each floor's preferred one are absent in single-comm
   const multi = board(viewOf(multiConfig))
   assert.deepEqual(multi.runtimes.claude.commands, ['a', 'b'])
   assert.equal(multi.floors[0].runtimes.claude.command, 'b')
+})
+
+test("a card's heardAt shows the start of the 5 s grain it was heard in, then its end, then holds", () => {
+  const whole = fixture('tool-turn')
+  const log = { ...whole, events: whole.events.filter((e) => e[0] <= 15) }
+  const heard = log.header.startedAt + factsOf(log).heardAt! * 1000
+  const start = heard - (heard % 5000)
+  assert.notEqual(heard, start)
+  const at = (now: number) => {
+    const b = board(viewOf(CONFIG, { sessions: [{ header: log.header, facts: factsOf(log) }], host: hostWith(log.header.id), now }))
+    return { heardAt: b.floors[0].cards[0].heardAt, moves: heardMovesAt(b, now) }
+  }
+  assert.deepEqual(at(heard), { heardAt: start, moves: start + 5000 })
+  assert.deepEqual(at(start + 5000), { heardAt: start + 5000, moves: start + 10_000 })
+  assert.deepEqual(at(start + 10_000), { heardAt: start + 5000, moves: undefined })
+})
+
+test('a runtime the config no longer runs stays on the board for the cards that ran it, marked unconfigured', () => {
+  const log = fixture('codex-failed')
+  const ran = board(viewOf(CONFIG, { sessions: [{ header: { ...log.header, project: 'lab' }, facts: factsOf(log) }], host: hostWith() }))
+  assert.equal(ran.floors.flatMap((f) => f.cards)[0].runtime, 'codex')
+  assert.deepEqual(Object.keys(ran.runtimes), ['claude', 'codex'])
+  assert.equal(ran.runtimes.codex.unconfigured, true)
+  assert.equal(ran.runtimes.codex.label, 'Codex')
+  assert.equal(ran.runtimes.claude.unconfigured, undefined)
+  assert.deepEqual(Object.keys(board(viewOf(CONFIG)).runtimes), ['claude'], 'nobody ran it: not listed')
+})
+
+test("a Claude worker whose tower mod didn't load is flagged: Claude raised its classic hooks, none of the mod's events", () => {
+  const onTower = (log: SessionLog): SessionLog => ({ ...log, header: { ...log.header, project: 'tower' } })
+  const [unloaded, loaded] = cardsOf([onTower(fixture('mod-unloaded')), onTower(fixture('tool-turn'))])
+  assert.deepEqual([unloaded.pluginUnloaded, unloaded.runtimeRelease, loaded.pluginUnloaded], [true, undefined, false])
+  assert.deepEqual([factsOf(fixture('mod-unloaded')).plugin, factsOf(fixture('tool-turn')).plugin], ['missing', 'started'])
 })
 
 test('a session card carries its prompt, context and cost', () => {
@@ -224,7 +260,7 @@ test('verbs: a live session is driven and killed, takes a prompt at its composer
   const at = (t: number, live: string[]) => cardsOf([{ ...log, events: log.events.filter((e) => e[0] <= t && e[1] !== 'x') }], hostWith(...live))[0]
   const id = [log.header.id]
   assert.deepEqual(verbsOf(at(5, id)), ['drive', 'brief', 'kill', 'send-home'])
-  assert.deepEqual(verbsOf(at(110, id)), ['drive', 'submit', 'prompt', 'brief', 'kill', 'send-home'])
+  assert.deepEqual(verbsOf(at(110, id)), ['drive', 'submit', 'prompt', 'clear-and-prompt', 'follow-up', 'brief', 'kill', 'send-home'])
   assert.deepEqual(verbsOf(at(140, id)), ['drive', 'brief', 'kill', 'send-home'])
   assert.deepEqual(at(140, id).conversations.map((c) => verbsOf(c)), [[]])
   assert.deepEqual(verbsOf(at(140, [])), ['resume', 'carry-on', 'brief', 'let-go'])
@@ -377,7 +413,7 @@ test('actions: each verb that is a request comes with its call, a resume naming 
     { resume: ['resume', { id: log.header.id, conversation: latest }] },
   ])
   const live = cardsOf([{ ...log, events: log.events.filter((e) => e[1] !== 'x') }], hostWith(log.header.id))[0]
-  assert.deepEqual(callsOf(live), { submit: ['submit', { id: log.header.id }], prompt: ['submit/at-prompt', { id: log.header.id }], kill: ['kill', { id: log.header.id }], 'send-home': [['kill', { id: log.header.id }]] })
+  assert.deepEqual(callsOf(live), { submit: ['submit', { id: log.header.id }], prompt: ['submit/at-prompt', { id: log.header.id }], 'clear-and-prompt': ['submit/after-clear', { id: log.header.id }], 'follow-up': ['submit/follow-up', { id: log.header.id }], kill: ['kill', { id: log.header.id }], 'send-home': [['kill', { id: log.header.id }]] })
   assert.deepEqual(callsOf(board(viewOf(CONFIG, { host: hostWith() })).floors[0]), {
     spawn: ['spawn', { project: 'tower' }],
     shell: ['shell/spawn', { project: 'tower' }],
@@ -514,42 +550,29 @@ test('a card says it compacts while Claude compacts, by /compact or inside a tur
   assert.equal(at('compact-manual-outside-org', 10).compacting, true)
 })
 
-test('review threads: each checkout’s on its floor, what each worker hasn’t seen, and whether its work has landed', () => {
+test('review homes: one per checkout git knows on its floor, what waits on each worker there, and whether its work has landed', () => {
   const log = fixture('tool-turn')
-  const me = callsign(log.header.id)
-  const message = (author: string, n: number) => ({ author, at: '2026-10-06 15:00', n, anchors: [], body: 'x' })
-  const files: Record<string, ThreadFile[]> = {
-    tower: [{ id: 'main.md', thread: { checkout: 'main', messages: [message('user', 1), message(me, 2), message('user', 3), message('user', 4)] } }],
-    lab: [{ id: 'odin-42.md', thread: { checkout: 'odin-42', messages: [message('user', 1)] } }],
-  }
   const tree = (absorbed: boolean) => treeRead('/lab', 'odin-42', { unpushed: 1, absorbed })
   const repos = (dirty: number, absorbed: boolean) =>
     reposOf(repoRead('/hub', { main: { dirty, ahead: 0 } }), repoRead('/lab', { trees: [tree(absorbed)] }))
   const floors = (dirty: number, absorbed: boolean) => board(viewOf(CONFIG, { sessions: [{ header: log.header, facts: factsOf(log) }], host: hostWith(), repos: repos(dirty, absorbed) })).floors
-  const threadsOn = (f: Floor) => floorThreads(f, files[f.id])
   const [tower, lab] = floors(0, true)
-  assert.deepEqual([tower.cards[0].checkout, cardPart(tower.cards[0], tower, files.tower, undefined).unseen], ['main', 2])
+  assert.deepEqual([tower.cards[0].checkout, cardPart(tower.cards[0], tower, undefined, 2).unseen, cardPart(tower.cards[0], tower, undefined, 0).unseen], ['main', 2, undefined])
   const note = ['reviews/append', { project: 'tower', checkout: 'main' }]
-  assert.deepEqual(threadsOn(tower), [{
-    key: 'tower/main', checkout: 'main', id: 'main.md', tag: tagOf('main.md'), messages: 4, last: { author: 'user', at: '2026-10-06 15:00', n: 4 }, landed: true, resolved: [],
-    state: { is: 'live' }, actions: [{ verb: 'note', call: note }],
-  }])
-  assert.deepEqual(threadsOn(lab).map((t) => [t.checkout, t.landed, t.state, verbsOf(t)]), [['odin-42', true, { is: 'landed' }, []]])
-  assert.deepEqual(threadsOn(floors(0, false)[1]).map((t) => [t.state, verbsOf(t)]), [[{ is: 'live' }, ['note']]])
+  assert.deepEqual(floorHomes(tower), [{ key: 'tower/main', id: 'tower/main', checkout: 'main', state: { is: 'live' }, actions: [{ verb: 'note', call: note }] }])
+  assert.deepEqual(floorHomes(lab).map((h) => [h.key, h.state, verbsOf(h)]), [['lab/main', { is: 'live' }, ['note']], ['lab/odin-42', { is: 'landed' }, []]], 'every checkout git knows has a review home, a note offered while its work is live')
+  assert.deepEqual(floorHomes(floors(0, false)[1]).map((h) => [h.checkout, h.state, verbsOf(h)]), [['main', { is: 'live' }, ['note']], ['odin-42', { is: 'live' }, ['note']]])
   assert.ok(verbsOf(lab).includes('tidy'))
-  const [dirtyTower, unmergedLab] = floors(1, false)
-  assert.deepEqual([threadsOn(dirtyTower)[0].landed, threadsOn(unmergedLab)[0].landed], [false, false])
   assert.deepEqual(tower.main, { dirty: 0, ahead: 0, changed: 0, inUse: false }, 'the floor says where its main checkouts stand')
 })
 
-test('a card says where its checkout’s work stands, and its thread’s, offering a note on it only while that work goes on', () => {
+test('a card says where its checkout’s work stands, and its review’s, offering a note on it only while that work goes on', () => {
   const log = homed(fixture('tool-turn'))
   const tree: TreeRead = treeRead('/hub', 'odin-42', { unpushed: 1, absorbed: true, against: 'origin/main' })
   const reads = (trees: TreeRead[], kept: BranchRead[] = []) => reposOf(repoRead('/hub', { trees, kept }))
-  const filed = (at: string): ThreadFile => ({ id: `odin-42@${at}.md`, thread: { checkout: 'odin-42', messages: [] } })
-  const cardOf = (session: SessionLog, repos: Map<string, RepoRead>, files: ThreadFile[] = [], host = hostWith()) => {
+  const cardOf = (session: SessionLog, repos: Map<string, RepoRead>, pending = 0, host = hostWith()) => {
     const floor = board(viewOf(CONFIG, { sessions: [{ header: session.header, facts: factsOf(session) }], host, repos })).floors[0]
-    return { ...floor.cards[0], part: cardPart(floor.cards[0], floor, files, undefined) }
+    return { ...floor.cards[0], part: cardPart(floor.cards[0], floor, undefined, pending) }
   }
   const said = (c: ReturnType<typeof cardOf>) => [c.checkoutState, c.part.threadState, c.part.note !== undefined]
   const inTree = homed(log, tree.path)
@@ -561,10 +584,9 @@ test('a card says where its checkout’s work stands, and its thread’s, offeri
   assert.deepEqual(cardOf(inTree, reads([{ ...tree, own: 2 }])).checkoutState, { is: 'landed', on: 'origin/main' })
   assert.deepEqual(cardOf(inTree, reads([{ ...tree, own: 0 }])).checkoutState, { is: 'landed', on: 'origin/main', empty: true })
   assert.deepEqual(cardOf(inTree, reads([{ ...tree, against: 'origin/tower/first', into: 'origin/main' }])).checkoutState, { is: 'landed', on: 'origin/main' }, 'a stacked lane absorbed into origin’s default says it landed there')
-  const thread: ThreadFile = { id: 'odin-42.md', thread: { checkout: 'odin-42', messages: [{ author: 'user', at: '2026-10-06 15:00', n: 1, anchors: [], body: 'x' }] } }
-  assert.deepEqual([cardOf(inTree, reads([{ ...tree, absorbed: false }]), [thread]).part.unseen, cardOf(inTree, reads([tree]), [thread]).part.unseen], [1, undefined])
+  assert.deepEqual([cardOf(inTree, reads([{ ...tree, absorbed: false }]), 1).part.unseen, cardOf(inTree, reads([tree]), 1).part.unseen], [1, undefined], 'what waits on a worker counts only while its work is live')
   const running = { ...inTree, events: inTree.events.filter((e) => e[1] !== 'x') }
-  assert.deepEqual(said(cardOf(running, reads([tree]), [], hostWith(running.header.id))), [{ is: 'live' }, { is: 'live' }, true])
+  assert.deepEqual(said(cardOf(running, reads([tree]), 0, hostWith(running.header.id))), [{ is: 'live' }, { is: 'live' }, true])
   assert.deepEqual(said(cardOf(running, reads([tree]))), [{ is: 'live' }, { is: 'live' }, true])
   assert.deepEqual(said(cardOf(inTree, reads([{ ...tree, present: false }]))), [{ is: 'gone' }, { is: 'gone' }, false])
   assert.deepEqual(said(cardOf(inTree, reads([]))), [{ is: 'gone' }, { is: 'gone' }, false])
@@ -572,11 +594,6 @@ test('a card says where its checkout’s work stands, and its thread’s, offeri
   assert.deepEqual(cardOf(inTree, reads([], [branch(true)])).checkoutState, { is: 'landed', on: 'origin/main' })
   assert.deepEqual(cardOf(inTree, reads([], [branch(false)])).checkoutState, { is: 'gone' })
   assert.deepEqual(cardOf(inTree, reads([], [{ ...branch(true), own: 0 }])).checkoutState, { is: 'landed', on: 'origin/main', empty: true })
-  const later = filed('2099-01-01-0000')
-  const landedLater = { is: 'landed', filed: { id: later.id, tag: tagOf(later.id), at: '2099-01-01 00:00' } }
-  const withFiled = cardOf(inTree, reads([]), [filed('2000-01-01-0000'), later])
-  assert.deepEqual([withFiled.checkoutState, withFiled.part.threadState, withFiled.part.filed], [{ is: 'gone' }, landedLater, landedLater.filed], 'the core says gone; the thread Tidy filed after it began says landed')
-  assert.deepEqual(cardOf(inTree, reads([]), [filed('2000-01-01-0000')]).part.threadState, { is: 'gone' })
 })
 
 test('a watching worker is quiet and waits on nobody; the turn that ends done waits on you', () => {
@@ -591,7 +608,7 @@ test('a watching worker is quiet and waits on nobody; the turn that ends done wa
   assert.deepEqual(at(50).waiting.map((w) => w.reason), ['done'])
 })
 
-test('a hire’s answer to its hirer’s prompt waits on the hirer while it runs; else, and for a prompt of the user’s, on you', () => {
+test('a hire’s answer to its hirer’s prompt waits on the hirer while it runs, or on its lead once moved under another; else, and for a prompt of the user’s, on you', () => {
   const answered = until(fixture('resumed'), 20)
   const prompt = factsOf(answered).conversations.at(-1)!.prompt!
   const hire = { ...answered, header: { ...answered.header, argv: [...answered.header.argv, '--', prompt] } }
@@ -609,10 +626,18 @@ test('a hire’s answer to its hirer’s prompt waits on the hirer while it runs
   assert.deepEqual([hirerGone.card.waiting, hirerGone.card.waitsOn, hirerGone.waits], [true, undefined, [hire.header.id]])
   const usersPrompt = at([answered, { ...hirer, events: [...idle.events, [110, 'h', { hook_event_name: 'tower.hire', id: answered.header.id }]] } as SessionLog], both)
   assert.deepEqual([usersPrompt.card.waiting, usersPrompt.card.attention, usersPrompt.waits], [true, 'ready', [hire.header.id]])
+  const lead = { ...idle, header: { ...idle.header, id: `${idle.header.id}-lead` } } as SessionLog
+  const edge = (movedBy?: string) => ({ ...hire, events: [...hire.events, [20, 'h', { hook_event_name: 'tower.reports-to', callsign: callsign(lead.header.id), session: lead.header.id, by: 'tower', ...(movedBy && { movedBy }) }]] }) as SessionLog
+  const moved = at([edge(hirer.header.id), hirer, lead], [...both, lead.header.id])
+  assert.deepEqual([moved.card.waiting, moved.card.waitsOn, moved.card.reportsTo], [false, { id: lead.header.id, callsign: callsign(lead.header.id) }, lead.header.id])
+  const leadGone = at([edge(hirer.header.id), hirer, lead], both)
+  assert.deepEqual([leadGone.card.waiting, leadGone.card.waitsOn, leadGone.waits], [true, undefined, [hire.header.id]])
+  const placed = at([edge(), hirer, lead], [...both, lead.header.id])
+  assert.deepEqual([placed.card.waitsOn, placed.card.reportsTo], [{ id: hirer.header.id, callsign: callsign(hirer.header.id) }, lead.header.id])
 })
 
 test("a log that lost its header reads broken on the floor its directory is on, with a real time, offers nothing that needs its facts, and leaves other sessions alone", () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), 'tower-board-'))
+  const dir = mkdtempSync(path.join(SCRATCH, 'board-'))
   const file = path.join(dir, '20261002-023909-f6dc.jsonl')
   writeFileSync(file, `null\n[1,"h",${JSON.stringify({ hook_event_name: 'SessionStart', cwd: '/lab' })}]\n`)
   const lost = foldLog(path.join(dir, 'cache'), file)!.session
@@ -653,7 +678,7 @@ test("an event the fold can't follow breaks its session there: its facts stop, t
   assert.equal(statusName(running), 'broken')
   assert.match(gistLine(running), /^log unreadable past a hook \(.+\): the fold threw on purpose$/)
   assert.deepEqual(speechOf(running), [])
-  assert.deepEqual(verbsOf(running), ['drive', 'submit', 'brief', 'kill', 'send-home'])
+  assert.deepEqual(verbsOf(running), ['drive', 'submit', 'follow-up', 'brief', 'kill', 'send-home'])
 
   const [killed] = cardsOf([log])
   assert.equal(killed.status, 'lost')
@@ -662,4 +687,74 @@ test("an event the fold can't follow breaks its session there: its facts stop, t
   const [letGo] = cardsOf([{ ...log, events: [...log.events, [20, 'h', { hook_event_name: 'tower.letGo' }]] }])
   assert.equal(letGo.onDuty, false)
   assert.equal(letGo.broken?.code, 'h')
+})
+
+test('presentCards and cardReads: the board cut from the cards that can be on it is the board cut from every card, a card built alone is its card among every card, and the cards since an instant are those of every card', () => {
+  const names = readdirSync(path.join(import.meta.dirname, 'fixtures')).filter((f) => f.endsWith('.jsonl')).map((f) => f.slice(0, -'.jsonl'.length))
+  const sessions = names.map(fixture).filter((log) => log.header.argv).map((log) => {
+    const project = log.header.project in CONFIG.projects ? log.header.project : 'tower'
+    const header = { ...log.header, project, cwd: CONFIG.projects[project].hub }
+    return { header, facts: factsOf({ ...log, header }) }
+  })
+  const done = sessions.filter((s) => s.facts.state.status === 'exited' && s.header.project === 'tower')
+  const running = sessions.filter((s) => s.facts.state.status !== 'exited')
+  const [upper, lower, gone] = done
+  const [lead, hire, orphan] = running
+  gone.facts = { ...gone.facts, hired: [orphan.header.id], letGoAt: gone.facts.state.since + 86_400 * 2 }
+  lead.facts = { ...lead.facts, hired: [upper.header.id] }
+  upper.facts = { ...upper.facts, hired: [lower.header.id] }
+  lower.facts = { ...lower.facts, hired: [hire.header.id] }
+  const crewLive = [lead.header.id, hire.header.id, orphan.header.id]
+  const tree = treeRead('/hub', 'w', { absorbed: true, against: 'origin/main' })
+  for (const held of [lead, upper]) held.header = { ...held.header, project: 'tower', cwd: tree.path }
+  const repos = reposOf(repoRead('/hub', { trees: [tree] }))
+  const starts = sessions.map((s) => s.header.startedAt).sort((a, b) => a - b)
+  const logFiles = new Map(sessions.map((s, i) => [s.header.id, { archived: i % 3 === 0, bytes: 1 }]))
+  for (const now of [starts[0], starts[starts.length >> 1], starts.at(-1)! + 86_400_000 * 9])
+    for (const host of [undefined, hostWith(...sessions.filter((_, i) => i % 2).map((s) => s.header.id)), hostWith(...crewLive)]) {
+      const view = viewOf({ ...CONFIG, retention: { days: 3 } }, { sessions, host, logFiles, repos, processes: [{ pid: 1, session: sessions[5].header.id, command: 'node', ports: [], orphan: true }], now })
+      assert.deepEqual(board(view), boardOf(view, presentBuild(view).indices, allCards(view)))
+      const kept = onBoard(bucketStart(now, 'day'))
+      const present = new Map(presentCards(view).map((c) => [c.id, c]))
+      const every = allCards(view)
+      for (const c of every.filter(kept)) assert.deepEqual(present.get(c.id), c)
+      assert.deepEqual([...present.values()].filter((c) => c.live), every.filter((c) => c.live))
+      const reads = cardReads(view)
+      for (const c of every) assert.deepEqual(reads.card(c.id), c)
+      const letGo = gone.header.startedAt + (gone.facts.state.since + 86_400) * 1000
+      for (const at of [...starts.slice(0, 3), starts[starts.length >> 1], starts.at(-1)!, letGo, now - 86_400_000 * 3, now])
+        assert.deepEqual(cardReads(view).cardsSince(at), every.filter(homeSince(at)))
+    }
+})
+
+test('cardReads: an ended session sharing a worktree with an unrelated live worker gets the checkout state its card has among every card', () => {
+  const names = readdirSync(path.join(import.meta.dirname, 'fixtures')).filter((f) => f.endsWith('.jsonl')).map((f) => f.slice(0, -'.jsonl'.length))
+  const sessions = names.map(fixture).filter((log) => log.header.argv).map((log) => {
+    const header = { ...log.header, project: 'tower', cwd: CONFIG.projects.tower.hub }
+    return { header, facts: { ...factsOf({ ...log, header }), hired: [], reportsTo: undefined } }
+  })
+  const ended = sessions.find((s) => s.facts.state.status === 'exited')!
+  const live = sessions.find((s) => s.facts.state.status !== 'exited')!
+  const tree = treeRead('/hub', 'w', { absorbed: true, against: 'origin/main' })
+  for (const s of [ended, live]) s.header = { ...s.header, cwd: tree.path }
+  const view = viewOf(CONFIG, { sessions, host: hostWith(live.header.id), repos: reposOf(repoRead('/hub', { trees: [tree] })), now: live.header.startedAt })
+  const every = allCards(view).find((c) => c.id === ended.header.id)!
+  assert.deepEqual(cardReads(view).card(ended.header.id)?.checkoutState, every.checkoutState)
+})
+
+test("cardReads: an ended hirer the board's build holds only as a live hire's hirer gets the reportsTo its card has among every card", () => {
+  const names = readdirSync(path.join(import.meta.dirname, 'fixtures')).filter((f) => f.endsWith('.jsonl')).map((f) => f.slice(0, -'.jsonl'.length))
+  const sessions = names.map(fixture).filter((log) => log.header.argv).map((log) => {
+    const header = { ...log.header, project: 'tower', cwd: CONFIG.projects.tower.hub }
+    return { header, facts: { ...factsOf({ ...log, header }), hired: [] as string[], reportsTo: undefined } }
+  })
+  const [top, middle] = sessions.filter((s) => s.facts.state.status === 'exited')
+  const hire = sessions.find((s) => s.facts.state.status !== 'exited')!
+  top.facts = { ...top.facts, hired: [middle.header.id] }
+  middle.facts = { ...middle.facts, hired: [hire.header.id] }
+  const now = Math.max(top.header.startedAt, middle.header.startedAt, hire.header.startedAt) + 86_400_000 * 2
+  const view = viewOf(CONFIG, { sessions, host: hostWith(hire.header.id), now })
+  const every = allCards(view).find((c) => c.id === middle.header.id)!
+  assert.equal(every.reportsTo, top.header.id)
+  assert.equal(cardReads(view).card(middle.header.id)?.reportsTo, every.reportsTo)
 })

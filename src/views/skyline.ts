@@ -1,9 +1,8 @@
 import { type Board, boardSubject, can, type Card, type Floor, floorSubject } from '/lib/board.js'
-import { gistLine, heededWaits, HOST_MEANS, loudest, statusName, whyNot } from '/lib/cards.js'
+import { waitsOnYouOf, dismissedOn, gistLine, heededWaits, HOST_MEANS, loudest, needsCount, statusName, whyNot } from '/lib/cards.js'
 import { skyAt } from '/lib/design.js'
 import { chordLabel } from '/lib/keys.js'
 import { type Mount, paintOnce, viewLayer } from '/lib/view.js'
-import { readViewer, VIEWER_KEYS } from '/lib/viewer.js'
 import { esc } from '/lib/words.js'
 import { paintOf } from '../shared/view-parts.ts'
 
@@ -34,7 +33,7 @@ const STYLE = `@keyframes beacon { 0%, 60%, 100% { opacity: .2; } 70%, 85% { opa
   & .hello { position: relative; align-self: flex-start; margin: var(--sp-3xl) 0 0 var(--sp-3xl); padding: var(--sp-xl) var(--sp-2xl); background: var(--panel); border-radius: var(--radius-card);
     box-shadow: var(--shadow-head); }
   & .hello .big { color: var(--heading); font: var(--fs-3xl)/1.1 var(--display); font-weight: var(--brand-weight); text-transform: var(--heading-case); letter-spacing: var(--heading-tracking); }
-  & .hello .sub { color: var(--muted); margin-top: var(--sp-s); }
+  & .hello .sub { color: var(--muted); font-size: var(--fs-xs); margin-top: var(--sp-s); }
   & .welcome { max-width: 34em; }
   & .welcome dl { display: grid; grid-template-columns: auto 1fr; gap: var(--sp-2xs) var(--sp-m); margin: var(--sp-l) 0 0; }
   & .welcome dt { font-weight: 700; }
@@ -90,11 +89,10 @@ const buildingHtml = (f: Floor, i: number, heeded: Set<string>) => {
 /** No worker has ever run on any floor: none on the board and none archived. */
 const firstRun = (board: Board) => board.floors.every((f) => f.cards.length === 0 && f.archived === 0)
 
-export const mount: Mount = async (host, { tower, board: first, kit }) => {
+export const mount: Mount = (host, { tower, board: first, kit }) => {
   let board = first
   /** Why a verb is held back while the tower doesn't answer: its board is stale. */
   let lost = false
-  let dismissed = new Set((await readViewer(tower.store.get)).dismissed)
 
   const heldWhy = (verb: 'spawn') => (lost ? HOST_MEANS.unknown : whyNot(board, verb))
 
@@ -112,9 +110,11 @@ export const mount: Mount = async (host, { tower, board: first, kit }) => {
     <div class="sub">Ask your first worker for a tour of the tower: it shows you the tower on your own floors.</div>`
 
   const helloHtml = () => {
-    const waiting = heededWaits(board, { dismissed }).length
+    const attention = waitsOnYouOf(board)
+    const waiting = needsCount(attention)
+    const finished = attention.finished.length
     const working = board.floors.flatMap((f) => f.cards).filter((c) => c.status === 'working').length
-    const big = waiting ? `<b>${waiting}</b> waiting on you` : working ? `${working} at work` : 'all quiet'
+    const big = waiting ? `<b>${waiting}</b> waiting on you` : finished ? `${finished} finished` : working ? `${working} at work` : 'all quiet'
     const next = board.keys['next-waiting']
     const sub = waiting && next?.length ? `press ${next.map(chordLabel).join(' or ')} to go to the next one` : !board.hostUp ? `click a window to read it · ${esc(whyNot(board, 'spawn') ?? '')}` : 'click a window, or + on a floor to start a session'
     return `<div class="big">${big}</div><div class="sub">${sub}</div>`
@@ -144,7 +144,7 @@ export const mount: Mount = async (host, { tower, board: first, kit }) => {
     const welcome = firstRun(board)
     hello.classList.toggle('welcome', welcome)
     paintOnce(hello.querySelector('.words')!, welcome ? welcomeHtml() : helloHtml())
-    const heeded = new Set(heededWaits(board, { dismissed }).map((w) => w.id))
+    const heeded = new Set(heededWaits(board, { dismissed: dismissedOn(board) }).map((w) => w.id))
     paintOnce(city, `<div class="city">${board.floors.map((f, i) => buildingHtml(f, i, heeded)).join('')}</div><div class="street"></div>`)
     paintSky()
   }
@@ -158,11 +158,6 @@ export const mount: Mount = async (host, { tower, board: first, kit }) => {
     if (f) void kit.run('spawn', floorSubject(f))
   })
 
-  const offStore = tower.store.on(async (key) => {
-    if (key !== VIEWER_KEYS.dismissed) return
-    dismissed = new Set((await readViewer(tower.store.get)).dismissed)
-    draw()
-  })
   const offError = tower.onBoardError((err) => {
     lost = err.code === 'disconnected'
     draw()
@@ -180,7 +175,6 @@ export const mount: Mount = async (host, { tower, board: first, kit }) => {
     close() {
       clearInterval(clock)
       acts.close()
-      offStore()
       offError()
     },
   }

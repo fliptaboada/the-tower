@@ -14,9 +14,9 @@
 import { CLAUDE_EFFORTS, CLAUDE_LABEL, CLAUDE_MODELS, CLAUDE_TESTED } from '../src/shared/claude.ts'
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { archiveAtOf, onBoard, waitingOrder, withReports } from '../src/bridge/board.ts'
+import { archiveAtOf, finishedOf, pastEntryOf, onBoard, waitingOrder, withReports } from '../src/bridge/board.ts'
+import { NO_MARKS } from '../src/bridge/marks.ts'
 import { awaitsResume, lifeOf } from '../src/bridge/life.ts'
-import { promptRefusal } from '../src/bridge/composer.ts'
 import { bucketStart } from '../src/bridge/stats.ts'
 import { prunable, STUCK_MS } from '../src/bridge/prunable.ts'
 import { cardOffers, conversationOffers, floorOffers, resourceOffers, worktreeOffers } from '../src/bridge/verbs.ts'
@@ -27,8 +27,7 @@ import { DEFAULT_KEYS } from '/lib/keys.js'
 import type { Board, Card, CommandLimits, Floor, Status } from '/lib/board.js'
 import type { RepoChanges } from '/lib/changes.js'
 import { DRAFTS } from '../extensions/drafts/client/drafts.ts'
-import { REVIEWS, anchorStates, parseThread, resolvedIn, threadCheckoutOf, threadId, unseenBy, type AnchorStates } from '../extensions/reviews/client/reviews.ts'
-import { threadMarks } from '../extensions/reviews/client/anchors.ts'
+import { REVIEWS, threadCheckoutOf } from '../extensions/reviews/client/reviews.ts'
 import type { CardPart, FloorPart, NoteCall } from '../extensions/reviews/threads.ts'
 import type { ProbeStatus } from '../extensions/quota/client/quota.ts'
 import type { QuotaPart } from '../extensions/quota/status.ts'
@@ -65,7 +64,7 @@ type Facts = {
   hostStopped?: boolean
   /** Stranded mid-turn. */
   cutOff?: boolean
-  leftovers?: Omit<Card['resources'][number], 'verbs' | 'calls' | 'actions'>[]
+  leftovers?: Omit<Card['resources'][number], 'id' | 'verbs' | 'calls' | 'actions'>[]
   /** What it showed you, `ago` minutes since. */
   shown?: (Omit<Card['shown'][number], 'at' | 'session'> & { ago: number })[]
   /** The worktree it works in, by name; the main checkout without one. */
@@ -128,7 +127,7 @@ function card(project: string, n: number, f: Facts, now: number, floor: Facts[])
     resumes: f.resumes === undefined ? undefined : linkOf(f.resumes), resumedBy,
     ...conversationOffers(id, `${id}-conversation`, life.live, !life.unresumable, resumedBy),
   }]
-  const resources = (f.leftovers ?? []).map((r) => ({ ...r, ...resourceOffers(id, r.pid) }))
+  const resources = (f.leftovers ?? []).map((r) => ({ ...r, id: String(r.pid), ...resourceOffers(id, r.pid) }))
   return {
     id, callsign: callsign(id), runtime: 'claude', project, cwd: f.worktree ? `/work/${project}/.worktrees/${f.worktree}` : `/work/${project}`, checkout: checkoutOf(f),
     checkoutState: { is: 'live' },
@@ -139,20 +138,20 @@ function card(project: string, n: number, f: Facts, now: number, floor: Facts[])
       x: { reviews: { of: callsign(idOf(project, f.reviews)) } },
     }),
     ...life, hiredBy, enteredAt, startedAt,
-    context: f.context, costUsd: f.costUsd, tool: f.tool, says: f.says ?? [], subagents: f.subagents ?? 0, subagentRuns: runsOf(id, startedAt, f), turns: f.turns ?? 0, lineage: lineageOf(id, startedAt, f.sessions ?? 1), model: f.model, effort: undefined, runtimeUntested: false,
+    context: f.context, costUsd: f.costUsd, tool: f.tool, says: f.says ?? [], subagents: f.subagents ?? 0, subagentRuns: runsOf(id, startedAt, f), turns: f.turns ?? 0, lineage: lineageOf(id, startedAt, f.sessions ?? 1), model: f.model, effort: undefined, runtimeUntested: false, pluginUnloaded: false,
     resources, shown: (f.shown ?? []).map(({ ago, ...s }) => ({ ...s, at: now - ago * MIN, session: id })), conversations,
-    ...cardOffers(id, life.status, promptRefusal(life.status, undefined) === undefined, !life.unresumable, conversations, resources.length, awaitsResume(life), life.cutOff),
+    ...cardOffers(id, life.status, true, true, !life.unresumable, conversations, resources.length, awaitsResume(life), life.cutOff, true),
   }
 }
 
 /** A game kept on a fixture floor: its file's text, and the worker that kept it, by its place on the floor. */
 type GameFacts = { html: string; keptBy?: number }
 /**
- * `threads`: each checkout's review thread, by checkout, as its file reads. `changes`: what a worker's Changes read
+ * `reviews`: the checkouts whose work is live, each with how many messages of its review wait on its worker. `changes`: what a worker's Changes read
  * gives, by its place on the floor.
  */
 type FloorFacts = {
-  id: string; name: string; color: string; workers: Facts[]; shelf?: Floor['shelf']; repos?: string[]; drafts?: string[]; threads?: Record<string, string>; games?: GameFacts[]
+  id: string; name: string; color: string; workers: Facts[]; shelf?: Floor['shelf']; repos?: string[]; drafts?: string[]; reviews?: Record<string, number>; games?: GameFacts[]
   changes?: Record<number, RepoChanges[]>
 }
 
@@ -177,12 +176,6 @@ const gamesCollection = (project: string, games: GameFacts[], cards: Card[], now
   }),
 }]
 
-/** The reviews collection of a floor keeping threads, a thread's file `n` minutes older than the next. */
-const reviewsCollection = (project: string, threads: Record<string, string>, now: number): Floor['collections'] => [{
-  id: REVIEWS, label: 'Reviews', dir: `/system/collections/${project}/${REVIEWS}`,
-  items: Object.entries(threads).map(([checkout, text], n) => ({ id: threadId(checkout), tag: tagOf(threadId(checkout)), size: text.length, modifiedAt: now - n * MIN })),
-}]
-
 /**
  * A bundled extension as a fixture board shows it, started: its own subject kinds, its views, the regions they declare
  * and their layout, read from its manifest, so the views offered on a fixture are those a tower offers. It adds nothing else here: the
@@ -204,35 +197,20 @@ const startedOnBoard = (id: string): Board['extensions'][number] => {
 }
 
 /**
- * A floor's threads as the reviews extension folds them, each card's reviews part with what of its checkout's thread
- * is new to it, the marks its thread's notes put on its changed lines (`adds`, by `card:<id>`), and where its anchors
- * stand among its Changes as `reviews/anchors/<project>?card=<id>` answers (`anchors`, by session id); on a floor
- * keeping threads, every checkout's work goes on, so each offers a note.
+ * A floor's reviews as the reviews extension folds them: a review home for each live checkout, each offering a note,
+ * and each card's reviews part with the messages waiting on it at its checkout's home.
  */
-function withThreads(f: FloorFacts, cards: Card[]): { x?: Floor['x']; cards: Card[]; adds?: Board['adds']; anchors: Record<string, AnchorStates> } {
-  if (!f.threads) return { cards, anchors: {} }
-  const parsed = Object.entries(f.threads).map(([checkout, text]) => ({ checkout, thread: parseThread(text) }))
+function withReviews(f: FloorFacts, cards: Card[]): { x?: Floor['x']; cards: Card[] } {
+  if (!f.reviews) return { cards }
+  const waiting = f.reviews
   const note = (checkout: string): NoteCall => ['reviews/append', { project: f.id, checkout }]
-  const threads: FloorPart['threads'] = parsed.map(({ checkout, thread }) => ({
-    key: `${f.id}/${checkout}`, checkout, id: threadId(checkout), tag: tagOf(threadId(checkout)), messages: thread.messages.length, landed: false, resolved: [...resolvedIn(thread).keys()], state: { is: 'live' as const },
-    actions: [{ verb: 'note', call: note(checkout) }],
-    last: thread.messages.at(-1) && { author: thread.messages.at(-1)!.author, at: thread.messages.at(-1)!.at, n: thread.messages.at(-1)!.n },
-  }))
-  const threadOf = (c: Card) => parsed.find((t) => t.checkout === threadCheckoutOf(c))?.thread
+  const homes: FloorPart['homes'] = Object.keys(waiting).sort().map((checkout) => ({ key: `${f.id}/${checkout}`, id: `${f.id}/${checkout}`, checkout, state: { is: 'live' as const }, actions: [{ verb: 'note', call: note(checkout) }] }))
   return {
-    x: { [REVIEWS]: { threads } satisfies FloorPart },
-    adds: Object.fromEntries(cards.flatMap((c) => {
-      const thread = threadOf(c)
-      return thread ? [[`card:${c.id}`, { marks: threadMarks(thread).map((m) => ({ ...m, cap: REVIEWS })) }]] : []
-    })),
-    anchors: Object.fromEntries(cards.flatMap((c, n) => {
-      const thread = threadOf(c)
-      return thread ? [[c.id, anchorStates(thread, f.changes?.[n] ?? [])]] : []
-    })),
+    x: { [REVIEWS]: { homes } satisfies FloorPart },
     cards: cards.map((c) => {
       const checkout = threadCheckoutOf(c)
-      const thread = parsed.find((t) => t.checkout === checkout)?.thread
-      const part: CardPart = { thread: checkout, threadState: { is: 'live' }, ...(thread && { unseen: unseenBy(thread, c.callsign).length }), note: note(checkout) }
+      const unseen = c.live ? (waiting[checkout] ?? 0) : 0
+      const part: CardPart = { thread: checkout, threadState: { is: 'live' }, ...(unseen > 0 && { unseen }), note: note(checkout) }
       return { ...c, x: { ...c.x, [REVIEWS]: part } }
     }),
   }
@@ -244,25 +222,24 @@ const worktreesOf = (f: FloorFacts): Floor['worktrees'] =>
     if (w.landed === undefined || w.worktree === undefined) return []
     const path = `/work/${f.id}/.worktrees/${w.worktree}`
     const repo = { dir: `/work/${f.id}`, path, branch: `tower/${w.worktree}`, present: true, dirty: 0, unpushed: w.landed ? 0 : 2, absorbed: w.landed, risk: [], atRisk: false }
-    return [{ name: w.worktree, repos: [repo], sessions: [idOf(f.id, n)], state: 'live' as const, ...worktreeOffers(f.id, w.worktree, 'live', true, [repo], true) }]
+    return [{ name: w.worktree, id: w.worktree, repos: [repo], sessions: [idOf(f.id, n)], state: 'live' as const, ...worktreeOffers(f.id, w.worktree, 'live', true, [repo], true) }]
   })
 
 /** A floor's Tidy: what the bridge would prune from its cards and worktrees; fixture floors keep no branches and no old logs. */
-const tidyOf = (cards: Card[], worktrees: Floor['worktrees']): Floor['tidy'] => ({ worktrees: [], branches: [], prune: prunable(cards, worktrees, cards), logs: [], streams: [] })
+const tidyOf = (cards: Card[], worktrees: Floor['worktrees']): Floor['tidy'] => ({ worktrees: [], branches: [], prune: prunable(cards, worktrees, cards), logs: [], streams: [], splits: [], screens: [] })
 
 /** A fixture board and what the page reads beside it: its floors' archived cards, newest first, and their files' texts. */
 type Built = { board: Board; archive: Card[] } & Omit<FixtureFile, 'at' | 'boards'>
 
 /** What a floor's files read, by `<project>/<id>`, and its workers' Changes, by session id. */
-const textsOf = (f: FloorFacts): Omit<FixtureFile, 'at' | 'boards' | 'anchors'> => ({
-  threads: Object.fromEntries(Object.entries(f.threads ?? {}).map(([checkout, text]) => [`${f.id}/${threadId(checkout)}`, text])),
+const textsOf = (f: FloorFacts): Omit<FixtureFile, 'at' | 'boards'> => ({
   drafts: Object.fromEntries((f.drafts ?? []).map((text, n) => [`${f.id}/${draftId(n)}`, text])),
   games: Object.fromEntries((f.games ?? []).map((g, n) => [`${f.id}/${gameId(n)}`, g.html])),
   changes: Object.fromEntries(Object.entries(f.changes ?? {}).map(([n, changes]) => [idOf(f.id, Number(n)), changes])),
 })
 
 function boardOf(floors: FloorFacts[], now: number, extra: Partial<Pick<CommandLimits, 'rateLimits' | 'rateLimitsAt' | 'extraUsage'> & Pick<Board, 'shells' | 'today'> & { quota: Omit<ProbeStatus, 'name'> }> = {}): Built {
-  const threaded = floors.map((f) => withThreads(f, f.workers.map((w, n) => card(f.id, n, w, now, f.workers))))
+  const threaded = floors.map((f) => withReviews(f, f.workers.map((w, n) => card(f.id, n, w, now, f.workers))))
   const reporting = withReports(threaded.flatMap((t) => t.cards))
   const built = floors.map((f, i) => {
     const { x } = threaded[i]
@@ -273,7 +250,6 @@ function boardOf(floors: FloorFacts[], now: number, extra: Partial<Pick<CommandL
       id: f.id, name: f.name, color: f.color, hub: `/work/${f.id}`, repos: f.repos ?? [], shelf: f.shelf,
       collections: [
         ...(f.drafts ? draftsCollection(f.id, f.drafts, now) : []),
-        ...(f.threads ? reviewsCollection(f.id, f.threads, now) : []),
         ...(f.games ? gamesCollection(f.id, f.games, cards, now) : []),
       ],
       worktrees, branches: [], git: true, bases: [], branchPrefix: 'tower/', cutByDefault: true, hiring: { depth: 2, live: 3 },
@@ -294,19 +270,27 @@ function boardOf(floors: FloorFacts[], now: number, extra: Partial<Pick<CommandL
       return { ...f, cards: present, archived: cards.length - present.length }
     }),
     waiting: waitingOrder(seated, () => undefined),
-    archiveAt: archiveAtOf(seated, seated.filter((c) => !kept(c))),
+    finished: finishedOf(seated, waitingOrder(seated, () => undefined), NO_MARKS, now),
+    snoozed: [],
+    finishedDays: 3,
+    openWith: {},
+    dismissed: [],
+    mail: [],
+    pending: {},
+    archiveAt: archiveAtOf(seated.filter((c) => !kept(c)).map((c) => pastEntryOf(c, new Map(seated.map((s) => [s.id, s.startedAt]))))),
     limits: [{ rateLimits: extra.rateLimits ?? [], rateLimitsAt: extra.rateLimitsAt, ...(extra.extraUsage && { extraUsage: extra.extraUsage }) }],
     ...(extra.quota && { x: { quota: { ...extra.quota, commands: [extra.quota] } satisfies QuotaPart } }),
     extensions: [startedOnBoard(REVIEWS), ...(extra.quota ? [startedOnBoard('quota')] : [])],
     viewers: {},
     themes: {},
     offeredThemes: {},
-    adds: Object.assign({}, ...threaded.map((t) => t.adds ?? {})),
+    renderersAt: '',
+    adds: {},
     asks: [],
     today: extra.today ?? { since: now - 15 * 60 * MIN, spend: 0, agentHours: 0, waits: { n: 0, p50: 0 } },
     hostUp: true,
     hostOutdated: false,
-    runtimes: { claude: { label: CLAUDE_LABEL, defaults: {}, untested: [], tested: CLAUDE_TESTED, statuses: ['booting', 'blocked', 'idle', 'working', 'needs_input', 'watching', 'done', 'failed', 'exited', 'lost'], models: CLAUDE_MODELS.map((id) => ({ id, efforts: CLAUDE_EFFORTS })), absent: [] } },
+    runtimes: { claude: { label: CLAUDE_LABEL, defaults: {}, untested: [], tested: CLAUDE_TESTED, statuses: ['booting', 'blocked', 'idle', 'working', 'needs_input', 'watching', 'done', 'failed', 'exited', 'lost'], models: CLAUDE_MODELS.map((id) => ({ id, efforts: CLAUDE_EFFORTS })), absent: [], capabilities: { midTurn: 'queue' } } },
     shells: extra.shells ?? [],
     termsUp: true,
     jobs: [],
@@ -316,11 +300,9 @@ function boardOf(floors: FloorFacts[], now: number, extra: Partial<Pick<CommandL
   return {
     board,
     archive: seated.filter((c) => !kept(c)).sort((a, b) => b.startedAt - a.startedAt),
-    threads: Object.assign({}, ...texts.map((t) => t.threads)),
     drafts: Object.assign({}, ...texts.map((t) => t.drafts)),
     games: Object.assign({}, ...texts.map((t) => t.games)),
     changes: Object.assign({}, ...texts.map((t) => t.changes)),
-    anchors: Object.assign({}, ...threaded.map((t) => t.anchors)),
   }
 }
 
@@ -468,57 +450,6 @@ const reviewing = (callsign: string, tell: boolean) => `/reviews:review ${callsi
 /** The review floor's checkouts: an author with a reviewer beside it, an author answered, one whose worker went home. */
 const REVIEWED = { author: 'retry-budget', answered: 'readme', gone: 'old-flags' }
 
-/** The review floor's threads, written as `review/append` writes them. */
-function reviewThreads(): Record<string, string> {
-  const [author, reviewer, answered] = [who('lab', 0), who('lab', 1), who('lab', 2)]
-  return {
-    [REVIEWED.author]: `# ${REVIEWED.author}
-
-## user · 2026-10-04 14:10 · n1
-Keep the budget per minute, not per job: the scheduler restarts jobs.
-
-## ${author} · 2026-10-04 14:22 · n2 · re n1
-Done: the budget is a token bucket refilled every minute.
-
-## ${reviewer} · 2026-10-04 14:51 · n3
-\`lab-api:src/scheduler.ts:41-43\`
-\`\`\`ts
-  if (bucket.tokens <= 0) return defer(job)
-  bucket.tokens -= 1
-  return run(job)
-\`\`\`
-**bug** · correctness: a deferred job never refunds its token, so a burst of deferrals drains the bucket for the minute.
-
-## ${reviewer} · 2026-10-04 14:53 · n4
-\`lab-api:src/config.ts:7\`
-\`\`\`ts
-export const RETRY_BUDGET = 60
-\`\`\`
-**nit** · naming: say the unit, \`RETRIES_PER_MINUTE\`.
-
-## ${reviewer} · 2026-10-04 14:55 · n5
-**fix first**: n3 loses retries under load. Ran \`npm test\` in my fork: green, the burst case isn't covered.
-`,
-    [REVIEWED.answered]: `# ${REVIEWED.answered}
-
-## user · 2026-10-04 13:02 · n1
-\`lab:README.md:3\`
-\`\`\`md
-Run it with \`npm start\`.
-\`\`\`
-Say which port it listens on.
-
-## ${answered} · 2026-10-04 13:20 · n2 · re n1
-Added: it listens on 5173.
-`,
-    [REVIEWED.gone]: `# ${REVIEWED.gone}
-
-## user · 2026-10-04 11:40 · n1
-Before this lands: who still reads \`LEGACY_FLAGS\`?
-`,
-  }
-}
-
 /** What the author's Changes read gives: its quoted lines still there at the lines quoted, the config line since renamed. */
 const AUTHOR_CHANGES: RepoChanges[] = [
   {
@@ -559,7 +490,7 @@ const AUTHOR_CHANGES: RepoChanges[] = [
  * the one after it comes back.
  */
 const review = (now: number, reviewed = false) => boardOf([{
-  id: 'lab', name: 'lab', color: '#5fb3b3', repos: ['/work/lab-api'], threads: reviewThreads(), changes: { 0: AUTHOR_CHANGES },
+  id: 'lab', name: 'lab', color: '#5fb3b3', repos: ['/work/lab-api'], reviews: { main: 0, [REVIEWED.author]: 3, [REVIEWED.answered]: 0, [REVIEWED.gone]: 0 }, changes: { 0: AUTHOR_CHANGES },
   workers: [
     { status: 'working', prompt: 'Add a retry budget to the scheduler', tool: 'Edit', worktree: REVIEWED.author, context: 38, turns: 7, ago: 40 },
     { status: reviewed ? 'exited' : 'working', prompt: reviewing(who('lab', 0), false), tool: 'Bash', worktree: 'retry-budget-review', reviews: 0, subagents: 1, ago: 12 },
@@ -618,7 +549,7 @@ const logbook = (now: number) => boardOf([{
   id: 'logs', name: 'logbook', color: '#5fa8d3',
   workers: [
     { status: 'working', prompt: 'Wire the logbook into the desk panel', tool: 'Edit', ago: 20 },
-    { status: 'done', waiting: true, prompt: 'Measure the replay of a long log', answer: 'A 40 MB log takes 1.9 s to rebuild its screen.', sessions: 3, ago: 35 },
+    { status: 'done', waiting: true, turns: 1, prompt: 'Measure the replay of a long log', answer: 'A 40 MB log takes 1.9 s to rebuild its screen.', sessions: 3, ago: 35 },
     { status: 'idle', prompt: 'Keep the filing cabinet tidy', answer: 'Filed.', sessions: 9, turns: 3, ago: 50 },
     { status: 'needs_input', waiting: true, prompt: 'Archive the old drawers?', tool: 'Bash', sessions: 2, ago: 6 },
     ...[1000, 1060, 1300, 2500, 2610, 4000, 5500, 7000].map((ago, n) => ({
@@ -629,6 +560,19 @@ const logbook = (now: number) => boardOf([{
 
 /** A crew's hire on a fixture floor: at work, hired by the worker at `by`, `ago` minutes ago. */
 const hire = (by: number, ago: number, prompt: string, more: Partial<Facts> = {}): Facts => ({ status: 'working', prompt, tool: 'Edit', hiredBy: by, ago, ...more })
+
+/** Fifteen projects in the directory, with crews, workers on their own and empty floors interleaved. */
+const scale = (now: number) => {
+  const projects = ['atlas', 'birch', 'cobalt', 'dune', 'ember', 'fjord', 'garnet', 'harbor', 'iris', 'juniper', 'kestrel', 'lumen', 'meadow', 'nimbus', 'onyx']
+  return boardOf(projects.map((id, i): FloorFacts => ({
+    id, name: id, color: `hsl(${(i * 47) % 360} 60% 60%)`,
+    workers: i % 5 === 3 ? [] : i % 5 === 1 ? [{ status: 'idle', prompt: `Read the ${id} plan` }] : [
+      { status: 'working', prompt: `Coordinate the ${id} release`, tool: 'Read', ago: 75 },
+      hire(0, 60, 'Update the documentation'),
+      hire(0, 45, 'Check the migration', i % 2 === 0 ? { status: 'needs_input', waiting: true } : { status: 'done', answer: 'Checked.' }),
+    ],
+  })), now)
+}
 
 /**
  * Crews in the meeting rooms. On `crew`, a coordinator and fourteen hires (one sent home, one a reviewer of the first)
@@ -665,7 +609,7 @@ const crews = (now: number) => boardOf([
     workers: [
       { status: 'working', prompt: 'Lead the API review', tool: 'Read', ago: 60 },
       hire(0, 50, 'Read the routes'),
-      hire(0, 45, 'Read the schemas', { status: 'done', waiting: true, answer: 'The schemas agree.' }),
+      hire(0, 45, 'Read the schemas', { status: 'done', waiting: true, turns: 1, answer: 'The schemas agree.' }),
       { status: 'working', prompt: 'Lead the release', tool: 'Bash', ago: 55 },
       hire(3, 40, 'Write the notes'),
       hire(3, 35, 'Tag the build'),
@@ -715,7 +659,7 @@ const breakroom = (now: number) => boardOf([
       waitingHire(0, 70, 8, 'Measure the parse times', 'Twice as fast on the big files.'),
       waitingHire(0, 65, 1, 'Drop the old grammar', 'Dropped.'),
       hire(0, 60, 'Write the migration notes'),
-      { status: 'done', waiting: true, prompt: 'Tidy the changelog', answer: 'Tidied.', ago: 50 },
+      { status: 'done', waiting: true, prompt: 'Tidy the changelog', answer: 'Tidied.', turns: 1, ago: 50 },
       { status: 'working', prompt: 'Lead the docs pass', tool: 'Read', ago: 45 },
       waitingHire(7, 40, 6, 'Read the old docs', 'Read; three pages are stale.'),
     ],
@@ -745,7 +689,7 @@ const leaving = (now: number, gone = false) => boardOf([{
   id: 'leave', name: 'leave', color: '#f78c6c', repos: ['/work/leave'],
   shelf: gone ? [] : [{ label: 'Dashboard', html: 'dash/index.html' }],
   games: gone ? [] : [{ html: gameHtml('Last Orbit') }],
-  threads: gone ? {} : { 'old-flags': `# old-flags\n\n## user · 2026-10-04 14:40 · n1\nWho still reads the old flags?\n` },
+  reviews: gone ? {} : { 'old-flags': 0 },
   workers: [
     { status: 'exited', prompt: 'Plot the failures by hour', answer: 'Plotted.', ago: 60, left: 30,
       shown: gone ? [] : [{ kind: 'file', target: '/work/leave/reports/failures-by-hour.png', title: 'Failures by hour', ago: 35 }] },
@@ -766,6 +710,7 @@ const FIXTURES: Record<string, { at: string; boards: (now: number) => Built[] }>
   busy: { at: AFTERNOON, boards: (now) => [busyBoard(busyFloors(now), now), busyBoard(busyFloors(now, true), now), busyBoard(answered(busyFloors(now, true)), now)] },
   empty: { at: AFTERNOON, boards: (now) => [empty(now)] },
   tall: { at: AFTERNOON, boards: (now) => [tall(now)] },
+  scale: { at: AFTERNOON, boards: (now) => [scale(now)] },
   party: { at: AFTERNOON, boards: (now) => [party(now)] },
   review: { at: AFTERNOON, boards: (now) => [review(now), review(now, true), review(now)] },
   attention: { at: AFTERNOON, boards: (now) => [attention(now)] },
@@ -788,11 +733,9 @@ function fixtureFile({ at, boards }: (typeof FIXTURES)[string]): FixtureFile {
   return {
     at,
     boards: built.map(({ board, archive }) => ({ board, archive })),
-    threads: Object.assign({}, ...built.map((b) => b.threads)),
     drafts: Object.assign({}, ...built.map((b) => b.drafts)),
     games: Object.assign({}, ...built.map((b) => b.games)),
     changes: Object.assign({}, ...built.map((b) => b.changes)),
-    anchors: Object.assign({}, ...built.map((b) => b.anchors)),
   }
 }
 

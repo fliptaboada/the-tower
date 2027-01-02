@@ -1,4 +1,4 @@
-import type { Board, CardShown, WebPage } from '/lib/board.js'
+import { findCard, type Board, type CardShown, type WebPage } from '/lib/board.js'
 import { shownTitle } from '/lib/cards.js'
 import type { Tower } from '/lib/client.js'
 import { documentCss, frameLook } from '/lib/design.js'
@@ -8,16 +8,29 @@ import { esc } from '/lib/words.js'
 
 /**
  * `tower/link`, the view of an address a worker showed (`text/uri-list`): a url framed as it is, a link as a page whose
- * one click opens it, as a browser opens no tab by itself. In Tower.app it also draws a web page opened from a worker
- * (a `web` subject, a link clicked in its terminal), each a tab of its own beside the worker's showings.
+ * one click opens it, as a browser opens no tab by itself. A framed url that answers nothing a browser takes as a web
+ * page (a server stopped or not up yet, a port that speaks no HTTP, an http page under an https one) shows a browser's
+ * blank or its own error, which the frame keeps from the page, so the address is also asked once without credentials:
+ * while it fails or has not answered in time, the frame's place says so, and a late answer brings the frame back.
+ *
+ * In Tower.app it also draws a web page opened from a worker (a `web` subject, a link clicked in its terminal), each a
+ * tab of its own beside the worker's showings.
  */
 
 const ID = 'tower/link'
+
+/** How long a framed url has to begin answering before the frame's place says nothing answers. */
+const REACH_MS = 15_000
 
 const CSS = `:where([data-view="${ID}"]) {
   & > iframe { flex: 1; min-height: 0; width: 100%; border: 0; background: #fff; }
   & > iframe.doc { background: var(--panel); }
   & > .native { display: flex; flex: 1; min-height: 0; padding: var(--sp-s); }
+  & > iframe[hidden] { display: none; }
+  & > .unreached { flex: 1; padding: var(--sp-xl) var(--sp-3xl); color: var(--muted); }
+  & > .unreached[hidden] { display: none; }
+  & > .unreached h2 { margin: 0 0 var(--sp-m); color: var(--ink); font: var(--name-weight) var(--fs-xl)/1.2 var(--display); letter-spacing: var(--name-tracking); }
+  & > .unreached p { margin: 0 0 var(--sp-l); }
 }`
 
 const DOC_CSS = `article { max-width: 980px; margin: 0; padding: var(--sp-xl) var(--sp-3xl) 48px; }`
@@ -30,7 +43,7 @@ const linkPage = (tower: Tower, callsign: string, s: Address) =>
     <p><a href="${esc(s.target)}" rel="noreferrer"><b>Open ↗</b></a></p></article>`
 
 /** The callsign of the worker that showed `s`, as the board holds it. */
-const callsignOf = (board: Board, s: Address) => board.floors.flatMap((f) => f.cards).find((c) => c.id === s.card)?.callsign ?? s.card
+const callsignOf = (board: Board, s: Address) => findCard(board, s.card)?.callsign ?? s.card
 
 /**
  * The address in a real browser tab of Tower.app's (spike): its toolbar drawn in the tower's look, the page laid over
@@ -56,9 +69,31 @@ export const mount: Mount = (host, { tower, board: first, subject }) => {
   if (native) return mountNative(host, native, subject.key, s.target)
   host.innerHTML =
     s.kind === 'url'
-      ? `<style>${viewLayer(CSS)}</style><iframe title="${esc(shownTitle(s))}" src="${esc(s.target)}" allow="clipboard-read; clipboard-write"></iframe>`
+      ? `<style>${viewLayer(CSS)}</style><iframe title="${esc(shownTitle(s))}" allow="clipboard-read; clipboard-write"></iframe>
+        <div class="unreached" role="status" hidden><h2>Nothing at <code>${esc(s.target)}</code> answers as a web page</h2>
+        <p>The server may have stopped or not be up yet, it may speak something other than HTTP, or this page can’t reach it from where it is open.</p><button type="button" data-again>Try again</button></div>`
       : `<style>${viewLayer(CSS)}</style><iframe class="doc" title="${esc(shownTitle(s))}" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"></iframe>`
   const frame = host.querySelector('iframe')!
+  const unreached = host.querySelector<HTMLElement>('.unreached')
+  const settle = (answered: boolean) => ((frame.hidden = !answered), (unreached!.hidden = answered))
+  /** One ask at a time: Try again drops the one before. A slow first answer (a cold compile) turns the note back into the frame. */
+  let asking: AbortController | undefined
+  const reach = () => {
+    asking?.abort()
+    const ask = (asking = new AbortController())
+    settle(true)
+    frame.src = s.target
+    const late = setTimeout(() => settle(false), REACH_MS)
+    void fetch(s.target, { mode: 'no-cors', credentials: 'omit', cache: 'no-store', signal: ask.signal })
+      .then(() => true, () => false)
+      .then((answered) => {
+        clearTimeout(late)
+        if (!ask.signal.aborted) settle(answered)
+      })
+    ask.signal.addEventListener('abort', () => clearTimeout(late))
+  }
+  unreached?.querySelector('[data-again]')!.addEventListener('click', reach)
+  if (s.kind === 'url') reach()
   const draw = () => s.kind === 'link' && (frame.srcdoc = linkPage(tower, callsignOf(board, s), s))
   draw()
   const offs = [tower.onScheme(draw), tower.prefs.on(draw), tower.onThemes(draw)]
@@ -66,6 +101,6 @@ export const mount: Mount = (host, { tower, board: first, subject }) => {
     update(next) {
       board = next
     },
-    close: () => offs.forEach((off) => off()),
+    close: () => (asking?.abort(), offs.forEach((off) => off())),
   }
 }

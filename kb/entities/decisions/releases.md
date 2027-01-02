@@ -1,13 +1,32 @@
 ---
 {
+  "reviewed": "2026-12-31",
   "type": "decision",
   "name": "Releases, their notes, and tower update",
   "summary": "A release is an annotated tag vX.Y.Z cut by hand, its message holding the notes that flag what it asks of the user (host restart, API major, config), with a CI check on the tag; CHANGELOG.md is frozen history; tower update moves a checkout to the newest release, restarts the tower and never the host, says when the running host is older than the checkout, and refuses while the tower or the jobs daemon runs from another checkout.",
   "in": "tower",
   "status": "accepted",
   "date": "2026-10-08",
-  "reviewed": "2026-12-20",
-  "refs": ["hub/src/update.ts#update", "hub/src/update.ts#moveTo", "hub/src/update.ts#leftBehindNote", "hub/src/update.ts#releasesBetween", "hub/src/update.ts#releasesOf", "hub/src/update.ts#notesFor", "hub/src/update.ts#sourcesOf", "hub/src/update.ts#changedSince", "hub/src/update.ts#updateJobs", "hub/src/cli.ts", "hub/CHANGELOG.md#L3-L15", "hub/.github/workflows/release.yml", "hub/src/machine.ts#REPO", "hub/src/checkouts.ts#updateRefusal", "hub/src/machine.ts#runningCheckouts"]
+  "refs": [
+    "hub/src/update.ts#update",
+    "hub/src/update.ts#moveTo",
+    "hub/src/update.ts#leftBehindNote",
+    "hub/src/update.ts#releasesBetween",
+    "hub/src/update.ts#releasesOf",
+    "hub/src/update.ts#notesFor",
+    "hub/src/machine.ts#sourcesOf",
+    "hub/src/machine.ts#changedSince",
+    "hub/src/update.ts#updateJobs",
+    "hub/src/cli.ts",
+    "hub/CHANGELOG.md#L3-L15",
+    "hub/.github/workflows/release.yml",
+    "hub/.github/workflows/ci.yml",
+    "hub/scripts/stamps.ts",
+    "hub/scripts/land.ts",
+    "hub/src/machine.ts#REPO",
+    "hub/src/checkouts.ts#updateRefusal",
+    "hub/src/machine.ts#runningCheckouts"
+  ]
 }
 ---
 **Problem.** A `git pull` says nothing about whether it changed the host, whose restart ends every session, and gives
@@ -17,13 +36,30 @@ a renderer kept outside the repo no stable version to follow ([[renderer-api-con
 their sessions; an update has to tell them what it asks of them, and never end their work on its own.
 
 **How.**
+- **Landing a pull request.** Parallel branches can touch the same generated files. On instruction, the lander runs
+  `npm run tool:land <pr-number>` ([`land.ts`](ref:hub/scripts/land.ts)) in a clean worktree. It checks the review thread
+  of the branch's checkout (`tower/<checkout>`, or `tower/<checkout>-<topic>` for one of several PRs from a checkout,
+  all on its one thread). It places the branch by the threads that have notes: its whole name first, else the one
+  checkout name it extends; it refuses a branch two threads could claim, or a thread-less one shaped
+  `<callsign>-<topic>`, so a misplaced branch never lands unreviewed. It then rebases a detached copy onto origin/main, converts old stamps, regenerates served files, board
+  schema and Tower 3D fixtures, lays out the kb's front matter (`kb.mjs format`), then renders the kb after committing changes. Regeneration keeps main's historical served versions when the lists conflict.
+  A source conflict stays in the lander's checkout for judgment. After local checks, an explicit lease protects
+  author pushes and the rebase merge names the commit that passed CI.
+  Whether the review lets a head land is the reviews extension's landing rule ([[landing-rule]]), which this project
+  adopts as its policy: tool:land asks it on the leased input once fetched and again just before pushing, and on the
+  pushed head just before merging, rereading the thread each time. It supplies the rule's carry
+  ([`carriesTo`](ref:hub/scripts/land.ts#carriesTo)): a verdict counts for any head with the same ordered commit patch
+  IDs (`git patch-id --verbatim`, preserving whitespace, past the kb's `reviewed` lines) since its merge-base with
+  main, so a clean rebase keeps its
+  approval whoever ran it, while a resolved conflict or a regeneration commit needs a fresh verdict on the pushed head.
+  CI runs on every landing, and a refusal names what is missing and who can act. Deployment and tagging are separate decisions.
 - **Releases are tags.** `vX.Y.Z`, annotated, cut by hand. The tag's message is the release's notes: the version on
   the first line, a blank line, then the notes, which flag what the release asks: **host restart**, **API major** (what
   broke, and what to use instead), **config** (a new or changed key). Commit messages hold the detail. Whoever releases
   writes them into a file and runs, on the commit being released:
 
   ```sh
-  git tag -a vX.Y.Z --cleanup=whitespace -F notes.md
+  npm run tool:stamps -- tag vX.Y.Z notes.md
   git for-each-ref refs/tags/vX.Y.Z --format='%(contents:subject)%0a--%0a%(contents:body)'   # read it back
   git push origin vX.Y.Z
   ```
@@ -40,11 +76,20 @@ their sessions; an update has to tell them what it asks of them, and never end t
   ```
 
   `--cleanup=whitespace` keeps the lines that start with `#`, markdown's headings, which git otherwise drops as
-  comments. Read back, the first line is the version alone and the notes follow `--`; until the push, `git tag -d` and
+  comments. Before the tag, `npm run tool:stamps -- release` writes every version stamped pending since the last
+  release as its number and records them in `src/shared/released.ts` ([`stamps.ts`](ref:hub/scripts/stamps.ts),
+  [[renderer-api-contract]]); that commit lands like any other, and the tag goes on it through `npm run tool:stamps --
+  tag vX.Y.Z notes.md`, which runs `git tag -a vX.Y.Z --cleanup=whitespace -F notes.md` only on a commit of `origin/main` with no pending stamp and a
+  record of its own. Read back, the first line is the version alone and the notes follow `--`; until the push, `git tag -d` and
   tag again. **A pushed tag is never moved:** a checkout that fetched it refuses the moved one (`would clobber existing
   tag`), and every `tower update` there fails until the user deletes their tag. A correction goes in the next release's
-  notes. A workflow on a pushed tag checks that the message is the version, a blank line and notes, then runs `npm ci`, the typecheck, the tests, the
-  Tower 3D build and the Mac app's Swift typecheck on macOS ([`release.yml`](ref:hub/.github/workflows/release.yml)).
+  notes. On a pushed tag, [`release.yml`](ref:hub/.github/workflows/release.yml) first checks on Linux that the
+  tagged tree holds no pending stamp and its record is its own, then checks the version line, blank line and notes.
+  It calls [`ci.yml`](ref:hub/.github/workflows/ci.yml) for the parallel Linux checks, including full kb verification
+  at the tagged commit. The `check` gate requires both `test-api` (the serial HTTP suite in `test/server.test.ts`)
+  and `test-rest` (every other `test/*.test.ts` file), so the server and checkpoint tests have separate runners.
+  Only the Swift typecheck needs a Mac. It runs when `apps/macos` differs from the previous
+  annotated release tag or no comparison is available, so Mac runner shortages cannot stall other releases.
   [`CHANGELOG.md`](ref:hub/CHANGELOG.md#L3-L15) holds the releases up to the last one that wrote there.
 - **`tower update`** ([`update`](ref:hub/src/update.ts#update)), on the checkout the command runs from
   ([`REPO`](ref:hub/src/machine.ts#REPO)):
@@ -57,7 +102,9 @@ their sessions; an update has to tell them what it asks of them, and never end t
   2. fetches the tags from `origin`, the remote the tower cuts and lands on, by name: a bare fetch reads the current
      branch's upstream, and a branch tracking a fork would see only the fork's tags and call itself up to date. A
      clone without `origin` is refused, saying to add or rename it; up to date when the newest release is already in `HEAD`'s history (a checkout ahead of a
-     release is left alone);
+     release is left alone). Otherwise it searches the newest tag's tree for a pending version stamp before
+     stopping anything. A direct `git tag` can bypass the release tool and the tag is visible before CI finishes.
+     On a match it names the tag and leaves the checkout in place until a newer release is available;
   3. shows the notes of the releases after the one `HEAD` descends from
      ([`releasesBetween`](ref:hub/src/update.ts#releasesBetween)), newest first, read from their tags' messages
      ([`releasesOf`](ref:hub/src/update.ts#releasesOf), [`notesFor`](ref:hub/src/update.ts#notesFor)). A release with
@@ -72,9 +119,15 @@ their sessions; an update has to tell them what it asks of them, and never end t
      every running job; otherwise it names the files and says to restart it once they end
      ([`updateJobs`](ref:hub/src/update.ts#updateJobs), [[jobs-own-daemon]]);
   6. never touches the host. When the host runs and a file its code is built from
-     ([`sourcesOf`](ref:hub/src/update.ts#sourcesOf): the imports of `src/host/main.ts`, read by esbuild) was
-     written after the host started (its control socket's birth time, [`changedSince`](ref:hub/src/update.ts#changedSince)),
+     ([`sourcesOf`](ref:hub/src/machine.ts#sourcesOf): the imports of `src/host/main.ts`, read by esbuild) was
+     written after the host started (its control socket's modification time, set when it was made, [`changedSince`](ref:hub/src/machine.ts#changedSince)),
      it names the files and says to restart the host when no session is mid-turn.
+
+  Neither file every release rewrites (`src/shared/released.ts`, `src/shared/api.ts`) may be in the host's, terms' or
+  jobs' import graph, or every release would read that daemon as stale: `npm test` walks each graph with the same
+  esbuild read ([`importsOf`](ref:hub/src/machine.ts#importsOf)) and names the import chain
+  ([`daemon-sources.test.ts`](ref:hub/test/daemon-sources.test.ts)). A pending stamp in a module a daemon imports,
+  such as an `@since` in `src/shared/model.ts`, still moves that daemon on the release that writes its number.
 
 **Alternatives considered.**
 - The notes in `CHANGELOG.md`, an entry per release: the file grows without end, and an entry needs a commit of its own

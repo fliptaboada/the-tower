@@ -18,10 +18,12 @@ if needed. Closing the app leaves workers running.
   shows the status and age above the current tool, request or reply. Click the command, a note or
   a plain badge to select the worker, including in **Pinned**. Links and buttons keep their own actions.
   Hover for more detail. Drag the sidebar edge to resize it, or double-click the edge to reset its width.
-- **Waiting on you** lists the oldest waits first. Click **×** to dismiss one. The worker keeps
-  running and its next wait appears automatically. To undo, choose **Restore to Waiting on You**
-  from the worker’s **…** menu. **⌥J** goes to the next wait and skips dismissed ones. Tower Native windows and the
-  renderers inside them share dismissals for this Tower. Other browsers keep their own preferences.
+- **Waiting on you** lists and counts what the Tower page does, in its order: workers held by a screen, a question
+  or a failure, extensions’ asks, stranded workers and messages to you. Under **Finished**, uncounted, are the
+  answers you haven’t seen. A message written on a review opens that review. Click **×** to dismiss a wait or acknowledge a message, **✓** to mark an answer seen.
+  This holds on every device, there is no undo, and the worker’s next wait appears by itself. What you dismiss
+  or snooze on the page or phone leaves this list too. Opening a worker marks its answer seen everywhere.
+  **⌥J** goes to the next wait, ask or unseen answer, each once a round.
 - [**Resume** and **Let go**](worker-actions.png) appear over the status and age as soon as you
   point at another stranded worker’s card, even in a background window. Keyboard focus also
   reveals them. The [selected worker’s header](worker-actions-header.png) offers **Resume**,
@@ -60,7 +62,7 @@ if needed. Closing the app leaves workers running.
   It offers what the Tower page’s form does: the first prompt (drop files or **Attach…** to add their
   paths), a new worktree with its name, branch and base, an existing worktree or a main checkout, the
   callsign, runtime, command, model, effort and any extension’s fields. The line above **Start Worker**
-  says what starting will do, and a taken callsign or bad worktree name is named before you press it.
+  says how the worker starts, in the words of the page’s chips, and a taken callsign or bad worktree name is named before you press it.
   **⌘↩** starts; **Esc** cancels and hands a typed prompt to whatever keeps unsent words (drafts keeps
   it as a draft), saying what each did; when nothing could keep it the sheet stays open saying why, and a
   second **Esc** lets it go. **Drafts** beside the floor (or **Kept**, when several collections ask for the
@@ -101,8 +103,8 @@ worker or file available.
 
 Running subagents appear inside their worker’s card. A separate hired worker has its own card.
 
-The building in the Mac menu bar counts undismissed waits across floors. Open it to jump to a
-worker or dismiss a request. Supported runtimes let you answer a single-choice question or review
+The building in the Mac menu bar shows the same count and list as **Waiting on you**. Open it to jump to a
+worker or an ask, or to dismiss one. Supported runtimes let you answer a single-choice question or review
 a command in full and choose **Deny** or **Allow Once**. Tower checks the request against the
 terminal before sending an answer. If the prompt has changed or the dialog can’t be identified,
 [the card explains what happened](inbox-fallback.png). Click the worker’s name or **Open** to jump to its terminal.
@@ -377,7 +379,7 @@ Start a sandbox worker with **New Worker**, split its terminal, open a global re
 Show a file from that worker, open it with **⌃⇧5** and close it with **⌘W**. Try a second worker and
 verify both panes switch together. Open two local pages in different browser tabs, switch between
 them, then return to the same split with **⌃0**. Drag the window narrower and wider in one motion.
-Try each pane’s switcher. Dismiss and restore a wait and confirm the worker stays on duty.
+Try each pane’s switcher. Dismiss a wait and confirm that it leaves the Tower page too and the worker stays on duty.
 Use ⌘P in Terminal and press Escape, then try a path with a line number. Verify the editor’s
 first column and gutter in both themes. Switch between diff layouts and resize a wrapped diff.
 Mark a file viewed and check the same comparison in Web Changes. Open a changed line in Files,

@@ -21,6 +21,7 @@
  *                                                acts as $WORKER_1 (TOWER_SESSION_ID), $EXT is the extension's folder,
  *                                                and files they read are kept in `shots/seed/`
  *     "scenes": [{
+ *       "of": "views.memos",                    optional: the single contribution shown, by manifest path
  *       "name": "strip",                         the file's name: shots/strip-light.png, shots/strip-dark.png
  *       "open": "#$WORKER_1",                    the tower page's hash to open (default the skyline), $VARs expanded,
  *                                                or another renderer's page: `r/phone/#w/$WORKER_1`
@@ -29,6 +30,7 @@
  *       "pad": 8,                                `pad` CSS pixels (default 8) and clamped to the page
  *       "size": "1280x800",                      the page's size (default 1280x800)
  *       "schemes": ["dark"]                      the schemes taken (default light and dark): one when the look is the same
+ *       "refused": ["/submit/at-prompt"]         API routes the scene calls to be refused: their failed loads are no page error
  *     }],
  *     "text": [{ "name": "whoami", "run": "tower whoami | grep narrate" }]
  *                                                a shell line's output as shots/<name>.txt, for a README's text block;
@@ -50,6 +52,7 @@ import { copyFileSync, existsSync, mkdtempSync, mkdirSync, readdirSync, readFile
 import os from 'node:os'
 import path from 'node:path'
 import { expand, type Scene, takeScene, until } from './scenes.ts'
+import { firstMessage } from '../src/sse.ts'
 
 const REPO = path.join(import.meta.dirname, '..')
 
@@ -102,11 +105,7 @@ async function spawnWorkers(n: number): Promise<string[]> {
   }
   await until('the workers to report in', async () => {
     const res = await fetch(`${tower()}/board`)
-    const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader()
-    let text = ''
-    while (!text.includes('\n\n')) text += (await reader.read()).value
-    await reader.cancel()
-    const board = JSON.parse(text.split('\n').find((l) => l.startsWith('data:'))!.slice(5)).board
+    const board = (await firstMessage<{ board: any }>(res))!.board
     const answered = new Set(board.floors.flatMap((f: any) => f.cards).filter((c: any) => c.conversations.some((v: any) => v.answer)).map((c: any) => c.id))
     return ids.every((id) => answered.has(id)) || undefined
   })

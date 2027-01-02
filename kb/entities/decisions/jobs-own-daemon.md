@@ -1,13 +1,23 @@
 ---
 {
+  "reviewed": "2026-12-31",
   "type": "decision",
   "name": "Jobs run in a daemon of their own, which writes their facts",
   "summary": "A long-lived command (a clone, an install, a build) runs as a job in the jobs daemon, not as the tower's child: the daemon is the one writer of the jobs log, which keeps each job's start, cancel and end, its argv but never its env or output; running, ended, cancelled and lost are derived from the log and the daemon's list.",
   "in": "tower",
   "status": "accepted",
   "date": "2026-11-04",
-  "reviewed": "2026-12-20",
-  "refs": ["hub/src/jobs/main.ts", "hub/src/shared/jobs.ts#JobStart", "hub/src/shared/jobs.ts#JobFact", "hub/src/bridge/jobs.ts#jobState", "hub/src/machine.ts#daemons", "hub/src/update.ts#updateJobs", "hub/src/tower/dispatch.ts#L1140-L1141"]
+  "refs": [
+    "hub/src/jobs/main.ts",
+    "hub/src/shared/jobs.ts#JobStart",
+    "hub/src/shared/jobs.ts#JobFact",
+    "hub/src/bridge/jobs.ts#jobState",
+    "hub/src/machine.ts#daemons",
+    "hub/src/update.ts#updateJobs",
+    "hub/src/tower/dispatch.ts#jobs",
+    "hub/src/tower/dispatch.ts#ownerOf",
+    "hub/src/shared/crews.ts#jobsLeftBy"
+  ]
 }
 ---
 **Problem.** Some work outlives a request: a `git clone`, a dependency install for a new floor, a build. Run as a
@@ -22,7 +32,7 @@ and read back like every other fact ([[logs-are-facts]]).
 - **A daemon of its own** ([[jobs-daemon]]), a fourth beside the host, terms and the tower in `daemons()`, so
   `tower up`/`down`, setup, the sandbox and the doctor bring it up and check it with the others ([[bring-up]]).
 - **One writer, facts only.** It alone appends to `jobs/YYYY-MM.jsonl`, in the streams' format, so it is read and
-  kept as a stream is. Its facts are events: `started`, `cancelled` (the request; its `ended` follows) and `ended`
+  kept as a stream is; its lines name no writer, since none but it ever writes them. Its facts are events: `started`, `cancelled` (the request; its `ended` follows) and `ended`
   (the exit status or the signal). `lost` is never logged: it is derived, a job without an end that the daemon's
   `list` doesn't hold, as a session's is from the host's live set ([`jobState`](ref:hub/src/bridge/jobs.ts#jobState)).
 - **argv is kept, env and output never.** The log keeps each job's argv as long as the log is kept, and every renderer
@@ -40,6 +50,9 @@ and read back like every other fact ([[logs-are-facts]]).
 - **The tower's verbs.** `job/start` and `job/cancel` act for their caller, who owns the job. They do no more than
   `spawn` can, so the same-user trust and the Origin rules cover them ([[agents-have-every-capability]]). Extensions
   start jobs through `ctx.jobs`, owned by their capability; `ctx.run` stays for short commands.
+- **A job outlives its owner going home.** It may still serve another worker or the user, so going home cancels
+  nothing: `tower home` names each job the workers it sends leave running, with its command, folder, age and
+  `tower job cancel <id>` ([[leave]]). Only a cancel or the daemon's restart ends it.
 
 **Alternatives considered.**
 

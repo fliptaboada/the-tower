@@ -1,13 +1,16 @@
 ---
 {
+  "reviewed": "2027-01-02",
   "type": "decision",
   "name": "Collections: files a project keeps, meaning left to renderers",
   "summary": "A collection is a kind of files declared in the config, for every project or for one, kept under collections/<project>/<collection>/ in the system root; the core lists, reads, writes and deletes them and offers submit on workers, and what the files mean is decided by the renderers that use them.",
   "in": "tower",
   "status": "accepted",
   "date": "2026-10-04",
-  "reviewed": "2026-12-22",
-  "refs": ["hub/src/shared/items.ts#traysInOrder", "hub/extensions/drafts/client/editor.ts#mount", "hub/extensions/guides/extension.json", 
+  "refs": [
+    "hub/src/shared/items.ts#traysInOrder",
+    "hub/extensions/drafts/client/editor.ts#mount",
+    "hub/extensions/guides/extension.json",
     "hub/src/shared/model.ts#CollectionType",
     "hub/src/shared/model.ts#projectCollections",
     "hub/src/collections.ts",
@@ -17,7 +20,7 @@
     "hub/src/bridge/board.ts#FloorCollection",
     "hub/src/bridge/verbs.ts#cardVerbs",
     "hub/src/shared/protocol.ts#promptPastes",
-    "hub/src/tower/dispatch.ts#typePrompt",
+    "hub/src/tower/prompting.ts#typePrompt",
     "hub/src/shared/shelf-page.ts",
     "hub/src/shared/titles.ts",
     "hub/src/bridge/stores.ts#floorCollections",
@@ -46,7 +49,9 @@ primitives every renderer can reach.
   worker knows where an item belongs. Declaring one in both places is a config error
   ([`projectCollections`](ref:hub/src/shared/model.ts#projectCollections)). Items always belong to a project.
 - An item is any file at `collections/<project>/<collection>/<id>` in [[system-root]]. The id is the file name,
-  extension included. Created items are named by the moment they were made, to the second in UTC, and by a slug of
+  extension included. Projects and collections are folders and items are files: anything else at their depth (a
+  file copied beside a floor's folders, a folder inside a collection) is none of them and stays off the board, as an
+  undeclared directory does, so a stray copy never stops the scan [[live-system]] starts on. Created items are named by the moment they were made, to the second in UTC, and by a slug of
   the `name` `collection/create` was given ([`slugOf`](ref:hub/src/collections.ts#slugOf)), with `-2`, `-3`… for a
   second item of the same second and name: names sort in creation order, a person browsing the directory reads what
   each holds, and an edit never renames one. The folder [`_tower`](ref:hub/src/shared/model.ts#TOWER_WIDE) under
@@ -72,7 +77,7 @@ primitives every renderer can reach.
 - `submit` is a card verb ([[board-verbs]]) on a worker at its composer (idle, working, watching, done or failed): a
   booting worker may be on a startup dialog, and one needing input on a question, so keys there would answer them,
   and the tower refuses it there too ([[submit-at-prompt]]).
-  [`typePrompt`](ref:hub/src/tower/dispatch.ts#typePrompt) types the text as the user would: bracketed pastes small
+  [`typePrompt`](ref:hub/src/tower/prompting.ts#typePrompt) types the text as the user would: bracketed pastes small
   enough to land as typed text ([`promptPastes`](ref:hub/src/shared/protocol.ts#promptPastes), whose comment says why),
   each image path pasted alone and waited on ([[prompt-images]]), then Enter as its own write once the host has
   written the last paste.
@@ -107,8 +112,10 @@ primitives every renderer can reach.
   `items`, each a markdown file with a `# Title` line and a json header, read by its view `guides/center` and by the
   `tower:guide` skill's tour. Every bundled extension that offers a gesture ships its own guides that way, a `guides/`
   folder named by `items` beside a `wants` on guides, so turning guides off leaves it running.
-- `comms.attachments` is the bundled Messages extension's tower-wide collection: the files attached to messages, each
-  named by its path in a message's text ([[messaging-log]]), written by Messages through `collection/create`.
+- `comms.attachments` is the bundled Messages extension's tower-wide collection: the files attached to messages and drafts,
+  each named by its path in the text ([[comms-attachments]]). Both use Messages' `/x/comms/attachments.js` to write through
+  `collection/create`. Drafts attaches on paste, drop or pick, appending the markdown as an undoable edit. The file
+  survives deletion of the draft so a worker started from it can still read the path.
 - A collection may ask for a place on a renderer's surfaces, in an extension's manifest or the config alike: `palette`,
   its items listed in the palette by title, and `order`, where its tray sorts among its floor's
   ([`traysInOrder`](ref:hub/src/shared/items.ts#traysInOrder)). The board carries both and keeps its own list in its

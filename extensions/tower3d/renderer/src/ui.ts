@@ -1,26 +1,26 @@
 import { documentCss, type FrameLook } from '/lib/design.js'
 import type { Draft } from '../../../drafts/client/drafts.ts'
-import { type TabWords, collectionTrayHtml, deleteAsk, itemFile, itemKind, itemPath, itemsCss, itemTextHtml, failedHtml, fileButtonsHtml, fileSpansHtml, ICON, SHELF_ICON, originIcon, withIcons } from '/lib/view.js'
+import { collectionTrayHtml, deletable, deleteAsk, itemKind, itemPath, itemsCss, keptFile, itemTextHtml, failedHtml, fileButtonsHtml, ICON, SHELF_ICON, originIcon } from '/lib/view.js'
 import { type FloorCollection, type FloorItem, defaultLimits } from '/lib/board.js'
 import { usd } from '/lib/stats.js'
-import { documentHtml, markdownKept } from '/lib/markdown.js'
-import { foldedBriefHtml as lineageBriefHtml, RESUMED_IDLE, resumedIdle, sessionLabel, sessionWhen, shownFrom, type BriefView } from '/lib/brief.js'
+import { markdownKept } from '/lib/markdown.js'
+import { boardFaces, foldedBriefHtml as lineageBriefHtml, RESUMED_IDLE, resumedIdle, sessionLabel, sessionWhen, type BriefView } from '/lib/brief.js'
 import { drawerLabel, type Archive, type Drawer } from './archive.ts'
 import { CAT_CARDS, catName, HELD, KEY, type Act, type CatNames, type Offer } from './acts.ts'
 import type { Board, Brief, Card, Floor, GalleryShowing, KeptBy, SessionRef, Shell, Wait } from './api.ts'
-import { deskVerbs, type DeskRegion } from './desk-verbs.ts'
 import { verbLabel } from '/lib/cards.js'
-import { keysLabel, MOVE_COMMAND } from '/lib/keys.js'
-import { actionWords, asksYou, badgeGlyphOf, badgesOf, type Glyph, rankedLines, type LayoutEntry, cardSubject, conversationSubject, type Subject, ATTENTION_MEANS, ATTENTION_NAME, HOST_ATTENTION, HOST_MEANS, HOST_NAME, ON_DUTY_MEANS, hostState, BLOCKED_TEXT, DISMISS_TITLE, heededWaits, type Heed, untestedFlagHtml, LIMITS_STALE_MS, extraUsageAmounts, extraUsageLine, limitsFromTitle, WORKTREE_STATE_NAME, WORKTREE_VERB_NAME, ago, when, sentHome, shownHref, shownTabHref, base, callOf, can, cardsOf, detailsOf, goneBases, pastCount, pastCrews, pastMatching, pastSize, type PastCrew, resumesRow, pictureOf, rendererUrl, risky, shelfKind, shelfPaths, shelfSource, onDisk, keptBranchLines, mainUnreadHtml, commandName, esc, findCard, gistLine, gistLineHtml, gistOf, lampOf, leftoversOf, loudest, modelName, paceLine, plain, resetLine, resetWhen, shownTitle, span, statusName, statusTitle, addedTidyOf, tidyLine, tidyRows, type TidyRow, landedRow, KILL_COST, type DaemonVerb, weekElapsed, whereLineOf, worktreeBranch, worktreeRisk, UNRESUMABLE_NAME, UNRESUMABLE_TITLE, LET_GO_MEANS, letGoAsk, resumeAllAsk, strandedOf, sendHomeAsk, reapAsk, killShellAsk, tidyRowAsk, tidyAllAsk, shellPlaces, type ShellPlace, WORKTREE_ASK, carriedLine, discardAsk, editedRows, type EditedRow, pairLineOf } from './cards.ts'
+import { chordLabel, keysLabel, MOVE_COMMAND } from '/lib/keys.js'
+import { badgeHtml, badgesOf, reachesServers, SERVERS_UNREACHED, serverUrl, conversationSubject, type Subject, ATTENTION_MEANS, ATTENTION_NAME, HOST_ATTENTION, HOST_MEANS, HOST_NAME, ON_DUTY_MEANS, hostState, LIMITS_STALE_MS, extraUsageAmounts, extraUsageLine, limitsFromTitle, WORKTREE_STATE_NAME, WORKTREE_VERB_NAME, ago, when, shownHref, base, callOf, can, cardsOf, goneBases, pastCount, pastCrews, pastMatching, pastSize, type PastCrew, pictureOf, rendererUrl, risky, shelfKind, shelfPaths, shelfSource, onDisk, keptBranchHtml, landingButtonHtml, needsCount, type WaitsOnYou, editedRowAction, heldButtonHtml, toolHtml, fillOf, mainUnreadHtml, commandName, esc, findCard, gistLine, gistLineHtml, gistOf, gistRepeatsHead, headOf, drawnTitle, lampOf, leftoversOf, loudest, modelName, paceLine, plain, resetLine, resetWhen, shownTitle, span, statusName, statusTitle, addedTidyOf, keptWholeLine, tidyLine, tidyRows, tidyRowHtml, landedRow, KILL_COST, type DaemonVerb, weekElapsed, worktreeBranch, worktreeRisk, UNRESUMABLE_NAME, UNRESUMABLE_TITLE, resumeAllAsk, strandedOf, killShellAsk, tidyRowAsk, tidyAllAsk, shellPlaces, type ShellPlace, WORKTREE_ASK, carriedLine, discardAsk, editedRows, type EditedRow, pairLineOf, workerIn } from './cards.ts'
 import { waitingAt, type Level, type Plan } from './layout.ts'
 import type { Titles } from './titles.ts'
 import type { Clients } from './clients.ts'
 import { gameItem, gamePath, gamesOf } from './games.ts'
+import { MD_SANDBOX, mdPage } from './md-page.ts'
 import { isImage, isMarkdown, isVideo, type Shown } from './showing.ts'
 import { LOBBY_BAND } from './sign.ts'
 
 /** What the prompt reads beyond the board to name the aimed thing: the extensions' words, the archive's drawers, the titles. */
-export type PromptReads = Pick<Clients, 'draftItem' | 'draftsOf' | 'cardReviews' | 'floorThreadsOf' | 'reviewerOf'> & Pick<Archive, 'drawersAt'> & Pick<Titles, 'noteTitle' | 'gameTitle'>
+type PromptReads = Pick<Clients, 'draftItem' | 'draftsOf' | 'cardReviews' | 'floorHomesOf' | 'reviewerOf'> & Pick<Archive, 'drawersAt'> & Pick<Titles, 'noteTitle' | 'gameTitle'>
 
 /** A worker's model, effort, context, cost, folder and pair, as its card's meta line says them. */
 const metaOf = (c: Card, reviewerOf: Clients['reviewerOf']) =>
@@ -35,35 +35,38 @@ const tint = (l: Level) => (l.kind === 'floor' ? (l.floor.color ?? NO_BAND) : LO
 const levelKey = (l: Level) => (l.kind === 'roof' ? 'R' : String(l.index))
 
 /** A project's lamp: its colour, never an attention. */
-const swatch = (color: string) => `<span class="lamp" style="--c:${color}"></span>`
+const swatch = (color: string) => `<span class="lamp" style="--c:${esc(color)}"></span>`
 /** A worker's status, said once: its lamp, its word and how long it has been so. */
 const stateHtml = (c: Card, now: number) =>
   `<span class="state ${lampOf(c)}" data-tip="${esc(statusTitle(c))}"><span class="lamp"></span><span class="word">${esc(statusName(c))}</span> ${ago(now - c.enteredAt)}</span>`
 /** A floor sign: the key that rides there on a tile in the floor's colour, then the name. */
 const sign = (key: string, name: string, band: string, extra = '') =>
-  `<div class="sign" style="--p:${band}"><span class="num">${esc(key)}</span><span class="name">${esc(name)}</span>${extra}</div>`
+  `<div class="sign" style="--p:${esc(band)}"><span class="num">${esc(key)}</span><span class="name">${esc(name)}</span>${extra}</div>`
 /** A project's floor sign, as the elevator and the HUD draw it. */
 export const floorSignHtml = (p: Plan, project: string) => {
   const l = p.levels.find((l) => l.kind === 'floor' && l.floor.id === project)!
   return sign(levelKey(l), l.name, tint(l))
 }
-const toolHtml = (tool: string) => {
-  const [name, ...target] = tool.split(' ')
-  return `<b>${esc(name)}</b> ${esc(target.join(' '))}`
-}
-/** A meter's fill: ink, broken past `hot`. */
-const fillOf = (pct: number, hot: number) => (pct > hot ? 'var(--broken)' : 'var(--ink)')
-
 /** A rate limit's window, short: `five_hour` reads 5h, `seven_day_opus` 7d opus. */
 const limitName = (kind: string) => kind.replace('five_hour', '5h').replace('seven_day', '7d').replaceAll('_', ' ')
+
+/** The chord a keycap names of a command's: the one with the fewest modifiers, none while the command is unbound. */
+const keycapOf = (chords: readonly string[]) => {
+  const quickest = chords.reduce<string | undefined>((best, c) => (best === undefined || c.split('+').length < best.split('+').length ? c : best), undefined)
+  return quickest && chordLabel(quickest)
+}
 
 /**
  * The strip at the bottom-left: where you are, who works and the rate limits, each piece only while it says something.
  * `foot`: where what extensions draw at the limits' end goes (`limits.foot`), empty when none offers a view there.
  * One offered may still draw nothing: the page's styles then leave out its place, and the whole piece when nothing else is in it.
  */
-export function hudHtml(board: Board, here: Level, { music, sharing, fresh, waits, asks, foot, now }: { music: boolean; sharing: boolean; fresh: number; waits: Wait[]; asks: number; foot: string; now: number }) {
+export function hudHtml(board: Board, here: Level, { music, sharing, fresh, onYou, foot, now }: { music: boolean; sharing: boolean; fresh: number; onYou: WaitsOnYou; foot: string; now: number }) {
   const waitingKeys = keysLabel(board.keys, MOVE_COMMAND.waiting)
+  const waitingCap = keycapOf(board.keys[MOVE_COMMAND.waiting] ?? [])
+  const asks = onYou.asks.length
+  const waiting = needsCount(onYou) - asks
+  const lamp = loudest([...onYou.waits, ...onYou.stranded].map((w) => findCard(board, w.id)!)) ?? (onYou.mail.length ? 'needs' : 'quiet')
   const requestsTip = 'Requests to review. Visit workers waiting on you first, with questions at the front, then requests.'
   const duty = cardsOf(board).filter((c) => c.onDuty)
   const count = (a: Card['attention']) => duty.filter((c) => c.attention === a).length
@@ -79,20 +82,21 @@ export function hudHtml(board: Board, here: Level, { music, sharing, fresh, wait
   const age = now - (account.rateLimitsAt ?? now)
   const stale = age > LIMITS_STALE_MS
   const limits = account.rateLimits.map((r) => {
+    const pct = Number(r.percentUsed)
     const elapsed = weekElapsed(r, now)
-    const title = [`${r.kind.replaceAll('_', ' ')}: ${r.percentUsed}% used`, r.resetsAt && resetLine(r.resetsAt, now),
-      elapsed !== undefined && paceLine(r.percentUsed, elapsed), `as of ${span(age)} ago`].filter(Boolean).join(' · ')
-    const pace = elapsed === undefined ? '' : `<s style="left:${elapsed}%"></s>`
+    const title = [`${r.kind.replaceAll('_', ' ')}: ${pct}% used`, r.resetsAt && resetLine(r.resetsAt, now),
+      elapsed !== undefined && paceLine(pct, elapsed), `as of ${span(age)} ago`].filter(Boolean).join(' · ')
+    const pace = elapsed === undefined ? '' : `<s style="left:${Number(elapsed)}%"></s>`
     const reset = r.resetsAt ? `<small>${resetWhen(r.resetsAt, now) ?? 'reset'}</small>` : ''
     return `<span data-tip="${esc(title)}">${esc(limitName(r.kind))}
-      <span class="meter" style="--fill:${fillOf(r.percentUsed, 85)}"><i style="width:${r.percentUsed}%"></i>${pace}</span><b>${r.percentUsed}%</b>${reset}</span>`
+      <span class="meter" style="--fill:${fillOf(pct)}"><i style="width:${pct}%"></i>${pace}</span><b>${pct}%</b>${reset}</span>`
   })
   const asOf = stale ? [`<small data-tip="${esc(limitsFromTitle(account))}">as of ${span(age)} ago</small>`] : []
   /** Extra usage only once it is spent from: the HUD stays short while the plan's limits hold. */
   const e = account.extraUsage
   const extra = e?.enabled && (e.used > 0 || e.reached) ? [`<small data-tip="${esc(extraUsageLine(e))}">extra ${esc(extraUsageAmounts(e))}</small>`] : []
   return `<span class="chip hud-group">${host}${tune}${gear}</span>${sign(levelKey(here), here.name, tint(here))}
-    ${waits.length ? `<button class="chip waits ${loudest(waits.map((w) => findCard(board, w.id)!))} some" data-next data-tip="next waiting (N)"><span class="lamp"></span><b>${waits.length}</b> waiting <kbd>N</kbd></button>` : ''}
+    ${waiting ? `<button class="chip waits ${lamp} some" data-next data-tip="${esc(waitingKeys ? `next waiting (${waitingKeys})` : 'next waiting')}"><span class="lamp"></span><b>${waiting}</b> waiting${waitingCap ? ` <kbd>${esc(waitingCap)}</kbd>` : ''}</button>` : ''}
     ${asks ? `<button class="chip offered some" data-next data-tip="${esc(waitingKeys ? `${requestsTip} (${waitingKeys})` : requestsTip)}"><span class="lamp"></span><b>${asks}</b> Requests</button>` : ''}
     ${crew.length ? `<span class="chip hud-group">${crew.join('')}</span>` : ''}
     ${limits.length || foot ? `<span class="chip hud-group hud-limits${stale ? ' stale' : ''}">${[...limits, ...asOf, ...extra, foot].join('')}</span>` : ''}
@@ -102,23 +106,31 @@ export function hudHtml(board: Board, here: Level, { music, sharing, fresh, wait
 
 const LEFT_SHOWN = 4
 
-/** What a worker left running on the machine: each process, the ports it listens on, and whether it was orphaned. */
+/** An orphan is said only once its worker stopped: a running worker's backgrounded server is re-parented by design. */
+const orphanMark = (c: Card, r: Card['resources'][number]) => (r.orphan && !c.live ? ' orphan' : '')
+
+/**
+ * What a worker runs beside its session, its servers while it runs, else what it left running: each process, the
+ * ports it listens on, and once it stopped whether it was orphaned.
+ */
 const leftHtml = (c: Card) => {
   if (!c.resources.length) return ''
   const rows = c.resources.slice(0, LEFT_SHOWN).map((r) =>
-    `<code data-tip="${esc(r.command)}">${r.pid}${r.ports.length ? ` :${r.ports.join(' :')}` : ''}${r.orphan ? ' orphan' : ''} · ${esc(r.command)}</code>`).join('')
+    `<code data-tip="${esc(r.command)}">${r.pid}${r.ports.length ? ` :${r.ports.join(' :')}` : ''}${orphanMark(c, r)} · ${esc(r.command)}</code>`).join('')
   const more = c.resources.length > LEFT_SHOWN ? `<span>and ${c.resources.length - LEFT_SHOWN} more</span>` : ''
-  return `<div class="left"><span>left running</span>${rows}${more}</div>`
+  return `<div class="left"><span>${!c.live ? 'left running' : c.resources.some((r) => r.ports.length) ? 'serving' : 'running'}</span>${rows}${more}</div>`
 }
 
 /** What you're looking at: its name and state. */
 function aimedHead(act: Act, board: Board, cats: CatNames, galleries: GalleryShowing[], reads: PromptReads, now: number) {
-  const { draftItem, draftsOf, cardReviews, floorThreadsOf, reviewerOf, drawersAt, noteTitle, gameTitle } = reads
+  const { draftItem, draftsOf, cardReviews, floorHomesOf, reviewerOf, drawersAt, noteTitle, gameTitle } = reads
   if (act.kind === 'desk' || act.kind === 'tile') {
     const c = findCard(board, act.id)
     if (!c) return ''
-    return `<div class="head"><span class="call">${esc(c.callsign)}</span>${stateHtml(c, now)}</div>
-      <div class="meta">${esc(metaOf(c, reviewerOf))}</div>${gistLine(c) ? `<div class="gist">${gistLineHtml(c)}</div>` : ''}${leftHtml(c)}`
+    const head = headOf(board, c)
+    const gist = gistLine(c) && !gistRepeatsHead(c, head)
+    return `${head ? `<div class="title"${drawnTitle(board, c, head) !== head.title ? ` aria-label="${esc(head.title)}"` : ''}>${esc(drawnTitle(board, c, head))}</div>` : ''}<div class="head${head ? ' titled' : ''}"><span class="call">${esc(c.callsign)}</span>${stateHtml(c, now)}</div>
+      <div class="meta">${esc(metaOf(c, reviewerOf))}</div>${gist ? `<div class="gist">${gistLineHtml(c)}</div>` : ''}${leftHtml(c)}`
   }
   if (act.kind === 'binder') {
     const c = findCard(board, act.id)
@@ -143,11 +155,12 @@ function aimedHead(act: Act, board: Board, cats: CatNames, galleries: GallerySho
   }
   if (act.kind === 'thread') {
     const f = board.floors.find((f) => f.id === act.project)
-    const t = (f ? floorThreadsOf(f) : []).find((t) => t.checkout === act.checkout)
-    if (!f || !t) return ''
-    const last = t.last ? ` · last ${esc(t.last.author)}, ${esc(t.last.at.slice(11))}` : ''
-    return `<div class="head"><span class="call">${esc(t.checkout)}</span><span class="meta">${esc(t.tag)}</span></div>
-      <div class="meta">${t.messages} note${t.messages === 1 ? '' : 's'}${last}${t.landed ? ' · landed: tidy files it' : ''}</div>`
+    const h = (f ? floorHomesOf(f) : []).find((h) => h.checkout === act.checkout)
+    if (!f || !h) return ''
+    const worker = workerIn(f, h.checkout)
+    const unseen = worker?.onDuty ? (cardReviews(worker)?.unseen ?? 0) : 0
+    return `<div class="head"><span class="call">${esc(h.checkout)}</span><span class="meta">review</span></div>
+      <div class="meta">${worker?.onDuty ? `${esc(worker.callsign)}${unseen ? ` · ${unseen} new to it` : ''}` : 'nobody on duty'}</div>`
   }
   if (act.kind === 'shown') {
     const c = findCard(board, act.id)
@@ -169,12 +182,12 @@ function aimedHead(act: Act, board: Board, cats: CatNames, galleries: GallerySho
     const c = findCard(board, act.id)
     const r = c?.resources.find((r) => r.pid === act.pid)
     if (!c || !r) return ''
-    return `<div class="head"><span class="call">${r.pid}${r.ports.length ? ` :${r.ports.join(' :')}` : ''}</span><span class="meta">${r.orphan ? 'orphaned · ' : ''}left by ${esc(c.callsign)}</span></div>
+    return `<div class="head"><span class="call">${r.pid}${r.ports.length ? ` :${r.ports.join(' :')}` : ''}</span><span class="meta">${c.live ? `${r.ports.length ? 'served' : 'run'} by ${esc(c.callsign)}` : `${r.orphan ? 'orphaned · ' : ''}left by ${esc(c.callsign)}`}</span></div>
       <div class="left"><code data-tip="${esc(r.command)}">${esc(r.command)}</code></div>`
   }
   if (act.kind === 'tidy') {
     const f = board.floors.find((f) => f.id === act.project)
-    return f ? `<div class="head"><span class="call">${esc(tidyLine(f.tidy, addedTidyOf(board, f)))}</span></div>${tidyListHtml(board, f, now)}` : ''
+    return f ? `<div class="head"><span class="call">${esc(tidyLine(f.tidy, addedTidyOf(board, f)))}</span></div>${tidyListHtml(board, f, now)}${keptWholeHtml(f)}` : ''
   }
   if (act.kind === 'landed') {
     const f = board.floors.find((f) => f.id === act.project)
@@ -256,7 +269,7 @@ export function promptHtml(act: Act, board: Board, offers: Offer[], marked: numb
 export function elevatorHtml(p: Plan, here: number, riding: boolean, heeded: Wait[]) {
   const rows = [...p.levels].reverse().map((l) => {
     const waits = waitingAt(l, heeded)
-    return `<button class="lift-row${l.index === here ? ' here' : ''}" style="--p:${tint(l)}" data-ride="${l.index}" ${riding ? 'disabled' : ''}>
+    return `<button class="lift-row${l.index === here ? ' here' : ''}" style="--p:${esc(tint(l))}" data-ride="${l.index}" ${riding ? 'disabled' : ''}>
       <span class="num">${levelKey(l)}</span><span class="name">${esc(l.name)}</span>${waits.length ? `<span class="chip ${loudest(waits)} some"><span class="lamp"></span><b>${waits.length}</b></span>` : ''}</button>`
   }).join('')
   return `<h3 class="eyebrow">Elevator${riding ? ' · riding' : ''}</h3>${rows}`
@@ -270,11 +283,7 @@ export const levelForKey = (p: Plan, code: string) => {
 }
 
 /** Why a daemon verb is held back now, `undefined` while it can run (`heldWhy`). */
-export type HeldWhy = (verb: DaemonVerb) => string | undefined
-
-/** A button for a daemon verb held back: drawn, inert, its tip saying why. */
-const heldButton = (why: string, cls: string, label: string, inner: string) =>
-  `<button class="held ${cls}" aria-disabled="true" aria-label="${esc(label)}" data-tip="${esc(why)}">${inner}</button>`
+type HeldWhy = (verb: DaemonVerb) => string | undefined
 
 /**
  * A button that asks before it acts: a press opens the library's dialog (`ask`) with `ask` as its question and `verb`
@@ -289,115 +298,16 @@ const goAhead = (name: string) => name.replace(/^./, (l) => l.toUpperCase())
 /** A panel's close: back to walking, or the panel beside the world shut. */
 const closeButton = `<button class="icon-btn x" data-act="close" aria-label="close" data-tip="close">${ICON.close}</button>`
 
-/** A glyph drawn in the ink around it: a core icon inline, an extension's SVG as a mask. */
-const glyphHtml = (glyph: Glyph) => (glyph.t === 'core' ? ICON[glyph.name] : `<span class="icon glyph" style="--glyph: url(&quot;${esc(glyph.href)}&quot;)"></span>`)
+const badgesHtml = (board: Board, subject: Subject) => badgesOf(board, subject).map(badgeHtml).join('')
 
-/** The badges extensions show beside a subject, in the order every renderer draws them (`badgesOf`), each its glyph before its label when it names one. */
-const badgesHtml = (board: Board, subject: Subject) =>
-  badgesOf(board, subject)
-    .map((b) => {
-      const glyph = badgeGlyphOf(b)
-      return `<span class="badge ${b.tone ?? 'quiet'}"${b.hint ? ` data-tip="${esc(b.hint)}"` : ''}>${glyph ? glyphHtml(glyph) : ''}${esc(b.label)}</span>`
-    })
-    .join('')
-
-/** The badges extensions show beside a card. */
-const cardBadgesHtml = (board: Board, c: Card) => badgesHtml(board, cardSubject(c))
-
-/** The lines extensions add under a card, one under another, as its desk's layout `entry` ranks them. */
-const cardLinesHtml = (board: Board, c: Card, entry: LayoutEntry | undefined) =>
-  rankedLines(board, c.id, entry).map((l) => `<span class="adds-line" data-tip="${esc(l.text)}">${esc(l.text)}</span>`).join('')
-
-/** The dot on an action new to the viewer. */
-const FRESH_DOT = '<span class="fresh"></span>'
-
-/**
- * The verbs extensions offer on a card, each a button, one whose words say it destroys asking first, one new to the
- * viewer (`fresh`) dotted.
- */
-const cardAddedHtml = (board: Board, c: Card, desk: DeskRegion, fresh: (id: string) => boolean) =>
-  deskVerbs(board, c, desk)
-    .map(({ action, id }) => {
-      const words = actionWords(board, action)
-      const dot = fresh(id)
-      const attrs = `data-act="added" data-added="${esc(JSON.stringify({ action }))}"${words.destructive ? ' class="danger"' : ''}${dot ? ' aria-description="new"' : ''}`
-      const label = `${dot ? FRESH_DOT : ''}${esc(words.label)}`
-      return words.destructive
-        ? askingButton(attrs, label, words.hint ?? words.label, `${words.label}?`, words.label)
-        : `<button ${attrs}${words.hint ? ` data-tip="${esc(words.hint)}"` : ''}>${label}</button>`
-    })
-    .join('')
-
-/**
- * A worker's desk head: who and where, a glance at its context and cost, what extensions show of it as its region
- * `desk` holds and ranks it, and what can be done with it.
- */
-export function deskHeadHtml(board: Board, c: Card, cards: Card[], floor: Floor | undefined, desk: DeskRegion, fresh: (id: string) => boolean, held: HeldWhy, framed: boolean, now: number) {
-  const ctx = c.context
-  const stats = [
-    ctx !== undefined && `<span class="meter" data-tip="context window: ${ctx}% · ${esc(modelName(c.model))}" style="--fill:${fillOf(ctx, 80)}"><i style="width:${ctx}%"></i></span><b>${ctx}%</b>`,
-    c.costUsd != null && `<b>$${c.costUsd.toFixed(2)}</b>`,
-    untestedFlagHtml(c, board),
-  ].filter(Boolean).join('')
-  const acts = [
-    `<button class="icon-btn" popovertarget="desk-details" aria-label="details" data-tip="everything else about ${esc(c.callsign)}">${ICON.info}</button>`,
-    can(c, 'resume') && (held('resume') ? heldButton(held('resume')!, 'primary', 'Resume', `${ICON.resume} Resume`) : `<button class="primary" data-act="resume">${ICON.resume} Resume</button>`),
-    can(c, 'let-go') && (held('let-go') ? heldButton(held('let-go')!, '', 'Let go', 'Let go') : askingButton(`data-act="let-go" data-of="${esc(c.id)}"`, 'Let go', `let ${c.callsign} go: ${LET_GO_MEANS}`, letGoAsk(c), verbLabel('card', 'let-go'))),
-    can(c, 'reap') && askingButton(`data-act="reap" data-of="${esc(c.id)}"`, `reap ${c.resources.length}`, c.resources.map((r) => `${r.pid} ${r.command}`).join('\n'), reapAsk(c), 'End them'),
-    cardAddedHtml(board, c, desk, fresh),
-    framed && `<button data-act="tower" data-tip="open in the tower's own view">${ICON.remote} tower</button>`,
-    can(c, 'send-home') && askingButton(`data-act="kill" data-of="${esc(c.id)}" class="danger"`, 'Send home', `ends ${sentHome(cards, c).map((h) => h.callsign).join(', ')}`, sendHomeAsk(c, sentHome(cards, c)), verbLabel('card', 'send-home')),
-    `<button class="icon-btn" data-act="close" aria-label="back to walking" data-tip="back to walking (or click the world)">${ICON.close}</button>`,
-  ].filter(Boolean).join('')
-  return `<span class="call">${esc(c.callsign)}</span>${stateHtml(c, now)}${cardBadgesHtml(board, c)}${cardLinesHtml(board, c, desk.entry)}<span class="meta" data-tip="${esc(c.cwd)}">${esc(whereLineOf(c, floor, undefined))}</span>
-    <span class="stats">${stats}</span><span class="acts">${acts}</span>`
-}
-
-/** Whether the desk says what the worker waits on above its terminal (`askHtml`): it asks you something, or a screen holds it. */
-export const asking = (c: Card) => c.status === 'needs_input' || c.status === 'blocked'
-
-/** What a worker does now, on one line: a tool by its name in bold, other gists as text; nothing while it is `asking`, which the desk says above. */
+/** What a worker does now, on one line: a tool by its name in bold, other gists as text; nothing while it asks for you, which the worker's head says. */
 export function activityHtml(c: Card) {
-  if (asking(c)) return ''
+  if (c.status === 'needs_input' || c.status === 'blocked') return ''
   const gist = gistOf(c)
   if (!gist) return '<i>no prompt yet</i>'
   if (gist.kind === 'runs') return toolHtml(gist.text)
   return gistLineHtml(c)
 }
-
-/** The rest of what is known about a worker, opened from its desk head: what it does now in full, and every detail. */
-export function detailsHtml(board: Board, c: Card) {
-  const rows = [
-    ['now', gistLine(c)],
-    ...detailsOf(c, board.runtimes),
-    resumesRow(c, when),
-    ['started', when(c.startedAt)],
-  ].filter(([, value]) => value)
-  return `<h3>${esc(c.callsign)}</h3><dl>${rows.map(([label, value]) => `<dt>${label}</dt><dd>${esc(value)}</dd>`).join('')}</dl>`
-}
-
-/** The close for `c`'s own wait while you heed it, at the end of its desk's tab row. */
-export function deskDismissHtml(board: Board, c: Card, heed: Heed) {
-  const wait = heededWaits(board, heed).find((w) => w.id === c.id)
-  return wait ? `<button class="icon-btn dismiss" data-dismiss="${esc(wait.key)}" aria-label="${DISMISS_TITLE}" data-tip="${DISMISS_TITLE}">${ICON.close}</button>` : ''
-}
-
-/**
- * The desk panel's views of a worker: its terminal, its logbook (its sessions and their conversations), what changed in its repos,
- * its review thread on a floor keeping threads, and each thing it showed you.
- */
-export type DeskTab = 'screen' | 'brief' | 'changes' | 'reviews' | `shown:${string}`
-export const shownTab = (s: Pick<Shown, 'target'>): DeskTab => `shown:${s.target}`
-
-/** A showing's tab: a dot while you have yet to open it, an outward arrow on the open one to take it to a browser tab. */
-const shownTabHtml = (c: Card, s: Card['shown'][number], on: boolean, fresh: boolean, now: number) => {
-  const from = shownFrom(c.lineage, s)
-  return `<button class="shown-tab${on ? ' on' : ''}" data-tab="${esc(shownTab(s))}" data-tip="${esc(`${c.callsign} showed ${s.target} · ${ago(now - s.at)} ago${from ? ` · in ${from.label}` : ''}`)}">` +
-    `<span class="shown-name">${fresh ? '<span class="fresh"></span>' : ''}${s.kind === 'link' ? `${ICON.remote} ` : ''}${esc(shownTitle(s))}</span>${from ? `<small>${from.mark}</small>` : ''}` +
-    `${on && s.kind !== 'link' ? `<span class="icon-btn" data-out="${esc(shownTabHref(c, s))}" aria-hidden="true" data-tip="open in a browser tab">${ICON.remote}</span>` : ''}${on && s.kind === 'file' ? fileSpansHtml(s.target) : ''}</button>`
-}
-
-const TAB_NAME = { screen: 'Terminal', brief: 'Logbook', changes: 'Changes', reviews: 'Reviews' } as const
 
 /** The reader's views of a worker with no desk: a session's last screen, replayed, and its logbook. */
 export type LogbookTab = 'screen' | 'brief'
@@ -405,16 +315,6 @@ const LOGBOOK_TAB_NAME: Record<LogbookTab, string> = { screen: 'Screen', brief: 
 
 export const logbookTabsHtml = (tab: LogbookTab) =>
   (['screen', 'brief'] as const).map((t) => `<button data-tab="${t}"${t === tab ? ' class="on"' : ''}>${LOGBOOK_TAB_NAME[t]}</button>`).join('')
-
-/** A tab's tally, as its view's `tab` gives it. */
-const tallyHtml = (words: TabWords | undefined) => (words?.text ? ` <small${words.tone === 'unseen' ? ' class="unseen"' : ''}>${esc(words.text)}</small>` : '')
-
-/** The desk's tabs, each tallied by what its view says of it (`tallies`), then a tab for each thing the worker showed. */
-export function deskTabsHtml(c: Card, f: Floor, tab: DeskTab, fresh: (s: Shown) => boolean, tallies: Partial<Record<DeskTab, TabWords>>, reads: Pick<Clients, 'keepsThreads'>, now: number) {
-  const own = (['screen', 'brief', 'changes', ...(reads.keepsThreads(f) ? ['reviews'] as const : [])] as const)
-    .map((t) => `<button data-tab="${t}"${t === tab ? ' class="on"' : ''}>${TAB_NAME[t]}${tallyHtml(tallies[t])}</button>`).join('')
-  return own + (c.shown.length ? `<span class="shown-tabs">${c.shown.map((s) => shownTabHtml(c, s, shownTab(s) === tab, fresh(s), now)).join('')}</span>` : '')
-}
 
 /** A thread read away from any desk: nobody works in its checkout now. */
 export const statsHeadHtml = () =>
@@ -424,13 +324,6 @@ export const statsHeadHtml = () =>
 export const threadHeadHtml = (f: Floor, checkout: string, worker: Card | undefined) =>
   `${swatch(f.color ?? NO_BAND)}<span class="call">Thread</span><span class="meta">${esc(f.name)} · ${esc(checkout)} · ${worker ? `${esc(worker.callsign)} works there` : 'nobody works there now'}</span>
     <span class="acts">${closeButton}</span>`
-
-/**
- * The sandbox of a markdown frame: nothing runs, links open a tab of their own, and the panel reaches in to keep where
- * it was scrolled when the file is drawn again. It never gets `allow-scripts`: with `allow-same-origin` a script in the
- * file would run as Tower 3D and could lift its own sandbox.
- */
-const MD_SANDBOX = 'allow-same-origin allow-popups allow-popups-to-escape-sandbox'
 
 /**
  * A showing in the desk panel: a file framed from the tower, sandboxed; a web page framed at its address; markdown
@@ -448,19 +341,14 @@ export function shownHtml(callsign: string, s: Shown, look: FrameLook, md?: stri
   return `<iframe class="doc-frame" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" allow="clipboard-write" src="${esc(shownHref(s))}"></iframe>`
 }
 
-/** Above the terminal while the worker asks you something, or a screen holds it: who, and what it asks. */
-export const askHtml = (c: Card) =>
-  c.blocked ? `<span class="call">${esc(c.callsign)}</span> ${esc(BLOCKED_TEXT[c.blocked])}`
-    : c.status === 'needs_input' ? `<span class="call">${esc(c.callsign)}</span> ${asksYou(c) ?? (c.tool ? `asks to ${toolHtml(c.tool)}` : 'needs you')}` : ''
-
 export function shellHeadHtml(sh: Shell, floor: Floor | undefined) {
   return `${swatch(floor?.color ?? NO_BAND)}<span class="call">Shell</span>
     <span class="meta" data-tip="${esc(sh.activity)}">${esc(floor?.name ?? sh.project)}/${esc(base(sh.cwd))} · ${esc(sh.activity)}</span>
     <span class="acts">${askingButton(`data-act="shell-kill" data-of="${esc(sh.id)}" class="danger"`, 'Kill', 'kill this shell', killShellAsk(floor, sh), 'Kill')}${closeButton}</span>`
 }
 
-/** What a viewer opened in a drawn logbook (`openFolds`, `expandedSaid`, `openTools`), the tool calls read, and how they read its words. */
-export type BriefLook = Pick<BriefView, 'open' | 'expanded' | 'markdown' | 'openTools' | 'tools'>
+/** What a viewer opened in a drawn logbook (`openFolds`, `expandedSaid`, `openTools`), the tool calls read, how they read its words, and the words whose actions a touch opened. */
+type BriefLook = Pick<BriefView, 'open' | 'expanded' | 'markdown' | 'openTools' | 'tools' | 'more'>
 
 /**
  * The worker's conversations by session (`lineageBriefHtml`), their markdown safe in the panel, its ids under `scope`:
@@ -475,6 +363,7 @@ const briefHtml = (board: Board, c: Card, threads: Brief[], look: BriefLook, sco
     said: markdownKept,
     promptBy: (id) => c.conversations.find((conv) => conv.id === id)?.promptBy,
     working: c.status === 'working',
+    face: boardFaces(board, c),
     opens: (target) => c.shown.some((sh) => sh.target === target),
     adds: (id) => {
       const conv = c.conversations.find((v) => v.id === id)
@@ -501,10 +390,6 @@ export const sessionsHtml = (c: Card, on: string | undefined, threads: Brief[] |
 export const logbookBriefHtml = (board: Board, c: Card, threads: Brief[] | undefined, look: BriefLook, scope: string) =>
   threads ? briefHtml(board, c, threads, look, scope) : '<p><i>reading the logbook…</i></p>'
 
-/** The logbook: the worker's sessions to replay, over its conversations by session, their ids under `scope`. */
-export const logbookHtml = (board: Board, c: Card, threads: Brief[] | undefined, look: BriefLook, on: string | undefined, scope: string) =>
-  sessionsHtml(c, on, threads) + logbookBriefHtml(board, c, threads, look, scope)
-
 /** "REPLAY · Oct 6, 21:40": a past session's screen, with the way back to the live one when there is one. */
 export const stampHtml = (startedAt: number, back: boolean) =>
   `<span>Replay · ${esc(sessionWhen(startedAt))}</span>${back ? `<button data-replay=""><span class="lamp ready"></span> live <kbd>Esc</kbd></button>` : ''}`
@@ -526,15 +411,18 @@ const workerCards = (cards: Card[], now: number) =>
   cards.map((c) => `<div class="sess ${lampOf(c)}" data-desk="${esc(c.id)}"><div class="top"><span class="lamp"></span><span class="call">${esc(c.callsign)}</span>
     <span class="st">${esc(statusName(c))} · ${ago(now - c.enteredAt)}</span></div>${gistLine(c) ? `<div class="line">${gistLineHtml(c)}</div>` : ''}</div>`).join('')
 
-/** Every process the floor's workers left running, each with its own reap. */
+/** Every process the floor's workers run or left running, each with its own reap, a running worker's servers with Open beside. */
 const runningHtml = (f: Floor) =>
   leftoversOf(f).map(({ card, resource: r }) => `<div class="proc"><span class="call">${esc(card.callsign)}</span><code data-tip="${esc(r.command)}">${r.pid}${
-    r.ports.length ? ` :${r.ports.join(' :')}` : ''}${r.orphan ? ' orphan' : ''} · ${esc(commandName(r.command))}</code>${
+    r.ports.length ? ` :${r.ports.join(' :')}` : ''}${orphanMark(card, r)} · ${esc(commandName(r.command))}</code>${
+    card.live ? r.ports.map((p) => (reachesServers(location.hostname) ? `<button data-open-server="${esc(card.id)} ${r.pid} ${p}" data-tip="open ${esc(serverUrl(p))} beside ${esc(card.callsign)}">open${r.ports.length > 1 ? ` :${p}` : ''}</button>` : `<span data-tip="${esc(SERVERS_UNREACHED)}">open on the tower’s machine</span>`)).join('') : ''}${
     can(r, 'reap') ? `<button data-reap-pid="${esc(card.id)} ${r.pid}" data-tip="end ${r.pid}">end</button>` : ''}</div>`).join('')
 
-/** One thing the floor's Tidy would do, with `button` after it. */
-const tidyRowHtml = (r: Pick<TidyRow, 'what' | 'does' | 'title'>, button: string) =>
-  `<div class="wt" data-tip="${esc(r.title)}"><span class="n"><b>${withIcons(esc(r.what))}</b></span><span class="st">${esc(r.does)}</span>${button}</div>`
+/** The floor's archives kept whole, a line beside Tidy's rows with nothing to press. */
+const keptWholeHtml = (f: Floor) => {
+  const line = keptWholeLine(f)
+  return line ? `<div class="section eyebrow" data-tip="${esc(line.tip)}">${esc(line.text)}</div>` : ''
+}
 
 /** Everything the floor's Tidy would do, a row each. */
 const tidyListHtml = (board: Board, f: Floor, now: number) => tidyRows(f, now, addedTidyOf(board, f)).map((r) => tidyRowHtml(r, '')).join('')
@@ -547,7 +435,7 @@ const tidyPanelHtml = (board: Board, f: Floor, now: number) =>
 
 /** A shell started in `place`, a floor panel's icon; held back with why while the terms daemon can't start one. */
 const shellButton = (place: ShellPlace | undefined, label: string, held: HeldWhy) =>
-  held('shell') ? heldButton(held('shell')!, 'icon-btn', label, ICON.shell)
+  held('shell') ? heldButtonHtml(held('shell')!, 'icon-btn', label, ICON.shell)
     : place ? `<button class="icon-btn" ${shellAttrs(place)} aria-label="${esc(label)}" data-tip="new shell in ${esc(place.dir)}">${ICON.shell}</button>` : ''
 
 const shellAttrs = (place: ShellPlace) => `data-shell-project="${esc(place.project)}" data-shell-dir="${esc(place.dir)}"`
@@ -564,7 +452,7 @@ export function shellPickHtml(p: Plan, board: Board, first: string, held: HeldWh
     const hub = board.floors.find((f) => f.id === project)!.hub
     const rows = places.filter((pl) => pl.project === project).map((pl) => {
       const inner = `${pl.worktree ? ICON.branch : pl.dir === hub ? ICON.hub : ICON.repo} ${esc(pl.name)}${pl.worktree ? ` <small>${esc(pl.worktree)}</small>` : ''}`
-      return why ? heldButton(why, 'pick', `new shell in ${pl.dir}`, inner) : `<button class="pick" ${shellAttrs(pl)} data-tip="${esc(pl.dir)}">${inner}</button>`
+      return why ? heldButtonHtml(why, 'pick', `new shell in ${pl.dir}`, inner) : `<button class="pick" ${shellAttrs(pl)} data-tip="${esc(pl.dir)}">${inner}</button>`
     })
     return sign(levelKey(l), l.name, tint(l)) + rows.join('')
   })
@@ -585,16 +473,11 @@ const wtVerb = (name: string, { verb, call: c }: Exclude<TreeAction, { verb: 'di
 const discardButton = (w: Floor['worktrees'][number], discard: Extract<TreeAction, { verb: 'discard' }>['call']) =>
   askingButton(`class="danger" data-discard="${esc(JSON.stringify(discard))}"`, WORKTREE_VERB_NAME.discard, 'Discard this work. The review thread records each branch’s last commit.', discardAsk(w), verbLabel('worktree', 'discard'))
 
-/** Opens what landing changed on a carried branch: `git range-diff` of each edited commit and its copy. */
-const landingButton = (landing: EditedRow['landing']) =>
-  `<button class="icon-btn" data-landing="${esc(JSON.stringify(landing))}" aria-label="what landing changed on ${esc(landing.branch)}" data-tip="what landing changed: git range-diff of each edited commit and its copy">${ICON.diff}</button>`
-
 /** A worktree or kept branch that landed edited: what landing changed, and a press that removes only it, asked first. */
 const editedRowHtml = (r: EditedRow) => {
   const call = JSON.stringify(r.call)
-  const verb = r.call[0] === 'branch/delete' ? 'delete' : 'remove'
-  const name = r.what.replace(/^⎇ /, '')
-  return tidyRowHtml(r, landingButton(r.landing) + askingButton(`class="icon-btn" data-wt-call="${esc(call)}" data-wt-verb="${verb}" data-wt-name="${esc(name)}" aria-label="${esc(`${verb} ${name}`)}"`, ICON.tidy, 'remove only this, after looking at what landing changed', WORKTREE_ASK[verb]!(name), goAhead(WORKTREE_VERB_NAME[verb])))
+  const { verb, name } = editedRowAction(r)
+  return tidyRowHtml(r, landingButtonHtml(r.landing) + askingButton(`class="icon-btn" data-wt-call="${esc(call)}" data-wt-verb="${verb}" data-wt-name="${esc(name)}" aria-label="${esc(`${verb} ${name}`)}"`, ICON.tidy, 'remove only this, after looking at what landing changed', WORKTREE_ASK[verb]!(name), goAhead(WORKTREE_VERB_NAME[verb])))
 }
 
 /** The floor's worktrees and kept branches, each with the verbs the board offers on it. */
@@ -603,12 +486,11 @@ const worktreesHtml = (f: Floor, places: ShellPlace[], held: HeldWhy) => [
     const title = [...w.repos.map((r) => r.path), ...worktreeRisk(w), ...goneBases(w.repos), ...(w.state === 'carried' ? [carriedLine(w.repos)] : [])].join('\n')
     const where = w.repos[0].path
     return `<div class="wt ${w.state}" data-tip="${esc(title)}"><span class="n"><b>${esc(w.name)}</b> ${ICON.branch} ${esc(worktreeBranch(w))}</span>
-      <span class="st">${WORKTREE_STATE_NAME[w.state]}</span>${w.state === 'carried' ? landingButton({ project: f.id, branch: worktreeBranch(w) }) : ''}${w.actions.map((a) => (a.verb === 'discard' ? discardButton(w, a.call) : wtVerb(w.name, a))).join('')}
+      <span class="st">${WORKTREE_STATE_NAME[w.state]}</span>${w.state === 'carried' ? landingButtonHtml({ project: f.id, branch: worktreeBranch(w) }) : ''}${w.actions.map((a) => (a.verb === 'discard' ? discardButton(w, a.call) : wtVerb(w.name, a))).join('')}
       ${w.state === 'lost' ? '' : shellButton(places.find((pl) => pl.worktree === w.name), `new shell in ${w.name}`, held)}
       ${w.state !== 'lost' && can(f, 'editor') ? `<button class="icon-btn" data-open="${esc(where)}" aria-label="open ${esc(w.name)} in your editor" data-tip="open ${esc(where)} in a new window of your editor">${ICON.editor}</button>` : ''}</div>`
   }),
-  ...f.branches.map((b) => `<div class="wt" data-tip="${esc(keptBranchLines(b).join('\n'))}"><span class="n">${ICON.branch} ${esc(b.name)}</span><span class="st">${b.absorbed ? 'merged' : b.carried ? 'landed, edited' : 'kept'}</span>${
-    b.carried ? landingButton({ project: f.id, branch: b.name }) : ''}${b.actions.map((a) => wtVerb(b.name, a)).join('')}</div>`),
+  ...f.branches.map((b) => keptBranchHtml(f.id, b, b.actions.map((a) => wtVerb(b.name, a)).join(''))),
 ].join('')
 
 /** A past worker and the conversations it held, each with the way to resume it or reach who did. */
@@ -619,21 +501,25 @@ const pastHtml = (board: Board, c: Card, held: HeldWhy) =>
     ${c.conversations.map((conv) => `<div class="conv"><span>${esc(plain(conv.answer ?? conv.prompt ?? conv.id))}</span>${
       can(conv, 'goto') ? `<button data-desk="${esc(conv.resumedBy!.id)}">→ ${esc(conv.resumedBy!.callsign)}</button>`
         : !can(conv, 'resume') ? ''
-        : held('resume') ? heldButton(held('resume')!, 'icon-btn', 'resume this conversation', ICON.resume)
+        : held('resume') ? heldButtonHtml(held('resume')!, 'icon-btn', 'resume this conversation', ICON.resume)
         : `<button class="icon-btn" data-resume="${esc(JSON.stringify(callOf(conv, 'resume')))}" aria-label="resume this conversation" data-tip="resume this conversation">${ICON.resume}</button>`}</div>`).join('')}</div>`
+
+/** A worker on duty heading past workers it hired: its name and the way to its desk. */
+const hirerHtml = (c: Card) =>
+  `<div class="past"><span class="call">${esc(c.callsign)}</span> · on duty <button data-desk="${esc(c.id)}" data-tip="its desk">desk</button></div>`
 
 /** Resumes every stranded worker on a floor, asked first with their names. */
 const resumeAllButton = (f: Floor, held: HeldWhy) => {
   const stranded = strandedOf(f)
   if (!stranded.length) return ''
   const label = `${ICON.resume} resume all <b>${stranded.length}</b> stranded`
-  return held('resume') ? heldButton(held('resume')!, 'wide', `resume all ${stranded.length} stranded`, label)
+  return held('resume') ? heldButtonHtml(held('resume')!, 'wide', `resume all ${stranded.length} stranded`, label)
     : askingButton(`class="wide" data-resume-all="${esc(f.id)}"`, label, 'resume every worker stopped, killed or lost before it was sent home', resumeAllAsk(f, stranded), 'Resume all')
 }
 
 /** A floor's + new session, held back with why while it can't run. */
 const spawnButton = (f: Floor, held: HeldWhy) =>
-  held('spawn') ? heldButton(held('spawn')!, 'wide', 'new session', `${ICON.plus} new session`) : can(f, 'spawn') ? `<button class="wide" data-spawn="${esc(f.id)}">${ICON.plus} new session</button>` : ''
+  held('spawn') ? heldButtonHtml(held('spawn')!, 'wide', 'new session', `${ICON.plus} new session`) : can(f, 'spawn') ? `<button class="wide" data-spawn="${esc(f.id)}">${ICON.plus} new session</button>` : ''
 
 /**
  * A floor's desk: its dirs, its shelf, who's on duty, what they left running, and what it keeps beside them folded to
@@ -672,11 +558,12 @@ export function floorHtml(board: Board, f: Floor, origins: Record<string, string
   ].filter(Boolean).join('')
   return `${sign(String(level), f.name, f.color ?? NO_BAND, closeButton)}
     <div class="section eyebrow">Dirs</div>${dirs}
-    ${shelf && `<div class="section eyebrow">Shelf</div><div class="shelf" style="--p:${f.color ?? NO_BAND}">${shelf}</div>`}
+    ${shelf && `<div class="section eyebrow">Shelf</div><div class="shelf" style="--p:${esc(f.color ?? NO_BAND)}">${shelf}</div>`}
     <div class="section eyebrow">On duty</div><div class="cards">${workerCards(duty, now) || '<div class="past">lights off</div>'}</div>
     ${resumeAllButton(f, held)}${spawnButton(f, held)}
     ${running && `<div class="section eyebrow">Running</div>${running}`}
     ${can(f, 'tidy') ? `<div class="section eyebrow">${esc(tidyLine(f.tidy, addedTidyOf(board, f)))}</div>${tidyPanelHtml(board, f, now)}${askingButton('class="wide" data-tidy', 'tidy all', 'Run all the cleanup actions listed here.', tidyAllAsk(f, now, addedTidyOf(board, f)), verbLabel('floor', 'tidy'))}` : ''}
+    ${keptWholeHtml(f)}
     ${edited.length ? `<div class="section eyebrow" data-tip="landed as copies, some edited on the way: not in Tidy all, look first and remove each on its own">landed edited</div>${edited.map(editedRowHtml).join('')}` : ''}
     ${trays && `<div class="trays">${trays}</div>`}
     ${tray === 'worktrees' && trees ? `<div class="section eyebrow">Worktrees</div>${worktreesHtml(f, places, held)}` : ''}
@@ -687,12 +574,12 @@ export function floorHtml(board: Board, f: Floor, origins: Record<string, string
 export const archiveSideHtml = (f: Floor) =>
   `<div class="side-title" data-archive-of="${esc(f.id)}"><button class="icon-btn back" data-floor aria-label="back to the floor" data-tip="back to the floor">${ICON.back}</button><h2>Archive</h2>${closeButton}</div>
     <div class="meta">${esc(f.name)} · <span id="archive-count"></span></div>
-    <input id="archive-filter" type="search" placeholder="filter by callsign, prompt or answer" autocomplete="off">
+    <input id="archive-filter" type="search" placeholder="filter by callsign, prompt, answer or id" autocomplete="off">
     <div class="archive" id="archive-list"></div>`
 
 /** Past workers by crew (`pastCrews`), each worker with its crew under it. */
 const pastCrewsHtml = (board: Board, crews: PastCrew[], held: HeldWhy): string =>
-  crews.map(({ card, crew }) => pastHtml(board, card, held) + (crew.length ? `<div class="crew">${pastCrewsHtml(board, crew, held)}</div>` : '')).join('')
+  crews.map(({ card, crew }) => (card.onDuty ? hirerHtml(card) : pastHtml(board, card, held)) + (crew.length ? `<div class="crew">${pastCrewsHtml(board, crew, held)}</div>` : '')).join('')
 
 /** A floor's past workers that match `words`, by crew, and how many of how many; `archive` once read. */
 export function archiveListHtml(board: Board, f: Floor, cards: Card[] | undefined, failure: string | undefined, words: string[], held: HeldWhy) {
@@ -734,7 +621,7 @@ export function draftHeadHtml(f: Floor, d: Draft, held: HeldWhy, carrying: boole
   const { draftItem, draftState, DRAFT_STATE, draftsOf } = reads
   const acts = [
     d.id && !carrying && `<button data-act="carry" data-tip="take it in your hand: H hands it to a worker or the open desk">Carry</button>`,
-    held('spawn') ? heldButton(held('spawn')!, 'primary', 'Start session', 'Start session') : can(f, 'spawn') && `<button class="primary" data-act="start" data-tip="start a new session on this prompt">Start session</button>`,
+    held('spawn') ? heldButtonHtml(held('spawn')!, 'primary', 'Start session', 'Start session') : can(f, 'spawn') && `<button class="primary" data-act="start" data-tip="start a new session on this prompt">Start session</button>`,
     `<button data-act="delete" class="danger" data-tip="delete it now: the toast offers Undo">Delete</button>`,
     `<button class="icon-btn" data-act="close" aria-label="back to walking" data-tip="back to walking (Esc)">${ICON.close}</button>`,
   ].filter(Boolean).join('')
@@ -777,13 +664,14 @@ export function docHeadHtml(f: Floor, entry: ShelfEntry, framed: boolean) {
 
 /** A kept item's head in the reader: its collection, tag, floor, title, keeper and age; a new tab, Delete, close. */
 export function keptHeadHtml(f: Floor, c: FloorCollection, item: FloorItem, title: string, now: number) {
+  const file = keptFile(c, item)
   const acts = [
     `<button data-out="/${esc(itemPath(f.id, c.id, item.id))}" data-tip="open it on its own">${ICON.remote} new tab</button>`,
-    askingButton(`data-act="delete" data-of="${esc(item.id)}" class="danger"`, 'Delete', 'the file is deleted for good', deleteAsk(c, item, title), 'Delete'),
+    deletable(c, item) && askingButton(`data-act="delete" data-of="${esc(item.id)}" class="danger"`, 'Delete', 'the file is deleted for good', deleteAsk(c, item, title), 'Delete'),
     closeButton,
-  ].join('')
+  ].filter(Boolean).join('')
   return `${swatch(f.color ?? NO_BAND)}<span class="call">${esc(c.label)}</span>
-    <span class="meta" data-tip="${esc(itemFile(c, item.id))}">${esc(item.tag)} · ${esc(f.name)} · ${esc(title)}${esc(keptByText(item.keptBy))} · changed ${ago(now - item.modifiedAt)} ago</span><span class="acts">${acts}</span>`
+    <span class="meta"${file ? ` data-tip="${esc(file)}"` : ''}>${esc(item.tag)} · ${esc(f.name)} · ${esc(title)}${esc(keptByText(item.keptBy))} · changed ${ago(now - item.modifiedAt)} ago</span><span class="acts">${acts}</span>`
 }
 
 /**
@@ -794,12 +682,13 @@ export function keptFileHtml(c: FloorCollection, item: FloorItem, url: string) {
   const kind = itemKind(item.id)
   if (kind === 'html') return `<iframe class="doc-frame" title="${esc(item.tag)}" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox allow-pointer-lock" allow="clipboard-write" src="${esc(url)}?v=${item.modifiedAt}"></iframe>`
   if (kind === 'image') return `<div class="kept-image"><img src="${esc(url)}?v=${item.modifiedAt}" alt="${esc(item.tag)}"></div>`
-  return `<div class="kept-none">the tower shows no ${esc(item.id.split('.').pop()!)} file: reveal it in Finder or open it in your editor ${fileButtonsHtml(itemFile(c, item.id))}</div>`
+  const file = keptFile(c, item)
+  return `<div class="kept-none">the tower shows no ${esc(item.id.split('.').pop()!)} file${file ? `: reveal it in Finder or open it in your editor ${fileButtonsHtml(file)}` : ''}</div>`
 }
 
 /** A markdown or text item, in a frame where nothing runs, its root's attributes `root` (`tower.prefs.attributes`). */
 export const keptTextHtml = (item: FloorItem, text: string, look: FrameLook) =>
-  `<iframe class="doc-frame" title="${esc(item.tag)}" sandbox="allow-popups allow-popups-to-escape-sandbox" srcdoc="${esc(`<!doctype html><html ${look.root}><meta charset="utf-8"><base target="_blank">${look.links}
+  `<iframe class="doc-frame" title="${esc(item.tag)}" sandbox="${MD_SANDBOX}" srcdoc="${esc(`<!doctype html><html ${look.root}><meta charset="utf-8"><base target="_blank">${look.links}
     <style>${documentCss}${itemsCss}</style><article>${itemTextHtml(item.id, text)}</article>`)}"></iframe>`
 
 /** A gallery picture in the reader: who showed it and when, its way to the worker's desk while on duty, and to a browser tab. */
@@ -815,19 +704,15 @@ export function pictureHeadHtml(worker: SessionRef, onDuty: boolean, sh: Shown, 
     <span class="meta" data-tip="${esc(meta)}">${esc(meta)}</span><span class="acts">${acts}</span>`
 }
 
-/** A shelf entry's body: a page in a frame, or a markdown collection's files beside the open one, rendered without scripts. */
 /** An `html` entry's frame, its page loaded by `tower.relay`. */
 export const relayedFrameHtml = '<iframe class="doc-frame" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox allow-pointer-lock" allow="clipboard-write"></iframe>'
 
-export function docHtml(doc: { files: string[]; file?: string; text: string; url: string; hub: string }, look: FrameLook) {
-  const list = doc.files.map((f) => `<div class="doc-file-row"><button class="doc-file${f === doc.file ? ' on' : ''}" data-file="${esc(f)}"${f === doc.file ? ' aria-current="true"' : ''} data-tip="${esc(f)}">${esc(base(f).replace(/\.md$/, ''))}</button>${fileButtonsHtml(onDisk(doc.hub, f))}</div>`).join('')
+/**
+ * A shelf entry's body: a page in a frame, or a markdown collection's files beside the open one, rendered without
+ * scripts. Each file of a glob has its own Finder and editor buttons, its path from `globHub`; an item's one file has
+ * them in the head.
+ */
+export function docHtml(doc: { files: string[]; file?: string; text: string; url: string; globHub: string | undefined }, look: FrameLook) {
+  const list = doc.files.map((f) => `<div class="doc-file-row"><button class="doc-file${f === doc.file ? ' on' : ''}" data-file="${esc(f)}"${f === doc.file ? ' aria-current="true"' : ''} data-tip="${esc(f)}">${esc(base(f).replace(/\.md$/, ''))}</button>${doc.globHub === undefined ? '' : fileButtonsHtml(onDisk(doc.globHub, f))}</div>`).join('')
   return `<div class="doc-files">${list || '<i>no files</i>'}</div><iframe class="doc-frame" sandbox="${MD_SANDBOX}" srcdoc="${esc(mdPage(doc.text, doc.url, look))}"></iframe>`
 }
-
-/**
- * Markdown served at `url` as a page in the viewer's appearance, its root's attributes `root` (`tower.prefs.attributes`),
- * for a frame without scripts (`documentHtml` keeps raw HTML).
- */
-export const mdPage = (text: string, url: string, look: FrameLook) =>
-  `<!doctype html><html ${look.root}><meta charset="utf-8"><base target="_blank">${look.links}
-    <style>${documentCss}</style><article>${documentHtml(text, url)}</article>`

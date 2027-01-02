@@ -4,9 +4,9 @@
  * it, and `<tower-worker-card-trigger>`, around the page's own button that names a worker. One card serves every name on
  * a page: each trigger says the worker it names by its key, and the card draws whichever opened it.
  *
- * The card says what the worker's head says: its callsign, its status, the badges extensions give it (its role, whose
- * work it reviews), where it works, what it runs (its runtime, model and effort), who hired it, what it is on or waits
- * on, and how full its context is. While the worker waits on a permission, the card holds the form that answers it
+ * The card says what the worker's head says: its title (`headOf`) over its callsign, its status, the badges extensions
+ * give it (its role, whose work it reviews), where it works, what it runs (its runtime, model and effort), who hired it,
+ * what it is on or waits on, and how full its context is. While the worker waits on a permission, the card holds the form that answers it
  * (`/lib/answer.js`), saying what it asks; any other ask is answered where the worker is. Under that, the actions its
  * `acts` names, each fired as `act` for the page to do, since where a worker opens is the renderer's.
  *
@@ -22,12 +22,12 @@
  */
 import { type Board, type Card, cardSubject, workerCardOf } from '/lib/board.js'
 import { answerCss, answerIn, answerKind, type AnswerForm } from '/lib/answer.js'
-import { archivedWorker, archivesSettled, gistLineHtml, gistOf, lampOf, pairLineOf, type PastReads, pastReadsOf, placeParts, statusName } from '/lib/cards.js'
+import { archivedWorker, archivesSettled, drawnTitle, gistLineHtml, gistOf, gistRepeatsHead, type Head, headOf, HUE_CSS, hueOf, lampOf, pairLineOf, type PastReads, pastReadsOf, placeParts, statusName } from '/lib/cards.js'
 import { failureOf } from '/lib/machine.js'
 import { badgeHtml, rankedBadges } from '/lib/layout.js'
 import type { Tower } from '/lib/client.js'
 import { morph } from '/lib/morph.js'
-import { badgeCss, clearCopyStatus, componentsLayer, copyWithStatus, GIST_ICON, runtimeIcon, withIcons } from '/lib/view.js'
+import { huedTextHtml, badgeCss, clearCopyStatus, componentsLayer, copyWithStatus, GIST_ICON, runtimeIcon, withIcons } from '/lib/view.js'
 import { esc, modelName, when } from '/lib/words.js'
 import { createParts, hoverCard, wrappedButton } from './sdk.ts'
 import type { ElementContract } from './contract.d.ts'
@@ -100,9 +100,15 @@ const towerOf = () => (globalThis as unknown as { tower?: Tower }).tower
 
 const floorOf = (board: Board, card: Card) => board.floors.find((f) => f.id === card.project)
 
-/** The callsign, a button that copies it, and what state it is in. */
-const headHtml = (card: Card, lamp: string, state: string) =>
-  `<div class="wc-head"><span class="wc-name"><button type="button" class="wc-call" aria-label="Copy callsign ${esc(card.callsign)}">${esc(card.callsign)}</button><span class="tower-copy-status" role="status" data-owned="children"></span></span><span class="wc-state ${lamp}"><span class="lamp"></span>${esc(state)}</span></div>`
+/**
+ * The worker's title as every surface draws it (`drawnTitle`), whole in its tip, over its callsign, a button that copies
+ * it, and what state it is in. A worker with no title leads with its callsign. Whichever leads is in its hue (`hueOf`).
+ */
+const headHtml = (board: Board, card: Card, head: Head | undefined, lamp: string, state: string) => {
+  const hue = hueOf(board, card)
+  const title = head && drawnTitle(board, card, head)
+  return `${head ? `<p class="wc-title" role="heading" aria-level="2"${title !== head.title ? ` aria-label="${esc(head.title)}" data-tip="${esc(head.title)}"` : ''}>${huedTextHtml(hue, title ?? '')}</p>` : ''}<div class="wc-head${head ? ' titled' : ''}"><span class="wc-name"><button type="button" class="wc-call" aria-label="Copy callsign ${esc(card.callsign)}">${head ? esc(card.callsign) : huedTextHtml(hue, card.callsign)}</button><span class="tower-copy-status" role="status" data-owned="children"></span></span><span class="wc-state ${lamp}"><span class="lamp"></span>${esc(state)}</span></div>`
+}
 
 const badgesHtml = (board: Board, card: Card) => {
   const badges = rankedBadges(board, cardSubject(card))
@@ -121,7 +127,7 @@ const runtimeHtml = (board: Board, card: Card) =>
 /** A worker off duty: who it was, where it worked, what it ran, and when it went home, as it last entered its status. */
 const wentHomeHtml = (board: Board, card: Card) => {
   const pair = pairLineOf(card, undefined)
-  return `${headHtml(card, 'quiet', 'went home')}
+  return `${headHtml(board, card, headOf(board, card), 'quiet', 'went home')}
 ${badgesHtml(board, card)}
 ${whereHtml(board, card)}
 ${runtimeHtml(board, card)}
@@ -136,19 +142,24 @@ const goneHtml = (failure: string | undefined) => `<p class="wc-none">${failure 
 /**
  * What the card says of the worker above the form: its head, the badges extensions give it (its role, whose work it
  * reviews), where it works, who hired it, what it is on, its context. While the form says what it asks, `asking`, the
- * gist, which would say it again, is left out.
+ * gist, which would say it again, is left out, as it is when it only repeats the title taken from the first prompt.
  */
 const aboutHtml = (board: Board, card: Card, asking: boolean) => {
-  const gist = asking ? undefined : gistOf(card)
+  const head = headOf(board, card)
+  const gist = asking || gistRepeatsHead(card, head) ? undefined : gistOf(card)
   const ctx = card.context
+  const budget = floorOf(board, card)?.context?.budget
+  const over = ctx !== undefined && budget !== undefined && ctx > budget
+  const fill = ctx === undefined ? 0 : Math.min(ctx, 100)
+  const limit = over ? `;--limit:${100 * budget / fill}%` : ''
   const pair = pairLineOf(card, undefined)
-  return `${headHtml(card, lampOf(card), statusName(card))}
+  return `${headHtml(board, card, head, lampOf(card), statusName(card))}
 ${badgesHtml(board, card)}
 ${whereHtml(board, card)}
 ${runtimeHtml(board, card)}
 ${pair ? `<p class="wc-pair">${esc(pair)}</p>` : ''}
 ${gist ? `<p class="wc-gist">${GIST_ICON[gist.kind]}<span>${gistLineHtml(card)}</span></p>` : ''}
-${ctx === undefined ? '' : `<p class="wc-ctx"><span class="wc-meter" aria-hidden="true"><i style="width:${ctx}%"></i></span>${ctx}% of its context</p>`}`
+${ctx === undefined ? '' : `<p class="wc-ctx"><span class="wc-meter" aria-hidden="true"><i style="width:${fill}%${limit}"></i></span>${ctx}% of its context${over ? `, over its ${budget}% budget` : ''}</p>`}`
 }
 
 /** Where an ask the card can't answer is answered. */
@@ -191,7 +202,7 @@ class TowerWorkerCard extends HTMLElement implements TowerWorkerCardElement {
     if (!this.id) throw new Error('<tower-worker-card> needs an id: its triggers name it with for="<id>"')
     if (!styled) {
       const sheet = new CSSStyleSheet()
-      sheet.replaceSync(componentsLayer(answerCss + badgeCss))
+      sheet.replaceSync(componentsLayer(answerCss + badgeCss + HUE_CSS))
       document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]
       styled = true
     }

@@ -23,14 +23,23 @@ What the schema leaves to say:
 - `on`: `item.*` is every collection's item and `collection.<id>` one collection alone (the drafts editor is on
   `item.drafts` and on `collection.drafts`, a new draft); a collection's view draws a `+` for a view on it alone.
 - `options`: `tower config check` holds the config's layout to its schema.
-- `regions`: a view that asks the kit for a region names it in its own `regions`, a renderer's region included (a worker
-  view of yours and `card.panes`), and the manifest's `regions` declares it: a view that doesn't is offered inside itself
-  where it fits. One id has one meaning: two extensions declaring it with other fields are both refused. A declared
-  region's default `layout` (`order`, `hidden`, each view's `options`) is the bottom layer, under the renderer's
-  `renderer.json`, the config's and the viewer's (`layoutOf` and `declaredLayout` in `/lib/layout.js`). Pins, the form
-  and budgets are the user's: a manifest naming them is refused. An extension lays out only its own regions: a layout
-  of a region a renderer declares (`card.head`, `card.panes`) is left off the board, and `tower extensions check` and
-  the board warn about it.
+- `regions`: a view that asks the kit for a region names it in its own `regions`, a renderer's region included (a
+  worker view of yours and `card.panes`), and the manifest's `regions` declares it: a view that doesn't is offered
+  inside itself where it fits. One id has one meaning: two extensions declaring it with other fields are both refused.
+  A declared region's default `layout` (`order`, `hidden`, each view's `options`) is the bottom layer, under the
+  renderer's `renderer.json`, the config's and the viewer's (`layoutOf` and `declaredLayout` in `/lib/layout.js`).
+  Pins, the form and budgets are the user's: a manifest naming them is refused. An extension lays out only its own
+  regions: a layout of a region a renderer declares (`card.head`, `card.panes`) is left off the board, and `tower
+  extensions check` and the board warn about it. In a region of one view that holds only views, what the element you
+  hand `kit.region` already holds is your fallback when it holds an element or text past whitespace (since
+  2.209): it is left as you drew it while no view is offered there, at any scale, set aside whole while one
+  is, and drawn again when that view goes (its extension turned off). So a Markdown preview draws a code block's
+  source in the block's region, and a diagram view offered there replaces it. An element holding nothing says "nothing
+  here draws…" instead, or is hidden at `row` scale. Closing the region leaves the element its fallback, so empty an
+  element that holds a placeholder before asking. While a view is mounted the fallback is out of the page: to change
+  it, keep its nodes and change those, and never rewrite the element while the region holds it. The region picks
+  again only when you `update` its handle: update it with each board, or it keeps what it first picked through an
+  "Open with" pick or an extension turned off.
 - `keys`: on a view that is a worker's tab (`on` holds `card`, `scales` holds `pane`), a bound chord makes the tab a
   pane (`panesOf` in `/lib/keys.js`), opened from a terminal too, on the worker in focus, else the main pane's. With
   no worker on screen it does nothing, unless focus is on another subject the view is on. A renderer that draws no
@@ -47,8 +56,13 @@ needs one keeps it in the script or command its settings name.
 (`update` on each board, `close`, and optionally `show`, `visible`, `tab`, `options`, `kept`). A view without `options`
 is mounted afresh when its options change. `ctx` is a `ViewCtx`, `kit` a `Kit`: their JSDoc says what each member is
 for, and [renderers.md](renderers.md#your-own-renderer) lists the kit members a renderer lends. A view uses the
-optional members (`href`, `showing`, `location`, `spawn`, `now`, `displays`) as `kit.x?.(…)`, so a renderer without
-them still hosts it. A view that can be
+optional members (`href`, `showing`, `location`, `spawn`, `now`, `displays`, `menuArea`, `menuButton`, `close`) as `kit.x?.(…)`, so a
+renderer without them still hosts it. `menuArea(place, key, html)` makes a row's markup the place its subject's menu
+opens (a right-click, the context-menu key, a long press): the core's tray and collection views draw each kept item's
+row through it (since 2.188). `menuButton(place, key, label)` is the ⋯ that opens the same menu on a press or the
+keyboard: Messages' document dialog draws one in its bar (since 2.190). `close()` closes the region over the page that
+holds the view, `board.dialog`, for a view that finishes what it was opened for: the titles extension's form closes as
+it saves (since 2.193). Only a view that region holds is lent it. A view that can be
 mounted twice at once (a worker in the main pane and in a grid cell) puts `ctx.scope` first in every id it spells,
 `domId(scope + '/row', key)`.
 
@@ -63,7 +77,7 @@ location leaves or its subject leaves the board. The rules a view keeps:
   pane's top takes `--fit-outer`: the view host gives every view the class `.tower-fit` that declares them (`PANE_FIT`).
   A renderer that mounts views without the view host gives their elements the class itself.
 - It never imports another view, keeps its state in `ctx.state`, wires its own presses and calls verbs only on a press
-  inside it. What it keeps in the viewer's record (a dismissal) goes through `tower.store.set`.
+  inside it. What it keeps in the viewer's record (a ring setting) goes through `tower.store.set`; a dismissal is the user's mark, `marks/dismiss`, which the board's `dismissed` reads back on every device (since 2.194).
 
 A view whose module doesn't load, lacks its export, throws or hasn't mounted in 10 s is one line where it would draw,
 of class `view-failed`, whose look is the renderer's, and the page goes on. What it threw is reported to the page (`reportError`, since 2.88), so the console has its stack:
@@ -182,8 +196,10 @@ host when that changes. `show(subject)` reaches a tab through the card: `display
 lines (`linesSubject`) Changes at them, of a showing its tab. In Tower.app, a web link clicked in a worker's terminal
 is a `web` page (`webSubject`, a viewer subject: the card and the address), held as Tower.app's tab claimed by its key
 (`claimTab` in `/lib/browser-tab.js`). Each is a tab of its own after the worker's showings, drawn by `tower/link`, while
-the app holds it: the tower page lists the app's tabs claimed `web:<card>/` (`browserTabs`), and a tab's close closes
-the app's (spike). The core's `tower/shown`, a list of what the
+the app holds it: the tower page gives its tab row the app's tabs claimed `web:<card>/` (`browserTabs`), and a tab's
+close closes the app's (spike). A renderer gives `tabRegions` tabs of its own the same way (since 2.%NEXT:tower%):
+`given(card)` answers them, each a `GivenTab` (its subject, name, tip, whether it is loading, and its `close`), drawn
+after the showings by the view its subject's type picks; call `arrived()` when they change. The core's `tower/shown`, a list of what the
 worker showed, is offered in `card.panes` on every worker, one that showed nothing included. The page's own layout hides
 it, since each showing has its tab, and so does Atrium's, where the Brief says what was shown; naming it in
 `card.panes`' `order` shows it again.
@@ -202,7 +218,7 @@ only by the page that picked them. The Changes ask the kit for `lines.acts`, a r
 a command `on: ["lines"]` runs on them, and a view `on: ["lines"]` is drawn there (`reviews/composer`). A view done with
 the lines dispatches a bubbling `done` event on its host, and the Changes let the pick go. Lines can be picked while
 the worker's checkout is live and something is offered on them. The viewer kinds (`lines`, `file`, `said`, `section`,
-`subsection`, `passage`, `settings`) are ones a view, a command or a region may be on; a fold on one is refused, since
+`subsection`, `passage`, `message`, `composer`, `settings`) are ones a view, a command or a region may be on; a fold on one is refused, since
 the board never carries the subject to fold. A command's `limits` take no fold either: the board carries them, with no
 place for an extension's part.
 
@@ -218,15 +234,61 @@ view `on: ["card"]` at `row` scale: what writes to the worker. With none offered
 keeps no room for it. Whether the worker takes a prompt is the card's `prompt` verb (`callOf(card, 'prompt')`), and the
 call is `submit/at-prompt`, which says why it refused ([The API](api.md#the-api)). A draft kept across reloads goes in
 `tower.store`, by card. The bundled [`chat`](../../extensions/chat/) is the one to read: a text box that sends with the
-keymap's `submit` chord and says each refusal under it, keeping the text.
+shared `tower-composer` shortcut and says each refusal under it, keeping the text.
+
+**A composer's tools.** Every composer the tower draws (a worker's chat, Messages' box and thread reply, a document's
+notes, the new-worker form's prompt, on the page, the phone and Tower 3D) asks the kit for `composer.tools` (since
+2.201), a region of arity `all` at `chip` scale beside its Attach, on a `composer` subject: a view there is a
+tool of that composer, drawn as a button (a dictation, a snippet picker). The subject (`composerSubject` in
+`/lib/board.js`) names the draft the composer writes, `value.draft`, and what it writes to, `value.to`, its parent (a
+card's, a thread's, a direct conversation's or a floor's key). A tool never touches the text box: it hands what it
+wrote to `insertText(subject, text)` of `/lib-ui/composer.js`, with the subject it was started on, captured as it
+starts, not the one an `update` hands it later. The composer owns the edit:
+
+- the text goes into the draft it was started in, never into whichever composer has the focus now;
+- a composer open on that draft takes it at its caret, set apart by a space from a word on either side, after any text
+  being composed, as the user's own edit (Undo takes it back) where it can take the focus without taking it from
+  anything else, and it tells its host through `input`, which keeps the draft;
+- its composer closed, a `kept` draft (`value.draft.t`) grows at the end of what `tower.store` keeps under its key;
+  an `open` one, which lives only while its composer does (the new-worker form, a document's notes), refuses with
+  `code` `draft_closed`, and the tool keeps the words to offer some other way.
+
+So a tool's work may end after its view closed, the user having moved on: it keeps its promise and calls `insertText`
+all the same, and its result reaches the right draft. `insertText` answers where the text went, `caret` or `kept`.
+A composer of your own takes tools with `composerTools(composer, kit, draft, to)` of `/lib-ui/composer.js`, once its
+kept draft is back in the box, and closes the handle as the composer goes; a `kept` draft's key is the `tower.store`
+key it is kept under, its value the draft's text or an object holding it as `text`, which a view's `ctx.state` keeps
+under `view.<id>.<key>`.
+
+A command declared `on: ["composer"]` runs from the composer's text box with that composer's subject (since
+2.202): while its tools stand, `composerTools` puts the subject on `kit.bus`, under `value.to`, and names it on
+the composer element as `data-subject`, so the subject in focus there is the composer (Keys, below), and its chord
+reaches the draft the focus is in without the tool tracking focus itself. A renderer of your own gets the same by
+reading the subject in focus as the tower page does: the innermost element holding the focus that carries
+`data-subject`, its key looked up on the board, then on the bus; a command or view then climbs from it with
+`parentOf` to a subject of a kind it is on. Its new-worker form's prompt takes part when it hands `spawnIn` its `bus`
+beside `region`.
 
 **The dialog region.** `board.dialog` holds one view on the board at `dialog` scale: a modal over the page, which goes
 on behind it. Declare `"scales": ["dialog", "pane"]`: a renderer that draws no dialog offers the view at `pane` in its
 main region, and one with `dialog` alone is offered nowhere there. It opens by display with the view named,
 `kit.display('board', { view: 'guides/center' })`, from a command, the view's chord or "Open <label>"; the main pane and
 the location stay as they are, so a reload closes it, and so do Escape, a press outside and display of anything else.
-A view there reads `ctx.scale === 'dialog'` to leave out a title and close of its own.
+A view there reads `ctx.scale === 'dialog'` to leave out a title and close of its own. A short form declares
+`"size": "fit"` on its view: the region draws it as tall as what it holds, a column wide on the page and Tower 3D and a
+sheet fitted to it on the phone, where it is otherwise the tall dialog (since 2.193). The kit's `close` ends it
+when its work is done. [`extensions/titles`](../../extensions/titles/) is a short one.
 [`extensions/guides`](../../extensions/guides/) is one to copy.
+
+**The glance region.** `board.glance` (since 2.205) holds one view at `glance` scale: a block whose height
+the view asking for it sets, showing the top of a subject as a picture, cut at the block's foot, with nothing in it to
+press, pick or read about. Messages asks for one at the top of a document's or an image's discussion, and of a
+subject's home (a checkout's review, drawn by the reviews extension's `glance`), `kit.region(el, 'board.glance', subject)`,
+so the discussion shows what it is about. It takes a view on any subject's kind. The core's views by type draw it:
+a markdown document's first screen faded at the cut, a page framed with a hard edge, an image fitted whole, text as
+written, a video's first frame. A view of yours lands there by declaring `"scales": ["glance"]` and reading
+`ctx.scale === 'glance'` to draw its subject's body alone: no head, toolbar, notes or regions of its own. The block is
+inert, so nothing in it takes a press or the focus; the view asking for it gives the way to the whole subject.
 
 **The sidebar's sections.** `board.sections` is a region of arity `all` at `list` scale: every view on the board it
 offers, each a section under a heading with its label and tally, in the layout's `order` less its `hidden`
@@ -253,6 +315,16 @@ mounts), `tone: 'unseen'` drawn loud. A surface's `tab` must stay live while it 
 drawing but keep reading what the tally counts, since the rail shows the badge most while the surface is out of sight. A renderer is framed at
 `#r/<name>/<its hash>`; one served at `/r/<name>/` that loads `tower.js` gets its hash kept there. Any renderer draws the
 same rail with `<tower-rail>` (`/lib-ui/rail.js`).
+
+**Standing in for a core view.** `replaces` (since 2.144), a key of a view's own entry (`views.<name>.replaces`, beside
+`optsInto`) and of no other contribution, names a core view by id (`tower/extensions`) that it stands in for: where a
+renderer offers that view as a place to go (the tower page's Extensions entry in the sidebar's foot), it opens this one
+in its place with the same subject and args, so a row that opened the core view on extension `<id>` opens yours with
+`args: ["<id>"]`, while that extension is started. The core view stays reachable by its own id. A renderer of your own
+finds it with `replacingView(board.extensions, id)` of `/lib/layout.js`. Two extensions the tower accepted replacing
+one view are a `conflict` problem on each, and neither replaces it, whatever became of their start: the core view
+opens until all but one are turned off. Registries' Extensions view (`registries/home`) replaces `tower/extensions`
+this way while registries is on.
 
 **Leaving a region.** `optsOut` (since 2.84) on a view or a command names the regions it is not offered in though they
 would draw it, where its extension already has a way in: the policies view is on a floor, which its tray opens, so it
@@ -311,6 +383,11 @@ The viewer subjects, each made by its function in `/lib/board.js`:
 - `said` (`saidSubject`): a prompt, an answer, a step of a turn or what it failed with (`error`, since 2.83) in the Brief, keyed
   `said:<session>:<conversation>:<startedAt>:<side>`. The Brief asks the kit for `said.acts` beside each copy button,
   where anything is offered on `said`, and takes `show(said)`, scrolling to it.
+- `composer` (`composerSubject`, since 2.201): a composer and the draft it writes, keyed
+  `composer:<draft key>`, a child of what it writes to: what a view in its `composer.tools` is on (A composer's tools, above).
+- `message` (`messageSubject`, since 2.190): a message of the tower's messaging as Messages draws it, keyed
+  `message:<n>`, its markdown as `body`, a child of its thread. Messages publishes each one it draws on the page's bus,
+  and its subject menu offers the commands on `message` after Copy as Markdown.
 - `section` (`sectionSubject`): a section of a markdown document, keyed `section:<of key>#<n>`. A document splits before
   each heading of the shallowest level that occurs more than once; `sectionsOf`, `sectionsHtml` and `sectionLabels` in
   `/lib/markdown.js` split and name it so. Don't parse `sectionsHtml`'s html.
@@ -321,9 +398,34 @@ The viewer subjects, each made by its function in `/lib/board.js`:
   read a pick's lines is theirs, not part of the API. `tower/document`, `tower/shelf`, `tower/text` and `tower/html` ask
   the kit for `passage.acts` and draw it in a `<tower-popover>` at the passage; a renderer that declares it `one` gets
   its view drawn at once there. A view in it that dispatches a bubbling `done` lets the pick go, as do Escape and a
-  click outside. The bundled `quote` extension's `composer` asks the worker about the passage.
+  click outside. The bundled `quote` extension's `composer` notes the passage, and its `notes` view in `document.foot` marks it.
+  Since 2.190 a view drawing text of its own subjects in the page gets the same toolbar on its words:
+  `pickPassages(el, host, kit, pageSource(el, at))` (`/lib/view.js`), where `at(range)` names the subject a range is
+  in and what is picked (a `Picked`: `quote`, and `from`/`to` where the view knows them), or none for a range across
+  two. Markdown drawn by `markdownLined` or `markdownMentionsLined` (`/lib/markdown.js`) carries source-line marks,
+  which `sourceLinesIn(el, range)` reads back as `from`/`to`; call the result's `visible`, `update` and `close` from the view's own. Messages does so for each message, a
+  passage of `message:<n>`, and Note on one replies in its thread. Since 2.196 the Brief does so for each prompt and
+  answer, a passage of `said:<key>` carrying the worker's `card`, and Note on one quotes it into the worker's chat box
+  (the `chat:quote` event, [chat](../../extensions/chat/README.md#taking-a-quote)).
 
-**Documents.** `tower/document` draws each section in a frame where nothing runs, with a ⋯ per section that opens its
+**Documents.** Since 2.162 the page offers `document.head` before Copy in the Markdown toolbar, and since
+2.190 in a row above an html page with a source, hidden while nothing is drawn in it. Row views on the
+viewer subject `document` receive `{ of, source }` in its value. `of` is the parent subject. `source` is the absolute
+path of a shown or shelf file, or the document tab's `doc:` home. The key is `document:<source>`. Messages uses this
+region to open the discussion without navigating away.
+
+Since 2.180 `document.foot` holds one row view on the same subject under the document's frame, in `tower/document`,
+`tower/shelf`, `tower/text` and `tower/html`: a place for what gathers about a document while it is read. Such a view
+can mark passages in the document: publish each `passage` on `kit.bus` under the subject drawn (the `document`'s
+`of.key`) and put a mark on it (`bus.mark(key, cap, { label, hot })`). The view drawing the document lights the
+marked passages' words (a second highlight beside the pick's, stronger while `hot`), writes each label in the margin by
+its first line, labels on one line joined (`1–3`), and says where it found each on the `document` subject's value:
+`found`, by the passage's key, a `Found` (`/lib/view.js`) of `{ times, lines? }`, `times` 0 once its words are gone,
+`lines` the first line of each where the view reads lines. While the file can't be read (deleted or moved), the view
+says so and still draws `document.foot`, its subject's value `gone: true`. Lift the mark (`bus.mark(key, cap, undefined)`) to unlight it.
+`display(passage)` scrolls a marked passage into sight.
+
+`tower/document` draws each section in a frame where nothing runs, with a ⋯ per section that opens its
 `section.acts` (and per sub-section, `subsection.acts`): a command `on: ["section"]` is under every section's ⋯, a view
 on it opens in the menu, and `show(section)` scrolls to it; a command offered on both lists both kinds. A section
 offered nothing has no ⋯. `tower/shelf` draws an `md` entry's file the same way. The viewer's choices are in
@@ -355,9 +457,12 @@ place, keeping its tab, scroll and terminal.
 type (`value.type`, `mediaTypeOf` in `/lib/files.js`). The core's (`tower/document`, `tower/html`, `tower/image`,
 `tower/video`, `tower/pdf` (since 2.81), `tower/text`, the fallback `tower/file`, and `tower/link` for an address on `shown`) are on `item.*`,
 `shown` and `file`; `viewsOf` lists what each accepts. `pickView` decides among the views a region offers. So a view for
-a type no core view takes draws it by being installed, and one for a type the core draws takes it over through the
-layout, in the main pane for items and in the worker's tabs for showings, the region's whole list since `order` also
-places its tabs:
+a type no core view takes draws it by being installed. One for a type the core draws is never picked by being
+installed: the user picks it with "Open with" in the menu of a document, a showing, a kept item or a checkout file, which writes the config's `openWith` (since
+2.209), and `pickView` tries that pick first in every region of every renderer (`pickedFor`), where the
+region offers the view; `openWithChoices` of `/lib/layout.js` lists the views a menu offers, and `openWithCall` of
+`/lib/palette.js` the config write a pick makes. A layout can also take a type over for one region, in the main pane
+for items and in the worker's tabs for showings, the region's whole list since `order` also places its tabs:
 
 ```json
 "renderers": { "page": { "layout": {
@@ -366,13 +471,22 @@ places its tabs:
 } } }
 ```
 
+A document across checkouts is a viewer subject, `doc:<floor>/<repo>/<path>` (`documentSubject` in
+`/lib/board.js`, since 2.161). Its parent is the floor. Its value carries `project`, `repo`, `path`, media `type`
+and the read `text`. The key is also its discussion home, even after the last copy is gone.
+Since 2.164, `subjectAt` also accepts `doc-copy:<checkout>/<floor>/<repo>/<path>` to open a specific draft
+when the main checkout has no copy. Its discussion still belongs to the shared `doc:` home.
+
 A file in a worker's checkout is a viewer subject, `file:<card>/<repo>/<path>`, made by `fileSubject` in
 `/lib/board.js`, a child of its card (`repo` as `repoName` names it, `text` the read path its content is served at). A
 view that finds a file hands it to a region on `file` it declares, and the layout picks the view. `fragment` is where to
 open it, which `tower/document` scrolls to. `linkedFile(from, href)` resolves a relative link to another file of the
 repo. Display walks up to its card, whose tabs hand it to a view that `shows: ["file"]`, as the files example's
 explorer does; the location names the file in its pane, so the link is an address a reload reads again. What the pick
-passes over is offered as "Open <label>" (`openable`).
+passes over is offered as "Open <label>" (`openable`). A view that publishes the file it has open on the page's bus
+(`kit.bus`) gives it a subject menu (since 2.209), the ⋯ its `menuButton` draws on the file's key: its file in
+Finder and the editor and its path copied, where it has a `file`; "Open with", where two views draw its type; then the
+commands on `file`. A key nobody publishes has no menu.
 
 **Locations.** Where a renderer is (`Location` in `/lib/view.js`) is written in its URL by one grammar, which `hashOf`
 and `locationOf(hash, board)` in `/lib/layout.js` write and read: `#v/grid/grid/floor%3Alab`. `locationOf` also reads a
@@ -387,8 +501,9 @@ hands the card whole (`kit.display(cardSubject)`), else looked up in the floors'
 renderer started it.
 
 **Keys.** `views.<v>.keys` and `commands.<c>.keys` give default chords, acting on the subject in focus (the innermost
-region holding the document's focus, else the main pane's): a view's displays it with that view, a command's runs it on
-the nearest subject of a kind it is on. `board.keys` holds them by `<cap>/<name>` (`addedCommandOf` in `/lib/keys.js`
+element naming one with `data-subject` that holds the document's focus, a region or a composer, else the main pane's):
+a view's displays the nearest subject up its chain of a kind the view is on with that view (since 2.202; the
+subject in focus itself before, and when none is), a command's runs it on the nearest subject of a kind it is on. `board.keys` holds them by `<cap>/<name>` (`addedCommandOf` in `/lib/keys.js`
 matches one). The config's `keys."<cap>/<name>"` replaces a default. A default that would fire with a keymap chord, a
 chord a renderer keeps, one the config set for another extension, or another extension's default is dropped (both, in
 the last case), each with a problem on its extension. From a framed page with scripts only a view's chord runs.
@@ -414,8 +529,7 @@ deadline (10 s for `tower/spawn.gate` and `tower/spawn.unsent`, 30 s for every o
 answers later is ignored. The core's hooks (`tower/spawn.gate`, `tower/spawn.unsent`, `tower/tidy.apply`, `tower/discard.record`,
 `tower/discard.done`) are listed at `/schema` under `hooks`, each with its payload, answer, `description`, `combine`,
 `required`, `absent`, `field` and `deadline`. On a floor where no running extension answers a core hook with `absent`
-words, the core shows them as a badge on the floor (`cap: 'tower'`): with reviews off, "Discards refused" and
-"Nothing filed". A hook the core answers itself (`core`) is never flagged.
+words, the core shows them as a badge on the floor (`cap: 'tower'`): with reviews off, "Discards refused". A hook the core answers itself (`core`) is never flagged.
 
 `tower/tidy.apply` goes to each capability in the plan's `x` alone, with the keys of its floor tidy entries
 (`board.adds['floor:<project>'].tidy`, each a `TidyEntry` of `/lib/extension.js`) that the plan carries: an entry no
@@ -426,7 +540,12 @@ longer listed refuses the whole Tidy. A renderer offering Tidy all passes the en
 refusal's message is followed by whose gate it was: `the week is 95% spent (budget-gate's gate)`. A failed answer is
 never a refusal, and the worker starts. So does a link around `tower/spawn.gate` that refuses or fails, and then no
 answerer is asked: while an extension holding such a link is down, every spawn passes every extension's gate (the
-core's limits still hold). A gate that counts workers reads `ctx.cards()`:
+core's limits still hold). A gate that counts workers reads `ctx.cards()`, every card the system holds; one that
+needs a single worker, such as its caller's hirer, reads `ctx.card(session)` (since 2.188), which builds
+that card with only its crew's sessions, the indices over every session made once per board build or call. One that
+needs the workers gone home lately reads `ctx.cardsSince(at)` (since 2.188): the cards of the workers on duty
+or gone home at or after `at` (epoch ms), when the user let them go, else when they ended, built without every card. A
+fold's ctx has all three too:
 
 ```ts
 export default (ctx) => ({
@@ -477,11 +596,83 @@ returns what the manifest declares. It then runs the folds `start` returned on t
 nothing was written to, so a fold that returns what the tower would refuse is an error before the tower runs it. One
 that throws is a warning, since the check's empty ctx may be why; one the board has no subject for is a note. With no
 tower running, no fold is run. `tower extensions freeze <dir>` writes its `contract.json`: its verbs, reads,
-facts, stream codes, collections and client modules' exports (`client.<module>#<export>`) at its major. At load, a name
-listed there and gone from the manifest at the same major is a `contract` warning (an error for a bundled extension),
-and an extension replacing a bundled capability must hold every name of the bundled one's `contract.json` at the major
-it claims, or it is refused. At a new major it may leave a client file out, and the tower page goes on without what
-that file drew.
+facts, stream codes, collections, client modules' exports (`client.<module>#<export>`), words, hooks
+(`hooks.<name>`), subject kinds (`subjects.<kind>`), regions (`regions.<id>`) and each top-level property of the `x`
+its own folds declare (`x.floor.threads`; those four since 2.208), at its major. At load, a name listed there and gone from the manifest at
+the same major is a `contract` warning (an error for a bundled extension). An extension replacing a bundled capability
+must hold every name of the bundled one's `contract.json` at the major it claims, or it is refused. Against any other
+implementation of its capability the config names, turned off or not, at the same major and a version no later than
+its own, a name it lacks is a `contract` warning naming both: what workers' briefs and pages used of the one it
+replaced, while that one is still in the config (since 2.208). A name of a kind the reading tower doesn't derive, from a newer
+tower's freeze, is read past. The contract holds names only: a field renamed inside each entry of a list (`days` to
+`duration`) changes no name, and no check sees it.
+
+**Frozen shapes** (since 2.209). Beside `contract.json` the freeze writes `contract.schemas.json`: the JSON Schema
+of each stored shape, by its name, as first frozen at the major, the shapes `/schema` serves: each stream code's
+(`streams.log.a`), each session fact's (`facts.title`), each spawn field's (`spawn.role`) and each top-level property
+of its folds' `x` (`x.floor.threads`, a projection's the schema of the fact it projects). What an extension stored
+outlives it, and the next implementation reads it, so a shape may widen (a new member, another enum value, another
+type beside its own) but should not take less. Freezing again keeps the earlier schema of a shape the manifest now
+narrows, and says so: a value's type is fixed when it is first declared. At load a shape that takes less than its own
+freeze's, than the bundled one's it replaces, or than a sibling's at the same major is a `contract` warning at its
+schema, naming each way: a member gone (removed or renamed, which a schema can't tell apart), another type, a member
+newly required, a value it no longer takes, a `pattern`, `format` or bound added or tightened, or an object closed to
+the members it names (`additionalProperties` or `unevaluatedProperties` false where it was open, since 2.209;
+in a stream fact, a session fact or a spawn field the load says that once, by the open-schema rule, and freezing again
+keeps the open schema and names it). Nothing is refused
+for it. The check compares `properties`, `items`, `additionalProperties` (a map's values), `required`, `type`, `enum`, `const` and an open enum's `anyOf` of
+`const`s; a narrowing inside `allOf`, `if`, `not` or a `$ref` goes unseen, and neither the shape check nor the names
+one sees a changed meaning under the same shape.
+
+**The replay** (since 2.209). `tower extensions replay <dir> <other-dir> <streams-dir>` reads a folder of
+streams (`<cap>.<stream>/YYYY-MM.jsonl`, such as a copy of `streams/system/`) through two implementations of one
+capability, from their manifests alone, each way, and says what each no longer sees of the facts: a stream or a code
+its manifest doesn't declare, a fact off its schema, a member a fact holds that it doesn't declare, and a member it
+declares at the top level that the other doesn't declare at that code and none of its facts holds (a rename, `days` written as
+`duration`; a rename deeper in shows from the other side, as a member undeclared), each counted with who wrote it,
+from the lines' writer stamps, and when the first was. The two are told apart by their stamps, `<id>@<version>`, so
+two versions of one extension replay too; streams of other capabilities are read past and counted. Give it a log both have written in turn
+(one, then the other, then the first again) to read both ways what each wrote. It reports and refuses nothing. It
+proves what the log holds and no more, and it compares the facts each manifest reads, not what each fold answers: a
+meaning changed under the same shape (a priority whose 1 starts meaning low) shows only in the answers an author
+expects of the fold.
+
+**The replies** (since 2.209). `tower extensions replies <dir> <other-dir> <streams-dir>` asks what each
+of the two answers. It starts each in a throwaway process, as `check` does, whose ctx reaches nothing but the
+capability's streams in the folder: each `reduce` its start returns folds them as the tower would, reading past a fact
+off its own schema, and `own.streams` and `streams.read` answer from them. Then it calls the reads: first those
+`replies.json` beside the stream folders names, `[{read, params?, query?, expect?}]` (`read` a path below the
+capability, `task/<key>`; every param and query value a string), then every other read either declares, with no
+params and an empty query. Each query is parsed and each reply held to its schema as the tower holds them. It says where
+the two replies first part (`$[0].priority`); an ask the same only when both reply alike or refuse alike; an ask
+neither answered (each threw, or replied off its schema); and each implementation that misses an `expect`, by
+replying otherwise or by giving no reply: an object there names the members that matter, walked into, and anything else
+is matched whole. A read neither declares is not compared, a path to check in the file. A read it couldn't ask is said, with why: params or a
+query it needs and the file doesn't give, a file or bytes it serves, or a call past its own streams (the board, a
+collection, another capability), which the throwaway start doesn't give. The folder is one scope's: `own.streams` answers
+its facts whatever floor is asked, so a capability with system and project streams is replayed one folder at a time,
+a copy of `streams/system/`, then of one floor's streams. A reply that moves by itself (the time, an
+age) differs on every run: give its read an `expect` on the members that matter. It reports and refuses nothing, and
+proves what the log and the asks hold, no more: the expected replies are what catch a meaning changed under the same
+shape. At a new major it may leave a client file out, and the tower page
+goes on without what that file drew.
+
+**What it takes from others** (since 2.208). The names a manifest takes from another capability are checked against its running
+provider as the extensions resolve: the hooks it answers and the verbs or hooks it wraps, and the subject kinds its
+folds and commands name, of a provider in the range it requires or wants; the kinds its views mount on and its
+regions sit over (a subject kind, or a region over that kind), of whatever provides that capability; the collections
+its `items` join; and the `/x/<cap>/<module>` its client modules import, statically or by a literal `import()`. One
+the provider lacks is a warning at the key that names it, and only that part stays idle: an answer no hook raises, a
+fold or view on a kind no subject has, a client file whose import fails in the page. The rest of the extension runs,
+under `requires` as under `wants`. A provider absent or out of range is `requires`' and `wants`' to say, and the
+core's names and the extension's own stay errors.
+
+**What others give it.** Your extension's version also covers what other extensions supply to it: the answers to its
+hooks, the items they add to its collections, the views they offer in its regions. At a minor you may accept more
+from them, such as a new optional field in an answer or an item. Requiring more, such as a field every item must now
+carry, is your next major. An extension that requires yours at `1.0` then works with every `1.x`, and at your `2.0` it
+is refused with both versions named until its author updates it. This is about your extension's own version, never
+the tower's.
 
 A bundled extension's id is its capability's: no other extension takes it. A new bundled extension that does nothing
 until its settings turn it on arrives at an API minor, and the release's notes name it: a user's extension of that id
@@ -496,12 +687,17 @@ extensions` (header of `scripts/sandbox.ts`).
 "role": { "schema": {"type": "string"}, "words": {"label": "Role"}, "options": { "from": "floor.x.roles.options" } }
 }`): each value is logged in the new session's log as `tower.x.<cap>.<field>` before its PTY starts, so a card fold
 reads it from `own.facts`. Every renderer's spawn form draws a field unless its `form` is `false`, its choices read from
-the path `options.from` names in the extension's own floor part, which its floor fold's `x` declares as an array. A
+the path `options.from` names in the extension's own floor part, which its floor fold's `x` declares as an array. The
+form draws each field as a chip beside the others: `words.icon` (since 2.193), a core icon's name or an SVG of
+the client folder as a command's, is drawn on the chip, alone while the field is empty, its label and hint the tip. A
 capability nobody provides, off on the floor, or a field it doesn't declare is `invalid`. A worker sets one with `tower
 hire … x.<cap>.<field> <value>`; a command line's value is a string, so a field set there takes a string schema.
 
 `spawn.launch: true` means `start` returns `launch(request, ctx)`, called for every spawn, resume and fork on a floor
-where the extension is on, in dependency order. `LaunchRequest` and `LaunchParts` in `/lib/extension.js` say what it
+where the extension is on, in dependency order, and for `runtimes/claude/launch` (since 2.196),
+`runtimes/codex/launch` and `runtimes/opencode/launch` (since 2.198), which show the text a new worker of
+that runtime would be launched with by asking it as for a spawn in the main checkout, the user's or a hire,
+with the fields the read gives, and starts and logs nothing (`tower launch` prints it, each part with its size). `LaunchRequest` and `LaunchParts` in `/lib/extension.js` say what it
 is asked and what it may return; its `ctx` reads only the floor's `settings`, `read`, and its collections' `list` and
 `read`. A contributed `fields` value is logged as a spawn's field
 is, so its folds, its gate answer and every later launch of the lineage read it as a fact; a field the spawn set keeps
@@ -512,5 +708,11 @@ the config's `argv` command passes, an env key the config's `env` sets, and a fl
 10 s, or returns what the runtime can't place refuses a spawn that carries its fields (an undeclared field or a value
 off its schema drops every part it gave), and otherwise is left out with a `launch` problem. `exempt` and `reportsTo`
 are logged as core facts (`tower.exempt`, `tower.reports-to`) before the worker starts, shown on its card and by `tower
-whoami`. `skills` gives every session on floors where it is on the extension's skills, whatever its runtime:
+whoami`. `restricts: true` (since 2.187) says what the contributor gave confines the session, such as a
+locked-down profile: it is logged as `tower.restricted`, and a later resume or fork of that lineage is refused, naming
+why and the fix, unless the same contributor runs on the floor and restricts that launch too. An extension that is off,
+not running or throwing can't then let a confined session go on under the user's own settings.
+`stays: true` beside `reportsTo` (since 2.187) keeps the worker when that lead is sent home: it moves up
+to the lead's own lead, if one runs, instead of going home with it. `crew/move` moves a worker into another crew later,
+with or without `stays`, and keeps the capability its edge named. `skills` gives every session on floors where it is on the extension's skills, whatever its runtime:
 [An extension's skills](extensions.md#an-extensions-skills).

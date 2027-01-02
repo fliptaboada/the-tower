@@ -1,12 +1,12 @@
 ---
 {
+  "reviewed": "2026-12-31",
   "type": "decision",
   "name": "The arcade: a floor's games as cabinets in its game room",
   "summary": "Workers make mini-games, each one self-contained html file, and keep them in the floor's games collection; Tower 3D draws each as an arcade cabinet in the floor's game room, along its front wall, and E plays it in a sandboxed frame on the right half of the screen while the camera faces the cabinet and the music stops. The core learns nothing about games.",
   "in": "tower3d",
   "status": "accepted",
   "date": "2026-10-07",
-  "reviewed": "2026-12-22",
   "refs": [
     "hub/extensions/tower3d/renderer/src/games.ts",
     "hub/extensions/tower3d/renderer/src/layout.ts#arcadeFor",
@@ -21,7 +21,7 @@
     "hub/extensions/tower3d/renderer/src/building.ts#frameAside",
     "hub/extensions/tower3d/renderer/src/ui.ts#gameHtml",
     "hub/src/shared/titles.ts",
-    "hub/src/tower/http.ts#collectionItem",
+    "hub/src/tower/http-shelf.ts#collectionItem",
     "hub/src/mod/skills/handbook/SKILL.md",
     "hub/extensions/tower3d/renderer/src/fixtures.ts#fixtureTower",
     "hub/scripts/frames.scenario.js"
@@ -69,7 +69,7 @@ meaning by one renderer, with no change to the core.
   end of the arcade closes ([`followCabinet`](ref:hub/extensions/tower3d/renderer/src/app.ts#followCabinet)). Going to any other
   panel from a game (a desk by a toast's Go, say) closes the game.
 - **Contained by what exists.** The tower serves a collection's html under the shelf CSP sandbox
-  ([`collectionItem`](ref:hub/src/tower/http.ts#collectionItem)): an opaque origin, so a game's POST is refused
+  ([`collectionItem`](ref:hub/src/tower/http-shelf.ts#collectionItem)): an opaque origin, so a game's POST is refused
   (403) and it has no storage. High scores are kept in memory (the user's answer).
 - **Workers are told how** ([`SKILL.md`](ref:hub/src/mod/skills/handbook/SKILL.md)): one html file, inline CSS and JS,
   no network, a `<title>`, no storage, alert or forms, keyboard and mouse, any frame size; preview with

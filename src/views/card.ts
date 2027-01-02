@@ -1,9 +1,9 @@
 import { type Board, callOf, can, type Card, type Floor, noLongerOffered, offeredCall, sentHome, type Subject } from '/lib/board.js'
-import { asksYou, BLOCKED_TEXT, type DaemonVerb, detailsOf, gistLine, lampOf, LET_GO_MEANS, letGoAsk, letGoneLine, offDutyVerb, reapAsk, resumesRow, sendHomeAsk, statusName, statusTitle, verbHint, verbLabel, whereParts, whyNot } from '/lib/cards.js'
-import { ICON, copyTelling, keyedTip, morphPanel, type Mount, pressing, viewLayer, withIcons } from '/lib/view.js'
+import { asksYou, BLOCKED_TEXT, drawnTitle, headName, headOf, headTip, HUE_CSS, headHueOf, washes, type DaemonVerb, detailsOf, gistLine, lampOf, LET_GO_MEANS, letGoAsk, letGoneLine, offDutyVerb, reachesServers, reapAsk, resumesRow, SERVERS_UNREACHED, serverUrl, showServerCall, statusName, statusTitle, pluginUnloadedFlagHtml, untestedFlagHtml, verbHint, verbLabel, whereParts, whyNot } from '/lib/cards.js'
+import { hueProperties, NO_HUE, actsHtml as viewActsHtml, type ViewAct, sendHome, ICON, copyTelling, keyedTip, morphPanel, type Mount, pressOf, pressing, viewLayer, withIcons } from '/lib/view.js'
 import { domId } from '/lib/morph.js'
 import { keysHint, keyshortcuts } from '/lib/keys.js'
-import { esc, modelName, when } from '/lib/words.js'
+import { commandName, esc, modelName, when } from '/lib/words.js'
 import { menuHtml, popoverButtonHtml, popoverHtml } from '/lib/elements.js'
 
 /**
@@ -21,30 +21,37 @@ import { menuHtml, popoverButtonHtml, popoverHtml } from '/lib/elements.js'
  * shows its lamp and time, its words in its tip and to assistive tech. The head wraps and never clips: the actions
  * wrap first, then context and cost go under the status. The timer's width is reserved, so its tick never moves the
  * head. For a region that tucks what doesn't fit, the head marks its own controls `data-tuck` (their rank, the lowest
- * tucked first) and the text a menu shows in their place `data-tuck-text`. When the region says it tucks (`menu` as
- * its `data-overflow`), at compact room the top extension line takes the place line's slot, and the place line's text
- * is left to the region's menu.
+ * tucked first) and the text a menu shows in their place `data-tuck-text`. The place line keeps its floor and branch at
+ * every width, the extensions' line beside it taking the room left and ending in "…".
  *
- * At cell scale the view holding the card speaks to it through its options (`CardOptions`):
- * `acts`, its own controls at the end of the head, a press dispatching a bubbling `act` event; `pick`, the callsign as
- * a menu of other workers, a choice dispatching a bubbling `pick` event; and `omit`, the commands its head leaves out.
- * With no head, the cell's one row holds the lamp, the callsign, the tabs and the acts.
+ * The head is a toolbar (design rule 15): what extensions add to it draws as icons, the label and hint the tip, an act
+ * whose manifest names no icon as its label (its actions slot is marked `data-draw="icons"`). Of the worker's own
+ * verbs only Resume shows its word, the one emphasized action; Send home is an icon, quiet until hovered or focused.
+ *
+ * The view or renderer holding the card speaks to it through its options (`CardOptions`): `acts`, its own controls at
+ * the end of the head, a press dispatching a bubbling `act` event; at pane scale they come after the worker's verbs,
+ * before the close. At cell scale also `pick`, the callsign as a menu of other workers, a choice dispatching a
+ * bubbling `pick` event, and `omit`, the commands its head leaves out. With no head, the cell's one row holds the
+ * lamp, the callsign, the tabs and the acts.
  */
 
-/** A control of the view holding a card, at the end of the card's head: an `icon` from `icons.ts` draws in place of its label. */
-export type CardAct = { id: string; label: string; tip?: string; icon?: keyof typeof ICON }
+/** A control of the view holding a card, at the end of the card's head. */
+export type CardAct = ViewAct
 
 /** The callsign as a menu of other workers, by card id, each with a `note` beside it; `label` heads the menu. */
 export type CardPick = { label: string; tip?: string; choices: { id: string; note?: string }[] }
 
-/** `tower/card`'s options: `head`, false for its tabs alone; at cell scale, `acts`, `pick` and `omit` (`<cap>/<name>`). @since 1.113 */
+/**
+ * `tower/card`'s options: `head`, false for its tabs alone; `acts`, at pane scale since 2.187; at cell
+ * scale, `pick` and `omit` (`<cap>/<name>`). @since 1.113
+ */
 export type CardOptions = { head?: boolean; acts?: CardAct[]; pick?: CardPick; omit?: string[] }
 
 const ID = 'tower/card'
 
 const CSS = `:where([data-view="${ID}"]) {
   gap: min(var(--sp-m), var(--fit-pad));
-  & .bar { --tabs-room: var(--sp-m); flex: none; container: card-head / inline-size; padding: var(--sp-m) var(--sp-xl); background: var(--panel); border: 1px solid var(--line); border-width: var(--fit-hair) var(--fit-hair) 1px; border-radius: var(--fit-outer) var(--fit-outer) var(--fit-inner) var(--fit-inner); box-shadow: var(--shadow-head); }
+  & .bar { --tabs-room: var(--sp-m); flex: none; container: card-head / inline-size; padding: var(--sp-m) var(--sp-xl); background-color: var(--panel); border: 1px solid var(--line); border-width: var(--fit-hair) var(--fit-hair) 1px; border-radius: var(--fit-outer) var(--fit-outer) var(--fit-inner) var(--fit-inner); box-shadow: var(--shadow-head); }
   & .bar-top { display: flex; flex-direction: column; gap: var(--sp-xs); min-width: 0; }
   & .bar-top[hidden] { display: none; }
   & .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -55,8 +62,11 @@ const CSS = `:where([data-view="${ID}"]) {
   & .bar-info .who { flex: 0 1 auto; flex-wrap: wrap; }
   & .bar-info .lead { flex: none; }
   & .bar-info .call { flex: none; font: var(--name-weight) var(--fs-2xl)/1 var(--display); letter-spacing: var(--name-tracking); color: var(--ink); }
+  & .head-title { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 var(--fs-2xl)/1.15 var(--ui); color: var(--ink); }
+  &.titled .bar-info .call { font: 600 var(--fs-s)/1 var(--display); color: var(--muted); }
   & :is(.call, .where) .copy { min-height: 0; padding: 0; border: 0; border-radius: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; cursor: copy; }
   & :is(.call, .where) .copy:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.15em; }
+  & .where .copy { font-family: var(--mono); font-size: var(--fs-xs); }
   & .bar-info .state { flex: none; display: inline-flex; align-items: center; gap: var(--sp-s); font-size: var(--fs-s); font-variant-numeric: tabular-nums; }
   & .bar-info .state .status-word { font-weight: 600; color: var(--muted); }
   & .bar-info .state:is(.needs, .broken, .working, .ready) .status-word, & .bar-info .state.stuck .status-word { color: var(--c-text); }
@@ -65,15 +75,20 @@ const CSS = `:where([data-view="${ID}"]) {
   & .bar-info b { color: var(--ink); font-variant-numeric: tabular-nums; }
   & .bar-info .meter { width: 56px; --fill: var(--working); }
   & .bar-info .ports { color: var(--ink); cursor: pointer; font-family: var(--mono); font-size: var(--fs-xs); padding: 1px var(--sp-s); border: 0; border-radius: var(--radius-control); background: var(--panel-2); }
+  & .bar-info .untested { color: var(--muted); font-size: var(--fs-s); text-decoration: underline dotted; cursor: help; white-space: nowrap; }
   & .bar-info .ports.orphan { color: var(--on-broken); background: var(--broken); }
   & .bar-info .dismiss { flex: none; min-height: 0; padding: 1px var(--sp-s); font-size: var(--fs-xs); font-weight: 400; color: var(--muted); }
   & .bar-info .dismiss:hover { color: var(--ink); }
   & .bar-actions { flex: 0 1 auto; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--sp-s); margin-left: auto; }
-  & .bar-actions .icon-btn { aspect-ratio: 1; }
+  & .bar-actions .icon-btn { aspect-ratio: 1; color: var(--muted); }
+  & .bar-actions .icon-btn.worded { aspect-ratio: auto; padding: 0 var(--sp-s); }
+  & .bar-actions .icon-btn.worded small { font-size: var(--fs-s); }
+  & .verb[data-send-home]:is(:hover, :focus-visible) { color: var(--broken-text); }
+  @media (pointer: coarse) { & .bar-actions :is(.icon-btn, .verb:not(.primary)) { min-width: 44px; min-height: 44px; } }
   & .verb { display: inline-flex; align-items: center; gap: var(--sp-xs); }
-  & .verb:not(.primary, .danger) { display: inline-grid; place-items: center; min-width: var(--control); min-height: var(--control); padding: 0; color: var(--muted); }
-  & .verb:not(.primary, .danger) .word { display: none; }
-  & .verb:not(.primary, .danger) .icon { width: var(--icon-m); height: var(--icon-m); }
+  & .verb:not(.primary) { display: inline-grid; place-items: center; min-width: var(--control); min-height: var(--control); padding: 0; color: var(--muted); }
+  & .verb:not(.primary) .word { display: none; }
+  & .verb:not(.primary) .icon { width: var(--icon-m); height: var(--icon-m); }
   & .bar-sub { display: flex; align-items: center; gap: var(--sp-l); min-width: 0; white-space: nowrap; color: var(--muted); font-size: var(--fs-s); }
   & .bar-sub .where { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   & .bar-sub:has(.adds-line) .where { flex: none; max-width: 50%; }
@@ -84,15 +99,14 @@ const CSS = `:where([data-view="${ID}"]) {
   @container card-head (width < 760px) {
     & .bar-main, & .bar-info { gap: var(--sp-xs) var(--sp-m); }
     & .bar-info .call { font-size: var(--fs-l); }
+    & .head-title { font-size: var(--fs-l); }
     & .bar-info .meter { display: none; }
     & .bar-actions { gap: var(--sp-2xs); }
     & :is(.bar-actions, .acts) button { min-height: 0; padding: 3px var(--sp-s); font-size: var(--fs-s); }
     & .bar-actions .verb { display: inline-grid; place-items: center; min-width: var(--control); min-height: var(--control); padding: 0; }
     & .verb .word { display: none; }
     & .verb .icon { width: var(--icon-m); height: var(--icon-m); }
-    & .verb.danger { color: var(--broken-text); }
     & .bar-line { margin-top: var(--sp-xs); }
-    & .bar-top[data-overflow="menu"] .bar-sub:has(.adds-line) .where { display: none; }
   }
   @container card-head (width < 480px) {
     & .bar-info { flex: 1 1 0; }
@@ -106,11 +120,15 @@ const CSS = `:where([data-view="${ID}"]) {
   & .bar-left .proc code { font-family: var(--mono); }
   & .bar-left .proc .on { color: var(--muted); font-family: var(--mono); }
   & .bar-left .proc .on.orphan { color: var(--broken-text); }
+  & .bar-left .proc-acts { display: flex; align-items: center; gap: var(--sp-s); }
+  & .bar-left .off-loopback { color: var(--faint); font-size: var(--fs-xs); }
+  & .bar-left .others > summary { padding: var(--sp-s) 0; border-top: 1px solid var(--line); color: var(--muted); font-size: var(--fs-s); cursor: pointer; }
   & .bar-left .proc .cmd { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); color: var(--muted); }
   & .bar-left .all { display: flex; justify-content: flex-end; padding-top: var(--sp-l); border-top: 1px solid var(--line); }
   & .bar-details dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--sp-xs) var(--sp-xl); margin: 0; font-size: var(--fs-s); }
   & .bar-details dt { color: var(--faint); }
-  & .bar-details dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono); }
+  & .bar-details dd:not(tower-fields dd) { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono); }
+  & .bar-details tower-fields { margin-bottom: var(--sp-l); padding-bottom: var(--sp-l); border-bottom: 1px solid var(--line); }
   & .ask { display: none; align-items: center; gap: var(--sp-l); flex: none; padding: var(--sp-m) var(--sp-l) var(--sp-m) var(--sp-xl); border-radius: var(--radius-card); font-size: var(--fs-l);
     background: color-mix(in oklab, var(--needs) 11%, var(--panel)); border: 1px solid var(--needs); }
   &.asking .ask { display: flex; }
@@ -142,7 +160,7 @@ const toolHtml = (tool: string) => {
 }
 
 /** A `<tower-popover>` (`/lib-ui/popover.js`), as the card fills it. */
-type Popover = HTMLElement & { body: HTMLElement }
+type Popover = HTMLElement & { open: boolean; body: HTMLElement }
 
 /** An item of a `<tower-menu>` (`/lib-ui/menu.js`), as the card fills it. */
 type PickItem = { value: string; label: string; hint?: string; disabled?: boolean }
@@ -164,10 +182,11 @@ export const mount: Mount = (host, { tower, board: first, subject, kit, options,
   let head = opts.head !== false
   const cell = scale === 'cell'
   const pop = `card-${++mounts}`
-  host.innerHTML = `<style>${viewLayer(CSS)}</style><div class="bar">
+  host.innerHTML = `<style>${viewLayer(CSS)}${viewLayer(HUE_CSS)}</style><div class="bar">
     ${cell ? '<span class="mini"></span>' : ''}<div class="bar-top"${head ? '' : ' hidden'}>
+      <div class="part title-part"></div>
       <div class="bar-main"><div class="bar-info"><span class="who"><span class="part lead"></span><span class="part stats-part"></span></span><span data-holds="badges"></span></div>
-        <div class="bar-actions"><span class="part details-part"></span><span data-holds="actions" id="${esc(domId(`${scope}/card.head`, subject.key))}" data-owned></span><span class="part own"></span></div></div>
+        <div class="bar-actions"><span class="part details-part"></span><span data-holds="actions" data-draw="icons" id="${esc(domId(`${scope}/card.head`, subject.key))}" data-owned></span><span class="part own"></span></div></div>
       <div class="bar-sub"><span class="part where-part"></span><span data-holds="lines"></span></div></div>
     <div class="tab-row bar-line" data-holds="tabs"></div>${cell ? '<span class="acts"></span>' : ''}</div>
   ${popoverHtml(`${pop}-details`, 'details', { align: 'end' }, 'bar-details')}${popoverHtml(`${pop}-left`, 'left running', { align: 'start' }, 'bar-left')}${cell ? menuHtml(`${pop}-pick`, 'bar-pick') : ''}
@@ -252,19 +271,60 @@ export const mount: Mount = (host, { tower, board: first, subject, kit, options,
 
   const cards = () => board.floors.flatMap((f) => f.cards)
 
-  /** What the worker left running, each process ended on its own or all at once. */
-  function leftHtml(c: Card) {
-    if (!c.resources.length) return `<h3>${c.callsign} left nothing running</h3>`
-    const row = (r: Card['resources'][number]) => `<div class="proc"><code>${r.pid}</code><span class="on ${r.orphan ? 'orphan' : ''}">${[...r.ports.map((p) => `:${p}`), r.orphan ? 'orphan' : ''].filter(Boolean).join(' ')}</span>
-    <span class="cmd" data-tip="${esc(r.command)}">${esc(r.command)}</span><button data-reap-process="${esc(JSON.stringify(callOf(r, 'reap')))}" data-tip="end process ${r.pid}">${verbLabel('resource', 'reap')}</button></div>`
-    return `<h3>Left running by ${c.callsign}</h3>${c.resources.map(row).join('')}
-    <div class="all"><button class="danger" data-reap>${verbLabel('card', 'reap')} ${c.resources.length}</button></div>`
+  type Resource = Card['resources'][number]
+
+  const endHtml = (r: Resource) => `<button data-reap-process="${esc(JSON.stringify(callOf(r, 'reap')))}" data-tip="end process ${r.pid}">${verbLabel('resource', 'reap')}</button>`
+
+  const procHtml = (r: Resource, on: string, acts: string) =>
+    `<div class="proc"><code>${r.pid}</code>${on}<span class="cmd" data-tip="${esc(r.command)}">${esc(commandName(r.command))}</span><span class="proc-acts">${acts}</span></div>`
+
+  /** Open beside for each port, or, where this page can't reach the worker's machine on loopback, why not. */
+  const openHtml = (r: Resource) =>
+    reachesServers(location.hostname)
+      ? r.ports.map((p) => `<button data-open-port="${p}" data-pid="${r.pid}" data-tip="open ${esc(serverUrl(p))} beside ${card.callsign}’s terminal">Open${r.ports.length > 1 ? ` :${p}` : ''} beside</button>`).join('')
+      : `<span class="off-loopback" data-tip="${esc(SERVERS_UNREACHED)}">open on the tower’s machine</span>`
+
+  /** Asked before ending what a running worker runs beside its session, its servers among them. */
+  const runsAsk = (c: Card) => `End what ${c.callsign} runs beside its session? It may still be using it.\n\n${c.resources.map((r) => `${r.pid}  ${r.command}`).join('\n')}`
+
+  const endAllHtml = (c: Card) => `<div class="all"><button class="danger" data-reap>${verbLabel('card', 'reap')} ${c.resources.length}</button></div>`
+
+  /** While the worker runs, its listening processes are servers to open or end, the rest folded under them. */
+  function servingHtml(c: Card) {
+    const servers = c.resources.filter((r) => r.ports.length)
+    const others = c.resources.filter((r) => !r.ports.length)
+    const otherRows = others.map((r) => procHtml(r, '<span class="on"></span>', endHtml(r))).join('')
+    return `<h3>${servers.length ? `Serving from ${c.callsign}` : `Running for ${c.callsign}`}</h3>${servers.map((r) => procHtml(r, `<span class="on">${r.ports.map((p) => `:${p}`).join(' ')}</span>`, openHtml(r) + endHtml(r))).join('')}
+    ${!others.length ? '' : servers.length ? `<details class="others" data-owned="attributes"><summary>${others.length} other process${others.length === 1 ? '' : 'es'}</summary>${otherRows}</details>` : otherRows}
+    ${endAllHtml(c)}`
   }
 
-  /** The rest of what is known about the worker: what it does now in full, and every detail. */
+  /** What the worker left running once it stopped, each process ended on its own or all at once. */
+  function leftoversHtml(c: Card) {
+    const on = (r: Resource) => `<span class="on ${r.orphan ? 'orphan' : ''}">${[...r.ports.map((p) => `:${p}`), r.orphan ? 'orphan' : ''].filter(Boolean).join(' ')}</span>`
+    return `<h3>Left running by ${c.callsign}</h3>${c.resources.map((r) => procHtml(r, on(r), endHtml(r))).join('')}${endAllHtml(c)}`
+  }
+
+  function leftHtml(c: Card) {
+    if (!c.resources.length) return `<h3>${c.callsign} ${c.live ? 'runs nothing beside its session' : 'left nothing running'}</h3>`
+    return c.live ? servingHtml(c) : leftoversHtml(c)
+  }
+
+  /** The head's one control for the worker's processes: its servers while it runs, else what it left running. */
+  function processesHtml(c: Card) {
+    const ports = c.resources.flatMap((r) => r.ports.map((p) => `:${p}`)).join(' ')
+    const [tone, label, tip] = !c.live
+      ? [c.resources.some((r) => r.orphan) ? 'orphan' : '', `${c.resources.length}▪ ${ports}`, 'processes left running: click to see them and end them']
+      : ports
+        ? ['', `serving ${ports}`, `${c.callsign} serves ${ports}: click to open or end`]
+        : ['', `${c.resources.length}▪`, `processes ${c.callsign} runs: click to see them and end them`]
+    return popoverButtonHtml(`${pop}-left`, `<button class="ports ${tone}" data-owned="attributes" data-tip="${esc(tip)}">${label}</button>`)
+  }
+
+  /** The rest of what is known about the worker: the fields extensions publish about it, what it does now in full, and every detail. */
   function detailsHtml(c: Card) {
     const rows = [['now', gistLine(c)], ...detailsOf(c, board.runtimes), resumesRow(c, when), ['started', when(c.startedAt)]].filter(([, value]) => value)
-    return `<h3>${c.callsign}</h3><dl>${rows.map(([label, value]) => `<dt>${label}</dt><dd>${esc(value)}</dd>`).join('')}</dl>`
+    return `<h3>${c.callsign}</h3><tower-fields subject="${esc(`card:${c.id}`)}" data-owned="children"></tower-fields><dl>${rows.map(([label, value]) => `<dt>${label}</dt><dd>${esc(value)}</dd>`).join('')}</dl>`
   }
 
   /** The ▾ that opens the menu of workers to pick, where the view holding the card gives one. */
@@ -280,19 +340,13 @@ export const mount: Mount = (host, { tower, board: first, subject, kit, options,
     return [{ type: 'group', label: p.label, items: items.length ? items : [{ value: '', label: 'no other worker to pick', disabled: true }] }]
   }
 
+  /** The controls of the view or renderer holding the card, each its icon, else its label. */
+  const actsHtml = () => viewActsHtml(opts.acts ?? [])
+
   /** The cell's own row parts: the lamp and callsign while the head is hidden, and the acts of the view holding it. */
   function drawCell(c: Card) {
     morphPanel($('.mini'), `<span class="lamp ${lampOf(c)}" data-tip="${esc(statusName(c))}"></span><span role="heading" aria-level="2">${c.callsign}</span>${pickHtml()}`)
-    morphPanel(
-      $('.acts'),
-      (opts.acts ?? [])
-        .map((a) =>
-          a.icon
-            ? `<button class="icon-btn" data-act="${esc(a.id)}" aria-label="${esc(a.label)}" data-tip="${esc(a.tip ?? a.label)}">${ICON[a.icon]}</button>`
-            : `<button data-act="${esc(a.id)}" data-tip="${esc(a.tip ?? a.label)}">${esc(a.label)}</button>`,
-        )
-        .join(''),
-    )
+    morphPanel($('.acts'), actsHtml())
   }
 
   /** Where the worker works, its branch a button that copies it, or on a detached worktree the worktree's name. */
@@ -305,15 +359,33 @@ export const mount: Mount = (host, { tower, board: first, subject, kit, options,
       })
       .join(' · ')
 
+  /**
+   * The head's hue: its properties on the bar, which its title's colour inherits, fitted to the theme as it is now, and its wash.
+   * Drawn again when the scheme, the themes or the viewer's prefs change the surfaces it is fitted to.
+   */
+  function drawHue() {
+    const hue = headHueOf(board, card)
+    const bar = $('.bar')
+    bar.classList.toggle('hue-wash', washes(card, hue))
+    const properties = hue ? hueProperties(hue.hue) : NO_HUE
+    for (const [name, value] of Object.entries(properties)) bar.style.setProperty(name, value || null)
+  }
+
   function draw() {
     const c = card
-    const ports = c.resources.flatMap((r) => r.ports.map((p) => `:${p}`)).join(' ')
-    const orphan = c.resources.some((r) => r.orphan)
     const ctx = c.context
     if (cell) drawCell(c)
+    const titled = headOf(board, c)
+    const hued = (text: string) => (headHueOf(board, c) ? `<span class="hue-text">${text}</span>` : text)
+    host.classList.toggle('titled', !!titled)
+    drawHue()
+    morphPanel(
+      $('.title-part'),
+      titled ? `<span class="head-title" role="heading" aria-level="2" aria-label="${esc(headName(titled, c.callsign))}" data-tip="${esc(headTip(titled, (id) => board.floors.flatMap((f) => f.cards).find((w) => w.id === id)?.callsign))}">${hued(esc(drawnTitle(board, c, titled)))}</span>` : '',
+    )
     morphPanel(
       $('.lead'),
-      `<span class="call" role="heading" aria-level="2"><button type="button" class="copy" data-copy="${esc(c.callsign)}" data-tip="${esc(c.callsign)} · click to copy the callsign">${c.callsign}</button></span>${cell ? pickHtml() : ''}
+      `<span class="call"${titled ? '' : ' role="heading" aria-level="2"'}><button type="button" class="copy" data-copy="${esc(c.callsign)}" data-tip="${esc(c.callsign)} · click to copy the callsign">${titled ? c.callsign : hued(c.callsign)}</button></span>${cell ? pickHtml() : ''}
     <span class="state ${lampOf(c)}${c.stuck ? ' stuck' : ''}" data-tip="${esc(statusTitle(c))}"><span class="lamp"></span><span class="status-word">${statusName(c)}</span><span translate="no" data-since="${c.enteredAt}"></span></span>`,
     )
     morphPanel($('.where-part'), `<span class="where" data-tuck-text data-tip="${esc(c.cwd)}">${whereHtml(c)}</span>`)
@@ -322,7 +394,9 @@ export const mount: Mount = (host, { tower, board: first, subject, kit, options,
       `<span class="stats">
       ${ctx === undefined ? '' : `<span class="meter" data-tip="context window: ${ctx}% · ${esc(modelName(c.model))}" style="--fill:${fillOf(ctx, 80)}"><i style="width:${ctx}%"></i><span class="sr-only">context window, ${esc(modelName(c.model))}:</span></span><b>${ctx}%</b>`}
       ${c.costUsd != null ? `<b>$${c.costUsd.toFixed(2)}</b>` : ''}
-      ${can(c, 'reap') ? popoverButtonHtml(`${pop}-left`, `<button class="ports ${orphan ? 'orphan' : ''}" data-owned="attributes" data-tip="processes left running: click to see them and end them">${c.resources.length}▪ ${ports}</button>`) : ''}
+      ${untestedFlagHtml(c, board) ?? ''}
+      ${pluginUnloadedFlagHtml(c, board) ?? ''}
+      ${can(c, 'reap') ? processesHtml(c) : ''}
     </span>`,
     )
     morphPanel($('.details-part'), popoverButtonHtml(`${pop}-details`, `<button class="icon-btn" id="${esc(verbId('details'))}" data-owned="attributes" aria-label="details" data-tip="everything else about ${c.callsign}" data-tuck="1">${ICON.info}</button>`))
@@ -330,8 +404,8 @@ export const mount: Mount = (host, { tower, board: first, subject, kit, options,
       $('.own'),
       `${can(c, 'resume') ? verbHtml({ verb: 'resume', mark: 'data-resume', icon: ICON.resume, tip: verbHint('card', 'resume', c), tuck: 3, tone: 'primary' }) : ''}
     ${can(c, 'let-go') ? verbHtml({ verb: 'let-go', mark: `data-let-go${keyed('let-go')}`, icon: ICON.letGo, tip: offDutyTip(`let ${c.callsign} go: ${LET_GO_MEANS}`, 'let-go'), tuck: 2, tone: '' }) : ''}
-    ${can(c, 'send-home') ? verbHtml({ verb: 'send-home', mark: `data-send-home${keyed('send-home')}`, icon: ICON.sendHome, tip: offDutyTip(sendHomeTitle(c), 'send-home'), tuck: 4, tone: 'danger' }) : ''}
-    ${scale !== 'cell' ? `<button class="icon-btn" id="${esc(verbId('home'))}" data-home aria-label="back to the skyline" ${keyedTip(board.keys, 'back to the skyline', 'home')}>${ICON.close}</button>` : ''}`,
+    ${can(c, 'send-home') ? verbHtml({ verb: 'send-home', mark: `data-send-home${keyed('send-home')}`, icon: ICON.sendHome, tip: offDutyTip(sendHomeTitle(c), 'send-home'), tuck: 4, tone: '' }) : ''}
+    ${scale !== 'cell' ? `${actsHtml()}<button class="icon-btn" id="${esc(verbId('home'))}" data-home aria-label="back to the skyline" ${keyedTip(board.keys, 'back to the skyline', 'home')}>${ICON.close}</button>` : ''}`,
     )
     morphPanel(details.body, detailsHtml(c))
     morphPanel(left.body, leftHtml(c))
@@ -348,32 +422,6 @@ export const mount: Mount = (host, { tower, board: first, subject, kit, options,
 
   /** A worker started from here opens once the board carries it. */
   const opened = (reply: { t: string; id?: string } | void) => reply?.t === 'spawned' && kit.display(`card:${reply.id}`)
-
-  /**
-   * Ends the worker with everyone under it that runs, the deepest first; the toast offers the resume of the one sent
-   * home when it went alone, which is a hire of the worker's when the worker is stranded.
-   */
-  async function sendHome(button: HTMLElement) {
-    const c = card
-    if (!can(c, 'send-home')) return kit.toast(noLongerOffered(c.callsign, 'send-home'))
-    const sent = sentHome(cards(), c)
-    if (!(await kit.confirm(sendHomeAsk(c, sent), verbLabel('card', 'send-home')))) return
-    const ended = await told(
-      pressing(button, async () => {
-        for (const call of callOf(c, 'send-home') ?? []) if (!(await told(tower.run(call)))) return false
-        return true
-      }),
-    )
-    if (ended) kit.toast(`Sent ${sent.map((h) => h.callsign).join(', ')} home`, sent.length === 1 ? { label: verbLabel('card', 'resume'), run: () => void resumeSentHome(sent[0]) } : undefined)
-  }
-
-  /** The resume of a worker sent home, read from the board or its floor's archive. */
-  async function resumeSentHome(c: Card) {
-    const dead = cards().find((d) => d.id === c.id) ?? (await told(tower.archive(c.project)))?.find((d) => d.id === c.id)
-    const call = dead && callOf(dead, 'resume')
-    if (!call) return kit.toast(`${c.callsign} can't be resumed now`)
-    opened(await told(tower.run(call)))
-  }
 
   host.addEventListener('click', async (e) => {
     const target = e.target as Element
@@ -397,9 +445,16 @@ export const mount: Mount = (host, { tower, board: first, subject, kit, options,
       if (await told(pressing(button, async () => tower.run(offeredCall(c, 'let-go', c.callsign))))) kit.toast(letGoneLine(c))
       return
     }
-    if (button.matches('[data-send-home]')) return void sendHome(button)
+    if (button.matches('[data-send-home]')) return void sendHome({ board: () => board, tower, confirm: kit.confirm, toast: kit.toast, arriving: (id) => kit.display(`card:${id}`) }, pressOf(button), c)
+    if (button.matches('[data-open-port]')) {
+      const r = c.resources.find((r) => r.pid === Number(button.dataset.pid))
+      if (!r) return kit.toast(`Process ${button.dataset.pid} has stopped`)
+      const shown = told(pressing(button, () => tower.run(showServerCall(c, r, Number(button.dataset.openPort)))))
+      left.open = false
+      return void shown
+    }
     if (button.matches('[data-reap-process]')) return void told(pressing(button, () => tower.run(JSON.parse(button.dataset.reapProcess!))))
-    if (button.matches('[data-reap]') && (await kit.confirm(reapAsk(c), 'End them'))) void told(pressing(button, async () => tower.run(offeredCall(c, 'reap', c.callsign))))
+    if (button.matches('[data-reap]') && (await kit.confirm(c.live ? runsAsk(c) : reapAsk(c), 'End them'))) void told(pressing(button, async () => tower.run(offeredCall(c, 'reap', c.callsign))))
   })
 
   /** The options as they stand now: the head shown or hidden in place, its tabs, scroll and terminal kept. */
@@ -419,6 +474,7 @@ export const mount: Mount = (host, { tower, board: first, subject, kit, options,
   host.classList.toggle('bare', cell && !head)
   placeActs()
   draw()
+  const restyled = [tower.onScheme(drawHue), tower.onThemes(drawHue), tower.prefs.on(drawHue)]
 
   return {
     options: (next) => retune(next as CardOptions),
@@ -433,6 +489,7 @@ export const mount: Mount = (host, { tower, board: first, subject, kit, options,
     show: (s) => panes.show?.(s) ?? false,
     visible: (on) => (panes.visible?.(on), headRegion?.visible?.(on)),
     close() {
+      for (const off of restyled) off()
       headRegion?.close()
       panes.close()
     },

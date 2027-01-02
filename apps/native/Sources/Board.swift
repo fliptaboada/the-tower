@@ -116,8 +116,12 @@ struct Board: Decodable, Equatable {
     let id, cwd: String
   }
   let floors: [Floor]
+  /** What waits on the user, as every renderer lists it: what needs them, then the workers that finished. */
   let waiting: [Wait]
-  let askKeys: [String]
+  /** How many of them need the user, the count every renderer shows. */
+  let needs: Int
+  /** The workers whose wait the user put out of their way or saw, on any device. */
+  let quiet: Set<String>
   let keys: [String: [String]]
   let runtimes: [Runtime]
   let active, selected: String?
@@ -129,16 +133,37 @@ struct Board: Decodable, Equatable {
   let dock: DockPreferences?
   let problem: String?
 
-  struct Wait: Decodable, Equatable {
-    let id, key: String
+  /** One thing that waits on the user: a worker, or what `words` say, an extension's ask or a message. */
+  struct Wait: Decodable, Equatable, Identifiable {
+    let key: String
     let since: Double
+    /** Whether it needs the user; a worker that finished only wants a look. */
+    let needs: Bool
+    /** The worker going to it selects, and the Tower page it opens instead; neither on a message from no worker. */
+    let worker, hash: String?
+    let words: Words?
+    let act: Act
     let call: String?
     let asked: WaitPrompt?
+    var id: String { key }
+    var opens: Bool { worker != nil || hash != nil }
+
+    struct Words: Decodable, Equatable { let title, detail: String }
+    /** What takes it out of the user's way on every device: its button and the exact call. */
+    struct Act: Decodable, Equatable { let label, tip, route, body: String }
   }
+
+  /** Where the next-wait key goes: a worker, a page, or why nowhere. */
+  struct Step: Decodable { let worker, hash, none: String? }
+  /** A call the core built, posted as it is. */
+  struct Call: Decodable { let route, body: String }
 
   struct Runtime: Decodable, Identifiable, Equatable {
     let id, label: String
   }
+
+  /** What the worker `id` waits with, not what an ask or a message says of it. */
+  func wait(of id: String) -> Wait? { waiting.first { $0.worker == id && $0.words == nil } }
 
   var workers: [Worker] { floors.flatMap(\.cards) }
   func worker(_ id: String?) -> Worker? {

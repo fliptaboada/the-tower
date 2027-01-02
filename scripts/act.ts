@@ -13,6 +13,9 @@
  *   turn [--prompt <text>] [--answer-lines <n>]   a whole turn: a prompt, a Read, and an answer of n lines (default 3)
  *   start-turn [--prompt <text>]                   the user's prompt opens a turn
  *   message --from <callsign> [--text <text>]      another worker's message arrives and opens a turn
+ *   notice                                         the tower's messaging notice opens a turn, as the tower mod submits it
+ *   task [--text <summary>]                        a background task's end opens a turn, as Claude notifies it
+ *   schedule [--text <text>]                       a prompt the session scheduled for itself opens a turn
  *   tool [--name <tool>] [--running]               a tool call (Read by default; Bash, Grep and Edit get inputs of their
  *                                                  own), finished at once, or left running with --running; one that
  *                                                  opens a message of Claude's raises its tool_use step after the call,
@@ -41,7 +44,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
-import type { Card } from '../src/bridge/board.ts'
+import { heardGrainStart, type Card } from '../src/bridge/board.ts'
 import { factsOf } from '../src/bridge/facts.ts'
 import { parseLog } from '../src/bridge/log.ts'
 import { DEFAULT_CONFIG, sessionLogPath, systemPaths } from '../src/shared/paths.ts'
@@ -49,6 +52,8 @@ import type { SessionLog } from '../src/shared/model.ts'
 import { towerUrl } from '../src/shared/model.ts'
 import type { BoardMsg } from '../src/shared/shelf-page.ts'
 import { readConfig } from '../src/system.ts'
+import { firstMessage } from '../src/sse.ts'
+import { NOTICE } from '../src/messaging/wakes.ts'
 
 type Hook = { hook_event_name: string; [field: string]: unknown }
 
@@ -182,6 +187,16 @@ const answering = (scene: Scene, answer: string): Hook[] => [
   },
 ]
 
+/** A prompt the tower mod submits, as its notice: Claude takes it with no `prompt.submit` before it. */
+const submitted = (scene: Scene, text: string): Hook[] => [
+  ofTurn({ ...scene, promptId: randomUUID() }, 'UserPromptSubmit', { prompt: text }),
+  { text, turnId: randomUUID(), hook_event_name: 'turn.start' },
+]
+
+/** A background task's end as Claude notifies it, its summary in the notification's own tags. */
+const taskEnded = (scene: Scene, summary: string) =>
+  prompting(scene, 'task-notification', `<task-notification>\n<task-id>b${randomUUID().slice(0, 8)}</task-id>\n<status>completed</status>\n<summary>${summary}</summary>\n</task-notification>`)
+
 /** A message from another worker as Claude delivers it: received by the mod, then taken as a prompt of a peer's. */
 const messaged = (scene: Scene, from: string, text: string): Hook[] => {
   const wrapped = `<cross-session-message from="uds:/tmp/cc-socks/4242.sock" from-name="${from}" from-mode="prompting">\n${text}\n</cross-session-message>`
@@ -245,6 +260,15 @@ const plan = (scene: Scene, verb: string, positionals: string[], values: Values)
       needIdle(scene, verb)
       if (!values.from) throw new Refused('message needs --from <callsign>, the worker it comes from')
       return messaged(scene, values.from, values.text ?? `A note from ${values.from}: the lab's checks are green.`)
+    case 'notice':
+      needIdle(scene, verb)
+      return submitted(scene, NOTICE)
+    case 'task':
+      needIdle(scene, verb)
+      return taskEnded(scene, values.text ?? 'Background command "Run the test suite" completed (exit code 0)')
+    case 'schedule':
+      needIdle(scene, verb)
+      return prompting(scene, 'scheduled-trigger', values.text ?? 'Check whether HICKEY-40 pushed the fold cache.\nIf so, ask for its review; if not, wait again.')
     case 'tool':
       needTurn(scene, verb)
       return calling(scene, values.name ?? 'Read', values.running ?? false)
@@ -279,7 +303,7 @@ const plan = (scene: Scene, verb: string, positionals: string[], values: Values)
       return [event]
     }
     default:
-      throw new Refused(`no verb "${verb}": turn, start-turn, message, tool, finish, step, answer, conversation, post`)
+      throw new Refused(`no verb "${verb}": turn, start-turn, message, notice, task, schedule, tool, finish, step, answer, conversation, post`)
   }
 }
 
@@ -342,15 +366,8 @@ async function post(socket: string, id: string, hook: Hook): Promise<number> {
 
 async function card(url: string, id: string): Promise<Card> {
   const res = await fetch(`${url}/board`)
-  const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader()
-  let text = ''
-  while (!text.includes('\n\n')) {
-    const { value, done } = await reader.read()
-    if (done) throw new Error(`the tower at ${url} closed the board stream before sending a board`)
-    text += value
-  }
-  await reader.cancel()
-  const msg: BoardMsg = JSON.parse(text.split('\n').find((line) => line.startsWith('data:'))!.slice('data:'.length))
+  const msg = await firstMessage<BoardMsg>(res)
+  if (!msg) throw new Error(`the tower at ${url} closed the board stream before sending a board`)
   if ('error' in msg) throw new Error(`the tower at ${url} can't build the board: ${msg.error.message}`)
   const found = msg.board.floors.flatMap((f) => f.cards).find((c) => c.id === id)
   if (!found) throw new Refused(`the board at ${url} has no card for session ${id}`)
@@ -359,16 +376,29 @@ async function card(url: string, id: string): Promise<Card> {
 
 const BOARD_WAIT_MS = 5000
 
-/** Reads the board until the session's card has heard `hook`, failing when the card says its fold broke. */
-async function confirm(url: string, id: string, hook: Hook, sentAt: number) {
+/**
+ * Waits until the session's log has heard `hook` (its fact `heardAt`), failing when its fold broke, then until the board
+ * shows it: a card's `heardAt` is grained (`heardGrain`), so the board shows it once its card's is at least the start of
+ * the grain the hook was heard in.
+ */
+async function confirm(url: string, id: string, file: string, hook: Hook, sentAt: number) {
   const until = Date.now() + BOARD_WAIT_MS
-  for (;;) {
-    const seen = await card(url, id)
-    if (seen.broken) throw new Error(`${nameOf(hook)} broke session ${id}'s fold: ${seen.broken.message}. Its card stays broken until the user lets it go. The event: ${JSON.stringify(hook)}`)
-    if ((seen.heardAt ?? 0) >= sentAt) return
+  const late = () => {
     if (Date.now() > until) throw new Error(`the board never showed ${nameOf(hook)} on session ${id} within ${BOARD_WAIT_MS} ms`)
-    await new Promise((resolve) => setTimeout(resolve, 50))
+    return new Promise((resolve) => setTimeout(resolve, 50))
   }
+  const heardAt = async (): Promise<number> => {
+    for (;;) {
+      const log = readLog(file)
+      const facts = factsOf(log)
+      if (facts.broken) throw new Error(`${nameOf(hook)} broke session ${id}'s fold: ${facts.broken.message}. Its card stays broken until the user lets it go. The event: ${JSON.stringify(hook)}`)
+      const at = log.header.startedAt + (facts.heardAt ?? 0) * 1000
+      if (at >= sentAt) return at
+      await late()
+    }
+  }
+  const shown = heardGrainStart(await heardAt())
+  while (((await card(url, id)).heardAt ?? 0) < shown) await late()
 }
 
 async function act(id: string, verb: string, positionals: string[], values: Values) {
@@ -382,7 +412,7 @@ async function act(id: string, verb: string, positionals: string[], values: Valu
     const error = foldError(readLog(file), hook)
     if (error) throw new Refused(`${nameOf(hook)} refused, not posted: the session's fold can't take it (${error}). The event: ${JSON.stringify(hook)}`)
     const sentAt = await post(paths.hooks, id, hook)
-    await confirm(url, id, hook, sentAt)
+    await confirm(url, id, file, hook, sentAt)
     console.log(`${id} ${nameOf(hook)}`)
   }
 }

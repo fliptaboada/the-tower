@@ -6,25 +6,20 @@
  * preferences that outrank the config (a model's variant) in its state dir, so each session gets a fresh one.
  */
 import {
-  HANDBOOK_LINE, hostStart, MAIL_REACHING_LINE, MESSAGING_LINE, KEPT_LINE, opening, promptOf, SHOWING_LINE, STOPPING_LINE, WHOAMI_LINE, worktreeLine,
-  type HostStart, type Place, type ResumeLaunch, type SpawnLaunch, type Start,
+  hostStart, instructionsOf, MAIL_REACHING_LINE, promptOf, towerBrief, worktreeLine,
+  type HostStart, type Place, type ResumeLaunch, type SpawnLaunch, type Start, type WorktreeBrief,
 } from './launch.ts'
 import { skillId, type Skill, type SkillLink } from './skills.ts'
 
-/** What every opencode worker is told on every request, through the tower plugin's context hook. */
-const towerBrief = (user: string | undefined) =>
-  [
-    opening(user, 'coding agent'),
-    WHOAMI_LINE,
-    MAIL_REACHING_LINE,
-    SHOWING_LINE,
-    STOPPING_LINE,
-    KEPT_LINE,
-    MESSAGING_LINE,
-    HANDBOOK_LINE,
-  ].join('\n')
+/** The tower's brief as an opencode worker reads it. */
+export const opencodeBrief = (user: string | undefined): string => towerBrief(user, 'coding agent', MAIL_REACHING_LINE)
 
-const briefOf = (s: Start) => [towerBrief(s.user), ...(s.worktree ? [worktreeLine(s.worktree)] : []), ...s.contributed.systemPrompt].join('\n\n')
+/**
+ * What the tower plugin adds to the system prompt of every request (its `brief` option): the tower's brief, its worktree
+ * line, then what launch contributors add (`Contributed`).
+ */
+export const opencodeInstructions = (user: string | undefined, worktree: WorktreeBrief | undefined, added: string[]): string =>
+  instructionsOf([opencodeBrief(user), ...(worktree ? [worktreeLine(worktree)] : [])], added)
 
 /** opencode names a model's effort as its variant: `provider/model#variant`. */
 const modelOf = (model: string | undefined, effort: string | undefined): string | undefined => (model === undefined ? undefined : effort ? `${model}#${effort}` : model)
@@ -37,7 +32,7 @@ export const opencodeSkillLinks = (skills: Skill[]): SkillLink[] => skills.map((
  * extensions name, the session's skills, and the model when the launch names one.
  */
 const configOf = (s: Start, place: Place, model: string | undefined) => ({
-  plugins: [{ package: `${place.mod}/opencode`, options: { brief: briefOf(s) } }, ...s.plugins],
+  plugins: [{ package: `${place.mod}/opencode`, options: { brief: opencodeInstructions(s.user, s.worktree, s.contributed.systemPrompt) } }, ...s.plugins],
   skills: [place.links],
   ...(model !== undefined && { model }),
 })

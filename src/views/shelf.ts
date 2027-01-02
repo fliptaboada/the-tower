@@ -1,6 +1,6 @@
 import type { Board, Floor, ShelfEntry } from '/lib/board.js'
 import { onDisk, rendererUrl, shelfKind, shelfPage, shelfPaths, shelfSource } from '/lib/cards.js'
-import { closeHtml, componentsLayer, dateInName, failedHtml, fileButtonsHtml, fileCall, ICON, itemListCss, type ListRow, type Mount, mountItemList, viewCss } from '/lib/view.js'
+import { actsHtml, closeHtml, dateInName, failedHtml, fileButtonsHtml, fileCall, ICON, type ListRow, type Mount, mountItemList, type ViewAct, viewCss } from '/lib/view.js'
 import { base, esc, tagOf } from '/lib/words.js'
 import type { RelayedUi, Tower } from '../shared/shelf-page.ts'
 import { decoded, type LinkTo, NO_HREF } from '../shared/view-frame.ts'
@@ -13,13 +13,16 @@ import { drawSections, SECTIONS_RULES } from '../shared/view-sections.ts'
  * entry's, a declared renderer's), a url framed when something answers there, or a markdown collection's files as a list
  * to search (`mountItemList`, titled by `titles/shelf/<project>/<n>`, grouped by month where their names carry a date)
  * beside the file drawn by sections (`drawSections`), each a viewer subject of the entry. In a narrow pane the list and
- * the file take turns. Its location's `args` name the file of the collection shown.
+ * the file take turns. Its location's `args` name the file of the collection shown. The renderer holding it gives its
+ * own controls as `ShelfOptions`' `acts`, before the close.
  */
+
+/** `tower/shelf`'s options: `acts`, the renderer's own controls in its head. @since 2.188 */
+export type ShelfOptions = { acts?: ViewAct[] }
 
 const ID = 'tower/shelf'
 
-const STYLE = `${componentsLayer(itemListCss)}
-${viewCss(
+const STYLE = viewCss(
   ID,
   `&[data-view] :is(button, a):not(.item-list *) { max-width: 100%; padding: var(--sp-2xs) var(--sp-s); font-size: var(--fs-s); font-weight: 400; border-radius: var(--radius-control); background: none; color: var(--muted);
     border: 1px solid transparent; text-decoration: none; line-height: 1.45; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -38,7 +41,7 @@ ${viewCss(
     & .shelf-head .actions { flex: none; flex-wrap: nowrap; gap: var(--sp-s); }
     & .shelf-head .dim, & .shelf-head .shown-file small { display: none; }
     & .shelf-head .shown-file:not(:empty) { padding-right: 0; border-right: 0; }
-    &:has(.shelf-body[data-at="list"]) .shelf-head .shown-file, &:has(.shelf-body[data-at="doc"]) .shelf-head .entry-files { display: none; }
+    &:has(.shelf-body[data-at="list"]) .shelf-head .shown-file, &:has(.shelf-body[data-at="doc"]) .shelf-head .shown-file:not(:empty) + .entry-files { display: none; }
     & .shelf-files { flex: 1; width: auto; border-right: 0; }
     & .shelf-body[data-at="list"] .shelf-reader, & .shelf-body[data-at="doc"] .shelf-files { display: none; }
     &[data-view] .shelf-body .shelf-back { display: flex; font-size: var(--fs-s); align-items: center; gap: var(--sp-2xs); flex: none; min-height: var(--control); padding: 0 var(--sp-m); border: none; border-bottom: 1px solid var(--line);
@@ -50,12 +53,13 @@ ${viewCss(
     & .shelf-head .actions button { min-width: 44px; }
   }
   ${SECTIONS_RULES}`,
-)}`
+)
 
 /** A kept item by its tag, as every renderer calls it; any other file by its name. */
 const fileName = (entry: ShelfEntry, file: string) => ('item' in entry ? tagOf(file) : base(file).replace(/\.md$/, ''))
 
-export const mount: Mount = (host, { tower, board, subject, kit, args }) => {
+export const mount: Mount = (host, { tower, board, subject, kit, args, options }) => {
+  const opts = options as ShelfOptions
   const { project, n } = subject.value as { project: string; n: number }
   const f = board.floors.find((f) => f.id === project) as Floor
   const entry = f.shelf![n]
@@ -81,7 +85,7 @@ export const mount: Mount = (host, { tower, board, subject, kit, args }) => {
   const tab = own ? `<a href="${esc(own)}" target="_blank" rel="noreferrer">${ICON.remote} new tab</a>` : ''
   const paths = shelfPaths(f, entry)
   host.innerHTML = `<style>${STYLE}</style><div class="shelf-head"><span class="label">${esc(entry.label)}</span><span class="dim">${esc(f.name)} · ${esc(shelfSource(entry))}</span>
-    <span class="actions"><span class="shown-file"></span><span class="entry-files">${paths.file ? fileButtonsHtml(paths.file) : ''}${paths.folder ? fileButtonsHtml(paths.folder) : ''}</span>${tab}${closeHtml(board.keys)}</span></div><div class="shelf-body"></div>`
+    <span class="actions"><span class="shown-file"></span><span class="entry-files">${paths.file ? fileButtonsHtml(paths.file) : ''}${paths.folder ? fileButtonsHtml(paths.folder) : ''}</span>${tab}${actsHtml(opts.acts ?? [])}${closeHtml(board.keys)}</span></div><div class="shelf-body"></div>`
   const body = host.querySelector<HTMLElement>('.shelf-body')!
 
   const ui: RelayedUi = {
@@ -158,7 +162,7 @@ export const mount: Mount = (host, { tower, board, subject, kit, args }) => {
     drawn?.close()
     const of = { ...subject, key: `${subject.key}/${file}`, value: { ...(subject.value as object), text: path(file), type: 'text/markdown' } }
     drawn = drawSections(el, {
-      tower, kit, of, text: md, url: `/${path(file)}`, title: fileName(entry, file), docCss: '', links: () => placed(file),
+      tower, kit, of, ...('item' in entry ? {} : { source: onDisk(f.hub, file) }), text: md, url: `/${path(file)}`, title: fileName(entry, file), docCss: '', links: () => placed(file),
       ...(scroll !== undefined && { opened: (doc: Document) => doc.defaultView!.scrollTo(0, scroll) }),
     })
     drawnFile = file
@@ -187,10 +191,13 @@ export const mount: Mount = (host, { tower, board, subject, kit, args }) => {
       headlines.map((h): ListRow => ({ key: h.id, title: h.title, line: h.line, meta: fileName(entry, h.id), at: dateInName(h.id) })),
       shown,
     )
-  /** The file shown's own Finder and editor buttons, in the head, named, apart from the entry's folder's. */
+  /**
+   * The file shown's own Finder and editor buttons, in the head, named, apart from the glob's folder's. An item's file is
+   * the entry's own, whose buttons the head already has.
+   */
   const shownButtons = () => {
     const at = host.querySelector<HTMLElement>('.shown-file')
-    if (at) at.innerHTML = shown === undefined ? '' : `<small>${esc(base(shown))}</small>${fileButtonsHtml(onDisk(f.hub, shown))}`
+    if (at && 'md' in entry) at.innerHTML = shown === undefined ? '' : `<small>${esc(base(shown))}</small>${fileButtonsHtml(onDisk(f.hub, shown))}`
   }
 
   /** The entry's titles read again, the rows drawn anew: a heading renamed in the file shown shows in its row. */
@@ -236,6 +243,8 @@ export const mount: Mount = (host, { tower, board, subject, kit, args }) => {
     const file = fileCall(target)
     if (file) return void tower.run(file).catch((err: Error) => kit.toast(err.message))
     if (target.closest('[data-home]')) return kit.display('board')
+    const act = target.closest<HTMLElement>('.shelf-head [data-act]')
+    if (act) return void host.dispatchEvent(new CustomEvent('act', { bubbles: true, detail: { id: act.dataset.act } }))
     if (target.closest('[data-shelf-retry]')) return open()
     if (target.closest('[data-back]')) body.dataset.at = 'list'
   })

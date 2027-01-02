@@ -1,13 +1,24 @@
 ---
 {
+  "reviewed": "2027-01-01",
   "type": "decision",
   "name": "A kept item is called by a tag of two words, derived from its id",
   "summary": "Every collection item carries a tag hashed from its id (ivory-otter), on the board and beside its title wherever a renderer shows it; workers and the user name items by tag and title, never by file name.",
   "in": "tower",
   "status": "accepted",
   "date": "2026-10-05",
-  "reviewed": "2026-12-22",
-  "refs": ["hub/src/shared/tags.ts#tagOf", "hub/src/shared/hash.ts", "hub/src/bridge/board.ts#FloorItem", "hub/src/bridge/board.ts#FloorCollection", "hub/src/directory.ts#itemNamed", "hub/renderers/page/index.html", "hub/renderers/page/page.js", "hub/extensions/tower3d/renderer/src/cork.ts#noteTexture", "hub/extensions/tower3d/renderer/src/ui.ts#draftHeadHtml"]
+  "refs": [
+    "hub/src/shared/tags.ts#tagOf",
+    "hub/src/shared/hash.ts",
+    "hub/src/directory.ts#itemsCalled",
+    "hub/src/bridge/board.ts#FloorItem",
+    "hub/src/bridge/board.ts#FloorCollection",
+    "hub/src/directory.ts#itemNamed",
+    "hub/renderers/page/index.html",
+    "hub/renderers/page/page.js",
+    "hub/extensions/tower3d/renderer/src/cork.ts#noteTexture",
+    "hub/extensions/tower3d/renderer/src/ui.ts#draftHeadHtml"
+  ]
 }
 ---
 **Problem.** Workers name kept items in their answers and pages, while the user sees titles on screen: a reference
@@ -22,7 +33,9 @@ often differ only in their time's last digits, and a cork note is read from acro
 - Every renderer shows it beside the item's title.
 - `tower keep` prints the tag, title and path; `tower kept` leads each line with the tag and gives the file;
   `tower read` and `tower unkeep` take a tag or an id, as `tower hire` does for the item it starts a worker on ([[hiring-limits]]). The brief and the skill tell workers to name items by tag and title.
-- Two items can share a tag, rarely: both show it, and `tower read` refuses a shared tag and lists both ids.
+- Two items can share a tag, rarely: both show it, and `tower read` refuses a shared tag and lists both as
+  `<collection>/<id>`, the name every verb taking `<tag|id>` (`read`, `unkeep`, `own`, …) takes for one of them
+  ([`itemsCalled`](ref:hub/src/directory.ts#itemsCalled)).
 
 **Alternatives considered.**
 - *Show the id, or its time part.* Unreadable at a distance and indistinguishable within a batch.

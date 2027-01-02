@@ -1,4 +1,7 @@
-import { type Board, type Card, workerKeyOf } from '/lib/board.js'
+import { threadHome, type DocumentLink } from '/lib/view.js'
+import type { Board } from '/lib/board.js'
+import { dayKey, timeOfDay } from '/lib/words.js'
+import type { MentionPlace } from '/lib/mentions.js'
 
 /**
  * The pure part of Messages: what messaging's reads answer, as far as Messages reads them, where a location's args put
@@ -13,14 +16,26 @@ export type MessageView = {
   n: number
   at: string
   t: 'post' | 'reply'
+  /** The message a reply answers. */
+  re?: number
   text: string
   root: number
   home: string
   author: Party
+  documents?: DocumentLink[]
+  images?: { src: string; w: number; h: number }[]
   addressed?: Party[]
   reactions?: { emoji: string; by: Party[] }[]
   labels?: Label[]
+  refs?: Ref[]
+  subjects?: SubjectView[]
 }
+
+/** A message's source (`Ref` in `/schema`): a message, a subject by its key, a link. */
+export type Ref = { t: 'message'; m: number; quote?: string } | { t: 'subject'; id: string; quote?: string; where?: string } | { t: 'link'; href: string }
+
+/** A subject a message names, as a read found it (`SubjectView` in `/schema`). */
+export type SubjectView = { key: string; kind: string; name: string; where?: string; gone?: string; open?: string }
 
 /** What a label points at (`Ref` in `/schema`): a link, a message, or a subject by its key. */
 export type LabelRef = { t: 'link'; href: string } | { t: 'message'; m: number } | { t: 'subject'; id: string }
@@ -59,8 +74,16 @@ export const argsOf = ({ home, open, at }: Place): string[] =>
 /** Whether a home is the direct messages with a worker, named by its key. */
 export const isDirect = (home: string) => home.startsWith('@')
 
-/** Whether the user can follow a home: a channel, a document or a path; never an inbox or the direct messages. */
-export const followable = (home: string) => /^(channel|doc|path):/.test(home)
+/**
+ * A document's discussion as the tower names a document: by its file's name, and where it lives, its floor and its path
+ * in its repo for a `doc:<floor>/<repo>/<path>` home, its absolute path for a `path:` one. Undefined for any other home.
+ */
+export const documentWords = (home: string): { name: string; where: string } | undefined => {
+  if (home.startsWith('path:')) return { name: home.slice('path:'.length).split('/').at(-1)!, where: home.slice('path:'.length) }
+  if (!home.startsWith('doc:')) return undefined
+  const [floor, , ...path] = home.slice('doc:'.length).split('/')
+  return { name: path.at(-1)!, where: `${floor} · ${path.join('/')}` }
+}
 
 export const atOf = (m: MessageView) => Date.parse(m.at)
 
@@ -90,9 +113,6 @@ export const repliersOf = (thread: Thread): Party[] => {
 /** How close two messages by one author must be for the later to read as more of the same. */
 const RUN_MS = 5 * 60 * 1000
 
-/** A local day's key, so the messages of one day share a heading. */
-export const dayKey = (at: number) => new Date(at).toDateString()
-
 /** A thread as a home's list draws it: the day it starts when that differs from the one before, and whether it continues the one before. */
 export type Row = Thread & { day?: string; cont: boolean }
 
@@ -109,63 +129,11 @@ export const rowsOf = (threads: readonly Thread[]): Row[] =>
     return { ...t, ...(day && { day }), cont }
   })
 
-/** A day's heading: Today, Yesterday, or its weekday and date. */
-export const dayLabel = (day: string, now: number) => {
-  if (day === dayKey(now)) return 'Today'
-  if (day === dayKey(now - 24 * 3600 * 1000)) return 'Yesterday'
-  return new Date(day).toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })
-}
+/** A message's time of day, `3:02 PM`. */
+export const clockOf = (m: MessageView) => timeOfDay(atOf(m))
 
-/** A message's time of day, `15:02`. */
-export const clockOf = (m: MessageView) => new Date(atOf(m)).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-
-/** A worker the composer offers to mention, as `<tower-trigger-menu>` lists it: its callsign, its floor, and off duty when it is. */
-export type Mentionable = { value: string; label: string; hint: string; queryOnly?: boolean }
-
-export type MentionPlace = { floor: string | undefined; followers: ReadonlySet<string>; history: readonly MessageView[] }
-
-const authorActivity = (messages: readonly MessageView[]) => {
-  const activity = new Map<string, number>()
-  for (const message of messages) {
-    const key = message.author.w
-    activity.set(key, Math.max(activity.get(key) ?? 0, atOf(message)))
-  }
-  return activity
-}
-
-/**
- * One entry per unambiguous callsign, ranked by the worker's activity in the thread, on duty at this place,
- * or as a past author here. The remaining workers are searchable by callsign.
- */
-export const mentionablesOf = (board: Board, place: MentionPlace, thread: Thread | undefined): Mentionable[] => {
-  const inThread = authorActivity(thread ? [thread.root, ...thread.replies] : [])
-  const inPlace = authorActivity(place.history)
-  const holders = new Map<string, { card: Card; floor: string }[]>()
-  for (const floor of board.floors)
-    for (const card of floor.cards) if (!card.continuedBy) holders.set(card.callsign, [...(holders.get(card.callsign) ?? []), { card, floor: floor.name }])
-  const named = [...holders.values()].flatMap((held) => {
-    const onDuty = held.filter((h) => h.card.onDuty)
-    return onDuty.length === 1 ? onDuty : !onDuty.length && new Set(held.map((h) => workerKeyOf(h.card))).size === 1 ? [held[0]] : []
-  })
-  return named.map(({ card, floor }) => {
-    const value = workerKeyOf(card)
-    const threadAt = inThread.get(value)
-    const placeAt = inPlace.get(value)
-    const activeHere = card.onDuty && (place.followers.has(value) || card.project === place.floor)
-    const tier = threadAt !== undefined ? 1 : activeHere ? 2 : !card.onDuty && placeAt !== undefined ? 3 : 4
-    const at = threadAt ?? (tier === 3 ? placeAt! : Math.max(placeAt ?? 0, card.enteredAt, card.typedAt ?? 0, card.heardAt ?? 0))
-    return { tier, at, item: { value, label: card.callsign, hint: card.onDuty ? floor : `${floor} · off duty`, ...(tier === 4 && { queryOnly: true }) } }
-  })
-    .sort((a, b) => a.tier - b.tier || b.at - a.at || a.item.label.localeCompare(b.item.label))
-    .map(({ item }) => item)
-}
-
-/** Channel names in rendered text outside links and code, with their offsets. */
-export const channelReferences = (text: string) =>
-  text.matchAll(/(?<![\p{L}\p{N}_@#./\\?&=:%-])#([a-z0-9][a-z0-9-]*)(?![\p{L}\p{N}_-])/gu)
-
-/** Message numbers (`m412`) in rendered text outside links and code, with their offsets. */
-export const messageReferences = (text: string) => text.matchAll(/(?<![\p{L}\p{N}_@#./\\?&=:%-])m([1-9]\d*)(?![\p{L}\p{N}_-])/gu)
+/** Where a Messages composer writes, as mentions rank by it (`MentionPlace` of `/lib/mentions.js`), less the thread it answers. */
+export type MentionHome = Omit<MentionPlace, 'thread'>
 
 /** The addressee a mention in a message's text names (`HERMES-43`, `user` or a worker key), as the message's read names it now. */
 export const mentionedIn = (m: MessageView, word: string): Party | undefined => m.addressed?.find((p) => p.w === word || p.name === word)
@@ -185,6 +153,24 @@ export const replyOf = (thread: Thread, pending: ReadonlySet<number>): { re: num
   return { re: waiting.at(-1) ?? thread.root.n, ack: waiting }
 }
 
+/** The first line a Reply on message `n` starts a thread's box with. */
+export const aboutLine = (n: number): string => `About m${n}\n`
+
+const ABOUT = /^About m(\d+)(?:\n|$)/
+
+/** The length of the `aboutLine` that starts `text`, 0 when none does. */
+export const aboutLength = (text: string): number => ABOUT.exec(text)?.[0].length ?? 0
+
+/**
+ * The message of `thread` a reply's text says it is about on its first line (`aboutLine`), so its author hears back;
+ * none when the line is gone, names a message outside the thread, or names one of the user's own, whose author a
+ * reply never reaches.
+ */
+export const aboutIn = (thread: Thread, text: string): number | undefined => {
+  const n = Number(ABOUT.exec(text)?.[1])
+  return [thread.root, ...thread.replies].some((m) => m.n === n && m.author.w !== USER) ? n : undefined
+}
+
 /** Why a message reached the user, as `messaging/pending` names its reasons, in a few words. */
 export const reasonWords = (reasons: readonly string[]): string => {
   const words = reasons.map((r) =>
@@ -193,19 +179,7 @@ export const reasonWords = (reasons: readonly string[]): string => {
   return [...new Set(words)].join(', ')
 }
 
-/**
- * The place a thread belongs to, by its root, as Messages names places: its home, except a direct message's, which
- * lives in an inbox and belongs to the direct messages with the worker on the other side, `@<worker key>`, as
- * messaging pairs them: a thread in the user's inbox with the worker its root is from or to, one in a worker's inbox
- * that the worker opened. A thread another worker opened in a worker's inbox, reaching the user too, is no direct
- * message of the user's: it is reached from what waits on them.
- */
-export const homeOf = (root: MessageView): string => {
-  if (!root.home.startsWith('inbox:')) return root.home
-  const owner = root.home.slice('inbox:'.length)
-  const other = owner === USER ? otherOf(root)?.w : root.author.w === owner ? owner : undefined
-  return other ? `@${other}` : WAITING
-}
+export const homeOf = (root: MessageView): string => threadHome(root.home, root.author.w, otherOf(root)?.w)
 
 /**
  * The place of each message's thread, by its root where `messages` hold it: a reply in a direct message's thread
@@ -216,32 +190,30 @@ export const placesOf = (messages: readonly MessageView[]): ((m: MessageView) =>
   return (m) => homeOf(roots.get(m.root) ?? m)
 }
 
+/** A worker the user has direct messages with, and the number of their latest message there. */
+export type Partner = { party: Party; latest: number }
+
 /**
- * The workers the user has direct messages with, the latest first: the other side of each thread among `messages`
- * (the user's inbox), dated by its latest message, then each worker with a direct place among `waiting` and no thread
- * there, so whatever waits on the user has a place to be read. Such a worker is named by its key until the board names
- * it.
+ * The workers the user has direct messages with, the latest first, each with the number of the newest message in its
+ * place among `messages` (the user's inbox) and `waiting`, so whatever waits on the user has a place to be read. A
+ * message is placed by `placeOf`, by itself when its thread's root is among neither. A worker is named as the message
+ * names it, by its key where none does, until the board names it.
  */
-export const partnersOf = (messages: readonly MessageView[], waiting: readonly MessageView[], placeOf: (m: MessageView) => string): Party[] => {
-  const latest = new Map<string, { party: Party; at: number }>()
-  const roots = new Map(messages.filter((m) => m.n === m.root).map((m) => [m.n, m]))
-  for (const m of messages) {
-    const root = roots.get(m.root)
-    const other = root && otherOf(root)
-    if (other && atOf(m) >= (latest.get(other.w)?.at ?? -Infinity)) latest.set(other.w, { party: other, at: atOf(m) })
-  }
-  for (const m of waiting) {
+export const partnersOf = (messages: readonly MessageView[], waiting: readonly MessageView[], placeOf: (m: MessageView) => string): Partner[] => {
+  const latest = new Map<string, Partner>()
+  for (const m of [...messages, ...waiting]) {
     const place = placeOf(m)
     const w = place.slice(1)
-    if (!place.startsWith('@') || latest.has(w)) continue
-    const party = [m.author, ...(m.addressed ?? [])].find((p) => p.w === w) ?? { w, name: w, onDuty: false, live: false }
-    latest.set(w, { party, at: atOf(m) })
+    const was = latest.get(w)
+    if (!place.startsWith('@') || (was && was.latest >= m.n)) continue
+    const party = [m.author, ...(m.addressed ?? [])].find((p) => p.w === w) ?? was?.party ?? { w, name: w, onDuty: false, live: false }
+    latest.set(w, { party, latest: m.n })
   }
-  return [...latest.values()].sort((a, b) => b.at - a.at).map((p) => p.party)
+  return [...latest.values()].sort((a, b) => b.latest - a.latest)
 }
 
 /** How far the user read each place, and the places they muted, as the Inbox keeps them (`HomesSeen` of `/x/inbox/inbox.js`). */
-export type Seen = { since: number; seen: Record<string, number>; muted: string[] }
+export type Seen = { since: number; seen: Record<string, number>; muted: string[]; closed: Record<string, number> }
 
 /** The newest message's number among `messages`, 0 when there are none. */
 export const latestOf = (messages: readonly MessageView[]): number => messages.reduce((n, m) => Math.max(n, m.n), 0)
@@ -262,8 +234,7 @@ export const unreadIn = (messages: readonly MessageView[], seen: Seen, home: str
  */
 export const ATTACHMENTS = 'comms.attachments'
 
-/** The project a tower-wide collection's items are named under by the verbs and reads (`TOWER_WIDE`). */
-export const TOWER_WIDE = '_tower'
+export { TOWER_WIDE } from '/lib/board.js'
 
 /** Where the attachments collection keeps its files, as the board has it. */
 export const attachmentsDir = (board: Board): string | undefined => board.collections.find((c) => c.id === ATTACHMENTS)?.dir
@@ -277,3 +248,42 @@ export const attachmentLine = (name: string, path: string, image: boolean): stri
 
 /** A message's text with its attachments after its words, one a line. */
 export const withAttachments = (text: string, lines: readonly string[]): string => [text, lines.join('\n')].filter(Boolean).join('\n\n')
+
+/** A fact of messaging's log as `tower.messaging` hands it on, the parts that say what it touches. */
+export type FactSeen = { t: string; w: string; home?: string; root?: number; m?: number; on?: string; reach?: Record<string, string[]> }
+
+/**
+ * What a view of Messages draws from messaging's log, as a fact can change it: the homes whose messages it lists, the
+ * threads by root whose replies it shows, the messages whose reactions and labels it shows, and whether it lists every
+ * message that reaches the user.
+ */
+export type Drawn = { homes: ReadonlySet<string>; roots: ReadonlySet<number>; messages: ReadonlySet<number>; reached: boolean }
+
+/**
+ * Whether `fact` can change what a view draws (`drawn`), so the view reads its place again: anything the user did,
+ * which clears what waits on them and changes what they follow; a message at one of its homes or in one of its
+ * threads, or reaching the user where it lists those; a reaction or label on a message it shows; a follow at one of
+ * its homes or threads; and any other kind, a channel opened or described, a worker's session retired. Another
+ * worker's ack or cooldown changes nothing a view draws.
+ */
+export const changesDrawn = (fact: FactSeen, drawn: Drawn): boolean => {
+  if (fact.w === USER) return true
+  switch (fact.t) {
+    case 'post':
+    case 'reply':
+      return drawn.homes.has(fact.home!) || drawn.roots.has(fact.root!) || (drawn.reached && USER in (fact.reach ?? {}))
+    case 'react':
+    case 'unreact':
+    case 'label':
+    case 'unlabel':
+      return drawn.messages.has(fact.m!)
+    case 'ack':
+    case 'cooldown':
+      return false
+    case 'follow':
+    case 'unfollow':
+      return drawn.homes.has(fact.on!) || [...drawn.roots].some((root) => fact.on === `thread:${root}`)
+    default:
+      return true
+  }
+}

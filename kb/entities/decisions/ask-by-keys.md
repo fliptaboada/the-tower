@@ -1,17 +1,20 @@
 ---
 {
+  "reviewed": "2027-01-02",
   "type": "decision",
   "name": "A waiting worker is answered by keys its screen confirms",
   "summary": "ask/answer and ask/trust answer a worker's dialog (a permission, questions, a plan, the trust screen) by the keys its user would press, each chosen from its screen read again, and press the key that sends the answer only once the screen shows it picked and the worker still waits on that call; what a runtime draws and which keys it takes are a table beside its normalizer.",
   "in": "tower",
   "status": "accepted",
   "date": "2026-12-03",
-  "reviewed": "2026-12-21",
   "refs": [
     "hub/src/bridge/asks.ts",
     "hub/src/bridge/asks.ts#moveOf",
     "hub/src/bridge/asks.ts#trustMove",
-    "hub/src/bridge/asks.ts#otherQuestion", "hub/src/bridge/asks.ts#otherPermission", "hub/src/bridge/asks.ts#pendingBeside", "hub/src/bridge/asks.ts#withFilesIn",
+    "hub/src/bridge/asks.ts#otherQuestion",
+    "hub/src/bridge/asks.ts#otherPermission",
+    "hub/src/bridge/asks.ts#pendingBeside",
+    "hub/src/bridge/asks.ts#withFilesIn",
     "hub/src/bridge/asks.ts#AskTable",
     "hub/src/bridge/runtimes/claude-asks.ts#claudeAsks",
     "hub/src/bridge/runtimes/claude-asks.ts#readClaudeDialog",
@@ -27,10 +30,10 @@
     "hub/src/bridge/grid.ts",
     "hub/src/bridge/screen.ts#gridOf",
     "hub/src/tower/screens.ts#screens",
-    "hub/src/tower/dispatch.ts#answerAsk",
-    "hub/src/tower/dispatch.ts#trust",
-    "hub/src/tower/dispatch.ts#keyed",
-    "hub/src/tower/dispatch.ts#settled",
+    "hub/src/tower/keys.ts#answerAsk",
+    "hub/src/tower/keys.ts#trust",
+    "hub/src/tower/keys.ts#keyed",
+    "hub/src/tower/keys.ts#settled",
     "hub/src/shared/api.ts#VERBS",
     "hub/src/shared/api.ts#ERROR_CODES",
     "hub/test/asks.test.ts",
@@ -102,7 +105,9 @@ answer right matters more than always answering: a refusal leaves the dialog for
   ([`answerHandlers`](ref:hub/src/shared/answer-form.ts#answerHandlers)) that
   [`answerIn`](ref:hub/src/shared/answer.ts#answerIn) runs in an element. The Brief
   ([`tower/brief`](ref:hub/src/views/brief.ts#mount)) holds it in its composer's place, so every renderer hosting that
-  view answers, and the phone draws it in a sheet over its Inbox too. The shared form draws its title in sentence case. A permission that writes a file is allowed only
+  view answers, and the phone draws it in a sheet over its Inbox too. The terminal
+  ([`tower/terminal`](ref:hub/src/views/terminal.ts#mount)) draws no form: it shows only the runtime's own dialog,
+  answered by its keys, since the dialog already asks there what a form would ask again over it. The shared form draws its title in sentence case. A permission that writes a file is allowed only
   once its texts are read and drawn. Each ask has a form of its own, by its wait and call: what was typed to one never
   stays for the next, an answer goes once, and no press on the form counts within 700 ms of an ask coming to it, whatever stood there before
   ([tests](ref:hub/test/answer-form.test.ts)). Several questions are a tab each; a pick may turn to the next one and never sends. A wait
@@ -117,13 +122,13 @@ answer right matters more than always answering: a refusal leaves the dialog for
   ([`asksYou`](ref:hub/src/shared/status-words.ts#asksYou)) and never the question tool's name.
 - A session's dialog is answered by one verb at a time, `ask/answer` and `ask/trust` alike: two answerers (a phone
   and the page) would each read a screen the other's keys are moving.
-- [`answerAsk`](ref:hub/src/tower/dispatch.ts#answerAsk) refuses `moved` unless the worker's first ask is on `call`,
+- [`answerAsk`](ref:hub/src/tower/keys.ts#answerAsk) refuses `moved` unless the worker's first ask is on `call`,
   and when that ask names no call (Claude's calls alike, one tool and one input, in flight at once; a form no tool raised;
   a PreToolUse hook of the user's that rewrites the input, so the request's no longer matches the call's),
-  then runs [`keyed`](ref:hub/src/tower/dispatch.ts#keyed): read the screen as a grid with a style per cell
+  then runs [`keyed`](ref:hub/src/tower/keys.ts#keyed): read the screen as a grid with a style per cell
   (`core:screens`, [`gridOf`](ref:hub/src/bridge/screen.ts#gridOf)), have the runtime's table read the dialog, and
   let the pure [`moveOf`](ref:hub/src/bridge/asks.ts#moveOf) choose one key or refuse. After each key the screen must
-  change and then hold still for 120 ms ([`settled`](ref:hub/src/tower/dispatch.ts#settled): a runtime draws a dialog
+  change and then hold still for 120 ms ([`settled`](ref:hub/src/tower/keys.ts#settled): a runtime draws a dialog
   in several writes, and the comparison includes styles, since opencode moves its highlight by colour only). The key
   that sends (`final`) goes only once the highlight is on the answer, the typed text reads back, a review screen reads
   every answer, and the worker still waits on `call`.
@@ -194,6 +199,9 @@ answer right matters more than always answering: a refusal leaves the dialog for
 - *The form opened from the worker view's ask bar, over any tab*: drawn first. Beside the terminal's own dialog, or under
   a bar saying the same, it asked one thing twice, and laid in the page's flow it shortened the terminal. The user chose
   one place per screen: the Brief, or the terminal.
+- *The form laid over the top of the terminal while its worker waits*: built, then removed. It asked the same thing as
+  the dialog drawn under it, over the screen the viewer was already answering in, and a preference to keep it would be
+  a flag nobody turns on. The terminal answers by its own keys; the Brief, the worker card and the phone hold the form.
 - *Claude's `PermissionRequest` hook decides*: the mod would hold the request open and answer it with the verb's
   decision. It reaches into the mod's internals, covers one runtime, and the user rejected it as too specific.
 - *Answer opencode through its server's reply route* (`permission.replied`, `form.replied`), which could carry a

@@ -1,11 +1,29 @@
 ---
 {
+  "reviewed": "2027-01-01",
   "type": "runbook",
   "name": "New Claude release",
   "summary": "A Claude Code release outside the tested range: the board flags each worker on it and says so once, doctor names it, and the range moves only after `tool:claude-check` records the scenarios again on it and reads clean against the baseline and the fixtures.",
   "in": "tower",
-  "reviewed": "2026-12-21",
-  "refs": ["hub/src/shared/claude.ts#CLAUDE_TESTED", "hub/src/shared/claude.ts#CLAUDE_SURFACES", "hub/src/shared/claude.ts#releaseRange", "hub/src/mod/hooks/register.js#register", "hub/src/bridge/runtimes/claude.ts#normalizeClaude", "hub/src/bridge/board.ts#board", "hub/src/shared/health.ts#untestedHtml", "hub/test/fixtures/", "hub/test/seating.test.ts", "hub/scripts/runtime-check.ts", "hub/scripts/runtime-check.claude.ts#CLAUDE", "hub/scripts/runtime-check.ts#due", "hub/scripts/runtime-check.report.ts#scenarioDifferences", "hub/scripts/runtime-check.read.ts#withoutKept", "hub/scripts/runtime-check.claude.scenarios.ts#SCENARIOS", "hub/test/claude-shapes.json"]
+  "refs": [
+    "hub/src/shared/claude.ts#CLAUDE_TESTED",
+    "hub/src/shared/claude.ts#CLAUDE_SURFACES",
+    "hub/src/shared/claude.ts#releaseRange",
+    "hub/src/mod/hooks/register.js#register",
+    "hub/src/bridge/runtimes/claude.ts#normalizeClaude",
+    "hub/src/bridge/board.ts#board",
+    "hub/src/shared/health.ts#untestedHtml",
+    "hub/test/fixtures/",
+    "hub/test/seating.test.ts",
+    "hub/test/frozen-fixtures.test.ts",
+    "hub/scripts/runtime-check.ts",
+    "hub/scripts/runtime-check.claude.ts#CLAUDE",
+    "hub/scripts/runtime-check.ts#due",
+    "hub/scripts/runtime-check.report.ts#scenarioDifferences",
+    "hub/scripts/runtime-check.read.ts#withoutKept",
+    "hub/scripts/runtime-check.claude.scenarios.ts#SCENARIOS",
+    "hub/test/claude-shapes.json"
+  ]
 }
 ---
 **Symptom.** The tower reads several of [[claude-code]]'s surfaces it doesn't own, each listed with where it is read
@@ -25,6 +43,14 @@ What says a release is new to the tower:
   that doesn't read as a release, which is flagged too: a renamed or missing field is drift as well.
 - A session started before the mod reported versions has no `runtimeRelease`, and is never flagged. So is a session whose
   Claude has no `$.session.version`: its start hook fails after the start ran, and no version is posted.
+- A Claude that refuses the mod whole (one older than `CLAUDE_TESTED.lowest` reading an event its release lacks, or any
+  other failed load) posts no `tower.claude` either, and none of the mod's events. Its classic hooks still arrive: a
+  `UserPromptSubmit` with none of the mod's `session.start`, `tower.claude` or `prompt.submit` before it ([`happeningsOf`](ref:hub/src/bridge/runtimes/claude.ts#happeningsOf))
+  sets `facts.plugin` to `missing`, so the card has `pluginUnloaded`. The card says `tower mod didn't load (Claude Code
+  older than <lowest>?)` beside its stats and in its details, and the tower page and Tower 3D list each live worker so
+  flagged ([`pluginUnloadedHtml`](ref:hub/src/shared/health.ts#pluginUnloadedHtml)), the reason on hover: what goes
+  unread, and that `doctor` names an old release while Claude's debug log names any other cause (fixture
+  `mod-unloaded`, recorded on 2.1.325).
 
 **Where to look first.** `npm run tool:claude-check -- run`
 ([`runtime-check.ts`](ref:hub/scripts/runtime-check.ts#run)) records on the installed release every scenario in
@@ -58,11 +84,16 @@ without them reads exit 2 at every slot, a `check-failed` pass, and offers nothi
 - **Surfaces no fixture covers** ([`renderReport`](ref:hub/scripts/runtime-check.claude.ts#report)): the
   quota probe's `get_usage` answer against `test/fixtures/probe-usage.out` (what the fold reads), a submit longer
   than a paste chunk landing whole, each session's peer registration with `pid` and `name`, `tower.claude` posting
-  the installed release, `?1049h` and `?1006h` in every session's output, and the resume chain.
-- **Held back.** The compaction scenarios run with `--debug-file`, whose `<mod>: <event> bypassed by
+  the installed release, `?1049h` and `?1006h` in every session's output, the resume chain, and an edited composer
+  (`composer-edited`): each prompt taken exactly as sent, the one after `submit/after-clear` cleared with no Ctrl+C
+  written.
+- **Held back.** Every scenario runs with `--debug-file`, all appending to one file, whose `<mod>: <event> bypassed by
   cc-plugin-sec-default` lines say what Claude's built-in `sec-default` mod kept from the tower's inside a Team or
   Enterprise organization ([[claude-code]]): such an event is read
-  from a classic hook, which still fires. A `sec-default@builtin not seated` line says the run was recorded outside
+  from a classic hook, which still fires. A kept event that
+  [`SEC_DEFAULT_KEEPS`](ref:hub/scripts/runtime-check.read.ts#SEC_DEFAULT_KEEPS) doesn't name
+  ([`keptUnforeseen`](ref:hub/scripts/runtime-check.read.ts#keptUnforeseen)) makes the run not clean: what it carries
+  is read from another source, then it is added there. A `sec-default@builtin not seated` line says the run was recorded outside
   one, where nothing is kept, and the report names that condition
   ([`unseatedBecause`](ref:hub/scripts/runtime-check.read.ts#unseatedBecause)). On every run, each recording is also
   replayed without what `sec-default` keeps ([`withoutKept`](ref:hub/scripts/runtime-check.read.ts#withoutKept)):
@@ -98,7 +129,9 @@ sleep or the board. Compaction takes `autoCompactEnabled` in the directory's `.c
    that differs, is drift: fix the fold (`src/bridge/facts.ts`, `status.ts`, `conversation.ts`, `blocked.ts`)
    against the recording in `<root>/recordings/`, replace the fixture with it under the name the tests already
    use (its home path and host replaced, as every fixture's are), write its expectation by hand from what was
-   observed, `npm test`, then raise the range. A replaced fixture that
+   observed, `npm test`, then raise the range. A fixture [`frozen-fixtures.test.ts`](ref:hub/test/frozen-fixtures.test.ts)
+   names is never replaced: it is the proof that logs of the first releases still fold. The recording becomes a new
+   fixture beside it, which the scenario's `fixture` and the tests of the new behavior name. A replaced fixture that
    [`seating-frozen.json`](ref:hub/test/fixtures/seating-frozen.json) names fails the seats test, whose seats and
    galleries were frozen from the old recording ([`seating.test.ts`](ref:hub/test/seating.test.ts)): its cases there
    are updated in the same commit. A new key or event is read for whether the bridge should use it,

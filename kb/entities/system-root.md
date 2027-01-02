@@ -1,11 +1,20 @@
 ---
 {
+  "reviewed": "2027-01-02",
   "type": "store",
   "name": "System root",
   "summary": "The directory holding config.json (intent), the logs (facts: sessions/<id>.jsonl by the host, jobs/ by the jobs daemon, streams/ and messaging/ by the tower), collections/ (files kept for later) and installations/ (versions of extensions a registry put in place): the only stored state of the system, beside cache/, which is never authoritative.",
   "in": "tower",
-  "reviewed": "2026-12-22",
-  "refs": ["hub/src/shared/paths.ts#systemPaths", "hub/src/shared/paths.ts#systemStreamsPath", "hub/src/checkpoints.ts#foldLog", "hub/src/shared/model.ts#Config", "hub/src/shared/model.ts#LogEvent", "hub/src/collections.ts", "hub/src/shared/paths.ts#configPath", "hub/src/shared/paths.ts#extensionCachePath"]
+  "refs": [
+    "hub/src/shared/paths.ts#systemPaths",
+    "hub/src/shared/paths.ts#systemStreamsPath",
+    "hub/src/checkpoints.ts#foldLog",
+    "hub/src/shared/model.ts#Config",
+    "hub/src/shared/model.ts#LogEvent",
+    "hub/src/collections.ts",
+    "hub/src/shared/paths.ts#configPath",
+    "hub/src/shared/paths.ts#extensionCachePath"
+  ]
 }
 ---
 `~/.tower/` by default; `TOWER_CONFIG` names another config, and its directory becomes the root
@@ -15,16 +24,24 @@
   its `runtime` absent from an older host's logs, which are Claude's), then `[t, code, data]` events, `t` in seconds
   since `startedAt`: `o` output, `i` input, `r` resize, `h` a hook or mod event (named by `hook_event_name`), `x` exit
   (`signal` when one it didn't catch ended it, `hostStopped` when the host's own stop did).
-  `<id>.jsonl.gz` is a log Tidy archived, read as the plain log ([[log-retention]]).
+  `<id>.jsonl.gz` is a log Tidy archived, read as the plain log; beside one Tidy split, `<id>.screen.gz` holds the
+  screen output its facts part left out, read only by the screen readers, or, once Tidy trimmed it
+  (`retention.screenDays`), its first line alone, holding the session's last frame ([[log-retention]]).
 - `streams/system/<stream>/YYYY-MM.jsonl` and `streams/projects/<project>/<stream>/YYYY-MM.jsonl`: facts the tower
   observes that belong to no session, one file per UTC month, written only by the tower
   ([`systemStreamsPath`](ref:hub/src/shared/paths.ts#systemStreamsPath)): an extension's streams, `<cap>.<name>`,
   appended only through its ctx ([[extensions]]). A built-in that moved into an extension keeps its old folder
   ([`streamFolder`](ref:hub/src/shared/extensions.ts#streamFolder)): the quota extension's reads are in `probe.quota`
-  ([[probes]]), a project's policies' runs and approvals in `runs` and `approvals` ([[policies]]). Every stream is appended the same way
-  ([`src/streams.ts`](ref:hub/src/streams.ts)) and read the same way ([`src/bridge/streams.ts`](ref:hub/src/bridge/streams.ts)).
+  ([[probes]]), a project's policies' runs and approvals in `runs` and `approvals` ([[policies]]). The tower's own
+  stream `tower.marks` holds what the user dismissed of what waits on them, the workers they saw, up to which turns, and
+  the workers they snoozed and woke ([`MARKS_STREAM`](ref:hub/src/bridge/marks.ts#MARKS_STREAM), [[waiting-on-you]]). Every stream is appended the same way
+  ([`src/streams.ts`](ref:hub/src/streams.ts)) and read the same way ([`src/bridge/streams.ts`](ref:hub/src/bridge/streams.ts)):
+  a header line, then `[t, code, fact, writer]` events, `writer` the implementation that wrote the fact and its version
+  (`<id>@<version>`, the tower's own `tower@<API_VERSION>`), absent from a line written before writers were stamped
+  ([`appendFact`](ref:hub/src/streams.ts#appendFact)).
   Logs like the session logs, not another kind of state ([[logs-are-facts]]).
-- `jobs/YYYY-MM.jsonl`: the jobs log, in the streams' format (stream `jobs`), written only by the [[jobs-daemon]]:
+- `jobs/YYYY-MM.jsonl`: the jobs log, in the streams' format (stream `jobs`) with no writer, written only by the [[jobs-daemon]]
+  ([`appendSoleFact`](ref:hub/src/streams.ts#appendSoleFact)):
   each job's `started`, `cancelled` and `ended`, never its output or env ([[jobs-own-daemon]]).
 - `messaging/YYYY-MM.jsonl`: the messaging log, one fact per line numbered by `n` across every month, written only by
   the tower ([[messaging-log]]).
@@ -39,7 +56,9 @@
   `cache/index/<repo>/<checkout>/<inode>-<mtime>-<size>`, a refreshed copy of each checkout's index that the repo reads
   go through, named by the real index it was copied from ([[live-system]]); `cache/skills/<hash>/`, the links a runtime
   loads a session's skills through ([[extension-skills]]); `cache/x/<cap>/`, each extension's own, which its ctx names
-  `cacheDir` ([`extensionCachePath`](ref:hub/src/shared/paths.ts#extensionCachePath), [[extensions]]).
+  `cacheDir` ([`extensionCachePath`](ref:hub/src/shared/paths.ts#extensionCachePath), [[extensions]]);
+  `cache/compile/`, Node's compile cache for the `tower` command's modules, one folder per Node version, each entry
+  checked against its module's source before use ([[tower-cli]]).
 - `installations/`: the fourth kind of stored state ([[logs-are-facts]]), versions of extensions a registry put in
   place, each a folder written once, never edited, and removed when nothing names it. Not a cache: the tower loads it
   as it is, and its source may be gone (a force-push, a deleted repo, being offline). The core names it, as every extension's

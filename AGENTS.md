@@ -44,7 +44,7 @@ Each piece, and the kb entity that holds the rest:
 - **renderers** (`renderers/`): the tower page, The Week and doc, disposable, served at `/r/<name>/`; the phone and
   Tower 3D come from bundled extensions. `renderers-in-config`, `web-tower`, `phone`, `tower3d`; writing one: `docs/extending.md`
 - **extensions** (`extensions/`, `examples/extensions/`): one capability each, a manifest and optional server code.
-  `extensions`
+  `extension-system` (how it is built), `extensions` (why)
 
 State lives in the system root, `~/.tower/` (`system-root`): `config.json` (every key: `docs/config.md`), the logs
 (`sessions/`, `streams/`), `collections/`, `installations/` (versions of extensions a registry put in place), and
@@ -64,20 +64,28 @@ re-renders (`kb.mjs render`). `/kb verify` for a full check; `/kb build` to docu
 
 ## Code
 
-- TypeScript on Node ≥24, run with `tsx`, checked by `npm run typecheck`, which also checks the JavaScript served as
-  written through JSDoc (`tsconfig.client.json`, `tsconfig.page.json`). It is TypeScript 7: `tsc` only, no JS
-  compiler API.
+- Per edit, run `npm run lint` (opt-in, whole tree), `npm run typecheck`, then `npm run test:one -- <the test file you touched>`.
+  Before pushing, run `npm run check` as described under Contributing. After a failure that isn't your commit's own (a flake, a busy machine), `npm run check -- --from <step>` reruns from that step, only on the same commit and a clean tree.
+- TypeScript on Node ≥24.12, run with `tsx` (the `tower` command with Node's own type stripping, so `tsconfig.json` keeps
+  the code erasable and type imports `import type`). `npm run typecheck` runs the six `tsc -p` projects listed in
+  `package.json` in parallel, groups diagnostics by project and waits for all six before reporting failure.
+  `tsconfig.client.json` and `tsconfig.page.json` check the JavaScript served as written through JSDoc. TypeScript 7 has
+  no JS compiler API.
 - A fresh clone runs with `npm run setup`, which also configures and starts the real system. A worktree installs
   with `npm ci` only, which also builds the renderers that ship built (`npm run build`), and first: without its own `node_modules`, typecheck quietly resolves the hub's install and
   tests fail in about a millisecond (a stale install fails on `@types/node`).
 - Tests replay recorded session logs (`test/fixtures/*.jsonl`) through the bridge, check Tower 3D's models against
   their contract, and drive the tower's API over HTTP once (`test/server.test.ts`): `npm test`. Fixtures are real
   sessions recorded in a throwaway system, expectations written by hand from what was observed live. Add a fixture
-  when Claude shows a behavior the bridge must handle. No other tests unless asked. One file:
+  when Claude shows a behavior the bridge must handle. The frozen ones (`test/frozen-fixtures.test.ts`), recorded by the
+  first releases, are held to their bytes and never regenerated or edited: a new recording is a new fixture. `test/budgets.test.ts` holds what the tower sends for them to
+  byte budgets, and the page boot its requests: a deliberate growth raises the budget in its PR. No other tests unless asked. One file:
   `npm run test:one -- test/<name>.test.ts` (plain `node --test` fails on the served `/lib/…` imports). The runner
   prints `ℹ pass`/`ℹ fail` and `✖`, not `# pass`.
 - Agent tools are npm scripts named `tool:<name>`, documented in their script's header. `tool:tells` (in CI) fails on a side stripe in any CSS, the
-  first of the design rules in `examples/extensions/tower-design`. Run `tool:contrast` after any
+  first of the design rules in `examples/extensions/tower-design`, and on a doc block stacked right under another, a slip
+  reviews kept catching (decision `review-slips-as-checks`: a slip review catches twice that a machine finds without
+  false positives becomes a tell there). Run `tool:contrast` after any
   change to `design.ts`'s palettes or a new use of a token as text.
 
 ## Checking a renderer
@@ -98,9 +106,9 @@ also says how to act as a worker there).
 - `npm run drive -- <url> --eval … --shot …` drives headless Chrome; look at every shot.
 - The sandbox serves the playground at `/r/playground/`: every `tower-*` element and shared behavior as a scene from
   fixtures, in each theme and scheme, with a door for agents (`window.playground`, `renderers/playground/playground.js`).
-  A new element or behavior adds its scene there.
-- A page change touching frames, focus or events also gets a WebKit run: `npm run tool:webkit -- <url> --click x,y …`
-  (Safari and Tower.app call no listener inside a frame where nothing runs; Chrome does). The tower page opens a
+  A new element or behavior adds its scene there. `npm run test:playground` (in CI) fails on any scene that can't draw.
+- A page change touching frames, focus or events also gets a WebKit run: `npm run tool:webkit -- <url> --hover x,y --click x,y …`
+  (the invisible window has document focus. Safari and Tower.app call no listener inside a frame where nothing runs; Chrome does). The tower page opens a
   session at `/#<id>`; Tower 3D has a door for agents (`window.tower3d`, `extensions/tower3d/renderer/src/door.ts`).
 - A change to the phone renderer also gets a shot in real iOS Safari: `npm run tool:ios -- boot`, `open <url>`, `shot
   <file>` (taps, typing, pinches, the header of `scripts/ios.ts`); `shutdown` when done.
@@ -111,22 +119,49 @@ also says how to act as a worker there).
 
 CI (`.github/workflows/ci.yml`) runs these; run the same before pushing, and leave `git status` clean after them:
 
-- `npm run check` runs CI's steps in CI's order (read from `ci.yml`: typecheck, test, tower3d, the boot tests, the
-  clean tree, kb verify) and stops at the first failure: commit first, since the clean-tree step fails on uncommitted
-  work. Besides it, `xcrun swiftc -typecheck -swift-version 5 apps/macos/Sources/*.swift` if `apps/macos` changed.
+- `npm run check` runs the parallel jobs in `ci.yml`'s `check.needs` list serially (typecheck and CSS, tests, build
+  and browser checks, stamps, full kb verify, each with a clean-tree check) and stops at the first failure: commit first, since the clean-tree step fails on uncommitted
+  work. CI gives the serial HTTP suite its own runner (`test-api`, `npm run test:api`) alongside all other
+  `test/*.test.ts` files (`test-rest`, `npm run test:rest`). Plain `npm test` runs both together.
+  Also run `xcrun swiftc -typecheck -swift-version 5 apps/macos/Sources/*.swift` if `apps/macos` changed.
 - CI's `lib-ui` job runs `npm run tool:lib-ui -- chrome` (about 80 s), allowed to fail so it warns without blocking a
   merge, and `npm run check` leaves it out. After a change to `src/lib-ui` or a playground scene, run it and `-- webkit`.
 - `node .claude/skills/kb/tool/kb.mjs verify`, and `verify --since origin/main` lists the suspects your commits
   caused: clear each by checking the entity's claims, then `kb.mjs review <id>...` sets its `reviewed`.
 - A served module's exports, a library name's JSDoc or a design token change: `npm run served:update`. A board shape change: `npm run schema:board`. An API
-  addition moves `API_VERSION`'s minor (`src/shared/api.ts`); a removal or rename is a major, and the PR says what
-  renderers use instead.
+  addition sets `API_STAMP` (`src/shared/api.ts`) pending, the major then `.%NEXT:tower%`, and stamps what it adds
+  the same way (`@since`, a manifest's `requires.tower`, a doc's "since"); an extension's version bump is the major then
+  `.%NEXT:<id>%`. Never a number: the release writes them, and `npm run tool:stamps -- check` refuses one above the
+  last release. A removal or rename is a major, the next major then `.%NEXT:tower%`, and the PR says what renderers use instead. A
+  branch opened before pending stamps, rebased: `npm run tool:stamps -- unstamp`, then `served:update`.
+- A PR body has a **Surfaces** section: where else the content it changes appears (the page, the phone, Tower 3D,
+  shown documents, messages, the shelf, workers through verbs), one line each, saying it got the change or which
+  exception of decision `surface-parity` keeps it out.
+- A PR body ends with a **Built by** line: the callsign, runtime and model of each worker that wrote it (`Built by
+  ICARUS-23 · Claude Code · opus 5.5`), as `tower agent <CALLSIGN>` shows them. The lander repeats it in the landing
+  reply.
 - One concern per commit. A UI change carries screenshots and says what was and wasn't run. A host change says it
   kills running sessions when the host restarts.
+- A pull request's screenshots go on `main` of `RegiByte/the-tower-assets` under `pr-<n>/`, never in this repository,
+  so a clone doesn't download them: `gh api -X PUT repos/RegiByte/the-tower-assets/contents/pr-<n>/<file>` with the
+  file in base64 as `content` and `branch` `main`; replacing one also passes its current `sha` (`gh api
+  repos/RegiByte/the-tower-assets/contents/pr-<n>/<file> --jq .sha`). The body links each by its raw URL,
+  `https://raw.githubusercontent.com/RegiByte/the-tower-assets/main/pr-<n>/<file>`. Look at every shot before it goes
+  up: a shell prompt or a sample command can show a real host, user or path.
+- On the coordinator's instruction, the lander runs `npm run tool:land <pr-number>` in a clean worktree for a trusted
+  `tower/<checkout>` PR into main, or `tower/<checkout>-<topic>` for one of several PRs from a checkout, read on
+  that checkout's review thread (a branch it can't place on one thread is refused). This project adopts the reviews
+  extension's landing rule (`landingProblems` in `extensions/reviews/client/reviews.ts`) as its policy, and tool:land
+  enforces it: its refusal names what is missing and who can act. A verdict carries across a rebase that keeps the
+  PR's own patches (those main doesn't hold yet), and CI runs on every landing. The tool rebases detached, converts old stamps, regenerates served files, board schema and Tower 3D fixtures,
+  lays out the kb's front matter, renders the kb, checks, pushes with an explicit lease and rebase-merges after CI. A stop leaves the checkout for
+  inspection. See `scripts/land.ts` for recovery. Deployment and releases stay separate.
 - Tags and releases are the maintainer's: leave them unless asked to release. A release's notes are its annotated
   tag's message (`CHANGELOG.md` is frozen): `vX.Y.Z`, a blank line, then the notes, flagging **host restart**, **API
-  major** and **config**, with `###` or bold for sub-headings. `git tag -a vX.Y.Z --cleanup=whitespace -F notes.md`,
-  then `git push origin vX.Y.Z`; without `--cleanup`, git drops the lines that start with `#`. A pushed tag is never
+  major** and **config**, with `###` or bold for sub-headings. First `npm run tool:stamps -- release` writes every
+  pending stamp's number and `src/shared/released.ts`; land that commit, then on it `npm run tool:stamps -- tag
+  vX.Y.Z notes.md` (it refuses a commit not on `origin/main` or holding a pending stamp, and runs `git tag -a
+  --cleanup=whitespace`, which keeps the lines that start with `#`), then `git push origin vX.Y.Z`. A pushed tag is never
   moved (it breaks `tower update` where it was fetched): read it back before pushing (decision `releases`), and
   correct in the next release's notes.
 

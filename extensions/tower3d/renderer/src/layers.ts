@@ -28,14 +28,14 @@ import type { VideoWall } from './room.ts'
 import type { Board, Card } from './api.ts'
 import type { AddedTidy } from '/lib/extension.js'
 
+/** Puts an object on a level of the scene, out of wherever it hung before (`hangOn`). */
+type ToLevel = (level: number, o: THREE.Object3D) => void
+
 /**
  * Scene objects kept in step with the plan, one per slot it wants, by key, each hung on the level its slot stands on.
  * `keep` brings a kept item up to its slot, or answers false when the item must be made anew; `leave` runs as an item
  * goes, before it is discarded. Each is handed the plan being reconciled.
  */
-/** Puts an object on a level of the scene, out of wherever it hung before (`hangOn`). */
-export type ToLevel = (level: number, o: THREE.Object3D) => void
-
 export type Layer<S, T> = {
   slots: (p: Plan) => [key: string, slot: S][]
   level: (slot: S, p: Plan) => number
@@ -96,7 +96,7 @@ const seatedAt = (arrivals: People['arrivals'], desk: Desk, id: string) => {
 export const slotsAt = (kit: Kit, author: Card, now: number) => deskSlots(pickOf(author, new Date(now).getMonth(), kit.prefabs[DESK_DRESS]).slots)
 
 /** What the layers make their things from, as loaded. */
-export type Art = { models: Models; kit: Kit }
+type Art = { models: Models; kit: Kit }
 
 export const desksAfter = (was: Board | undefined, toLevel: ToLevel, reads: DeskReads, now: number, { models, kit }: Art, { arrivals, leavers, moves }: People): Layer<DeskAt, Desk> => ({
   slots: (p) => floors(p).flatMap((level) => level.desks.map((slot) => {
@@ -236,7 +236,7 @@ export const cabinetsOf = (gameTitle: Titles['gameTitle']): Layer<CabinetAt, Cab
 type PictureAt = { slot: PictureSlot; level: number; at: THREE.Vector3 }
 
 /** Every showing on `board`, by `shownKey`. */
-export const shownOn = (board: Board) => new Set(cardsOf(board).flatMap((c) => c.shown.map(shownKey)))
+const shownOn = (board: Board) => new Set(cardsOf(board).flatMap((c) => c.shown.map(shownKey)))
 
 /**
  * Every floor's gallery, a picture per showing hung, by `shownKey`, as the building takes a board after `was`, the one

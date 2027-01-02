@@ -1,11 +1,76 @@
 ---
 {
+  "reviewed": "2026-12-31",
   "type": "library",
   "name": "Renderer shared modules",
   "summary": "The TypeScript modules of src/shared that hold what every renderer draws alike (cards, the Changes and Stats panels, a worker's brief, icons, terminal keys), reached by renderers through the library's names (/lib/), each source file served once at its own internal URL so a page holds one instance of every module.",
   "in": "tower-core",
-  "reviewed": "2026-12-22",
-  "refs": ["hub/src/tower/served.ts#LIBRARY", "hub/src/tower/served.ts#importMap", "hub/src/tower/served.ts#sourceModule", "hub/src/tower/served.ts#vendorModule", "hub/src/tower/served.ts#sourceUrl", "hub/src/shared/media.ts#mediaTypeOf", "hub/src/shared/repos.ts#checkoutDirs", "hub/src/shared/cards.ts", "hub/src/shared/panels.ts", "hub/src/shared/brief.ts", "hub/src/shared/highlight.ts", "hub/extensions/drafts/client/drafts.ts", "hub/src/shared/items.ts", "hub/extensions/reviews/client/reviews.ts", "hub/src/shared/icons.ts", "hub/src/shared/status-words.ts#bubbleOf", "hub/src/shared/crews.ts#hireRefusal", "hub/src/shared/checkouts.ts#sendTargets", "hub/src/shared/changes-panel.ts#markedChangesHtml", "hub/extensions/reviews/client/panel.ts#reviewsHtml", "hub/extensions/drafts/client/drafts.ts#readDraft", "hub/extensions/reviews/client/reviews.ts#parseThread", "hub/src/shared/icons.ts#ICON", "hub/src/shared/settings.ts", "hub/src/shared/tips.ts", "hub/src/shared/capabilities.ts#CAPABILITIES", "hub/src/shared/capabilities.ts#parsePattern", "hub/src/shared/capabilities.ts#tipAt", "hub/src/shared/verb-words.ts#VERB_WORDS", "hub/src/shared/palette.ts#paletteEntries", "hub/src/shared/palette.ts#rankPalette", "hub/src/shared/markdown.ts#markdownHtml", "hub/src/shared/markdown.ts#documentHtml", "hub/src/shared/termkeys.ts#terminalKeymap", "hub/src/shared/keymap.ts#COMMANDS", "hub/src/shared/terminal.ts", "hub/src/shared/prefs.ts", "hub/extensions/policies/client/policies.ts", "hub/src/shared/loop.ts#loop", "hub/src/shared/reads.ts#heldHandlers", "hub/src/shared/changes-reads.ts#changesHandlers", "hub/extensions/reviews/client/panel.ts#heldThread", "hub/src/shared/attend.ts#attendNext", "hub/src/shared/viewer.ts#readViewer", "hub/src/shared/spawn.ts#wireSpawn", "hub/src/shared/spawn.ts#spawnIn", "hub/src/shared/spawn.ts#SpawnDrafts", "hub/src/shared/spawn.ts#SpawnIo", "hub/src/shared/palette.ts#PaletteContext", "hub/src/shared/term-view.ts#termHandlers", "hub/src/shared/term-view.ts#mountTermView", "hub/src/shared/term-view.ts#fileMentions", "hub/src/machine.ts#writeUpload", "hub/src/shared/viewer.ts#seenOf", "hub/src/shared/adds.ts#rankedActions", "hub/src/shared/fill.ts#fill", "hub/src/shared/morph.ts#morph", "hub/src/shared/history.ts#placeIn", "hub/src/shared/history.ts#pushOnLinks", "hub/src/shared/history.ts#backFrom", "hub/test/history.test.ts"]
+  "refs": [
+    "hub/src/shared/tab-regions.ts#tabRegions",
+    "hub/src/shared/contribution-regions.ts#contributionRegions",
+    "hub/src/shared/subject-menus.ts#subjectMenus",
+    "hub/src/tower/served.ts#LIBRARY",
+    "hub/src/tower/served.ts#importMap",
+    "hub/src/tower/served.ts#sourceModule",
+    "hub/src/tower/served.ts#vendorModule",
+    "hub/src/tower/served.ts#sourceUrl",
+    "hub/src/shared/media.ts#mediaTypeOf",
+    "hub/src/shared/repos.ts#checkoutDirs",
+    "hub/src/shared/waits.ts",
+    "hub/src/shared/panels.ts",
+    "hub/src/shared/brief.ts",
+    "hub/src/shared/highlight.ts",
+    "hub/extensions/drafts/client/drafts.ts",
+    "hub/src/shared/items.ts",
+    "hub/extensions/reviews/client/reviews.ts",
+    "hub/src/shared/icons.ts",
+    "hub/src/shared/status-words.ts#bubbleOf",
+    "hub/src/shared/crews.ts#hireRefusal",
+    "hub/src/shared/checkouts.ts#sendTargets",
+    "hub/src/shared/changes-panel.ts#markedChangesHtml",
+    "hub/extensions/drafts/client/drafts.ts#readDraft",
+    "hub/extensions/reviews/client/reviews.ts#reviewHome",
+    "hub/src/shared/icons.ts#ICON",
+    "hub/src/shared/settings.ts",
+    "hub/src/shared/tips.ts",
+    "hub/src/shared/capabilities.ts#CAPABILITIES",
+    "hub/src/shared/capabilities.ts#parsePattern",
+    "hub/src/shared/capabilities.ts#tipAt",
+    "hub/src/shared/verb-words.ts#VERB_WORDS",
+    "hub/src/shared/palette.ts#paletteEntries",
+    "hub/src/shared/palette.ts#rankPalette",
+    "hub/src/shared/markdown.ts#markdownHtml",
+    "hub/src/shared/markdown.ts#documentHtml",
+    "hub/src/shared/termkeys.ts#terminalKeymap",
+    "hub/src/shared/keymap.ts#COMMANDS",
+    "hub/src/shared/terminal.ts",
+    "hub/src/shared/terminal.ts#copyToClipboard",
+    "hub/src/shared/prefs.ts",
+    "hub/extensions/policies/client/policies.ts",
+    "hub/src/shared/loop.ts#loop",
+    "hub/src/shared/reads.ts#heldHandlers",
+    "hub/src/shared/changes-reads.ts#changesHandlers",
+    "hub/src/shared/attend.ts#attendNext",
+    "hub/src/shared/viewer.ts#readViewer",
+    "hub/src/shared/spawn.ts#wireSpawn",
+    "hub/src/shared/spawn.ts#spawnIn",
+    "hub/src/shared/spawn.ts#SpawnDrafts",
+    "hub/src/shared/spawn.ts#SpawnIo",
+    "hub/src/shared/palette.ts#PaletteContext",
+    "hub/src/shared/term-view.ts#termHandlers",
+    "hub/src/shared/term-view.ts#mountTermView",
+    "hub/src/shared/term-view.ts#mountTermViewUnfocused",
+    "hub/src/shared/term-view.ts#fileMentions",
+    "hub/src/machine.ts#writeUpload",
+    "hub/src/shared/viewer.ts#seenOf",
+    "hub/src/shared/adds.ts#rankedActions",
+    "hub/src/shared/fill.ts#fill",
+    "hub/src/shared/morph.ts#morph",
+    "hub/src/shared/history.ts#placeIn",
+    "hub/src/shared/history.ts#pushOnLinks",
+    "hub/src/shared/history.ts#backFrom",
+    "hub/test/history.test.ts"
+  ]
 }
 ---
 The library ([[library]]) is what code outside the core builds on: each `/lib/<module>.js` names what it re-exports
@@ -25,9 +90,10 @@ page framed at an opaque origin can import it; a renderer page's import map name
 modules hold what a renderer would otherwise write twice, so a sibling renderer written from scratch reaches the same
 behavior ([[renderer-is-disposable]]):
 
-- `cards.ts`, gathering a module per concern (`status-words.ts`, `waits.ts`, `rings.ts`, `crews.ts`, `past.ts`,
-  `tidy.ts`, `duty.ts`, `limits.ts`, `health.ts`, `shelf-words.ts`, `worktree-words.ts`, `checkouts.ts`, …), gathered as one:
-  words about cards (status words and glyphs, the status counts' and the host lamp's words, what a live
+- Card words live in a module per concern (`status-words.ts`, `waits.ts`, `rings.ts`, `crews.ts`, `past.ts`,
+  `tidy.ts`, `duty.ts`, `limits.ts`, `health.ts`, `shelf-words.ts`, `worktree-words.ts`, `checkouts.ts`, …).
+  The core imports each module directly. The library names the exports renderers use for
+  cards (status words and glyphs, the status counts' and the host lamp's words, what a live
   region says as waits begin), the plain-text gist and its HTML form (`gistLineHtml`, API 2.118), which draws a muted
   `Prompt:` prefix for a prompt shown outside a working turn, the spawn form and its request (an empty model or effort said as what the board's
   `runtimes.claude.defaults` observed, `opus 5.5 (default)`, or as the runtime's default, by its label, until one is
@@ -38,9 +104,9 @@ behavior ([[renderer-is-disposable]]):
   one stylesheet and the data attributes each renderer wires ([[shared-panels]]), with code highlighted by
   `highlight.ts` (highlight.js, whose core and languages it registers are each served once under `/vendor/`). It gathers a module per concern (`changes-reads.ts`, `changes-lines.ts`,
   `changes-panel.ts`, `stats-panel.ts`, `extensions-panel.ts`, `file-acts.ts`, `panel-html.ts`, `panel-kit.ts`, `panels-css.ts`), whose
-  names the library's `/lib/changes.js`, `/lib/stats.js`, `/lib/extensions-panel.js` and `/lib/view.js` re-export. No core module holds review threads:
-  their format, their anchors and the Reviews panel are the reviews extension's client, `/x/reviews/reviews.js`,
-  `/x/reviews/anchors.js` and `/x/reviews/panel.js` ([[review-threads]]).
+  names the library's `/lib/changes.js`, `/lib/stats.js`, `/lib/extensions-panel.js` and `/lib/view.js` re-export. No core module holds reviews:
+  their homes, anchors and board parts are the reviews extension's client, `/x/reviews/reviews.js`,
+  `/x/reviews/anchors.js` and `/x/reviews/panel.js` ([[review-rounds]]).
 - `brief.ts`: a worker's brief by session, the current one in full and the earlier ones folded, each turn with
   Claude's steps between its prompt and its answer, as a pure view over the `/conversations/<id>` read, and the label of the session a showing came from ([[brief-turns]]).
 - Drafts' editing moved into the bundled drafts extension's client, `/x/drafts/drafts.js`
@@ -49,9 +115,14 @@ behavior ([[renderer-is-disposable]]):
   [[command-palette]]). Both still take its functions from a renderer until 3.0 (`SpawnIo.drafts`,
   `PaletteContext.draftsOf`), and none of the tower's gives them.
   The new-worker form runs in any shell a renderer gives it ([`spawnIn`](ref:hub/src/shared/spawn.ts#spawnIn): a
-  root it draws in, `open`, `close`, and where the caret starts); `wireSpawn` is the modal dialog's shell, and the
-  phone's is a `<tower-drawer>` sheet, so its fields, extension fields, defaults and validation are one model. It
-  opens on a floor or on none yet, Start disabled until a `floor` event picks one; that event, at any time, draws the
+  root it draws in, `open`, `close`, and where the caret starts); `wireSpawn` is the modal dialog's shell, Esc and a
+  press that begins and ends on its backdrop (`onBackdropPress`, the core of `closeOnBackdrop`) dispatching Cancel, and the
+  phone's is a `<tower-drawer>` sheet, so its fields, extension fields, defaults and validation are one model. It is
+  the composer the chat uses, Start in its foot, over a row of chips (Floor, Where, Model, Callsign, each extension's
+  spawn field), each opening its fields in a `<tower-popover presentation="auto">`, a sheet on a small touch screen; a
+  field that refuses what was typed, or a floor not yet picked, opens its chip at Start, focused, and the chip says
+  why in a word. `start-again` (⌥⌘↩) starts a worker and keeps the form on the same choices, its prompt emptied. It
+  opens on a floor or on none yet, Start opening the Floor chip until a `floor` event picks one; that event, at any time, draws the
   form again on the new floor with every text typed kept (the prompt, the callsign, a cut's name and branch) and
   each choice the new floor still offers (runtime, model, effort, an extension's field), where it starts back at the
   new floor's default. A renderer's way of picking the floor is its own: the floor picker of
@@ -61,15 +132,17 @@ behavior ([[renderer-is-disposable]]):
   uploaded as a terminal's is (below) and its path typed at the prompt's caret, so a screenshot dragged in reaches
   Claude as its file; a drop that misses the prompt never opens the file in place of the page. Its Attach button picks
   files (on a phone, a photo, the camera or Files) to the same end: `attachHtml` and
-  [`wireAttach`](ref:hub/src/shared/uploads.ts#wireAttach) of `/lib/view.js` (API 2.79), which the bundled chat
-  composer runs too, say the upload's progress and a refusal (one over the bound) beside the button. Its file input's `cancel`, the picker closed with nothing picked, bubbles to the dialog, and `wireSpawn` takes only the dialog's own as Esc.
+  [`wireAttach`](ref:hub/src/shared/uploads.ts#wireAttach) of `/lib/view.js` (API 2.79) say the upload's progress and a refusal (one over the bound) beside the button. Its file input's `cancel`, the picker closed with nothing picked, bubbles to the dialog, and `wireSpawn` takes only the dialog's own as Esc.
+  Given `io.region`, the renderer's view host's, the prompt mounts the extensions' tools beside its Attach
+  (`composer.tools`) on an `open` draft named for that opening of the form, which a start that keeps the form open
+  renews and its closing ends ([[composer-tools]]).
 - `items.ts`: any collection's items as rows and trays (title, tag, keeper, age), whole or bounded to the newest, how an item is read by its type,
   and what to ask before deleting one ([[collection-trays]]); a collection's tray as a view (`mountKeptTray`, the shape of
   `tower/tray` and `drafts/tray`, [[ui-model]]).
-- The reviews extension's `reviews.ts`, served at `/x/reviews/reviews.js` only: the thread format, its parse and
-  append, anchors and their state against a diff (`anchorStates`, by `<n>|<i>`, which the extension's
-  `anchors/<project>` read answers), the text that sends notes ([[review-round]], [[review-threads]]), and
-  `reviewerOf`, a reviewer read at `x.reviews.of`. `cards.ts` holds no reviewer reading: its `pairLineOf` and
+- The reviews extension's `reviews.ts`, served at `/x/reviews/reviews.js` only: a checkout's review home
+  (`reviewHome`), anchors and their state against a diff (`anchorState`, which the extension's `anchors/<project>`
+  read answers, [[review-round]]), and `reviewerOf`, a reviewer read at `x.reviews.of`; the landing rule is its
+  `rounds.js` (`landingProblems`, [[landing-rule]]). `worker-details.ts` holds no reviewer reading: its `pairLineOf` and
   `whereLineOf` take the reviewed callsign from their caller.
 - `icons.ts`: the inline SVG every renderer draws for the same things, and `withIcons`, which draws the text marks
   shared words carry as those icons ([[design-system]]).
@@ -97,11 +170,21 @@ behavior ([[renderer-is-disposable]]):
   hidden with `display: none`: it draws again when the box is back, and takes then the size it was owed. [`mountTermView`](ref:hub/src/shared/term-view.ts#mountTermView) runs it in
   xterm.js, whose constructors the renderer passes in; every terminal of the tower page and Tower 3D is one
   ([[machines]], [[tower3d-desk]]), a worker's through [`sessionIo`](ref:hub/src/shared/term-view.ts#sessionIo) and a
-  shell's through [`shellIo`](ref:hub/src/shared/term-view.ts#shellIo). A web address it writes (given xterm's web-links addon) or a hyperlink a program
+  shell's through [`shellIo`](ref:hub/src/shared/term-view.ts#shellIo). Its terminal takes focus as the first snapshot of a live
+  PTY opens it, the view being where the viewer types; a later one (the stream reconnecting) leaves focus where the
+  viewer has it, in the terminal or elsewhere on the page; a renderer showing one inside a view of its own (a dialog, a
+  viewer with keys of its own) mounts it with [`mountTermViewUnfocused`](ref:hub/src/shared/term-view.ts#mountTermViewUnfocused),
+  which takes focus only from a press in it or the renderer's `term()?.focus()`, so an Escape meant for the view never
+  reaches Claude. A web address it writes (given xterm's web-links addon) or a hyperlink a program
   marks (OSC 8) opens in a new tab, http(s) only, or goes to `io.link` with the click when given (Tower.app's page
   sends it to the worker's Web tab, or with ⌘ to the default browser); given `io.files`, a file path a line writes
   ([`fileMentions`](ref:hub/src/shared/term-view.ts#fileMentions)) is read from the terminal's directory and opened
-  with the `edit` verb, at its `:line`. Given `io.upload`, a file dropped or pasted on it (a paste carrying plain text stays the text's), up to 20 MB
+  with the `edit` verb, at its `:line`. What its program copies (OSC 52, which Claude Code writes on every copy beside
+  its `pbcopy` on the tower's machine) reaches the clipboard of the viewer whose terminal has focus
+  ([`copyToClipboard`](ref:hub/src/shared/terminal.ts#copyToClipboard)), so a copy reaches the device the user watches
+  from; other views ignore it, a read (`?`) is never answered, and a snapshot can't replay one, a serialized screen
+  holding none. The browser writes only in a secure context (https or localhost), and WebKit only within about 5 s of
+  a key or a press in the page; a refused write is said through `io.error`. Given `io.upload`, a file dropped or pasted on it (a paste carrying plain text stays the text's), up to 20 MB
   ([`UPLOAD_LIMIT`](ref:hub/src/shared/uploads.ts#UPLOAD_LIMIT)), is copied by the `upload` verb (API 1.137) to the user's own folder (mode 0700) in the temp folder, named by its hash, and its path pasted, as a
   native terminal pastes a dropped file's path: Claude takes a pasted image's path as the image. Its width rule is Claude Code's (`Bun.stringWidth`): given xterm's
   unicode-graphemes addon (`/addon-unicode-graphemes.js`, API 1.127), an emoji takes two cells and a grapheme cluster
@@ -125,6 +208,16 @@ behavior ([[renderer-is-disposable]]):
   its own handlers, and [`rankPalette`](ref:hub/src/shared/palette.ts#rankPalette), which groups them for what was
   typed by one table of weights ([[command-palette]]).
 - `markdown.ts`: markdown as html, the only way a renderer draws it ([[markdown-safe]]).
+- `tab-regions.ts`: [`tabRegions`](ref:hub/src/shared/tab-regions.ts#tabRegions) of `/lib/view.js` fills worker tabs,
+  their shown documents and pinned actions. The renderer supplies its host, layout, closed showings, preferences
+  subscription and menu runner, and may give a worker tabs of its own after the showings
+  ([`GivenTab`](ref:hub/src/shared/tab-regions.ts#GivenTab)), telling the rows when they change. A mounted worker can follow a location through its pane scope.
+- `contribution-regions.ts`: [`contributionRegions`](ref:hub/src/shared/contribution-regions.ts#contributionRegions)
+  of `/lib/view.js` gives a view host its contributions fill and the menu groups for each place. One frame
+  prepares, measures and fits all its rows, including the page's navigation. `fit.ts` measures their room and gaps.
+- `subject-menus.ts`: [`subjectMenus`](ref:hub/src/shared/subject-menus.ts#subjectMenus) of `/lib/palette.js` fills one
+  subject menu from the current board and the renderer's open views, adding what the region tucked and its pin
+  choices. The renderer lends the menu element and runners. A pinned line uses the same press as its menu entry.
 - `elements.ts`: the html of the tower's elements (`/lib/elements.js`): a `<tower-combobox>`, the page's one subject
   menu and a subject's place to open it, as strings a core view writes, marked as the morph must leave them; the
   elements themselves are `/lib-ui/`'s ([[tower-elements]]).
@@ -141,6 +234,14 @@ behavior ([[renderer-is-disposable]]):
   ([[drawn-or-owned]]).
 - `press.ts`: a control that asks the tower something stays `aria-busy` while its request is in flight, found again
   by its identity in html drawn anew ([`pressing`](ref:hub/src/shared/press.ts#pressing), [[press-feedback]]).
+- [`seenMarker`](ref:hub/src/shared/seen-marker.ts#seenMarker) serializes action marks in the page and Tower 3D,
+  reading the viewer again before writing to include what other windows have marked.
+- [`runAdded`](ref:hub/src/shared/run-command.ts#runAdded) confirms a destructive action, marks it seen and runs
+  its verb or client command. [`viewDialog`](ref:hub/src/shared/view-dialog.ts#viewDialog) mounts the view a command
+  opens over the page or Tower 3D, keeping the toasts inside it until it closes.
+- [`sendHome`](ref:hub/src/shared/send-home.ts#sendHome) checks the board’s offer before and after confirmation,
+  stops at the first failed call and offers Resume after sending a single worker home. The page, phone and Tower 3D
+  each decide how to open the arriving session.
 - `toasts.ts`: a few words about what just happened, stacked at the bottom of the page, each with at most one action
   (Resume after a kill, Undo after a delete), in a polite live region ([`toaster`](ref:hub/src/shared/toasts.ts#toaster)).
 - `termkeys.ts`: the editing keys of a Mac text field in every browser terminal, the readline keys Claude's prompt and a shell both
@@ -151,8 +252,7 @@ behavior ([[renderer-is-disposable]]):
   effect carrying the event it fires, so a poll's life is in what the handlers return.
 - `reads.ts`: reads a viewer holds ([`heldHandlers`](ref:hub/src/shared/reads.ts#heldHandlers)): the last read held
   until the next lands, a read overtaken landing on nothing, a failure shown only while nothing is held. The panels
-  run them for review threads ([`heldThread`](ref:hub/extensions/reviews/client/panel.ts#heldThread), read once per version of the
-  file the board names) and a worker's Changes ([`changesHandlers`](ref:hub/src/shared/changes-reads.ts#changesHandlers),
+  run them for a worker's Changes ([`changesHandlers`](ref:hub/src/shared/changes-reads.ts#changesHandlers),
   [[changes-view]]), so every renderer reads both the same way.
 - `history.ts`: a renderer's place in the tab's history (`/lib/history.js`): each entry's `history.state` holds what
   its screen kept of itself, whether the renderer added it, and the sheet open over it, so Back, the OS back gesture and
@@ -173,10 +273,10 @@ behavior ([[renderer-is-disposable]]):
   any value there, so one not of its field's kind (the default's) reads as the default. Since 1.138 it holds `seen`,
   the actions the viewer has seen, `null` until first kept: [`seenOf`](ref:hub/src/shared/viewer.ts#seenOf) seeds it
   with everything offered, and `sawAll` adds to it ([[region-overflow]]).
-- Ranking and fill ([[region-overflow]]): `cards.ts` holds the one id space of pins and hides (`actionId`,
+- Ranking and fill ([[region-overflow]]): `adds.ts` holds the one id space of pins and hides (`actionId`,
   `lineId`), what a region holds of a subject's actions (`heldActions`),
   [`rankedActions`](ref:hub/src/shared/adds.ts#rankedActions), `rankedBadges` and `badgesOf`, `rankedLines`,
-  `headRanked`, `offeredIds` and `isFresh`, and `overflowOf`; `views.ts` holds
+  `headRanked`, `offeredIds` and `isFresh`. `regions.ts` holds `overflowOf`. `fill.ts` holds
   [`fill`](ref:hub/src/shared/fill.ts#fill), how many of a region's ranked widths fit in its room, with hysteresis. All
   pure, so every renderer orders and fills a region alike.
 - `attend.ts`: what a viewer is told about what asks for them

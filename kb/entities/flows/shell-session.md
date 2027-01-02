@@ -1,12 +1,16 @@
 ---
 {
+  "reviewed": "2026-12-30",
   "type": "flow",
   "name": "Shell session",
   "summary": "A shell opened from the tower in a project directory, watched as a docked tab and kept running across tower restarts.",
   "in": "tower",
-  "reviewed": "2026-12-22",
   "involves": ["operator", "tower-server", "terms-daemon"],
-  "refs": ["hub/src/terms/main.ts#spawnShell", "hub/src/terms/main.ts#attach", "hub/src/tower/http.ts#streamPty"]
+  "refs": [
+    "hub/src/terms/main.ts#spawnShell",
+    "hub/src/terms/main.ts#attach",
+    "hub/src/tower/http-streams.ts#streamPty"
+  ]
 }
 ---
 ```mermaid

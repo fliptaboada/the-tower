@@ -2,7 +2,7 @@
  * The Library: what workers showed the user, each floor's shelf and its collections, each a row leading to its list or
  * its document; and the rows of one list, which give a document opened from it its neighbours in the list. Pure.
  */
-import { shelfKind, shelfSource, shownTitle } from '/lib/cards.js'
+import { shelfKind, shelfSource, shownTitles } from '/lib/cards.js'
 import { dateInName } from '/lib/view.js'
 import { domId } from '/lib/morph.js'
 import { base, esc, tagOf, when } from '/lib/words.js'
@@ -24,11 +24,27 @@ export const ICON = {
   folder: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 6h6l2 2h10v11H3z"/></svg>',
 }
 
-/** A document's route: its subject, and the file of a shelf entry shown in it. @param {string} key @param {string | undefined} [arg] */
-export const docHash = (key, arg) => `#d/${encodeURIComponent(key)}${arg === undefined ? '' : `~${encodeURIComponent(arg)}`}`
+/**
+ * A location's args as a route writes them after `~`, each encoded and joined by `/`: none, one (the file of a shelf
+ * entry, an image of a document by its read), or several (a Messages thread and the message in it). Undefined for none.
+ * @param {(string | undefined)[]} args
+ */
+export const argsPart = (args) => {
+  const given = args.filter((a) => a !== undefined)
+  return given.length ? given.map(encodeURIComponent).join('/') : undefined
+}
 
-/** A subject's route in a view the location names, with an arg (an image of a document by its read). @param {string} view @param {string} key @param {string | undefined} [arg] */
-export const viewHash = (view, key, arg) => `#v/${view}/${encodeURIComponent(key)}${arg === undefined ? '' : `~${encodeURIComponent(arg)}`}`
+/** A route's args read back from what `argsPart` wrote. @param {string | undefined} part @returns {string[]} */
+export const argsOf = (part) => (part === undefined ? [] : part.split('/').map(decodeURIComponent))
+
+/** @param {string | undefined} part */
+const tail = (part) => (part === undefined ? '' : `~${part}`)
+
+/** A document's route: its subject, and the args of the view it is drawn in. @param {string} key @param {(string | undefined)[]} args */
+export const docHash = (key, ...args) => `#d/${encodeURIComponent(key)}${tail(argsPart(args))}`
+
+/** A subject's route in a view the location names, with its args. @param {string} view @param {string} key @param {(string | undefined)[]} args */
+export const viewHash = (view, key, ...args) => `#v/${view}/${encodeURIComponent(key)}${tail(argsPart(args))}`
 
 /** A list's route: a collection's (`collection:<project>/<id>`) or a markdown shelf entry's (`shelf:<project>/<n>`). @param {string} key */
 export const listHash = (key) => `#l/${encodeURIComponent(key)}`
@@ -64,6 +80,7 @@ const collectionRow = (f, c) => {
 /** The Library screen. @param {Board} board @param {(project: string) => string} floorHtml */
 export const libraryHtml = (board, floorHtml) => {
   const shown = shownAll(board.floors.flatMap((f) => f.cards))
+  const titleOf = shownTitles(shown.map(({ s }) => s))
   const many = board.floors.length > 1
   const head = (/** @type {Floor} */ f, /** @type {string} */ what) => `<h2 class="group-h">${esc(what)}${many ? ` · ${esc(f.name)}` : ''}</h2>`
   const floors = board.floors
@@ -76,7 +93,7 @@ export const libraryHtml = (board, floorHtml) => {
   return `<div class="scroll" data-scroller>${
     shown.length
       ? `<h2 class="group-h">Shown to you <span class="count">${shown.length}</span></h2><div>${shown
-          .map(({ c, s, key }) => linkRow(key, docHash(key), ICON.shown, shownTitle(s), `shown by ${esc(c.callsign)} ${floorHtml(c.project)}`, `<span class="age">${esc(ago(s.at))}</span>`))
+          .map(({ c, s, key }) => linkRow(key, docHash(key), ICON.shown, titleOf(s), `shown by ${esc(c.callsign)} ${floorHtml(c.project)}`, `<span class="age">${esc(ago(s.at))}</span>`))
           .join('')}</div>`
       : ''
   }${floors || (shown.length ? '' : '<p class="empty">Nothing is shown, shelved or kept yet.</p>')}</div>`

@@ -1,13 +1,31 @@
 ---
 {
+  "reviewed": "2026-12-31",
   "type": "decision",
   "name": "The library: one curated surface for code outside the core",
   "summary": "Code outside the core builds on the library, modules at /lib/<module>.js, each a file of src/lib/ holding only named re-exports, and a deprecated alias for a name on its way out. One specifier works in a browser, in server code through the resolve hook, and in a bundler through a tsconfig path. API_VERSION versions it, every name with its since, and five checks in npm test hold it: shape, declarations, reach, runtimes and direction.",
   "in": "tower",
   "status": "accepted",
   "date": "2026-11-05",
-  "reviewed": "2026-12-20",
-  "refs": ["hub/src/lib/words.ts", "hub/src/shared/view-parts.ts", "hub/src/lib/extension.ts", "hub/src/lib/modules.ts", "hub/src/page-modules.ts#bundleGraph", "hub/src/tower/served.ts#LIBRARY", "hub/src/tower/served.ts#SERVER_ONLY", "hub/src/tower/served.ts#serverOnlyModule", "hub/src/lent-modules.ts", "hub/src/types.ts#writeTypes", "hub/test/types.test.ts", "hub/tsconfig.types.json", "hub/test/library.ts#shapeOf", "hub/test/library.ts#reachNow", "hub/test/library.ts#libraryInCore", "hub/test/library.test.ts", "hub/test/runtimes/generic.json"]
+  "refs": [
+    "hub/src/lib/words.ts",
+    "hub/src/shared/view-parts.ts",
+    "hub/src/lib/extension.ts",
+    "hub/src/lib/modules.ts",
+    "hub/src/page-modules.ts#bundleGraph",
+    "hub/src/tower/served.ts#LIBRARY",
+    "hub/src/tower/served.ts#SERVER_ONLY",
+    "hub/src/tower/served.ts#serverOnlyModule",
+    "hub/src/lent-modules.ts",
+    "hub/src/types.ts#writeTypes",
+    "hub/test/types.test.ts",
+    "hub/tsconfig.types.json",
+    "hub/test/library.ts#shapeOf",
+    "hub/test/library.ts#reachNow",
+    "hub/test/library.ts#libraryInCore",
+    "hub/test/library.test.ts",
+    "hub/test/runtimes/generic.json"
+  ]
 }
 ---
 **Problem.** The contract for code outside the core was whatever `src/shared` happened to export through a barrel:
@@ -48,8 +66,8 @@ contract if authors can find everything they need on it.
 - **Each module says where it runs.** Generic, browser or server, by the tsconfig under `test/runtimes/` that checks it.
   To make that true the data the board and the panels are made of left the I/O modules that declared them:
   `repo-changes.ts` holds a repo's commits, files and hunks, `model.ts` holds `SystemPaths`, `viewer.ts` the kinds a
-  viewer keeps, and `panel-html.ts` a panel's html, none of it reaching node or the DOM. A generic file imports the file
-  it means, never the `cards.ts` barrel, which reaches browser code. highlight.js's and xterm's types name the DOM's
+  viewer keeps, and `panel-html.ts` a panel's html, none of it reaching node or the DOM. A generic file imports its dependencies
+  directly to keep browser code out of its module graph. highlight.js's and xterm's types name the DOM's
   library, which would give every module in the same program the DOM's types: the generic check maps highlight.js to a
   small declaration, and fails if it ever reads `lib.dom.d.ts` or node's types.
 - **Server code stays in node.** `/lib/extension.js` and `/lib/modules.js` (a page's module scripts bundled with
@@ -58,7 +76,7 @@ contract if authors can find everything they need on it.
   ([`serverOnlyModule`](ref:hub/src/tower/served.ts#serverOnlyModule)), still exporting its names so that the browser
   doesn't stop first at a missing name.
 - **Versioned by `API_VERSION`.** `test/served-exports.json`'s `library` holds each module's runtime, each name's
-  `since`. `served:update` stamps a new name and keeps a known name's `since`. A name removed under the same major fails
+  `since`. `served:update` stamps a name new since the branch left origin/main with `API_STAMP`, pending until the release writes its number, on every run, and keeps the `since` of a name origin/main lists. A name removed under the same major fails
   the test. What a name's type means is for the pull request to call a minor or a major.
 - **Five checks in `npm test`** ([`library.test.ts`](ref:hub/test/library.test.ts)): shape, with once across modules;
   declarations; reach, nothing in `extensions/`, `examples/`, `renderers/` and `apps/` importing the core by path, nor through

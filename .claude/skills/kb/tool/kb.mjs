@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import fs from "node:fs";
 import path from "node:path";
-import { loadKb } from "./model.mjs";
+import { laidOut, loadKb } from "./model.mjs";
 import { execFileSync } from "node:child_process";
 import { collectEvidence, rankSuspects, suspectsSince } from "./evidence.mjs";
 import { buildPayload, diagramsOf, renderHtml } from "./render.mjs";
@@ -19,9 +19,13 @@ const USAGE = `usage: node <skill-dir>/tool/kb.mjs <command>   (run from the pro
               the same, with only the suspects caused by commits in <rev>..HEAD of the repo holding kb/,
               on the first-parent line: what a merge brought in isn't counted, a merged side branch of
               one's own included (a branch's own: verify --since origin/main)
+              Both refuse a HEAD that doesn't contain origin/<branch>, or KB_BASE=<rev> when it is set:
+              npm run check sets it to the merge-base it started from, so main moving mid-run passes
   review <id>...
               set each entity's reviewed to today, once you have read what made it suspect; refuses an
               unknown id before writing any
+  format      lay out every entity's front matter as the kb keeps it: "reviewed" the first key, each ref
+              on its own line; the data is unchanged
   render      build kb/dist/<project-id>.html (refuses on errors)
   diagrams    parse every diagram the page draws (entity maps, mermaid fences) with the mermaid it loads,
               in headless Chrome (CHROME=<binary> if not found; needs the network); exit 1 on any refused
@@ -69,7 +73,7 @@ function freshness(repos) {
     else {
       const days = r.fetchedAt ? Math.floor((Date.now() - r.fetchedAt) / 864e5) : null;
       const fetched = days === null ? "never fetched" : days === 0 ? "fetched today" : `fetched ${days} day(s) ago`;
-      const at = r.own ? `HEAD (${r.branch}, contains origin/${r.spec.branch})` : r.rev;
+      const at = r.own ? `HEAD (${r.branch}, contains ${r.upstream})` : r.rev;
       console.log(`  ${r.alias}: ${at} at ${r.head}, ${fetched}`);
     }
   }
@@ -120,6 +124,13 @@ if (cmd === "tree") {
     const set = text.replace(/^(\s*"reviewed":\s*")\d{4}-\d{2}-\d{2}(")/m, `$1${today}$2`);
     if (set !== text) fs.writeFileSync(file, set);
     console.log(`${id}: reviewed ${today}`);
+  }
+} else if (cmd === "format") {
+  for (const e of kb.entities.values()) {
+    const file = path.join(ROOT, e.file);
+    const text = fs.readFileSync(file, "utf8");
+    const set = laidOut(text);
+    if (set !== text) { fs.writeFileSync(file, set); console.log(`${e.id}: laid out`); }
   }
 } else if (cmd === "render") {
   const evidence = collectEvidence(kb);

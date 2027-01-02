@@ -34,7 +34,7 @@ export type Ask = { kind: AskKind; since: number; queued?: true; call?: string; 
  * with no check), and the folder its runtime resolves its relative paths against, where it names one.
  * `reviewed`: its runtime raised a permission check about it (`permission.review`), whose answer no event says.
  */
-export type CallInFlight = { call: string; tool: string; input: Record<string, unknown>; agent?: string; asked?: true; folder?: string; reviewed?: true }
+type CallInFlight = { call: string; tool: string; input: Record<string, unknown>; agent?: string; asked?: true; folder?: string; reviewed?: true }
 
 /**
  * `since` is when the session entered `status`, in seconds since its start. `blocked`: the screen a `blocked` session
@@ -52,12 +52,14 @@ export type SessionState =
 /**
  * The status the main loop's event moves it to, when it moves it. A turn the user interrupts ends with no stop (Esc
  * aborts it, a denied permission abandons its tool call), and Claude raises no stop after a failed turn. Claude awaits
- * each of its posts in turn, so they reach the log in the order Claude raised them.
+ * each of its posts in turn, so they reach the log in the order Claude raised them. A turn starting is working: Claude
+ * opens one on prompts it queued, once a turn ends or an Esc stops it, with no prompt of its own (recorded on 2.1.349).
  */
 const statusOf = (event: Happening): Unblocked | undefined => {
   switch (event.t) {
     case 'ready':
       return 'idle'
+    case 'turn.started':
     case 'prompt.accepted':
     case 'permission.answered':
     case 'tool.started':
@@ -87,8 +89,9 @@ export const readsOutput = ({ status }: SessionState) => status === 'booting' ||
 const screenAfter = (state: SessionState, event: NormalEvent): BlockedKind | undefined =>
   event[1] === 'o' && readsOutput(state) ? (blockedBy(event[2]) ?? state.blocked) : state.blocked
 
-/** The status a session moves to as if no screen held it: a blocked session is one that hasn't started. */
 /**
+ * The status a session moves to as if no screen held it: a blocked session is one that hasn't started.
+ *
  * A stop with no turn running ends none: a runtime that runs a manual `/compact` as a turn of its own stops after it.
  * A manual `/compact` works between turns and leaves the session idle when it ends, or watching when it was watching:
  * what can wake the main loop still runs. Any other compaction leaves the status as it was: an automatic one runs

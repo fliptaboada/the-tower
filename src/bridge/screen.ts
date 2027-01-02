@@ -15,7 +15,7 @@ const flushed = (term: Terminal): Promise<void> => new Promise((resolve) => term
 const colourKey = (palette: boolean, rgb: boolean, colour: number) => (palette ? `p${colour}` : rgb ? `r${colour.toString(16)}` : '-')
 
 /** The visible rows of `term` as a grid; a wide character's trailing cell adds nothing. */
-export const gridOf = (term: Terminal): ScreenGrid => {
+const gridOf = (term: Terminal): ScreenGrid => {
   const buf = term.buffer.active
   const cell = buf.getNullCell()
   const rows = Array.from({ length: term.rows }, (_, y) => {
@@ -217,6 +217,16 @@ export async function snapshot(log: SessionLog): Promise<Frame> {
   const frame = { data: serialized(), cols: term.cols, rows: term.rows }
   term.dispose()
   return frame
+}
+
+/** A frame's screen as text: its bytes drawn on a terminal of its size. */
+export async function frameRows(frame: Frame): Promise<string[]> {
+  const term = headlessTerminal({ cols: frame.cols, rows: frame.rows })
+  term.write(frame.data)
+  await flushed(term)
+  const rows = visibleRows(term)
+  term.dispose()
+  return rows
 }
 
 /** Bytes that redraw a screen, and the size they draw it at. */

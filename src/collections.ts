@@ -10,28 +10,33 @@ import { inside, OutsideError } from './inside.ts'
 import type { CollectionItem } from './shared/model.ts'
 import type { SystemPaths } from './shared/model.ts'
 
-/** An item's version: its modification time in whole milliseconds, as the board carries it. */
 /** A file's version as the tower names it: its modification time in whole milliseconds. */
 export const versionOf = (stat: Stats): number => Math.floor(stat.mtimeMs)
 
+/** An item's version: its modification time in whole milliseconds, as the board carries it. */
 export const itemVersion = (file: string): number => versionOf(statSync(file))
 
 const visible = (dir: string): string[] => (existsSync(dir) ? readdirSync(dir).filter((name) => !name.startsWith('.')) : [])
 
+/** The folders among `dir`'s visible entries, a link followed to what it names. */
+const foldersIn = (dir: string): string[] => visible(dir).filter((name) => statSync(path.join(dir, name), { throwIfNoEntry: false })?.isDirectory())
+
 /**
- * Every item of every collection on disk, declared in the config or not, in id order. Editors make and remove files
- * of their own as they save: one gone between the listing and its stat is skipped.
+ * Every item of every collection on disk, declared in the config or not, in id order. Projects and collections are
+ * folders and items are files: anything else at their depth is none of them, so a file copied beside the collections
+ * or a folder inside one stays off the board. Editors make and remove files of their own as they save: one gone
+ * between the listing and its stat is skipped.
  */
 export const scanCollections = (paths: SystemPaths): CollectionItem[] =>
-  visible(paths.collections).flatMap((project) => visible(path.join(paths.collections, project)).flatMap((collection) => itemsIn(paths, project, collection)))
+  foldersIn(paths.collections).flatMap((project) => foldersIn(path.join(paths.collections, project)).flatMap((collection) => itemsIn(paths, project, collection)))
 
-/** One collection's items on disk, in id order: none while it has no directory. */
+/** One collection's items on disk, its files, in id order: none while it has no directory. */
 export const itemsIn = (paths: SystemPaths, project: string, collection: string): CollectionItem[] =>
   visible(path.join(paths.collections, project, collection))
     .sort()
     .flatMap((id) => {
       const stat = statSync(path.join(paths.collections, project, collection, id), { throwIfNoEntry: false })
-      return stat ? [{ project, collection, id, size: stat.size, modifiedAt: versionOf(stat) }] : []
+      return stat?.isFile() ? [{ project, collection, id, size: stat.size, modifiedAt: versionOf(stat) }] : []
     })
 
 /** An item's file. Ids are plain file names: no directories, no dot files. */

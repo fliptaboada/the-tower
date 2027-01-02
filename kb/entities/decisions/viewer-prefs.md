@@ -1,12 +1,12 @@
 ---
 {
+  "reviewed": "2027-01-02",
   "type": "decision",
   "name": "A viewer's settings: one appearance record, one popover, one tooltip",
-  "summary": "Scheme, the text, heading and code faces (any installed face, by name), the terminal's size, motion, contrast, whether waits flash and text size are one record, tower.prefs, that tower.js keeps in the viewer's browser, puts on every page's root before it paints, syncs across tabs and relays to framed pages; the settings dialog (a popover in Tower 3D) draws it, the ring and the alerts from shared pure views, and one shared tooltip shows any data-tip's text on focus and on a resting hover, through which every renderer explains its controls.",
+  "summary": "Scheme, the text, heading and code faces (any installed face, by name), the terminal's size, motion, contrast, whether waits flash, text size and where menus show each action's hint are one record, tower.prefs, that tower.js keeps in the viewer's browser, puts on every page's root before it paints, syncs across tabs and relays to framed pages; the settings dialog (a popover in Tower 3D) draws it, the ring and the alerts from shared pure views, and one shared tooltip shows any data-tip's text on focus and on a resting hover, through which every renderer explains its controls.",
   "in": "tower-core",
   "status": "accepted",
   "date": "2026-10-08",
-  "reviewed": "2026-12-22",
   "refs": [
     "hub/src/shared/prefs.ts",
     "hub/src/shared/prefs.ts#PREFS_DEFAULT",
@@ -35,8 +35,11 @@
     "hub/src/shared/design.ts#reduced",
     "hub/src/shared/design.ts#designCss",
     "hub/src/shared/shelf-page.ts",
-    "hub/renderers/page/index.html", "hub/renderers/page/page.js",
-    "hub/renderers/page/calls.js#watchCalls", "hub/src/views/skyline.ts#mount", "hub/extensions/tower3d/renderer/src/frames.ts#tickLamps",
+    "hub/renderers/page/index.html",
+    "hub/renderers/page/page.js",
+    "hub/renderers/page/calls.js#watchCalls",
+    "hub/src/views/skyline.ts#mount",
+    "hub/extensions/tower3d/renderer/src/frames.ts#tickLamps",
     "hub/src/shared/term-view.ts",
     "hub/extensions/tower3d/renderer/src/ui.ts#hudHtml",
     "hub/extensions/tower3d/renderer/src/hud.ts#paintSettings"
@@ -67,7 +70,7 @@ they are written once in shared code and a next renderer gets them by importing 
 - *`tower.prefs`* ([`tower.js`](ref:hub/src/tower/tower.js)) keeps it in the viewer's localStorage at the tower's
   origin, synced across tabs by the `storage` event; framed, it goes through the framing page, which keeps it and
   relays every change ([[renderer-api]]). Whoever writes it, the record is normalized as it is taken in. `tower.js`
-  applies it on the root (`data-scheme`, `data-motion`, `data-contrast`, each picked face at the head of its stack,
+  applies it on the root (`data-scheme`, `data-motion`, `data-contrast`, `data-waits`, `data-hints`, each picked face at the head of its stack,
   the text size as `--scale`, [[design-system]]); renderers load it in their head, so the root is set before the first
   paint. `attributes()` writes the same for a document drawn in a frame without scripts (a brief, a shown markdown
   file). The defaults and shipped stacks are filled into the script as it is served
@@ -125,6 +128,13 @@ they are written once in shared code and a next renderer gets them by importing 
   building's beacon ([`mount`](ref:hub/src/views/skyline.ts#mount)); Tower 3D pulses a floor's lamp, its wall tile
   and the roof's beacon for every such wait, as for a need ([`tickLamps`](ref:hub/extensions/tower3d/renderer/src/frames.ts#tickLamps)).
   Reduced motion flashes them once, as every animation.
+- *Menu hints* (`hints`, `data-hints` on the root) say where a `<tower-menu>` shows what each item does: by default
+  (`''`) in a tip beside the menu, level with the item highlighted, so the menu is as short as with no hints and still
+  says what the row under the pointer or the keys does; `lines` under each item, for a viewer still learning the
+  actions; `hide` nowhere, for one who knows them. A tip needs a moment before a press, so a menu presented as a sheet
+  and a screen with no hover draw lines in the tip's place, and the phone's ⋯ sheets know only lines and `hide`. The
+  hint stays the item's description in every case, so a screen reader reads it whichever is chosen. The record names
+  the placement because the viewer picks among them; how each is drawn stays the menu's.
 - *Motion and contrast* live in `/design.css` ([`reduced`](ref:hub/src/shared/design.ts#reduced),
   [`designCss`](ref:hub/src/shared/design.ts#designCss)): the root's choice overrides the system's. Tower 3D's camera
   reads [`reducedMotion`](ref:hub/src/shared/prefs.ts#reducedMotion); the text it paints on canvas in the world keeps

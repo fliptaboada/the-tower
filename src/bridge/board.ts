@@ -1,9 +1,13 @@
 import { addedKeys, type AddedDefaults, type DroppedKey, type Keys } from '../shared/keymap.ts'
-import { MAIN_CHECKOUT, floorOf, inProject, sessionDirs, projectDirs, worktreeName, worktreesConfig, hiringConfig, userName, configuredKeys, callsignsOf, commandNames, projectPreferredCommand, runtimeOf, isRuntime, configuredRuntimes, type Runtime, type CollectionItem, type Config, type FloorShelfEntry, type HiringConfig, type Project } from '../shared/model.ts'
+import { MAIN_CHECKOUT, floorOf, inProject, sessionDirs, projectDirs, worktreeName, worktreesConfig, hiringConfig, userName, openWithOf, configuredKeys, callsignsOf, commandNames, projectPreferredCommand, runtimeOf, isRuntime, configuredRuntimes, RUNTIMES, type Runtime, type CollectionItem, type Config, type FloorShelfEntry, type HiringConfig, type Project } from '../shared/model.ts'
 import { launchOf } from '../shared/launch.ts'
+import { openingLine } from '../shared/head.ts'
 import { tagOf } from '../shared/tags.ts'
 import { current } from '../shared/status-words.ts'
-import { crewsOf } from '../shared/crews.ts'
+import { crewsOf, workerKeyOf } from '../shared/crews.ts'
+import { USER } from '../messaging/keys.ts'
+import { attentionKeys } from '../shared/waits.ts'
+import { dismissedOf, seenTurns, snoozeStands, type Marks } from './marks.ts'
 import { HOST_PROTOCOL, type HostLive } from '../shared/protocol.ts'
 import { CLAUDE_EFFORTS, CLAUDE_LABEL, CLAUDE_MODELS, CLAUDE_TESTED, releaseRange, type TestedRange } from '../shared/claude.ts'
 import { CODEX_LABEL, CODEX_TESTED, programOf } from '../shared/codex.ts'
@@ -11,24 +15,25 @@ import { OPENCODE_LABEL, OPENCODE_TESTED } from '../shared/opencode.ts'
 import type { SessionHeader, SystemPaths } from '../shared/model.ts'
 import { shellActivity, type Shell } from '../shared/terms.ts'
 import { reportedModels, runtimeDefaults, type ModelChoice, type RuntimeDefaults } from './defaults.ts'
-import { chainsOf, continuations, lineage, namer, threads, type Chains, type SessionRef, type Thread } from './chains.ts'
+import { continuations, keptChains, lineage, namer, resumedBy, threads, type Chains, type SessionRef, type Thread } from './chains.ts'
 import { accountsOf, commandLimits, type ExtraUsage, type LimitFacts, type LimitsFrom } from './rate-limits.ts'
 import { killedByHost, killedOutside, type CrewEdge, type Exemption, type RateLimit, type Session, type Shown, type StartedFrom, type SubagentRun } from './facts.ts'
 import type { Peer, Resource } from './resources.ts'
-import { bucketStart, nextBucket, today, weeklyBudget, type Today } from './stats.ts'
-import { withLiveness, type Ask, type Status } from './status.ts'
-import type { AskKind } from './events.ts'
+import type { Pressure } from './pressure.ts'
+import { bucketStart, keptToday, nextBucket, type Today } from './stats.ts'
+import { isOutcome, withLiveness, type Ask, type Status } from './status.ts'
+import type { AskKind, MidTurn } from './events.ts'
 import { boardAskOf, withFilesIn, type BoardAskCall } from './asks.ts'
-import { askCallOf, toolFormatOf } from './normalize.ts'
-import { promptRefusal } from './composer.ts'
+import { askCallOf, composerOf, midTurnOf, runtimeMidTurn, toolFormatOf } from './normalize.ts'
 import { awaitsResume, lifeOf, type Attention } from './life.ts'
 import type { BlockedKind } from './blocked.ts'
 import { prunable, type Prune } from './prunable.ts'
-import { oldLogs, oldStreams, type LogFile, type OldLog, type OldStream, type StreamMonth } from './retention.ts'
+import { keptWholeLogs, oldLogs, oldScreens, oldStreams, unsplitLogs, type KeptWhole, type LogFile, type OldLog, type OldStream, type StreamMonth } from './retention.ts'
 import {
   cardOffers,
   conversationOffers,
   floorOffers,
+  isLive,
   resourceOffers,
   sendHomeActions,
   type CardAction,
@@ -41,24 +46,62 @@ import type { Adds, BoardAsk, Doors, ExtensionView } from '../shared/extensions.
 import { answeredOn, collectionItems, contributedTo, floorCollections, floorShelf, towerCollections, type ExtensionStores, type FloorCollectionType } from './stores.ts'
 import { TOWER_WIDE } from '../shared/model.ts'
 import { checkoutState, mainCheckouts, type CheckoutsRead, type CheckoutState, type MainCheckouts } from './checkouts.ts'
-import { commonBases, cuttable, floorBranches, sharedDefault, floorWorktrees, projectReading, projectReads, projectRefs, readsSince, restoreOf, treeAt, type FirstRead, type FloorBranch, type FloorWorktree, type Occupant, type RepoRead } from './worktrees.ts'
+import { commonBases, cutBlocker, floorBranches, sharedDefault, floorWorktrees, projectReading, projectReads, projectRefs, readsSince, restoreOf, treeAt, type FirstRead, type FloorBranch, type FloorWorktree, type Occupant, type RepoRead } from './worktrees.ts'
 import { jobsNow, recentJobs, type Job, type JobRecord } from './jobs.ts'
 import type { HeldJob } from '../shared/jobs.ts'
+import { sliceWhole } from '../shared/format.ts'
 
 /** A board goes out whenever its text changes, so the keystrokes of someone typing have to read as one moment. */
 const TYPED_GRAIN_MS = 5000
 const typedGrain = (at: number) => at - (at % TYPED_GRAIN_MS)
 
+/**
+ * A working runtime is heard on every tool call and step, many times a second across a busy floor, and each move of a
+ * card's `heardAt` is a new board every client redraws. So it moves at most once per grain, and once more at the end
+ * of the grain it was last heard in, which keeps a reader of the last steps (`briefKey`) from waiting on the next event.
+ */
+const HEARD_GRAIN_MS = 5000
+
+/**
+ * `at`, when the runtime was last heard, as a card shows it at `now`: the start of its grain while that grain runs,
+ * then its end.
+ */
+export const heardGrain = (at: number, now: number): number => {
+  const start = heardGrainStart(at)
+  const end = start === at ? at : start + HEARD_GRAIN_MS
+  return Math.max(start, Math.min(end, heardGrainStart(now)))
+}
+
+/** The start of the `HEARD_GRAIN_MS` grain `at` falls in. */
+export const heardGrainStart = (at: number): number => at - (at % HEARD_GRAIN_MS)
+
+/**
+ * When `board`, built at `now`, next moves on time alone through a card's `heardAt` (`heardGrain`): the end of the
+ * current grain when a card was heard in it, else never.
+ */
+export const heardMovesAt = (board: Pick<Board, 'floors'>, now: number): number | undefined => {
+  const start = heardGrainStart(now)
+  return board.floors.some((f) => f.cards.some((c) => c.heardAt !== undefined && c.heardAt >= start)) ? start + HEARD_GRAIN_MS : undefined
+}
+
 /** Excerpts: the board goes to every viewer on every change; the full text is asked for per session. */
 const EXCERPT_CHARS = 280
 
-const excerpt = (text: string | undefined) => (text && text.length > EXCERPT_CHARS ? `${text.slice(0, EXCERPT_CHARS)}…` : text)
+const excerpt = (text: string | undefined) => (text && text.length > EXCERPT_CHARS ? `${sliceWhole(text, EXCERPT_CHARS)}…` : text)
 
 /** `promptBy`: the hirer whose prompt its latest is, while that is still the prompt the worker was hired on; else the prompt is the user's. */
 export type CardConversation = Pick<Thread, 'id' | 'prompt' | 'answer' | 'resumes' | 'resumedBy'> & { promptBy?: string; startedAt: number; actions: ConversationAction[] }
 
 /** A process a session left running: `orphan` when re-parented out of the host's tree. */
-export type CardResource = { pid: number; command: string; ports: number[]; orphan: boolean; actions: ResourceAction[] }
+export type CardResource = {
+  pid: number
+  /** Its `pid` as a string, by which a card's resources are diffed one by one in the board's changes. @since 2.192 */
+  id: string
+  command: string
+  ports: number[]
+  orphan: boolean
+  actions: ResourceAction[]
+}
 
 /** A thing a worker showed, with when (`at`, epoch ms) and the session that showed it. */
 export type CardShown = Omit<Shown, 'at'> & { at: number; session: string }
@@ -121,6 +164,11 @@ export type Card = {
    */
   startedFrom?: StartedFrom
   /**
+   * The opening line of its first prompt (`openingLine`): its launch prompt's, else the first the user gave its first
+   * session. What its head says it is for while no extension titles it (`headOf`). @since 2.193
+   */
+  opening?: string
+  /**
    * The card of the worker this one reports to, as it runs now (carried on through resumes): the worker of its `crew`
    * edge, else its hirer. Only a worker's current card reports; nobody's when it reports to none.
    */
@@ -152,7 +200,10 @@ export type Card = {
   enteredAt: number
   /** Epoch ms someone last typed into the session, to the last `TYPED_GRAIN_MS`. */
   typedAt?: number
-  /** Epoch ms Claude last raised a hook or a mod event. */
+  /**
+   * Epoch ms Claude last raised a hook or a mod event, to `HEARD_GRAIN_MS`: the start of the grain it was heard in, then
+   * its end once that grain is over (`heardGrain`). @since 2.188 to the grain
+   */
   heardAt?: number
   /** Working with no word from Claude for `STUCK_MS`: a hung tool, or a long build. */
   stuck: boolean
@@ -162,6 +213,13 @@ export type Card = {
    * it runs is the host's word, so it can still be driven and killed, or resumed once it no longer runs.
    */
   broken?: { message: string; code: string; at: number }
+  /**
+   * The prompts its runtime holds in its own queue while it runs, typed while its turn ran and not yet taken into it,
+   * oldest first: when each was submitted (epoch ms), its text, cut to an excerpt, and `by` who sent it, the user or a
+   * worker typing through the tower. Derived from the log; Claude Code's are inferred taken at the turn's next tool
+   * result or turn start, as it logs no delivery. Absent when none waits. @since 2.192
+   */
+  queued?: { at: number; text: string; by: 'user' | 'worker' }[]
   startedAt: number
   context?: number
   costUsd?: number
@@ -189,6 +247,13 @@ export type Card = {
   runtimeRelease?: string
   /** Its runtime's release is outside the range the tower is tested on (`board.runtimes[runtime].tested`). @since 2.0 */
   runtimeUntested: boolean
+  /**
+   * The tower's plugin in its runtime (the Claude mod) didn't load: the runtime raised its own events but none of the
+   * plugin's, so the plugin's events (tool calls, turns, its release) are not logged and the card reads little of what
+   * the worker does. A runtime refuses a plugin it can't read, as Claude refuses the mod below the tested range.
+   * @since 2.195
+   */
+  pluginUnloaded: boolean
   /** What the session left running, each with the verb that ends it alone. */
   resources: CardResource[]
   /** What the worker showed the user across the sessions it ran as, oldest first; `at` in epoch ms, `session` the one that showed it. */
@@ -225,8 +290,6 @@ export type Card = {
 /** A session of a worker's lineage, and when it started (epoch ms). */
 export type LineageSession = { id: string; startedAt: number }
 
-export type { SessionRef }
-
 /** A hirer: the session it hired from, its callsign, and the floor it works on, which a hire on another floor doesn't share. */
 export type HiredBy = { session: string; callsign: string; project: string }
 
@@ -250,13 +313,11 @@ export type FloorItem = Pick<CollectionItem, 'id' | 'size' | 'modifiedAt'> & {
 
 /**
  * One of a floor's collections, every project's and its own, with the files it holds in id order. `dir`: where they
- * are on disk, an item's file being `<dir>/<id>`. `description`: what it is for, as the config says.
- */
-/**
- * A floor's collection. `by`: the capability of the extension that declares it, on a floor where that extension is on;
- * none when only the config declares it there (decision `extensions`). `owner`: the capability that alone writes it,
- * an extension's: the generic writes are refused there. `doors`: how others list, read, create, edit and delete its
- * items, as its extension declares them, each a verb or read, or why the domain has none.
+ * are on disk, an item's file being `<dir>/<id>`. `description`: what it is for, as the config says. `by`: the
+ * capability of the extension that declares it, on a floor where that extension is on; none when only the config
+ * declares it there (decision `extensions`). `owner`: the capability that alone writes it, an extension's: the generic
+ * writes are refused there. `doors`: how others list, read, create, edit and delete its items, as its extension declares
+ * them, each a verb or read, or why the domain has none.
  */
 export type FloorCollection = {
   id: string
@@ -297,6 +358,17 @@ export type BoardRuntime = {
   models: ModelChoice[]
   /** What the tower can't offer for its workers, so a renderer draws nothing rather than a blank. @since 2.3 */
   absent: RuntimeFeature[]
+  /**
+   * What its workers can do, each named only once a verb or a renderer branches on it. `midTurn`: what it does with a
+   * prompt typed while a turn runs, `queue` (it waits for the turn's next step, `card.queued` listing it), `steer` (it
+   * enters the running turn at once) or `none` (the composer takes none until the turn ends). @since 2.192
+   */
+  capabilities: { midTurn: MidTurn }
+  /**
+   * The config no longer runs it, and it is listed for the cards that ran it: drawn for them, never offered to start a
+   * worker. @since 2.188
+   */
+  unconfigured?: true
 }
 
 /**
@@ -347,6 +419,8 @@ export type Floor = Omit<Project, 'shelf' | 'collections' | 'worktrees' | 'hirin
    * refs are read, before its checkouts are. Absent once every dir was read. @since 2.1
    */
   reading?: { dir: string; failed?: string }[]
+  /** When some directories have origin branches and others cannot cut, the first blocking directory and why. @since 2.183 */
+  cutBlockedBy?: { dir: string; reason: 'not-git' | 'no-origin-branch' }
   bases: string[]
   /** Origin's default branch, when every dir has the same one: where a cut naming no base starts. Absent when they differ. @since 1.96 */
   defaultBase?: string
@@ -358,6 +432,11 @@ export type Floor = Omit<Project, 'shelf' | 'collections' | 'worktrees' | 'hirin
   hiring: Required<HiringConfig>
   /** What its Tidy would do now, as its call applies it. */
   tidy: TidyPlan
+  /**
+   * Its archives whose split failed its check and that were kept whole (`keptWholeLogs`), each with why: nothing to
+   * press, a sign that the split rule met a log it doesn't read. Absent when there are none. @since 2.194
+   */
+  keptWhole?: KeptWhole[]
   actions: FloorAction[]
   /** Each extension's own part of it, by capability, as its floor fold made it. @since 1.84 */
   x?: Record<string, unknown>
@@ -366,7 +445,8 @@ export type Floor = Omit<Project, 'shelf' | 'collections' | 'worktrees' | 'hirin
 /**
  * A floor's Tidy, as listed: the removable worktrees and absorbed kept branches by name, the processes and workers to
  * end (`prunable`), and the logs to archive (`oldLogs`): the floor's sessions', and the closed months (`oldStreams`) of
- * the floor's own streams and of the system's, which every floor's Tidy lists. What extensions would tidy is in
+ * the floor's own streams and of the system's, which every floor's Tidy lists, and the archives to split in two
+ * (`unsplitLogs`) and whose screen recording to trim to its last frame (`oldScreens`). What extensions would tidy is in
  * `board.adds['floor:<project>'].tidy`.
  */
 export type TidyPlan = {
@@ -375,6 +455,13 @@ export type TidyPlan = {
   prune: Prune[]
   logs: OldLog[]
   streams: OldStream[]
+  /** The floor's archives to split in two (`unsplitLogs`), each with its size on disk. @since 2.194 */
+  splits: OldLog[]
+  /**
+   * The floor's archives whose screen recording to trim to its last frame (`oldScreens`, `retention.screenDays`),
+   * each with its screen part's size on disk. @since 2.194
+   */
+  screens: OldLog[]
 }
 
 /**
@@ -384,18 +471,67 @@ export type TidyPlan = {
 export type WaitReason = 'blocked' | 'asks' | 'failed' | 'done'
 
 /**
+ * A message pending for the user: `id`, `m<n>`, and `m` its number; `at`, when it was written (epoch ms); `author`, its
+ * author's worker key (`w`, the user's or an extension's when none is a worker) and name; `text`, its first line, cut
+ * at `MAIL_PREVIEW` characters: `messaging/thread` reads the whole. @since 2.194
+ */
+export type BoardMail = {
+  id: string
+  m: number
+  at: number
+  author: { w: string; name: string }
+  text: string
+  /** The home of its thread, where it was written: a channel, an inbox, a document, a subject's home (a checkout's review). @since 2.207 */
+  home: string
+}
+
+/** How many characters of a pending message's first line the board carries. */
+export const MAIL_PREVIEW = 160
+
+/** A message pending for the user as messaging gives it: its number, when (epoch ms), its author's worker key, its first line, its thread's home. */
+export type PendingMail = { m: number; at: number; w: string; text: string; home: string }
+
+/** Each worker's pending messages counted by the home of their thread, by worker key, as messaging holds them. */
+export type PendingCounts = Map<string, Record<string, number>>
+
+/** `counts` of the workers whose cards the board holds. */
+const workersPending = (counts: PendingCounts, cards: Card[]): Record<string, Record<string, number>> => {
+  const held = new Set(cards.map(workerKeyOf))
+  return Object.fromEntries([...counts].filter(([w]) => held.has(w)))
+}
+
+/**
+ * `mail` as the board carries it, each author named: the user by the config, a worker by its latest card's callsign, an
+ * extension (`x:<id>`) and a worker no card holds by their key.
+ */
+const boardMail = (mail: PendingMail[], cards: Card[], user: string): BoardMail[] => {
+  const latest = new Map(cards.filter((c) => !c.continuedBy).map((c) => [workerKeyOf(c), c.callsign]))
+  return mail.map(({ m, at, w, text, home }) => ({ id: `m${m}`, m, at, author: { w, name: w === USER ? user : (latest.get(w) ?? w) }, text, home }))
+}
+
+/**
  * One wait of one worker. `key` (`id@since`) names this wait alone: the worker's next wait has another, so a renderer
  * keys what it does about a wait (a notification, a dismissal, a visit) on it. `since`: epoch ms, the card's `enteredAt`.
  * `detail`: the screen that blocks it, or the tool it asks to run, when known. On an `asks` wait (@since 2.63), `ask`:
  * what it asks, and `call`: the tool call it asks about, read with `GET /conversations/<id>/tool/<call>`, absent when
  * the runtime named none; when it asks several at once, the first, which its screen shows. `asked` (@since 2.69): that
  * call as the ask about it, what the read's `ask` holds but what a permission writes, said by its lines; absent with
- * `call`, and for a question or plan tool whose input holds none.
+ * `call`, and for a question or plan tool whose input holds none. On a finished worker's (`Board.finished`), `unseen`:
+ * the turns of it the user hasn't seen (@since 2.194).
  */
-export type Wait = { id: string; key: string; reason: WaitReason; since: number; detail?: string; ask?: AskKind; call?: string; asked?: BoardAskCall }
+export type Wait = { id: string; key: string; reason: WaitReason; since: number; detail?: string; ask?: AskKind; call?: string; asked?: BoardAskCall; unseen?: number }
+
+/** A finished worker's entry of `Board.finished`: a `done` wait, and the turns of it the user hasn't seen. @since 2.194 */
+export type FinishedWait = Pick<Wait, 'id' | 'key' | 'reason' | 'since' | 'unseen'>
+
+/**
+ * A worker the user snoozed, as `Board.snoozed` holds it: `id`, its latest card; `at`, when it was snoozed (epoch ms);
+ * `until`, when it wakes, none while it waits to need the user. @since 2.195
+ */
+export type SnoozedWorker = { id: string; at: number; until?: number }
 
 /** A worker's first ask, with the call it asks about as the board carries it. */
-export type FirstAsk = Ask & { asked?: BoardAskCall }
+type FirstAsk = Ask & { asked?: BoardAskCall }
 
 /**
  * The renderer pages reading the board (`Board.viewers`): `active`, the viewer the user acted on last; `last`, by
@@ -429,6 +565,8 @@ export type CommandLimits = {
 export type Board = {
   /** The person running the tower: `name` signs the notes renderers write for them (`user.name` in the config). */
   user: { name: string }
+  /** Tower-wide context preference. Each floor carries its effective budget after overrides. */
+  context?: Config['context']
   /** The config file's path: the system root, where the logs and collections are, is its directory. */
   config: string
   /** Every command's chords by id, the config's `keys` over the keymap's defaults (`keymap.ts`). */
@@ -439,8 +577,46 @@ export type Board = {
    * reads name their project `_tower`. @since 2.13
    */
   collections: FloorCollection[]
-  /** Who waits on you, in the order to go to them. */
+  /** Who waits on you, in the order to go to them: workers of the floors the board has, a floor taken out of the config taking its workers with it. */
   waiting: Wait[]
+  /**
+   * The keys of what the user dismissed that still stands on the board: waits, asks, stranded workers
+   * (`attentionKeys`), from the user's marks (`marks/dismiss`), so every renderer on every device leaves out the same.
+   * `attentionOf` of `/lib/cards.js` reads it. @since 2.194
+   */
+  dismissed: string[]
+  /** The messages pending for the user in the tower's messaging, oldest first: they need the user. @since 2.194 */
+  mail: BoardMail[]
+  /**
+   * The messages each worker on the board still has in the tower's messaging, counted by the home of their thread (a
+   * channel's, an inbox's, a document's, a subject's key), by worker key (`workerKeyOf`): a worker with none is left
+   * out, and so is the user, whose are `mail`. A card's badge for its mail at one home is that home's count, the same on
+   * every renderer. @since 2.207
+   */
+  pending: Record<string, Record<string, number>>
+  /**
+   * The workers with an answer the user hasn't seen (`marks/seen`), nothing stuck: each in a standing `done` wait, keyed
+   * as that wait, or gone home within `finishedDays`, nobody's hire, with what it said after the user's first mark,
+   * keyed `<id>@<turns>` (`finishedOf`). Each a `done` wait, its `unseen` the turns the user hasn't seen; its card is on the board while it stands. What
+   * the user dismissed is left out. `waitsOnYouOf` of `/lib/cards.js` reads it. @since 2.194
+   */
+  finished: FinishedWait[]
+  /**
+   * The workers the user snoozed (`marks/snooze`) whose snooze stands as the board is built, in the board's order: their
+   * answers stay out of what waits on the user until `until`, or for good without one; with `until`, so do a question,
+   * a screen, a failure or a stranding of theirs that began by `at`. What holds them after `at` is heeded as ever
+   * (`snoozedKeys` of `/lib/cards.js`). `marks/wake` ends one early. @since 2.195
+   */
+  snoozed: SnoozedWorker[]
+  /** How many days after a worker went home its unseen answer stays finished: the config's `retention.finishedDays`, `FINISHED_DAYS` when left out. @since 2.194 */
+  finishedDays: number
+  /**
+   * The view a file of each media type opens in, by its exact type, as the user picked it: the config's `openWith`, `{}`
+   * when it names none. `pickView` of `/lib/layout.js` tries it first in every region of every renderer, where the region
+   * offers that view and it accepts the type; else it picks as it would with none. "Open with…" in a document's menu
+   * writes it. @since 2.209
+   */
+  openWith: Record<string, string>
   /**
    * The latest change to any archived card (epoch ms; 0 with none archived): a renderer holding a floor's archive reads
    * it again when this or the floor's `archived` moves.
@@ -471,6 +647,13 @@ export type Board = {
    */
   offeredThemes: Record<string, BoardTheme[]>
   /**
+   * A stamp of what `GET /renderers` answers from: the config's `renderer` and `renderers` (each one's `layout`
+   * included) and what the accepted extensions contribute. It moves when any of them changes, so a page that read
+   * `/renderers` reads it again then: the config's layout for it and that layout's problems reach it live.
+   * @since 2.188
+   */
+  renderersAt: string
+  /**
    * What extensions' folds added to each subject, and the core's badge on a floor where a stage of its hooks has no
    * answer (cap `tower`, since 1.107), by its key (`card:<id>`, `floor:<project>`, `board`,
    * `conversation:<id>`, `item.<collection>:<project>/<id>`, `<cap>.<kind>:<key>`), each tagged with its capability:
@@ -479,6 +662,15 @@ export type Board = {
   adds: Record<string, Adds>
   /** What extensions' folds ask of the user, oldest first: in the attention order beside `waiting`. @since 1.84 */
   asks: BoardAsk[]
+  /**
+   * The machine while it is short of memory or disk, absent while it isn't, so an ordinary day costs no bytes: `tight`
+   * or `severe`, `why` (the kernel's memory pressure level, or a volume the tower writes to running out of room, `disk`
+   * naming it), `since` the episode's start (a notice dismissed for it stays dismissed until the next), and `heaviest`,
+   * the three sessions using the most memory, their megabytes rounded to 100. It changes when the level does, or when
+   * the heaviest, their rounded megabytes or a short volume's free gigabytes change; CPU never raises it. The numbers are `GET /machine`'s.
+   * @since 2.198
+   */
+  machine?: Pressure
   /** Each extension's own part of the board, by capability, as its board fold made it. @since 1.84 */
   x?: Record<string, unknown>
   /** Today so far, every project's: it moves with the facts the board moves with, so it is as of the last change. */
@@ -552,9 +744,60 @@ export const waitingOrder = (cards: Card[], askOf: (id: string) => FirstAsk | un
     .map((c) => waitOf(c, askOf(c.id)))
     .sort((a, b) => REASON_RANK.indexOf(a.reason) - REASON_RANK.indexOf(b.reason) || a.since - b.since)
 
+/** How many days after a worker went home its unseen answer stays finished, when the config leaves `retention.finishedDays` out. */
+export const FINISHED_DAYS = 3
+
+const DAY_MS = 86_400_000
+
+/** The day a worker gone home must have gone home after to still be finished at `now` (epoch ms). */
+export const finishedFrom = (config: Config, now: number) => now - (config.retention?.finishedDays ?? FINISHED_DAYS) * DAY_MS
+
+/** The workers of `cards` whose snooze in `marks` stands at `now`, each by its latest card. */
+export const snoozedOf = (cards: Card[], marks: Marks, now: number): SnoozedWorker[] =>
+  cards.flatMap((c) => {
+    const snooze = c.continuedBy ? undefined : marks.snoozed[workerKeyOf(c)]
+    return snooze && snoozeStands(snooze, now) ? [{ id: c.id, ...snooze }] : []
+  })
+
+/** When `board`'s first snooze with a time ends, when one does: the board moves then on time alone. */
+export const snoozeEndsAt = (board: Pick<Board, 'snoozed'>): number | undefined => {
+  const untils = board.snoozed.flatMap((s) => (s.until === undefined ? [] : [s.until]))
+  return untils.length ? Math.min(...untils) : undefined
+}
+
+/** The key of the answer up to its `turns` of a finished worker gone home: its next answer is another, so news again. */
+export const finishedKey = (id: string, turns: number) => `${id}@${turns}`
+
+/**
+ * The workers of `cards` with turns the user hasn't seen (`marks.seen`) and no wait of `waiting` that holds them: each
+ * in a standing `done` wait, in the board's order, then each gone home (neither live nor on duty) at or after `from`
+ * (epoch ms) that was heard at or after the marks' first fact, newest first, if nobody hired it: a hire reports to its
+ * hirer, so only a worker the user started keeps its last answer for them. What a gone worker said before the user's
+ * first mark is no news, so a tower whose marks are new shows none of its history as finished. What the user dismissed
+ * is left out, so its card leaves the board with it. A worker is its latest card, the one no session carries on.
+ */
+export const finishedOf = (cards: Card[], waiting: Wait[], marks: Marks, from: number): FinishedWait[] => {
+  const done = new Map(waiting.filter((w) => w.reason === 'done').map((w) => [w.id, w]))
+  const held = new Set(waiting.filter((w) => w.reason !== 'done').map((w) => w.id))
+  const unseenOf = (c: Card) => c.turns - seenTurns(marks, workerKeyOf(c))
+  const latest = cards.filter((c) => !c.continuedBy && !held.has(c.id) && unseenOf(c) > 0)
+  const entry = (c: Card, key: string, since: number): FinishedWait => ({ id: c.id, key, reason: 'done', since, unseen: unseenOf(c) })
+  const standing = latest.flatMap((c) => {
+    const w = done.get(c.id)
+    return w ? [entry(c, w.key, w.since)] : []
+  })
+  const since = marks.since
+  const gone = since === undefined ? [] : latest.filter((c) => !c.live && !c.onDuty && !c.hiredBy && (c.letGoAt ?? c.enteredAt) >= from && (c.heardAt ?? -Infinity) >= since)
+  const order = new Map(waiting.map((w, i) => [w.id, i]))
+  return [
+    ...standing.sort((a, b) => order.get(a.id)! - order.get(b.id)!),
+    ...gone.map((c) => entry(c, finishedKey(c.id, c.turns), c.heardAt!)).sort((a, b) => b.since - a.since),
+  ].filter((w) => !Object.hasOwn(marks.dismissed, w.key))
+}
+
 /** Showing a target again, in any session of the worker, moves it last. */
 const shownBy = (worker: Session[]): CardShown[] => {
-  const all = worker.flatMap(({ header, facts }) => facts.shown.map((s) => ({ ...s, at: header.startedAt + s.at * 1000, session: header.id })))
+  const all = worker.flatMap(({ header, facts }) => facts.shown.map(({ firstAt, ...s }) => ({ ...s, at: header.startedAt + s.at * 1000, session: header.id })))
   const lastOf = new Map(all.map((s, i) => [s.target, i]))
   return all.filter((s, i) => lastOf.get(s.target) === i)
 }
@@ -564,7 +807,7 @@ const shownBy = (worker: Session[]): CardShown[] => {
  * dir of it was read once, when nothing is gone yet). A project dir is taken to exist; a worktree, while git lists it
  * with its folder in every repo of the project, as a resume or a fork needs them all.
  */
-export const checkoutGone = (project: Project, cwd: string, reads: RepoRead[] | undefined): boolean =>
+const checkoutGone = (project: Project, cwd: string, reads: RepoRead[] | undefined): boolean =>
   worktreeName(project, cwd) !== undefined && reads !== undefined && !sessionDirs(project, cwd).every((dir) => treeAt(reads, dir)?.present)
 
 /**
@@ -582,6 +825,9 @@ const cardWorktree = (project: Project | undefined, cwd: string, reads: RepoRead
   const tree = treeAt(reads, cwd)
   return name === undefined ? undefined : { name, branch: tree?.branch, from: tree?.from, gone: checkoutGone(project!, cwd, projectRead) }
 }
+
+/** What a runtime does with a prompt typed while its turn runs, when its card offers `follow-up` then. */
+const TAKES_MID_TURN: ReadonlySet<MidTurn | undefined> = new Set(['queue', 'steer'])
 
 const EVERY_STATUS: Status[] = ['booting', 'blocked', 'idle', 'working', 'needs_input', 'watching', 'done', 'failed', 'exited', 'lost']
 
@@ -619,14 +865,34 @@ const startFailure = (header: SessionHeader, label: string, exitCode: number): s
 const untested = (runtime: string, release: string | undefined): boolean =>
   release !== undefined && isRuntime(runtime) && releaseRange(DECLARED[runtime].tested, release) !== 'tested'
 
-/** The board's entry for `runtime`: what it declares, the defaults and untested releases its sessions show, its commands. */
-const boardRuntime = (config: Config, runtime: Runtime, sessions: Session[], cards: Card[]): BoardRuntime => ({
+/** What the board says of `runtime` from what the tower declares and its sessions showed, whether the config runs it or not. */
+const runtimeOfSessions = (runtime: Runtime, sessions: Session[], cards: Card[]): BoardRuntime => ({
+  capabilities: { midTurn: runtimeMidTurn(runtime) },
   ...DECLARED[runtime],
   models: DECLARED[runtime].models ?? reportedModels(sessions, runtime),
   defaults: runtimeDefaults(sessions, runtime),
   untested: [...new Set(cards.filter((c) => c.live && c.runtime === runtime && c.runtimeUntested).map((c) => c.runtimeRelease!))],
+})
+
+/** A runtime the config runs: with its config's command names. */
+const boardRuntime = (config: Config, runtime: Runtime, sessions: Session[], cards: Card[]): BoardRuntime => ({
+  ...runtimeOfSessions(runtime, sessions, cards),
   ...(commandNames(config, runtime) !== undefined && { commands: commandNames(config, runtime) }),
 })
+
+/**
+ * Every runtime the config runs, then every other the tower knows that a session ran, marked `unconfigured`: a card
+ * keeps the runtime it ran on after the config drops it, and whatever draws the card reads its runtime here. Read from
+ * the sessions, every one, so a board cut from the cards that can be on it says the same as one from every card.
+ */
+const boardRuntimes = (config: Config, sessions: Session[], cards: Card[]): Record<string, BoardRuntime> => {
+  const configured = configuredRuntimes(config)
+  const ran = RUNTIMES.filter((r) => !configured.includes(r) && sessions.some((s) => runtimeOf(s.header) === r))
+  return Object.fromEntries([
+    ...configured.map((r) => [r, boardRuntime(config, r, sessions, cards)]),
+    ...ran.map((r) => [r, { ...runtimeOfSessions(r, sessions, cards), unconfigured: true }]),
+  ])
+}
 
 /** A floor's entry for `runtime`. */
 const floorRuntime = (config: Config, projectId: string, runtime: Runtime): FloorRuntime => {
@@ -638,10 +904,8 @@ const card = (
   session: Session,
   chains: Chains,
   continued: Map<Session, Session>,
-  successors: Map<Session, Session>,
+  { successorOf, resourcesOf, peerOf }: SessionLookups,
   liveIds: Set<string>,
-  running: Resource[],
-  peers: Peer[],
   worktree: Card['worktree'],
   unresumableHere: Unresumable | undefined,
   hirers: Map<string, HiredBy>,
@@ -653,6 +917,7 @@ const card = (
   const worker = lineage(session, (s) => continued.get(s))
   const callsign = nameOf(session)
   const launch = launchOf(worker[0].header.argv).prompt
+  const opening = openingLine(launch) ?? worker[0].facts.conversations.find((c) => c.opening)?.opening
   const exempt = worker[0].facts.exempt
   const hiredBy = hirers.get(worker[0].header.id)
   const checkout = worktree?.name ?? MAIN_CHECKOUT
@@ -689,34 +954,34 @@ const card = (
     ...conversationOffers(header.id, id, life.live, !life.unresumable, resumedBy),
   }))
   const shown = shownBy(worker)
-  const continuedBy = successors.get(session)?.header.id
-  const resources = running
-    .filter((r) => r.session === header.id)
-    .map(({ pid, command, ports, orphan }) => ({ pid, command, ports, orphan, ...resourceOffers(header.id, pid) }))
+  const continuedBy = successorOf(session)?.header.id
+  const resources = resourcesOf(header.id).map(({ pid, command, ports, orphan }) => ({ pid, id: String(pid), command, ports, orphan, ...resourceOffers(header.id, pid) }))
   return {
     id: header.id,
     callsign,
     ...(startFailed(facts) && { startFailure: startFailure(header, isRuntime(runtime) ? DECLARED[runtime].label : runtime, facts.exitCode!) }),
     ...(facts.eventsLost !== undefined && { eventsLost: eventsLost(isRuntime(runtime) ? DECLARED[runtime].label : runtime, facts.eventsLost, life.live) }),
     ...(life.status === 'failed' && facts.error !== undefined && { failure: facts.error }),
-    peer: peers.find((p) => p.session === header.id)?.name,
+    peer: peerOf(header.id),
     runtime,
     project: header.project,
     cwd: header.cwd,
     worktree,
     hiredBy,
-    crew: worker[0].facts.reportsTo,
+    crew: worker.findLast((s) => s.facts.reportsTo)?.facts.reportsTo,
     ...(exempt.length && { exempt }),
     ...(worker[0].facts.startedFrom && { startedFrom: worker[0].facts.startedFrom }),
+    ...(opening !== undefined && { opening }),
     checkout,
     ...life,
     enteredAt,
     typedAt: typedAt === undefined ? undefined : typedGrain(typedAt),
-    heardAt,
+    heardAt: heardAt === undefined ? undefined : heardGrain(heardAt, now),
     broken: facts.broken && { ...facts.broken, at: header.startedAt + facts.broken.at * 1000 },
     startedAt: header.startedAt,
     context: facts.context,
     costUsd: facts.costUsd,
+    ...(life.live && facts.queued.length && { queued: facts.queued.map(({ at, text, origin }) => ({ at, text: excerpt(text)!, by: origin === 'composer' ? ('user' as const) : ('worker' as const) })) }),
     tool: askedLabel(session) ?? facts.tool,
     ...(life.status === 'needs_input' && asksOfCard(session)),
     says: facts.says,
@@ -728,11 +993,12 @@ const card = (
     effort: facts.effort,
     runtimeRelease: facts.runtimeRelease,
     runtimeUntested: untested(runtime, facts.runtimeRelease),
+    pluginUnloaded: facts.plugin === 'missing',
     resources,
     shown,
     conversations,
     continuedBy: continuedBy === undefined ? undefined : { id: continuedBy, callsign },
-    ...cardOffers(header.id, life.status, promptRefusal(life.status, facts.heldSince) === undefined, !life.unresumable, conversations, resources.length, awaitsResume(life), life.cutOff),
+    ...cardOffers(header.id, life.status, composerOf(header) !== undefined, TAKES_MID_TURN.has(midTurnOf(header)), !life.unresumable, conversations, resources.length, awaitsResume(life), life.cutOff, !facts.broken),
   }
 }
 
@@ -749,15 +1015,16 @@ const keepers = (sessions: Session[], nameOf: (s: Session) => string): Map<strin
     ),
   )
 
-/** A session's card as it runs now: the card of the session that carries it on, through every resume. */
-export const carriedOn = (byId: Map<string, Card>, id: string): Card | undefined => {
+/** A session's card as it runs now: the card of the session that carries it on, through every resume. `byId`: cards by session, or a lookup of one. */
+export const carriedOn = <C extends { continuedBy?: { id: string } }>(byId: Pick<Map<string, C>, 'get'>, id: string): C | undefined => {
   const c = byId.get(id)
   return c?.continuedBy ? carriedOn(byId, c.continuedBy.id) : c
 }
 
 /**
- * An answer is read by whoever asked: a hire's, to its hirer's prompt, by the hirer while it runs. A screen, a question
- * or a failure still waits on the user, as does the answer to a prompt the user gave.
+ * An answer is read by whoever asked: a hire's, to its hirer's prompt, by the hirer while it runs, or by its lead once
+ * `crew/move` moved it under another worker. A screen, a question or a failure still waits on the user, as does the
+ * answer to a prompt the user gave.
  */
 const answerWait = (c: Card, hirer: Card | undefined): Pick<Card, 'waiting' | 'waitsOn'> | undefined =>
   c.waiting && c.status === 'done' && current(c)?.promptBy && hirer?.live ? { waiting: false, waitsOn: { id: hirer.id, callsign: hirer.callsign } } : undefined
@@ -770,7 +1037,7 @@ export const withReports = (cards: Card[]): Card[] => {
     const hirer = c.hiredBy && carriedOn(byId, c.hiredBy.session)
     if (c.crew) {
       const lead = carriedOn(byId, c.crew.session)
-      return { ...c, ...(lead && { reportsTo: lead.id }), ...answerWait(c, hirer) }
+      return { ...c, ...(lead && { reportsTo: lead.id }), ...answerWait(c, c.crew.movedBy === undefined ? hirer : lead) }
     }
     return { ...c, ...(hirer && { reportsTo: hirer.id }), ...answerWait(c, hirer) }
   })
@@ -780,8 +1047,9 @@ export const withReports = (cards: Card[]): Card[] => {
 const withCrews = (cards: Card[]): Card[] => {
   const reporting = withReports(cards)
   const crew = crewsOf(reporting)
+  const byId = new Map(reporting.map((c) => [c.id, c]))
   return reporting.map((c) => {
-    const home = sendHomeActions([c, ...crew(c)])
+    const home = sendHomeActions([c, ...crew(c)], crew, c.reportsTo === undefined ? undefined : byId.get(c.reportsTo))
     return home.length ? { ...c, actions: [...c.actions, ...home] } : c
   })
 }
@@ -843,28 +1111,27 @@ export const occupantsOf = (cards: Pick<Card, 'id' | 'cwd' | 'onDuty'>[], shells
  */
 export const onBoard = (dayStart: number) => (c: Card) => c.onDuty || c.waiting || c.resources.length > 0 || c.startedAt >= dayStart
 
-/** A project's archived cards, newest first. */
-export const archiveOf = (cards: Card[], project: string, now: number): Card[] => {
-  const kept = onBoard(bucketStart(now, 'day'))
+/** Whether a card is carried on the board at `now`: the floor's present (`onBoard`), or a worker `finished` (`finishedOf`). */
+const keptOn = (now: number, finished: FinishedWait[]) => {
+  const present = onBoard(bucketStart(now, 'day'))
+  const ids = new Set(finished.map((w) => w.id))
+  return (c: Card) => present(c) || ids.has(c.id)
+}
+
+/** A project's archived cards, newest first: those the board at `now` doesn't carry, of the workers `finished` on it. */
+export const archiveOf = (cards: Card[], project: string, now: number, finished: FinishedWait[]): Card[] => {
+  const kept = keptOn(now, finished)
   return cards.filter((c) => c.project === project && !kept(c)).sort((a, b) => b.startedAt - a.startedAt)
 }
 
 /**
  * When an archived card last changed, as its facts tell: it ended, its day ended (it left the board), or a session
- * resumed one of its conversations.
+ * resumed one of its conversations (`resumedAt`, when each resumer started).
  */
-const changedAt = (c: Card, startedAtOf: (id: string) => number) =>
-  Math.max(
-    c.enteredAt,
-    nextBucket(bucketStart(c.startedAt, 'day'), 'day'),
-    ...c.conversations.flatMap((conv) => (conv.resumedBy ? [startedAtOf(conv.resumedBy.id)] : [])),
-  )
+const changedAt = (c: PastEntry) => Math.max(c.enteredAt, nextBucket(bucketStart(c.startedAt, 'day'), 'day'), ...c.resumedAt)
 
-/** The latest change to any of the `archived` cards (`changedAt`); 0 with none. `cards`: every card, the resumers among them. */
-export const archiveAtOf = (cards: Card[], archived: Card[]) => {
-  const startedAt = new Map(cards.map((c) => [c.id, c.startedAt]))
-  return Math.max(0, ...archived.map((c) => changedAt(c, (id) => startedAt.get(id)!)))
-}
+/** The latest change to any of the `archived` sessions (`changedAt`); 0 with none. */
+export const archiveAtOf = (archived: PastEntry[]) => Math.max(0, ...archived.map(changedAt))
 
 /** Whether something on the floor records a discard: `discard` is offered only there, as it is refused elsewhere. */
 const recordsDiscards = (config: Config, projectId: string, stores: ExtensionStores[]) => answeredOn(config, projectId, stores, 'tower/discard.record')
@@ -918,9 +1185,8 @@ const floorGit = (config: Config, projectId: string, project: Project, repos: Ma
 export const placedOn = (config: Pick<Config, 'projects'>) => (session: Session): Session =>
   session.header.project ? session : { ...session, header: { ...session.header, project: floorOf(config, session.header.cwd) ?? '' } }
 
-/** The callsign of the worker a session ran as, over every session of `view`; `undefined` for an id no log holds. */
-export const callsignLookup = ({ config, sessions }: Pick<SystemView, 'config' | 'sessions'>): ((id: string) => string | undefined) => {
-  const nameOf = namer(continuations(sessions, chainsOf(sessions)), callsignsOf(config))
+/** The callsign of the worker a session ran as, over every session of `view` and their `indices`; `undefined` for an id no log holds. */
+export const callsignLookup = ({ sessions }: Pick<SystemView, 'sessions'>, { nameOf }: Pick<Indices, 'nameOf'>): ((id: string) => string | undefined) => {
   const byId = new Map(sessions.map((s) => [s.header.id, s]))
   return (id) => {
     const session = byId.get(id)
@@ -928,11 +1194,23 @@ export const callsignLookup = ({ config, sessions }: Pick<SystemView, 'config' |
   }
 }
 
-/** The session that continued each session (`continuations` turned around), the first of them when more than one did. */
-const successorsOf = (continued: Map<Session, Session>): Map<Session, Session> => {
-  const after = new Map<Session, Session>()
-  for (const [next, before] of continued) if (!after.has(before)) after.set(before, next)
-  return after
+/** What a card reads of every session and process by its own session: built once for all the cards of a build. */
+type SessionLookups = {
+  /** The session that continues this one, the first to when several do. */
+  successorOf: (s: Session) => Session | undefined
+  /** The processes a session left running, in the order they were read. */
+  resourcesOf: (id: string) => Resource[]
+  /** The name the first peer read for a session goes by. */
+  peerOf: (id: string) => string | undefined
+}
+
+const sessionLookups = (continued: Map<Session, Session>, running: Resource[], peers: Peer[]): SessionLookups => {
+  const successors = new Map<Session, Session>()
+  for (const [after, before] of continued) if (!successors.has(before)) successors.set(before, after)
+  const resources = Map.groupBy(running, (r) => r.session)
+  const names = new Map<string, string>()
+  for (const p of peers) if (!names.has(p.session)) names.set(p.session, p.name)
+  return { successorOf: (s) => successors.get(s), resourcesOf: (id) => resources.get(id) ?? [], peerOf: (id) => names.get(id) }
 }
 
 /**
@@ -940,25 +1218,36 @@ const successorsOf = (continued: Map<Session, Session>): Map<Session, Session> =
  * project dir (`src/worktrees.ts`), by dir. `shells`: the terms daemon's, which hold a worktree in use as a session
  * does. `now`: epoch ms.
  */
-export const allCards = ({ config, sessions, host, processes, peers, shells, repos, stores, now }: SystemView): Card[] => {
-  const chains = chainsOf(sessions)
+export const allCards = (view: SystemView): Card[] => cardsAmong(view, indicesOf(view), view.sessions)
+
+/** What every card is derived with, over every session: the resume chains, who continues whom, the names, the hirers. */
+export type Indices = { chains: Chains; continued: Map<Session, Session>; nameOf: (s: Session) => string; hirers: Map<string, HiredBy> }
+
+/** The resume chains of a view's sessions, the archived ones' kept from the build before (`keptChains`). */
+const chainsNow = keptChains()
+
+const indicesOf = ({ config, sessions, logFiles }: Pick<SystemView, 'config' | 'sessions' | 'logFiles'>): Indices => {
+  const archived = Map.groupBy(sessions, (s) => logFiles.get(s.header.id)?.archived === true)
+  const chains = chainsNow(archived.get(true) ?? [], archived.get(false) ?? [])
   const continued = continuations(sessions, chains)
-  const successors = successorsOf(continued)
-  const reads = [...repos.values()]
   const nameOf = namer(continued, callsignsOf(config))
-  const hirers = hirersOf(sessions, nameOf)
+  return { chains, continued, nameOf, hirers: hirersOf(sessions, nameOf) }
+}
+
+/** The cards of `among`, a part of `view`'s sessions closed under what crews read (`kinOf`), in their order. */
+const cardsAmong = ({ config, host, processes, peers, shells, repos, stores, now }: SystemView, { chains, continued, nameOf, hirers }: Indices, among: Session[]): Card[] => {
+  const reads = [...repos.values()]
   const projectRead = (p: Project | undefined) => p && projectReads(projectDirs(p), repos)
   const sessionRead = ({ project, startedAt }: Session['header']) => readsSince(projectRead(config.projects[project]), startedAt)
   const unresumableOf = (header: Session['header']) => unresumableAt(config.projects[header.project], header.cwd, sessionRead(header))
-  const placed = sessions.map((s) =>
+  const lookups = sessionLookups(continued, processes, peers)
+  const placed = among.map((s) =>
     card(
       s,
       chains,
       continued,
-      successors,
+      lookups,
       host?.ids ?? new Set(),
-      processes,
-      peers,
       cardWorktree(config.projects[s.header.project], s.header.cwd, reads, sessionRead(s.header)),
       unresumableOf(s.header),
       hirers,
@@ -967,6 +1256,211 @@ export const allCards = ({ config, sessions, host, processes, peers, shells, rep
     ),
   )
   return withCrews(withCheckouts(config, placed, shells, repos, stores))
+}
+
+/**
+ * Whether a session's card can be on the board (`onBoard`), read from its facts without building the card: true for
+ * every card the board keeps, and for a few it leaves out (a conversation git says can't be resumed here, a waiting
+ * answer typed to since, a leaving worker's outcome). Each clause stands for one of `onBoard`'s, through `lifeOf`.
+ */
+const mayBeOnBoard = (session: Session, chains: Chains, liveIds: Set<string>, running: Set<string>, dayStart: number): boolean => {
+  const { header, facts } = session
+  if (header.startedAt >= dayStart || running.has(header.id)) return true
+  const { status } = withLiveness(facts.state, header.id, liveIds)
+  if (isLive(status) || status === 'blocked' || status === 'needs_input' || isOutcome(status)) return true
+  const stranded = status === 'lost' || facts.hostStopped === true || killedOutside(facts)
+  const last = facts.conversations.findLast((c) => c.saved)
+  return stranded && facts.letGoAt === undefined && last !== undefined && !resumedBy(session, last, chains)
+}
+
+/**
+ * Of `sessions`, `seeds` and every session their cards' crews are derived from (`withCrews`): each worker's whole
+ * lineage, those it hired or took into its crew and theirs in turn, and the lineage of each worker one of them reports
+ * to. Its maps are made once, for every set of seeds it is then asked of.
+ */
+const kinOf = (sessions: Session[], { continued, hirers }: Indices): ((seeds: Session[]) => Set<Session>) => {
+  const byId = new Map(sessions.map((s) => [s.header.id, s]))
+  const after = Map.groupBy([...continued].map(([later, before]) => ({ later, before })), (l) => l.before)
+  const members = Map.groupBy(
+    sessions.filter((s) => s.facts.reportsTo),
+    (s) => s.facts.reportsTo!.session,
+  )
+  const hiredBy = Map.groupBy(
+    [...hirers].flatMap(([id, by]) => (byId.has(id) ? [{ hire: byId.get(id)!, by: by.session }] : [])),
+    (h) => h.by,
+  )
+  return (seeds) => {
+    const kin = new Set<Session>()
+    const lineOf = (s: Session): Session[] => {
+      const line = new Set<Session>()
+      const walk = (at: Session) => {
+        if (line.has(at)) return
+        line.add(at)
+        const before = continued.get(at)
+        if (before) walk(before)
+        for (const { later } of after.get(at) ?? []) walk(later)
+      }
+      walk(s)
+      return [...line]
+    }
+    const addLine = (id: string | undefined) => {
+      const s = id === undefined ? undefined : byId.get(id)
+      if (s) for (const at of lineOf(s)) kin.add(at)
+    }
+    const crewed = new Set<Session>()
+    const addCrew = (s: Session) => {
+      if (crewed.has(s)) return
+      for (const at of lineOf(s)) {
+        crewed.add(at)
+        kin.add(at)
+        addLine(hirers.get(at.header.id)?.session)
+        addLine(at.facts.reportsTo?.session)
+        for (const { hire } of hiredBy.get(at.header.id) ?? []) addCrew(hire)
+        for (const member of members.get(at.header.id) ?? []) addCrew(member)
+      }
+    }
+    for (const s of seeds) addCrew(s)
+    return kin
+  }
+}
+
+/**
+ * The cards the board is cut from (`onBoard`): those of the sessions that can be on it (`mayBeOnBoard`) and of the
+ * sessions their crews are derived from (`kinOf`), each the card `allCards` makes of it, which `boardOf` takes alike.
+ */
+export const presentCards = (view: SystemView): Card[] => presentBuild(view).cards
+
+/**
+ * What building `presentCards` makes, kept for reads of other cards of the same view (`cardReadsOf`): the indices,
+ * `kinOf`'s maps, the sessions that can be on the board (`mayBeOnBoard`) and the cards.
+ */
+export type PresentBuild = { indices: Indices; kin: (seeds: Session[]) => Set<Session>; seeds: Session[]; cards: Card[] }
+
+/** `presentCards` of `view`, with what was made to build them (`PresentBuild`). */
+export const presentBuild = (view: SystemView): PresentBuild => {
+  const indices = indicesOf(view)
+  const kin = kinOf(view.sessions, indices)
+  const seeds = presentSeeds(view, indices)
+  const seedKin = kin(seeds)
+  return { indices, kin, seeds, cards: cardsAmong(view, indices, view.sessions.filter((s) => seedKin.has(s))) }
+}
+
+/** The sessions of `view` whose cards can be on the board (`mayBeOnBoard`). */
+const presentSeeds = ({ sessions, host, processes, config, marks, now }: SystemView, { chains, hirers }: Indices): Session[] => {
+  const liveIds = host?.ids ?? new Set<string>()
+  const running = new Set(processes.map((r) => r.session))
+  const dayStart = bucketStart(now, 'day')
+  const finished = mayBeFinished(finishedFrom(config, now), marks.since)
+  return sessions.filter((s) => mayBeOnBoard(s, chains, liveIds, running, dayStart) || (!hirers.has(s.header.id) && finished(s)))
+}
+
+/**
+ * Whether a session's card can be of a worker gone home and finished (`finishedOf`), its hire left aside: it ended at
+ * or after `from` and was heard at or after `since`, the marks' first fact (epoch ms); none can before any.
+ */
+const mayBeFinished = (from: number, since: number | undefined) => ({ header, facts }: Session): boolean =>
+  since !== undefined && facts.heardAt !== undefined && header.startedAt + facts.heardAt * 1000 >= since && header.startedAt + (facts.letGoAt ?? facts.state.since) * 1000 >= from
+
+/** Whether the worker on a card is on duty, or went home (`letGoAt`, else `enteredAt`) at or after `at` (epoch ms). */
+export const homeSince = (at: number) => (c: Pick<Card, 'onDuty' | 'letGoAt' | 'enteredAt'>): boolean => c.onDuty || (c.letGoAt ?? c.enteredAt) >= at
+
+/** Reads of some of a view's cards (`cardReadsOf`). */
+export type CardReads = { card: (id: string) => Card | undefined; cardsSince: (at: number) => Card[] }
+
+/** `cardReadsOf` `view` over its own present build (`presentBuild`). */
+export const cardReads = (view: SystemView): CardReads => cardReadsOf(view, presentBuild(view))
+
+/**
+ * Reads of some of `view`'s cards, each the card `allCards` makes of it, without building every card, over `built`,
+ * `view`'s present build (`presentBuild`), whose indices and `kinOf`'s maps they share. `card`: one session's, none for
+ * an id no log holds. `cardsSince`: the cards `homeSince(at)` takes, in the sessions' order, whose cost follows how many
+ * workers went home since, not history. The card of a session that can be on the board (`mayBeOnBoard`), whose kin the
+ * present build walked whole, is taken from it; any other is built with what its crew is derived from (`kinOf`) and the
+ * sessions on duty or live, whose cards say which worktrees and main checkouts are held. Off the board a session is
+ * never on duty, so its facts say when it went home.
+ */
+export const cardReadsOf = (view: SystemView, built: PresentBuild): CardReads => {
+  const byId = new Map(view.sessions.map((s) => [s.header.id, s]))
+  let made: { indices: Indices; kin: (seeds: Session[]) => Set<Session>; present: Map<string, Card>; holders: Session[] } | undefined
+  const make = () => {
+    const { indices, kin, seeds, cards } = built
+    const holding = new Set(cards.filter((c) => c.onDuty || c.live).map((c) => c.id))
+    const whole = new Set(seeds.map((s) => s.header.id))
+    return { indices, kin, present: new Map(cards.filter((c) => whole.has(c.id)).map((c) => [c.id, c])), holders: view.sessions.filter((s) => holding.has(s.header.id)) }
+  }
+  /** The cards of `picked`, sessions none of which can be on the board, each built with its crew's sessions and the holders. */
+  const builtAlone = (picked: Session[]): Map<string, Card> => {
+    if (!picked.length) return new Map()
+    made ??= make()
+    const among = made.kin(picked)
+    for (const s of made.holders) among.add(s)
+    const ids = new Set(picked.map((s) => s.header.id))
+    return new Map(cardsAmong(view, made.indices, view.sessions.filter((s) => among.has(s))).filter((c) => ids.has(c.id)).map((c) => [c.id, c]))
+  }
+  return {
+    card: (id) => {
+      const session = byId.get(id)
+      if (!session) return undefined
+      made ??= make()
+      return made.present.get(id) ?? builtAlone([session]).get(id)
+    },
+    cardsSince: (at) => {
+      made ??= make()
+      const { present } = made
+      const since = homeSince(at)
+      const wentHome = ({ header, facts }: Session) => header.startedAt + (facts.letGoAt ?? facts.state.since) * 1000 >= at
+      const alone = builtAlone(view.sessions.filter((s) => !present.has(s.header.id) && wentHome(s)))
+      return view.sessions.flatMap((s) => {
+        const c = present.get(s.header.id) ?? alone.get(s.header.id)
+        return c && since(c) ? [c] : []
+      })
+    },
+  }
+}
+
+/**
+ * What the board reads of a session whose card it leaves out: when it last changed and whether its log can be
+ * archived. Off the board, a session is neither live nor on duty.
+ */
+export type PastEntry = Pick<Card, 'id' | 'project' | 'startedAt' | 'enteredAt' | 'live' | 'onDuty'> & { continuedBy?: { id: string }; resumedAt: number[] }
+
+/** A card as `PastEntry`. `startedAt`: when each session started, by id, its resumers' among them. */
+export const pastEntryOf = (c: Card, startedAt: Map<string, number>): PastEntry => ({
+  id: c.id,
+  project: c.project,
+  startedAt: c.startedAt,
+  enteredAt: c.enteredAt,
+  live: c.live,
+  onDuty: c.onDuty,
+  continuedBy: c.continuedBy,
+  resumedAt: c.conversations.flatMap((conv) => (conv.resumedBy ? [startedAt.get(conv.resumedBy.id)!] : [])),
+})
+
+/** Every session as `PastEntry`: from its card when `cards` holds it, else from its facts as `card` reads them. */
+const pastEntries = (sessions: Session[], chains: Chains, continued: Map<Session, Session>, cards: Card[]): PastEntry[] => {
+  const byId = new Map(cards.map((c) => [c.id, c]))
+  const after = new Map<Session, Session>()
+  for (const [later, before] of continued) if (!after.has(before)) after.set(before, later)
+  const startedAt = new Map(sessions.map((s) => [s.header.id, s.header.startedAt]))
+  return sessions.map((s) => {
+    const c = byId.get(s.header.id)
+    if (c) return pastEntryOf(c, startedAt)
+    const { header, facts } = s
+    const later = after.get(s)
+    return {
+      id: header.id,
+      project: header.project,
+      startedAt: header.startedAt,
+      enteredAt: header.startedAt + facts.state.since * 1000,
+      live: false,
+      onDuty: false,
+      continuedBy: later && { id: later.header.id },
+      resumedAt: facts.conversations.flatMap((conv) => {
+        const by = resumedBy(s, conv, chains)
+        return by ? [by.header.startedAt] : []
+      }),
+    }
+  })
 }
 
 /**
@@ -1004,8 +1498,18 @@ export type SystemView = {
   themes: Record<string, string[]>
   /** The themes the accepted extensions offer each renderer. */
   offeredThemes: Record<string, BoardTheme[]>
+  /** A stamp of what `GET /renderers` answers from. */
+  renderersAt: string
   /** The renderer pages reading the board, as the tower last heard from them. */
   viewers: Viewers
+  /** The user's marks (`marks.ts`), folded. */
+  marks: Marks
+  /** The messages pending for the user, as messaging holds them now; none while its log is closed. */
+  mail: PendingMail[]
+  /** Each worker's pending messages counted by home, as messaging holds them now; none while its log is closed. */
+  pending: PendingCounts
+  /** The machine short of memory or disk, as the last scan found it; `undefined` while it isn't. */
+  pressure: Pressure | undefined
   now: number
 }
 
@@ -1035,80 +1539,109 @@ const keysOf = (config: Config, extensions: ExtensionView[], keeps: string[], no
   return { keys: { ...core, ...keys }, extensions: withDropped(extensions, dropped, now) }
 }
 
-export const board = (view: SystemView): Board => boardOf(view, allCards(view))
+export const board = (view: SystemView): Board => {
+  const { indices, cards } = presentBuild(view)
+  return boardOf(view, indices, cards)
+}
 
-/** The board of `view` from its cards (`allCards`), built once by a caller that reads them too. */
-export const boardOf = (view: SystemView, cards: Card[]): Board => {
-  const { config, sessions, host, shells, items, repos, firstReads, logFiles, readings, streams, stores, paths, keeps, themes, offeredThemes, viewers, now } = view
+/** Today and the weekly budget, the same until the facts they read change, the day turns or the budget's window resets. */
+const todayOf = keptToday()
+
+/** The board of `view` from its present build's indices and cards (`presentBuild`). */
+export const boardOf = (view: SystemView, { chains, continued, nameOf }: Indices, cards: Card[]): Board => {
+  const { config, sessions, host, shells, items, repos, firstReads, logFiles, readings, streams, stores, paths, keeps, themes, offeredThemes, renderersAt, viewers, now } = view
   const { keys, extensions } = keysOf(config, view.extensions, keeps, now)
-  const continued = continuations(sessions, chainsOf(sessions))
-  const kept = onBoard(bucketStart(now, 'day'))
-  const keptBy = keepers(sessions, namer(continued, callsignsOf(config)))
+  const waiting = waitingOrder(cards.filter((c) => Object.hasOwn(config.projects, c.project)), asksOf(sessions))
+  const finished = finishedOf(cards.filter((c) => Object.hasOwn(config.projects, c.project)), waiting, view.marks, finishedFrom(config, now))
+  const kept = keptOn(now, finished)
+  const entries = pastEntries(sessions, chains, continued, cards)
+  const presentIds = new Set(cards.filter(kept).map((c) => c.id))
+  const keptBy = keepers(sessions, nameOf)
   const occupants = occupantsOf(cards, shells)
   const accounts = accountsOf(config, sessions, readings)
   const limits = accounts.map(commandLimits)
   const systemStreams = oldStreams(streams.filter((m) => m.file.startsWith('system/') || m.file.startsWith('jobs/') || m.file.startsWith('messaging/')), config.retention?.days, now)
-  return {
+  return withDismissed({
     user: { name: userName(config) },
+    context: config.context,
     keys,
     config: paths.config,
     viewers,
     themes,
     offeredThemes,
+    renderersAt,
     collections: collectionsOf(towerCollections(stores), TOWER_WIDE, paths.collections, items, keptBy, (c) => contributedTo(config, TOWER_WIDE, c, stores)),
     floors: Object.entries(config.projects).map(([id, { shelf: _shelf, collections: _, worktrees: __, hiring: ___, brief: ____, extensions: _____, capabilities: ______, runtimes: _______, ...project }]) => {
       const git = floorGit(config, id, project, repos, occupants, mainInUse(cards, id), stores)
       const { worktrees, branches, main } = git
       const refs = projectRefs(projectDirs(project), repos, firstReads) ?? []
       const reading = projectReading(projectDirs(project), repos, firstReads)
+      const cutBlockedBy = cutBlocker(refs)
       const bases = commonBases(refs)
       const defaultBase = sharedDefault(refs)
       const floorCards = cards.filter((c) => c.project === id)
       const present = floorCards.filter(kept)
       const collections = floorCollections(config, id, stores)
       const shelf = floorShelf(config, id, stores)
+      const keptWhole = keptWholeLogs(entries.filter((e) => e.project === id), logFiles)
       const tidy: TidyPlan = {
         worktrees: worktrees.filter((w) => w.state === 'removable').map((w) => w.name),
         branches: branches.filter((b) => b.absorbed).map((b) => b.name),
         prune: prunable(floorCards, worktrees, cards),
-        logs: oldLogs(floorCards, logFiles, config.retention?.days, now),
+        logs: oldLogs(entries.filter((e) => e.project === id), logFiles, config.retention?.days, now),
         streams: [...systemStreams, ...oldStreams(streams.filter((m) => m.file.startsWith(`projects/${id}/`)), config.retention?.days, now)],
+        splits: unsplitLogs(entries.filter((e) => e.project === id), logFiles),
+        screens: oldScreens(entries.filter((e) => e.project === id), logFiles, config.retention?.screenDays, now),
       }
       return {
         id,
         ...project,
+        context: project.context?.budget === undefined ? config.context : project.context,
         ...(shelf.length && { shelf }),
         cards: present,
-        archived: floorCards.length - present.length,
+        archived: entries.filter((e) => e.project === id && !presentIds.has(e.id)).length,
         collections: collectionsOf(collections, id, paths.collections, items, keptBy, (c) => contributedTo(config, id, c, stores)),
         worktrees,
         branches,
         ...(main && { main }),
         git: refs.length > 0 && refs.every((r) => r.git),
+        ...(cutBlockedBy && refs.some((r) => r.git && r.bases.length > 0) && { cutBlockedBy }),
         bases,
         ...(defaultBase && { defaultBase }),
         branchPrefix: worktreesConfig(config, id).branchPrefix,
         cutByDefault: worktreesConfig(config, id).cutByDefault,
         hiring: hiringConfig(config, id),
         tidy,
+        ...(keptWhole.length && { keptWhole }),
         runtimes: Object.fromEntries(configuredRuntimes(config).map((r) => [r, floorRuntime(config, id, r)])),
         ...(reading.length && { reading }),
-        ...floorOffers(id, host !== undefined, shells !== undefined, cuttable(refs), tidy),
+        ...floorOffers(id, host !== undefined, shells !== undefined, refs.length > 0 && !cutBlockedBy, tidy),
       }
     }),
-    waiting: waitingOrder(cards, asksOf(sessions)),
-    archiveAt: archiveAtOf(cards, cards.filter((c) => !kept(c))),
+    waiting,
+    finished,
+    snoozed: snoozedOf(cards.filter((c) => kept(c) && Object.hasOwn(config.projects, c.project)), view.marks, now),
+    finishedDays: config.retention?.finishedDays ?? FINISHED_DAYS,
+    openWith: openWithOf(config),
+    dismissed: [],
+    mail: boardMail(view.mail, cards, userName(config)),
+    pending: workersPending(view.pending, cards.filter(kept)),
+    archiveAt: archiveAtOf(entries.filter((e) => !presentIds.has(e.id))),
     limits,
     extensions,
     adds: absentAdds(config, stores),
     asks: [],
-    today: today(sessions, weeklyBudget(accounts[0].sessions, accounts[0].streams, now), now),
+    ...(view.pressure && { machine: view.pressure }),
+    today: todayOf(sessions, accounts[0], now),
     hostUp: host !== undefined,
     hostOutdated: host !== undefined && host.protocol !== HOST_PROTOCOL,
-    runtimes: Object.fromEntries(configuredRuntimes(config).map((r) => [r, boardRuntime(config, r, sessions, cards)])),
+    runtimes: boardRuntimes(config, sessions, cards),
     shells: (shells ?? []).map((shell) => ({ ...shell, activity: shellActivity(shell) })),
     termsUp: shells !== undefined,
     jobs: recentJobs(jobsNow(view.jobs, view.heldJobs && new Set(view.heldJobs.map((j) => j.id))), now),
     jobsUp: view.heldJobs !== undefined,
-  }
+  }, view.marks)
 }
+
+/** `board` with what the user dismissed of what stands on it (`marks`): the extensions' asks too, once they are on it. */
+export const withDismissed = (board: Board, marks: Marks): Board => ({ ...board, dismissed: dismissedOf(marks, attentionKeys(board)) })

@@ -2,9 +2,11 @@
 export {
   brokenExtensions,
   extensionAnchor,
+  extensionProblemsHtml,
   extensionsAttention,
   extensionsInOrder,
   extensionsListHtml,
   extensionsPanelHtml,
   extensionsSummary,
+  toggleLine,
 } from '../shared/extensions-panel.ts'

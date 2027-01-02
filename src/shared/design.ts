@@ -25,7 +25,7 @@ export const palettes = {
     pEdgeMix: '50%',
     ink: '#28322f',
     muted: '#4c483c',
-    faint: '#615b49',
+    faint: '#605a48',
     deco: '#91886f',
     accent: '#2f647c',
     enamel: '#28322f',
@@ -36,9 +36,9 @@ export const palettes = {
     working: '#e0921a',
     quiet: '#99a197',
     broken: '#7a3530',
-    needsText: '#a9302d',
-    readyText: '#356845',
-    workingText: '#82530a',
+    needsText: '#a42e2c',
+    readyText: '#326442',
+    workingText: '#7d4f09',
     brokenText: '#7a3530',
     onNeeds: '#ffffff',
     onOffered: '#ffffff',
@@ -76,7 +76,7 @@ export const palettes = {
     pEdgeMix: '100%',
     ink: '#ebe3cd',
     muted: '#beb6a0',
-    faint: '#a19b8a',
+    faint: '#a6a090',
     deco: '#746f61',
     accent: '#86b9cc',
     enamel: '#131917',
@@ -87,10 +87,10 @@ export const palettes = {
     working: '#e9a13a',
     quiet: '#8e9891',
     broken: '#b65c54',
-    needsText: '#f47672',
+    needsText: '#f6827d',
     readyText: '#6fbf8a',
     workingText: '#e9a13a',
-    brokenText: '#d48880',
+    brokenText: '#d68d85',
     onNeeds: '#131917',
     onOffered: '#131917',
     onReady: '#131917',
@@ -121,6 +121,9 @@ export const palettes = {
 
 /** A colour scheme: `light` or `dark`. */
 export type Scheme = keyof typeof palettes
+
+/** The scheme a toggle will draw given the one currently on screen. */
+export const otherScheme = (drawn: Scheme): Scheme => drawn === 'dark' ? 'light' : 'dark'
 
 /**
  * A project's colour from config (picked for dark backgrounds) and its mixes, in percent of the project colour: `text`
@@ -166,6 +169,101 @@ export function projectTones(color: string, scheme: Scheme) {
     plateEdge: mixOklab(color, projectMix.plateEdge, panel),
     plateText: mixOklab(color, projectMix.plateText, ink),
   }
+}
+
+const luminance = (hex: string) => {
+  const [r, g, b] = [1, 3, 5].map((i) => linear(parseInt(hex.slice(i, i + 2), 16) / 255))
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+/** The WCAG contrast ratio of two `#rrggbb` colours, 1 to 21. @since 2.193 */
+export const contrastOf = (a: string, b: string): number => {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((p, q) => q - p)
+  return (hi + 0.05) / (lo + 0.05)
+}
+
+/** The contrast a mark that isn't text needs on its surface (WCAG 1.4.11), as a field's edge or a focus ring has. */
+export const MARK_CONTRAST = 3
+
+/**
+ * `hex` as drawn on `surface` so it reaches `min` contrast: its hue kept, its OKLCH lightness moved away from the
+ * surface (darker on light paper, lighter on dark) one step at a time, its chroma eased as it moves so it stays in gamut.
+ * A colour that already reaches `min` comes back exactly as given; a colour with no hue stays grey. @since 2.193
+ */
+export const fitColour = (hex: string, surface: string, min = MARK_CONTRAST): string => {
+  if (contrastOf(hex, surface) >= min) return hex
+  const [L, A, B] = toOklab(hex)
+  const darker = luminance(surface) > 0.18
+  for (let step = 1; step <= 100; step++) {
+    const next = Math.min(1, Math.max(0, L + (darker ? -step : step) / 100))
+    const ease = 1 - Math.abs(next - L) * 0.6
+    const out = fromOklab([next, A * ease, B * ease])
+    if (contrastOf(out, surface) >= min) return out
+  }
+  return darker ? '#000000' : '#ffffff'
+}
+
+/**
+ * The named hues an identity colour may be, each the `#rrggbb` it starts from: like any other colour, fitted to the
+ * surface it is drawn on. @since 2.193
+ */
+export const HUES = {
+  teal: '#2fb5a6',
+  violet: '#9b7bf0',
+  rose: '#e86f9a',
+  gold: '#d4a017',
+  olive: '#9aa83a',
+  steel: '#6f9ccf',
+  plum: '#b56bc2',
+  moss: '#5fa760',
+  sand: '#c9a77a',
+  coral: '#ee7b5c',
+} as const
+
+/** One of `HUES`' names, or any colour as `#rrggbb`. @since 2.193 */
+export type HueName = keyof typeof HUES
+
+/** Whether `value` is a hue a card can carry: one of `HUES`' names or `#rrggbb`. @since 2.193 */
+export const isHue = (value: string): boolean => Object.hasOwn(HUES, value) || /^#[0-9a-f]{6}$/i.test(value)
+
+/**
+ * A hue as drawn over every surface in `surfaces` (a card's panel and its selected panel-2), at `MARK_CONTRAST` on each:
+ * a name resolves to its colour, then the colour is fitted to each surface in turn. @since 2.193
+ */
+export const hueOn = (hue: string, surfaces: readonly string[]): string => fitOnEvery(hexOfHue(hue), surfaces, MARK_CONTRAST)
+
+/** The contrast text needs on its surface (WCAG 1.4.3), which every text tier of a theme reaches. @since 2.203 */
+export const TEXT_CONTRAST = 4.5
+
+/**
+ * What a worker's title in its colour is fitted to over its card's surfaces: `TEXT_CONTRAST` and headroom for what is
+ * laid over those surfaces without being fitted to: a needs-you fill, up to 14% red when selected, which costs a bundled
+ * theme's titles up to 0.16, and a wash, up to 0.08. `tool:contrast` measures the titles on the needs-you fills.
+ */
+const TITLE_CONTRAST = TEXT_CONTRAST + 0.3
+
+/**
+ * A hue as text drawn over every surface in `surfaces`, at `TEXT_CONTRAST` on each and on what lies over them: a worker's
+ * title in its colour. @since 2.203
+ */
+export const hueTextOn = (hue: string, surfaces: readonly string[]): string => fitOnEvery(hexOfHue(hue), surfaces, TITLE_CONTRAST)
+
+const fitOnEvery = (hex: string, surfaces: readonly string[], min: number): string => surfaces.reduce((colour, surface) => fitColour(colour, surface, min), hex)
+
+const hexOfHue = (hue: string): string => (Object.hasOwn(HUES, hue) ? HUES[hue as HueName] : hue.toLowerCase())
+
+/** The most chroma a wash takes, in OKLCH: enough to tell a hue, too little to read as a status colour. */
+const WASH_CHROMA = 0.02
+
+/**
+ * A hue's wash as OKLCH channels, for a card to take over its own background: `h`, the hue's angle in degrees, and `c`, a
+ * little of its chroma. The card keeps its background's lightness (`oklch(from <background> l c h)`), so its text keeps
+ * the contrast it has without a wash whatever colour was picked. A colour with no hue gives no chroma. @since 2.193
+ */
+export const washOf = (hue: string): { h: number; c: number } => {
+  const [, A, B] = toOklab(hexOfHue(hue))
+  const h = (Math.atan2(B, A) * 180) / Math.PI
+  return { h: Math.round((h + 360) % 360), c: Math.round(Math.min(Math.hypot(A, B) * 0.15, WASH_CHROMA) * 1000) / 1000 }
 }
 
 /** The three faces, each a font stack: `display` for headings and names, `ui` for text, `mono` for code. */
@@ -460,9 +558,42 @@ export const PANE_FIT = `--fit-pad: var(--pane-pad, var(--sp-xl)); --fit-hair: m
   --fit-outer: max(var(--fit-inner), calc(var(--main-radius) - var(--fit-pad)));`
 
 /**
+ * The look of an item list (`mountItemList`), from the design's tokens: the search box stays put, the rows scroll under
+ * sticky month headings. Part of the components every page's `/design.css` carries; a document that doesn't link it, such
+ * as a frame a renderer writes, loads it on its own.
+ */
+export const itemListCss = `
+.item-group > tower-menu-area { display: block; }
+.item-list { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+.item-search { flex: none; display: flex; align-items: center; gap: var(--sp-xs); margin: var(--sp-s) var(--sp-m); padding: 0 var(--sp-m); min-height: var(--control);
+  border: var(--fit-hair, 1px) solid var(--line); border-radius: var(--radius-control); background: var(--panel-2); color: var(--faint); }
+.item-search:focus-within { border-color: var(--accent); }
+.item-search .icon { flex: none; width: var(--icon-m); height: var(--icon-m); }
+.item-search input { flex: 1; min-width: 0; padding: var(--sp-xs) 0; border: none; outline: none; background: none; color: var(--ink); font: inherit; font-size: var(--fs-s); }
+.item-search input::placeholder { color: var(--faint); }
+.item-groups { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.item-month { position: sticky; top: 0; z-index: 1; margin: 0; padding: var(--sp-s) var(--sp-m) var(--sp-2xs); background: var(--item-list-bg, var(--panel));
+  color: var(--muted); font-size: var(--fs-xs); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.item-month span { margin-left: var(--sp-2xs); color: var(--faint); font-weight: 400; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+.item-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--sp-s); align-items: baseline; width: 100%; min-height: var(--control);
+  padding: var(--sp-xs) var(--sp-m); border: none; border-bottom: var(--fit-hair, 1px) solid var(--line); border-radius: 0; background: none;
+  font: inherit; font-size: var(--fs-s); font-weight: 400; text-align: left; color: var(--ink); cursor: pointer; }
+.item-row .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+.item-row .at { color: var(--faint); font: var(--fs-xs)/1.4 var(--mono); font-variant-numeric: tabular-nums; }
+.item-row .line { grid-column: 1 / -1; color: var(--muted); font-size: var(--fs-xs); line-height: 1.4; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.item-row .meta { grid-column: 1 / -1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--faint); font: var(--fs-xs)/1.4 var(--mono); }
+.item-row:hover { background: var(--hover); }
+.item-row.sel { background: var(--selected-fill); }
+.item-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.item-empty { padding: var(--sp-m); color: var(--faint); font-style: italic; font-size: var(--fs-s); }
+@media (pointer: coarse) { .item-row { padding-block: var(--sp-s); } .item-search { min-height: 44px; } }
+`
+
+/**
  * The components every renderer draws the same way, by class: an attention class (`needs`, `ready`, `working`,
  * `quiet`, `broken`, and `offered`, a policy's slot waiting to be started, its text tone its own colour) sets `--c`, the text colour on it, `--on`, and its tone as text on paper, `--c-text`; a lamp,
- * pill, chip and meter read them. A chip is a count: its lamp and its number on nothing, muted at zero. A floor sign
+ * pill, chip and meter read them, and so does an `.sbadge`, what an extension says of a link it claimed, after the link
+ * (`subjectBadgeHtml`): a glyph lamp in its tone as text, its words muted, in a document's frame; in a message the lamp alone (`subjectLampHtml`), its words a label of the message. A chip is a count: its lamp and its number on nothing, muted at zero. A floor sign
  * takes its project colour as `--p`, which fills its number and nothing else. A meter's `s` is a tick on its track.
  * Only `needs` fills or washes in red: a count of waits (`.chip.waits`), the one count that asks, keeps a ring, its lamp
  * in the loudest wait's attention; something new is drawn in `--accent`, a problem that waits on no one in `--broken-text`.
@@ -474,9 +605,12 @@ export const PANE_FIT = `--fit-pad: var(--pane-pad, var(--sp-xl)); --fit-hair: m
  * `pressing` in `press.ts`) a bar sweeps along its foot in its text colour, which stays at full contrast.
  * An `.icon` (icons.ts) sits on the text beside it; an `.icon-btn` is a control that is only an icon, every close
  * included: at least `--control` square, quiet until hovered, then filled `--hover`, busy as a button is. A `.glyph` is an extension's SVG
- * (`--glyph: url(…)`) drawn as a mask in the ink around it, so it follows the palette as the core's icons do.
+ * (its inline `mask-image: url(…)`) drawn as a mask in the ink around it, so it follows the palette as the core's icons do. The url is
+ * the element's own `mask-image`, not a custom property the shorthand reads: WebKit resolves a `url()` reached through a
+ * variable again on every style recalc and paints the mask blank until it decodes, so the icon blinks whenever anything restyles the page.
+ * `--glyph: url(…)` is still read, for markup written before `glyphHtml` drew the url inline; such a glyph keeps the blink.
  */
-const COMPONENTS = `
+const COMPONENTS = `${itemListCss}
 .tower-fit { ${PANE_FIT} }
 .icon { width: var(--icon-s); height: var(--icon-s); flex: none; vertical-align: -.125em; }
 .icon-btn { display: inline-grid; place-items: center; min-width: var(--control); min-height: var(--control); padding: 0; border: 1px solid transparent; border-radius: var(--radius-control);
@@ -484,11 +618,14 @@ const COMPONENTS = `
 .icon-btn .icon { width: var(--icon-m); height: var(--icon-m); }
 .icon-btn:hover { color: var(--ink); background: var(--hover); }
 .icon-btn small { padding-inline: var(--sp-xs); font-size: var(--fs-xs); }
-.glyph { display: inline-block; background: currentColor; mask: var(--glyph) center / contain no-repeat; }
+.glyph { display: inline-block; background: currentColor; mask-image: var(--glyph); mask-position: center; mask-size: contain; mask-repeat: no-repeat; }
 .eyebrow { font: var(--label-weight) var(--fs-s)/1 var(--ui); letter-spacing: var(--label-tracking); text-transform: var(--label-case); color: var(--muted); }
 .needs { --c: var(--needs); --on: var(--on-needs); --c-text: var(--needs-text); } .ready { --c: var(--ready); --on: var(--on-ready); --c-text: var(--ready-text); }
 .working { --c: var(--working); --on: var(--on-working); --c-text: var(--working-text); }
 .quiet { --c: var(--quiet); --on: var(--on-quiet); --c-text: var(--muted); } .offered { --c: var(--offered); --on: var(--on-offered); --c-text: var(--offered); } .broken { --c: var(--broken); --on: var(--on-broken); --c-text: var(--broken-text); }
+.sbadge { color: var(--muted); font: var(--fs-s)/1.5 var(--ui); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sbadge::before { content: '●'; margin-inline: var(--sp-xs) 3px; color: var(--c-text); font-size: 0.8em; }
+.sbadge:empty::before { margin-inline-end: 0; }
 .lamp { display: inline-block; width: 9px; height: 9px; border-radius: 50%; flex: none; background: var(--c); }
 .needs .lamp, .lamp.needs { animation: blink 1.1s steps(2, jump-none) infinite; }
 @keyframes blink { 50% { opacity: .25; } }
@@ -540,31 +677,52 @@ ${reduced("button[aria-busy='true']::after, .icon-btn[aria-busy='true']::after",
   color: var(--enamel); font: var(--fs-s)/1 var(--display); font-weight: calc(var(--display-weight) + 100); font-variant-numeric: tabular-nums; }
 .sign .name { font: 700 var(--fs-l)/1 var(--display); text-transform: var(--heading-case); letter-spacing: var(--heading-tracking); white-space: nowrap;
   overflow: hidden; text-overflow: ellipsis; }
-.spawn-form { --pp: var(--p, var(--accent)); --pe: color-mix(in oklab, var(--pp) var(--p-edge-mix), var(--ink)); display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; width: min(1000px, calc(100vw - 32px));
-  min-height: min(680px, calc(100vh - 48px)); height: auto; max-height: calc(100vh - 48px); overflow: hidden; color: var(--ink); font: var(--fs-l)/1.45 var(--ui); }
-.spawn-form header { display: flex; align-items: center; gap: var(--sp-xl); padding: var(--sp-xl) var(--sp-2xl); border-bottom: 1px solid var(--line); }
-.spawn-form header .sign { flex: none; }
-.spawn-form h2 { margin: 0; color: var(--heading); font: var(--display-weight) var(--fs-xl)/1 var(--display); text-transform: var(--heading-case); letter-spacing: var(--heading-tracking); }
-.spawn-form :is(.opened-on, .draft) { margin-left: auto; color: var(--muted); font-size: var(--fs-s); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.spawn-form :is(.opened-on, .draft) b { color: var(--ink); }
-.spawn-form .cols { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); min-height: 0; }
-.spawn-form .task { display: flex; flex-direction: column; gap: var(--sp-m); padding: var(--sp-xl) var(--sp-2xl); border-right: 1px solid var(--line); min-height: 0; }
-.spawn-form .task > label { flex: 1; display: flex; flex-direction: column; gap: var(--sp-m); min-height: 0; }
-.spawn-form .setup { display: grid; align-content: start; gap: var(--sp-xl); padding: var(--sp-xl) var(--sp-2xl); overflow: auto; scrollbar-gutter: stable; }
+.spawn-form { --pp: var(--p, var(--accent)); --pe: color-mix(in oklab, var(--pp) var(--p-edge-mix), var(--ink)); display: grid; gap: var(--sp-l); width: min(760px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px); overflow: auto; padding: var(--sp-xl) var(--sp-2xl) var(--sp-l); box-sizing: border-box; color: var(--ink); font: var(--fs-l)/1.45 var(--ui); }
+.spawn-form header { display: flex; align-items: center; gap: var(--sp-l); min-width: 0; }
+.spawn-form h2 { flex: none; margin: 0; white-space: nowrap; color: var(--heading); font: var(--display-weight) var(--fs-xl)/1 var(--display); text-transform: var(--heading-case); letter-spacing: var(--heading-tracking); }
+.spawn-form :is(.opened-on, .draft) { display: flex; align-items: baseline; min-width: 0; color: var(--muted); font-size: var(--fs-s); white-space: pre; }
+.spawn-form :is(.opened-on, .draft) b { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ink); }
+.spawn-form header .close { flex: none; margin-left: auto; color: var(--muted); }
+.spawn-form tower-composer .composer-text { min-height: 4lh; max-height: 50vh; }
+.spawn-chips { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2xs) var(--sp-xs); min-width: 0; margin: calc(-1 * var(--sp-s)) 0 0 calc(-1 * var(--sp-s)); }
+.spawn-chip { display: inline-flex; align-items: center; gap: var(--sp-s); min-width: 0; max-width: 100%; min-height: 28px; padding: 0 var(--sp-s); border: 1px solid transparent;
+  border-radius: var(--radius-control); background: none; color: var(--ink); font: var(--fs-s)/1.2 var(--ui); cursor: pointer; }
+.spawn-chip .ic { display: inline-grid; flex: none; color: var(--muted); }
+.spawn-chip .ic .icon { width: var(--icon-m); height: var(--icon-m); }
+.spawn-chip .v { white-space: nowrap; }
+.spawn-chip .v.unset, .spawn-chip .d { color: var(--muted); }
+.spawn-chip .d { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.spawn-chip .d.mono { font: var(--fs-xs)/1.2 var(--mono); font-variant-ligatures: none; }
+.spawn-chip .why { color: var(--broken-text); font-weight: 700; white-space: nowrap; }
+.spawn-chip .sign { padding: 0; gap: var(--sp-s); }
+.spawn-chip .sign .name { font-size: var(--fs-s); }
+.spawn-chip[data-chip="floor"] .unset { color: var(--ink); text-decoration: underline dotted; text-underline-offset: 3px; }
+.spawn-chip.icon-only { justify-content: center; min-width: 28px; padding: 0; }
+.spawn-chip:hover { background: var(--hover); }
+.spawn-chip:hover :is(.ic, .d, .unset) { color: var(--ink); }
+.spawn-chip[aria-expanded="true"] { background: var(--selected-fill); }
+.spawn-chip[aria-expanded="true"]:has(.why) { background: var(--hover); }
+.spawn-chip:focus-visible { outline: 2px solid var(--pe); outline-offset: 1px; }
+@media (pointer: coarse) { .spawn-chip { min-height: 44px; padding: 0 var(--sp-m); } .spawn-chip.icon-only { min-width: 44px; } }
+.spawn-form .topic { display: grid; gap: var(--sp-l); width: min(24rem, calc(100vw - 48px)); padding: var(--sp-xs); font-size: var(--fs-m); }
+.spawn-form [data-presentation="sheet"] .topic { width: auto; padding: 0 var(--sp-l) var(--sp-l); }
+.spawn-form [data-presentation="sheet"] .solo { display: none; }
+.spawn-form .floor-list { max-height: min(60vh, 24rem); }
 .spawn-form fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 .spawn-form legend { padding: 0; margin-bottom: var(--sp-m); }
 .spawn-form .lbl { display: flex; align-items: baseline; gap: var(--sp-m); }
-.spawn-form .lbl i { font: italic 400 var(--fs-xs)/1 var(--ui); letter-spacing: 0; text-transform: none; color: var(--faint); }
 .spawn-form .lbl .hint { font: 400 var(--fs-s)/1 var(--ui); color: var(--faint); cursor: help; }
 .spawn-form .lbl .hint:hover, .spawn-form .lbl .hint:focus-visible { color: var(--muted); }
-.spawn-form input:not([type=radio]), .spawn-form select, .spawn-form textarea { width: 100%; font: inherit; color: var(--ink); background: var(--panel-2);
-  border: 1px solid var(--line-strong); border-radius: var(--radius-control); padding: var(--sp-m); min-width: 0; }
-.spawn-form :is(input:not([type=radio]), select, textarea):focus-visible { outline: 2px solid var(--pe); outline-offset: -1px; }
+.spawn-form .topic :is(input:not([type=radio], [type=search]), select) { width: 100%; font: inherit; color: var(--ink); background: var(--panel-2);
+  border: 1px solid var(--line-strong); border-radius: var(--radius-control); padding: var(--sp-m); min-width: 0; box-sizing: border-box; }
+.spawn-form .topic :is(input:not([type=radio], [type=search]), select):focus-visible { outline: 2px solid var(--pe); outline-offset: -1px; }
+@media (pointer: coarse) { .spawn-form .topic :is(input:not([type=radio], [type=search]), select) { min-height: 44px; font-size: max(16px, 1em); } .spawn-form :is(.choice, .pick) { min-height: 44px; } }
 .spawn-form tower-combobox { --ui-ring: var(--pe); --ui-placeholder: var(--faint); }
 .spawn-form input[type=radio]:focus-visible { outline: 2px solid var(--pe); outline-offset: 2px; border-radius: 50%; }
 .spawn-form ::placeholder { color: var(--faint); font-style: italic; }
-.spawn-form textarea { flex: 1; resize: none; font: var(--fs-l)/1.55 var(--ui); padding: var(--sp-l) var(--sp-xl); }
-.spawn-form input:invalid { border-color: var(--broken-text); }
+.spawn-form input[aria-invalid="true"] { border-color: var(--broken-text); }
+.spawn-form .topic input[aria-invalid="true"]:focus-visible { outline-offset: 2px; }
 .spawn-form .where { display: grid; gap: var(--sp-s); }
 .spawn-form .choice { display: grid; grid-template-columns: auto 1fr auto; column-gap: var(--sp-l); row-gap: var(--sp-2xs); align-items: baseline; padding: var(--sp-m) var(--sp-l);
   border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--panel-2); cursor: pointer; transition: border-color .15s ease-out, background .15s ease-out; }
@@ -575,11 +733,12 @@ ${reduced("button[aria-busy='true']::after, .icon-btn[aria-busy='true']::after",
 .spawn-form .choice:has(:disabled) .aside { font: 400 var(--fs-xs)/1.3 var(--ui); text-transform: none; letter-spacing: 0; }
 .spawn-form input[type=radio] { accent-color: var(--pp); margin: 0; translate: 0 2px; }
 .spawn-form .fields { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-l); }
-.spawn-form .fields > legend { grid-column: 1 / -1; }
 .spawn-form .fields :is(label, .field) { display: grid; gap: var(--sp-s); }
 .spawn-form .fields .wide { grid-column: 1 / -1; }
-.spawn-form .fields .why { color: var(--broken-text); font-size: var(--fs-s); }
-.spawn-form .fields .why:empty { display: none; }
+.spawn-form [data-presentation="sheet"] .fields { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 480px) { .spawn-form .fields { grid-template-columns: minmax(0, 1fr); } }
+.spawn-form .why { color: var(--broken-text); font-size: var(--fs-s); }
+.spawn-form .why:empty { display: none; }
 .spawn-form .fields .provider { display: contents; }
 .spawn-form .fields .note { color: var(--muted); font-size: var(--fs-s); margin-top: calc(-1 * var(--sp-s)); }
 .spawn-form .fields .note:empty { display: none; }
@@ -591,7 +750,7 @@ ${reduced("button[aria-busy='true']::after, .icon-btn[aria-busy='true']::after",
 .spawn-form .pick .st { margin-left: auto; }
 .spawn-form .pick .st.at-risk, .spawn-form .pick .st.unread { color: var(--broken-text); }
 .spawn-form .pick .st.live { color: var(--working-text); }
-.spawn-form .if-new, .spawn-form .if-worktree, .spawn-form .if-main { display: none; margin-top: calc(-1 * var(--sp-s)); padding-left: var(--sp-xl); }
+.spawn-form .if-new, .spawn-form .if-worktree, .spawn-form .if-main { display: none; }
 .spawn-form:has([name=where][value=new]:checked) .if-new, .spawn-form:has([name=where][value=worktree]:checked) .if-worktree,
   .spawn-form:has([name=where][value=main]:checked) .if-main { display: grid; }
 .attach { display: flex; align-items: center; gap: var(--sp-m); min-width: 0; color: var(--muted); font-size: var(--fs-s); }
@@ -599,22 +758,11 @@ ${reduced("button[aria-busy='true']::after, .icon-btn[aria-busy='true']::after",
 .attach-btn .icon { width: var(--icon-m); height: var(--icon-m); }
 .attach-status { min-width: 0; overflow-wrap: anywhere; }
 .attach-status.refused { color: var(--broken-text); }
-.spawn-form .spawn-error { margin: 0; padding: var(--sp-m) var(--sp-2xl); border-top: 1px solid var(--broken-text); color: var(--broken-text); font-size: var(--fs-s); }
-.spawn-form .spawn-error:empty { display: none; }
-.spawn-form footer { display: flex; align-items: center; gap: var(--sp-m); padding: var(--sp-l) var(--sp-2xl); border-top: 1px solid var(--line); background: color-mix(in oklab, var(--sunk) 40%, var(--panel)); }
-.spawn-form .summary { display: flex; flex-wrap: wrap; gap: var(--sp-2xs) 0; margin: 0 auto 0 0; color: var(--muted); font-size: var(--fs-s); min-width: 0; }
-.spawn-form .summary span + span::before { content: '·'; margin: 0 var(--sp-m); color: var(--deco); }
-.spawn-form .summary b { color: var(--ink); }
-.spawn-form footer button { flex: none; }
-.spawn-form footer kbd { margin-left: var(--sp-m); padding: 0; min-width: 0; background: none; color: inherit; opacity: .6; font: 700 var(--fs-s)/1 var(--ui); }
-@media (max-width: 760px) {
-  .spawn-form { height: calc(100vh - 32px); }
-  .spawn-form .cols { grid-template-columns: 1fr; grid-template-rows: minmax(160px, 1fr) auto; overflow: auto; }
-  .spawn-form .task { border-right: 0; border-bottom: 1px solid var(--line); }
-  .spawn-form .setup { overflow: visible; }
-  .spawn-form footer { flex-wrap: wrap; }
-  .spawn-form .summary { flex-basis: 100%; margin-bottom: var(--sp-xs); }
-}
+.spawn-form .attach-status { margin: 0; color: var(--muted); font-size: var(--fs-s); }
+.spawn-form .attach-status.refused, .spawn-form .spawn-error { margin: 0; color: var(--broken-text); font-size: var(--fs-s); }
+.spawn-form :is(.attach-status, .spawn-error):empty { display: none; }
+/* The form's columns and summary line before its chips: served names a theme may still select, until 3.0. */
+.spawn-form :is(.cols, .setup, .task, .summary) { display: none; }
 `
 
 /**

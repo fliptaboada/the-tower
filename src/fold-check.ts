@@ -4,11 +4,12 @@
  */
 import { z } from 'zod'
 import { foldBoard, type Folder, type OwnAt, type SubjectDecl } from './bridge/folds.ts'
-import type { Board } from './bridge/board.ts'
+import { homeSince, type Board } from './bridge/board.ts'
 import type { CompiledFold, LoadProblem } from './bridge/extensions.ts'
 import { capabilityOf, type ExtensionView, type Fold, type FoldCtx, type Manifest, type Started } from './shared/extensions.ts'
 import { frozen } from './shared/frozen.ts'
 import { cardSubject, floorSubject, itemKey } from './shared/subjects.ts'
+import { sliceWhole } from './shared/format.ts'
 
 type Held = { x?: Record<string, unknown> }
 
@@ -71,7 +72,7 @@ const emptyStores = (manifest: Manifest, started: Started) => {
 /** The most said of one fold: a wrong field in a list is an issue for each of its entries. */
 const SAID_MAX = 400
 
-const cut = (message: string) => (message.length > SAID_MAX ? `${message.slice(0, SAID_MAX)}…` : message)
+const cut = (message: string) => (message.length > SAID_MAX ? `${sliceWhole(message, SAID_MAX)}…` : message)
 
 const MAY_BE_THE_CHECK = "the check's ctx reaches no tower, and the fold's stores are empty, so the throw may be the check's own doing"
 
@@ -124,7 +125,9 @@ export const foldProblems = (
   const cards = core.floors.flatMap((f) => f.cards)
   const { problems } = foldBoard({
     board: core,
-    cards,
+    cards: () => cards,
+    card: (session) => cards.find((c) => c.id === session),
+    cardsSince: (at) => cards.filter(homeSince(at)),
     callsignOf: (session) => cards.find((c) => c.lineage.some((s) => s.id === session))?.callsign,
     folders: [...[...requires, ...wants].map((name) => standIn(name, board, parts)), folder],
     subjects,

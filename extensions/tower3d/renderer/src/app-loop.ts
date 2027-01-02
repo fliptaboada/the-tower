@@ -30,7 +30,7 @@ import type { Music } from './music.ts'
 import type { Port } from './port.ts'
 
 /** What the app resource is started with. */
-export type AppLoopDeps = { walker: WalkerCell; clock: Clock; sim: Sim; tower: Tower; clients: Clients; archive: Archive; stage: Stage; input: Input; music: Music; port: Port; toasts: Toasts; events: Events; world: World; views: Views; spawn: Spawn; hud: Hud; navigation: Navigation; panels: Panels }
+type AppLoopDeps = { walker: WalkerCell; clock: Clock; sim: Sim; tower: Tower; clients: Clients; archive: Archive; stage: Stage; input: Input; music: Music; port: Port; toasts: Toasts; events: Events; world: World; views: Views; spawn: Spawn; hud: Hud; navigation: Navigation; panels: Panels }
 
 export type AppLoop = ReturnType<typeof startAppLoop>
 
@@ -44,19 +44,19 @@ export function startAppLoop(started: AppLoopDeps) {
   const { now: simNow } = started.sim
   const { tower } = started
   const { port } = started
-  const { draftItem, draftsOf, floorThreadsOf } = started.clients
+  const { draftItem, draftsOf, floorHomesOf } = started.clients
   const { camera, orbit } = started.stage
   const { releaseKeys } = started.input
-  const { boardNow, panelAs } = nowOf(port)
+  const { boardNow } = nowOf(port)
   const { toast } = started.toasts
   const { events } = started
   const { layers, celebrate, dressSides, dressReplays, planOf, planNow, shownArrives, worldRebuilt, worldFurnished, limitsRedrawn, flyHome, frameCabinet, floorY, syncNotes, syncCabinets, syncFilings } = started.world
   const { archivedAt, archivesSettled, drawersAt, readArchives } = started.archive
   const { desk } = started.views
   const { hiring } = started.spawn
-  const { renderHud, renderElevator, showPaused, lock, unlocked, sawDesk, turnMusic, showMeter } = started.hud
+  const { renderHud, renderElevator, showPaused, lock, unlocked, turnMusic, showMeter } = started.hud
   const { toDesk, toShell, goToAsk } = started.navigation
-  const { display, focusDesk, mountDeskScreen, focusShell, LEAVE, ENTER, TAB_LEAVE, TAB_ENTER, drawPending, rereadViewer, redrawDeskBrief, drawWaits, freshLogbooks, followDraft, askDraw, draft: drafted } = started.panels
+  const { display, focusDesk, mountDeskScreen, focusShell, LEAVE, ENTER, TAB_ENTER, drawPending, rereadViewer, drawWaits, freshLogbooks, followDraft, askDraw, draft: drafted } = started.panels
 
   /** When someone last started waiting on you, in simulated ms: with reduced motion, waiting lights pulse once from then. */
   let waitedAt = 0
@@ -84,7 +84,7 @@ export function startAppLoop(started: AppLoopDeps) {
   /** Notifications are the tower page's; the door rings nothing, nor does a framed page: the page framing it rings for the same waits. */
   const app = loop({
     state: startingDb(attending({ focused: document.hasFocus(), visible: tower.visible() })),
-    handlers: appHandlers({ planOf, clockMoves, archivesSettled, archivedAt, drawersAt, threadsOf: floorThreadsOf, keepsDrafts: (f) => draftsOf(f) !== undefined, holdsDraft: (board, held) => draftItem(board.floors, held.project, held.id) !== undefined }),
+    handlers: appHandlers({ planOf, clockMoves, archivesSettled, archivedAt, drawersAt, homesOf: floorHomesOf, keepsDrafts: (f) => draftsOf(f) !== undefined, holdsDraft: (board, held) => draftItem(board.floors, held.project, held.id) !== undefined }),
     execute: {
       ...(timers<AppEvent>() as Executors<TimerEffect<AppEvent>, AppEvent>),
       announce: () => {},
@@ -95,11 +95,12 @@ export function startAppLoop(started: AppLoopDeps) {
       shown: ({ on }) => void started.music.rest(!on),
       meter: ({ shown }) => showMeter(shown),
       keep: ({ field, value }) => tower.store.set(VIEWER_KEYS[field], value),
-      'brief/redraw': () => redrawDeskBrief(),
+      mark: ({ keys }) => void tower.call('marks/dismiss', { keys }).catch((err: Error & { code?: string }) => err.code === 'not_found' || toast(err.message)),
+      see: ({ session, turns }) => void tower.call('marks/seen', { session, turns }).catch((err: Error) => toast(err.message)),
+      'brief/redraw': () => askDraw(),
       'waits/redraw': () => drawWaits(),
       leave: ({ panel }) => (LEAVE[panel.kind] as (p: Panel) => void)(panel),
       enter: ({ panel, from }) => (ENTER[panel.kind] as (p: Panel, from: Panel | undefined) => void)(panel, from),
-      'tab/leave': ({ tab }) => TAB_LEAVE(tab),
       'tab/enter': ({ id, to }) => (TAB_ENTER[to.tab] as (id: string, to: TabTo) => void)(id, to),
       'desk/screen': ({ id }) => mountDeskScreen(findCard(boardNow()!, id)!),
       replays: () => dressReplays(),
@@ -124,6 +125,7 @@ export function startAppLoop(started: AppLoopDeps) {
           (err: Error) => dispatch({ type: 'stats/failed', reading, message: err.message }),
         ),
       'world/apply': ({ was }) => {
+        started.views.dialog.update()
         desk.update(boardNow()!)
         rereadViewer()
         worldRebuilt(was)
@@ -158,9 +160,7 @@ export function startAppLoop(started: AppLoopDeps) {
 
   addEventListener('focus', () => {
     app.dispatch({ type: 'focus', focused: true })
-    const desk = panelAs('desk')
-    const c = desk && boardNow() && findCard(boardNow()!, desk.id)
-    if (c) sawDesk(boardNow()!, c)
+    started.views.refocus()
   })
 
   // The window blurs as focus moves into one of the page's own frames, where the document still has it once focus settles.

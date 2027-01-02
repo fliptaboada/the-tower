@@ -21,10 +21,13 @@
  * hashed forms a renderer's import map names) are internal, not contract: renderers import the library's names.
  */
 import { execFileSync } from 'node:child_process'
+import { init as initLexer, parse as lexModule } from 'es-module-lexer'
 import { build, type BuildOptions, type Metafile, type Plugin } from 'esbuild'
 import { createHash } from 'node:crypto'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import path from 'node:path'
+import { moduleScripts, tagText, type Tag } from '../page-modules.ts'
+import { servedCode } from '../served-code.ts'
 import { API_VERSION } from '../shared/api.ts'
 import type { Served } from '../shared/shelf-page.ts'
 import { type } from '../shared/design.ts'
@@ -46,10 +49,10 @@ export const libraryUrls = () => readdirSync(LIB).filter((f) => f.endsWith('.ts'
 export const LIB_UI_PREFIX = '/lib-ui/'
 
 /** The UI SDK as the elements use it, bundled once: internal, imported only by the modules beside it. */
-export const UI_SDK = path.join(LIB_UI, 'sdk.ts')
+const UI_SDK = path.join(LIB_UI, 'sdk.ts')
 
 /** The markdown editor's engine as `<tower-markdown-editor>` uses it, bundled once: internal, imported only by that element's module. */
-export const MARKDOWN_ENGINE = path.join(LIB_UI, 'markdown-engine.ts')
+const MARKDOWN_ENGINE = path.join(LIB_UI, 'markdown-engine.ts')
 
 /** The modules of `src/lib-ui/` served bundled, their packages inlined: internal, each imported only by the elements beside it. */
 export const LIB_UI_BUNDLES = [UI_SDK, MARKDOWN_ENGINE]
@@ -70,8 +73,8 @@ export const LIB_DEFINES: Record<string, string[]> = {
   '/lib/answer.js': ['/lib-ui/tabs.js'],
   '/lib/brief.js': ['/lib-ui/choice.js'],
   '/lib/settings.js': ['/lib-ui/choice.js', '/lib-ui/combobox.js'],
-  '/lib/spawn.js': ['/lib-ui/combobox.js'],
-  '/lib/view.js': ['/lib-ui/choice.js', '/lib-ui/combobox.js', '/lib-ui/drawer.js', '/lib-ui/menu.js', '/lib-ui/popover.js', '/lib-ui/tabs.js', '/lib-ui/toolbar.js', '/lib-ui/zoom.js'],
+  '/lib/spawn.js': ['/lib-ui/combobox.js', '/lib-ui/composer.js', '/lib-ui/popover.js'],
+  '/lib/view.js': ['/lib-ui/choice.js', '/lib-ui/combobox.js', '/lib-ui/drawer.js', '/lib-ui/fields.js', '/lib-ui/menu.js', '/lib-ui/popover.js', '/lib-ui/tabs.js', '/lib-ui/toolbar.js', '/lib-ui/zoom.js'],
 }
 
 /** Library modules that hold server code: a browser asking for one is told so (`serverOnlyModule`), and takes its types with `import type`. */
@@ -103,7 +106,7 @@ export const urlSource = (url: string): string | undefined =>
     .find((file) => file.startsWith(SRC + path.sep) && sourceUrl(file) === url && statSync(file, { throwIfNoEntry: false })?.isFile())
 
 /** The URL an npm package's module (`marked`, `highlight.js/lib/core`) is served at, bundled as one ES module. */
-export const vendorUrl = (specifier: string) => `/vendor/${specifier}.js`
+const vendorUrl = (specifier: string) => `/vendor/${specifier}.js`
 
 /** The package specifier a `/vendor/` URL names, if it names one. */
 export const urlVendor = (url: string): string | undefined => /^\/vendor\/((?:@[\w.-]+\/)?[\w.-]+(?:\/[\w.-]+)*)\.js$/.exec(url)?.[1]
@@ -157,13 +160,13 @@ const esm = async (options: BuildOptions) => {
 }
 
 /** A file below `src/` transpiled alone, each of its imports the URL of what it names. */
-export const sourceModule = (file: string) => cached(`source:${file}`, () => esm({ entryPoints: [file], plugins: [sourceImports] }))
+const sourceModule = (file: string) => cached(`source:${file}`, () => esm({ entryPoints: [file], plugins: [sourceImports] }))
 
 /**
  * A library module that holds server code, as a browser gets it: it fails as it runs, saying why. It still exports its
  * names, or a browser would stop at the first import of one and say only that the name is missing.
  */
-export const serverOnlyModule = (url: string) =>
+const serverOnlyModule = (url: string) =>
   cached(`server-only:${url}`, async () => {
     const { metafile } = await esm({ entryPoints: [urlSource(url)!], plugins: [sourceImports] })
     const said = `${url} is for an extension's server code, which node runs, and a browser can't load it. A client takes its types with \`import type\`, which leaves no import behind.`
@@ -177,11 +180,11 @@ export const serverOnlyModule = (url: string) =>
  * popups, and `/lib-ui/markdown-engine.js`, whose state package must be one instance on a page. Each is bundled once,
  * never reached through `/vendor/`, which bundles each package entry alone.
  */
-export const bundledModule = (file: string) =>
+const bundledModule = (file: string) =>
   cached(`bundle:${file}`, () => esm({ entryPoints: [file], platform: 'browser', minify: true, target: 'es2023', loader: { '.css': 'text' } }))
 
 /** An npm package's module bundled as one ES module. */
-export const vendorModule = (specifier: string) => cached(`vendor:${specifier}`, () => esm({ entryPoints: [specifier], platform: 'browser' }))
+const vendorModule = (specifier: string) => cached(`vendor:${specifier}`, () => esm({ entryPoints: [specifier], platform: 'browser' }))
 
 /** A core view or a client's `.ts` module bundled with its own modules and packages, what it reaches below `src/` imported by URL, and the library, `/tower.js` and `/x/` kept as the URLs they are. */
 export const clientModule = (file: string) => cached(`client:${file}`, () => esm({ entryPoints: [file], plugins: [servedUrls, clientImports] }))
@@ -209,37 +212,11 @@ export const FRAME_KEYS = path.join(import.meta.dirname, 'frame-keys.js')
 /** `/frame-picks.js`: a framed page's selection sent to the tower framing it, run by every sandboxed html page. @since 1.170 */
 export const FRAME_PICKS = path.join(import.meta.dirname, 'frame-picks.js')
 
-/** The folders of the checkout whose files the tower runs or serves, and the lock that pins the packages it serves at `/vendor/`. */
-const CODE = { dirs: ['src', 'renderers', 'extensions'], files: ['package-lock.json'] }
-
-/**
- * An id of the code the tower runs and serves: a hash over every file of `CODE`, each by its path in the checkout and
- * its bytes, read as the tower starts. It changes with any of them and is the same on every start over the same files;
- * a page loaded with another id runs code the tower no longer serves (`tower.stale()` in `/tower.js`). A name starting
- * with a dot is left out, file or folder: what the system and editors drop there (`.DS_Store`, swap files) is no code,
- * and git-ignored files are kept, since a built renderer (`extensions/tower3d/renderer/out`) is served. A renderer or an
- * extension the config roots outside the checkout is not in it.
- */
-export function servedCode(): string {
-  const files = [
-    ...CODE.files,
-    ...CODE.dirs.flatMap((dir) =>
-      readdirSync(path.join(REPO, dir), { recursive: true, withFileTypes: true })
-        .filter((e) => e.isFile())
-        .map((e) => path.relative(REPO, path.join(e.parentPath, e.name)))
-        .filter((file) => !file.split(path.sep).some((name) => name.startsWith('.'))),
-    ),
-  ].sort()
-  const hash = createHash('sha256')
-  for (const file of files) hash.update(`${file}\0`).update(readFileSync(path.join(REPO, file))).update('\0')
-  return hash.digest('hex').slice(0, 16)
-}
-
 /**
  * The checkout's release as `git describe --tags --always` says it: `v1.87.1` on a tag, `v1.87.1-3-gabc1234` ahead of
  * one, the commit alone where no tag is reached. Null for a checkout outside git, which has none.
  */
-export function servedVersion(): string | null {
+function servedVersion(): string | null {
   try {
     return execFileSync('git', ['describe', '--tags', '--always'], { cwd: REPO, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
   } catch {
@@ -248,7 +225,7 @@ export function servedVersion(): string | null {
 }
 
 /** What the tower runs and serves, read once as it starts: the process runs that code until it restarts. */
-export const servedNow = (): Served => ({ id: servedCode(), version: servedVersion() })
+export const servedNow = (): Served => ({ id: servedCode(REPO), version: servedVersion() })
 
 /**
  * `/tower.js` speaks the API version this tower serves, knows the code it was served from (`served`, from `servedNow`), starts a viewer from the default appearance and knows the shipped
@@ -264,20 +241,24 @@ export function towerClient(served: Served) {
   }, readFileSync(FRAME_KEYS, 'utf8') + readFileSync(path.join(import.meta.dirname, 'tower.js'), 'utf8'))
 }
 
-/** Every import marked external as written, so a build reads a module's imports without resolving them. */
-const asWritten: Plugin = { name: 'as-written', setup: (b) => b.onResolve({ filter: /.*/ }, (args) => (args.kind === 'entry-point' ? undefined : { path: args.path, external: true })) }
-
+/**
+ * Each page load walks the module graph. Reuse a module's lex only for the same source text at the same URL,
+ * since relative imports resolve against it. Keep one parse per URL across edits. Dropping it only costs a reparse.
+ */
 const importsCache = new Map<string, { text: string; imports: string[] }>()
 
-/** The URLs a module served at `url` imports statically (`import`, `export … from`), each resolved against `url`. */
+/**
+ * The URLs a module served at `url` imports statically (`import`, `export … from`), each resolved against `url`.
+ * Its dynamic imports, of any shape, are skipped, and reading them reads no other file.
+ */
 export async function staticImports(url: string, text: string): Promise<string[]> {
   const hit = importsCache.get(url)
   if (hit?.text === text) return hit.imports
-  const { metafile } = await build({ stdin: { contents: text, loader: 'js' }, bundle: true, format: 'esm', write: false, metafile: true, logLevel: 'silent', plugins: [asWritten] })
-  const imports = Object.values(metafile.inputs)
-    .flatMap((input) => input.imports)
-    .filter((i) => i.kind === 'import-statement')
-    .map((i) => new URL(i.path, `http://tower${url}`).pathname)
+  await initLexer()
+  const [records] = lexModule(text)
+  const imports = records
+    .flatMap((r) => (r.type === 'static' || r.type === 'reexport-star' ? [r.specifier] : []))
+    .map((specifier) => new URL(specifier, `http://tower${url}`).pathname)
   importsCache.set(url, { text, imports })
   return imports
 }
@@ -304,27 +285,70 @@ export async function moduleGraph(entries: string[], textOf: (url: string) => Pr
   return modules
 }
 
-/** The URLs of an html page's module scripts (`<script type="module" src>`, its attributes in any order and quoting), the page served at `url`. */
-export const moduleScripts = (html: string, url: string): string[] =>
-  [...html.matchAll(/<script\b([^>]*)>/gi)]
-    .map(([, attributes]) => attributes!)
-    .filter((attributes) => /\btype\s*=\s*["']?module\b/i.test(attributes))
-    .flatMap((attributes) => /\bsrc\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))/i.exec(attributes)?.slice(1).filter(Boolean) ?? [])
-    .map((src) => new URL(src!, `http://tower${url}`).pathname)
+type Entry = { url: URL; tag: Tag }
 
-/** A file or package's URL with its text's hash in it: `/shared/press.js` as `/shared/press.3f9a0c21be.js`. */
-export const hashedUrl = (url: string, text: string) => url.replace(/\.js$/, `.${createHash('sha256').update(text).digest('hex').slice(0, 10)}.js`)
+/** Local module scripts whose addresses the page resolves against its own URL. */
+export const moduleEntries = (html: string, url: string): Entry[] =>
+  moduleScripts(html).flatMap(({ tag }) => {
+    const src = tag.attrs.get('src')
+    if (!src) return []
+    const address = new URL(src, `http://tower${url}`)
+    return address.origin === 'http://tower' ? [{ url: address, tag }] : []
+  })
+
+/** A failed module graph cannot run the renderer's own reload notice. */
+const bootNotice = `<script>
+(() => {
+  function failed(event) {
+    const script = event.target
+    if (!(script instanceof HTMLScriptElement) || script.type.toLowerCase() !== 'module' || !script.src.includes('?tower-hash=')) return
+    document.removeEventListener('error', failed, true)
+    const notice = document.createElement('div')
+    notice.popover = 'manual'
+    notice.setAttribute('role', 'alert')
+    notice.style.cssText = 'padding:var(--sp-l,1rem);background:var(--panel,Canvas);color:var(--ink,CanvasText);border:1px solid var(--line);border-radius:var(--radius-card);font:var(--fs-m,1rem) var(--ui,system-ui)'
+    const reload = document.createElement('button')
+    reload.className = 'primary'
+    reload.textContent = 'Reload'
+    reload.onclick = () => location.reload()
+    notice.append('The page could not load its modules. ', reload)
+    document.documentElement.append(notice)
+    notice.showPopover()
+  }
+  document.addEventListener('error', failed, true)
+  window.addEventListener('load', () => document.removeEventListener('error', failed, true), { once: true })
+})()
+</script>`
+
+/** Import maps resolve imports but not a script's src. The entry and its preload must request the same URL. */
+export function withModuleUrls(html: string, entries: Entry[], imports: Record<string, string>): string {
+  let first: number | undefined
+  for (const { url, tag } of entries.toReversed()) {
+    const hashed = imports[url.pathname]
+    if (!hashed || !url.pathname.startsWith('/r/') || url.search || url.hash) continue
+    first = tag.at
+    const script = tagText(tag, new Map(tag.attrs).set('src', hashed))
+    html = html.slice(0, tag.at) + script + html.slice(tag.end)
+  }
+  return first === undefined ? html : html.slice(0, first) + bootNotice + html.slice(first)
+}
+
+const contentHash = (text: string) => createHash('sha256').update(text).digest('hex').slice(0, 10)
+
+/** A renderer can already ship files named with hashes of its own. Keep their paths intact. */
+export const hashedUrl = (url: string, text: string) =>
+  url.startsWith('/r/') ? `${url}?tower-hash=${contentHash(text)}` : url.replace(/\.js$/, `.${contentHash(text)}.js`)
 
 /** The unhashed URL a hashed one names, if it is one. */
 export const unhashedUrl = (url: string): string | undefined => /^(?<base>\/.+)\.[0-9a-f]{10}\.js$/.exec(url)?.groups?.base?.concat('.js')
 
 /**
- * What a page loads by an import map, from its static module graph: each file below `src/` and each package at the
+ * What a page loads by an import map, from its static module graph: each renderer module, file below `src/` and package at the
  * URL of its text's hash, a served module at its file's, so a page that loaded them once asks for none again until
  * one changes. Modules keep importing the unhashed URLs; the map resolves them, so each still has one record.
  */
 export function importMap(modules: Map<string, string>): Record<string, string> {
-  const own = (url: string) => /^\/(lib|lib-ui|shared|src|vendor)\//.test(url)
+  const own = (url: string) => /^\/(lib|lib-ui|shared|src|vendor|r)\//.test(url)
   return Object.fromEntries([...modules].filter(([url]) => own(url)).map(([url, text]) => [url, hashedUrl(url, text)]))
 }
 

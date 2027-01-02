@@ -1,12 +1,12 @@
 ---
 {
+  "reviewed": "2026-12-30",
   "type": "decision",
   "name": "A small detached host owns every PTY and knows no Claude flags",
   "summary": "Session PTYs live in a separate long-running process, so renderers and the bridge can restart without ending sessions; because changing it ends every session, the host stays small: clients compose a spawn's or resume's whole argv and env, and the host adds only its own wiring.",
   "in": "host",
   "status": "accepted",
   "date": "2026-09-30",
-  "reviewed": "2026-12-21",
   "refs": [
     "hub/src/host/main.ts#spawnSession",
     "hub/src/shared/launch.ts#hostSpawn",
@@ -15,7 +15,7 @@
     "hub/src/shared/launches.ts#resumeRequest",
     "hub/src/shared/launch.ts#settingsArgs",
     "hub/src/shared/launch.ts#newSessionId",
-    "hub/src/tower/dispatch.ts#unusedSessionId",
+    "hub/src/tower/spawning.ts#unusedSessionId",
     "hub/src/host/session.ts#sessionEnv",
     "hub/src/mod/hooks/hooks.json"
   ]
@@ -47,7 +47,7 @@ The tower refuses to start a session on a host that speaks an older protocol, na
 **Consequences.** Changing the host ends every session (each is resumable), so host changes are batched for a
 deliberate restart, and anything that can live in a client does. New Claude options ship with a client change only.
 - Clients mint the id ([`newSessionId`](ref:hub/src/shared/launch.ts#newSessionId)), the tower drawing again while a
-  session's log holds it ([`unusedSessionId`](ref:hub/src/tower/dispatch.ts#unusedSessionId)), since the host refuses
+  session's log holds it ([`unusedSessionId`](ref:hub/src/tower/spawning.ts#unusedSessionId)), since the host refuses
   that id, and log the worker's
   [[callsign]] as a `tower.named` fact, passed to Claude as `--name` too: a resume that continues a worker needs the worker's name, which only the board's chains
   know ([[agent-directory]]).

@@ -1,5 +1,6 @@
 import type { Board, Card, Floor } from '../bridge/board.ts'
 import type { Exemption } from '../bridge/facts.ts'
+import type { Job } from '../bridge/jobs.ts'
 import { plural } from './format.ts'
 import { callOf } from './offered.ts'
 
@@ -35,9 +36,21 @@ export const crewsOf = (cards: Card[]): ((c: Card) => Card[]) => {
 /** Everyone under a worker, each before those under it. */
 export const crewOf = (cards: Card[], c: Card): Card[] => hiresOf(cards, c).flatMap((h) => [h, ...crewOf(cards, h)])
 
-/** Those `send-home` ends: the worker and everyone under it that runs, each a card, the worker first; none once it no longer offers `send-home`. */
+/**
+ * Those `send-home` ends: the worker and everyone under it that it kills, each a card, the worker first; none once it no
+ * longer offers `send-home`. A worker it moves up a crew (`crew/move`) stays on duty and isn't among them.
+ */
 export const sentHome = (cards: Card[], c: Card): Card[] =>
-  [c, ...crewOf(cards, c)].filter((h) => (callOf(c, 'send-home') ?? []).some(([, { id }]) => id === h.id))
+  [c, ...crewOf(cards, c)].filter((h) => (callOf(c, 'send-home') ?? []).some(([verb, { id }]) => verb === 'kill' && id === h.id))
+
+/**
+ * The jobs `leavers` started that still run, from any session of their lineage: a job outlives its owner going home, so
+ * whoever sends it home is told what goes on. @since 2.189
+ */
+export const jobsLeftBy = (jobs: Job[], leavers: Card[]): Job[] => {
+  const sessions = new Set(leavers.flatMap((c) => c.lineage.map((s) => s.id)))
+  return jobs.filter((j) => j.state === 'running' && sessions.has(j.owner))
+}
 
 /** A worker gone home from a crew: off duty, and nobody under it on duty, so drawing it holds no one up. */
 export const goneHome = (cards: Card[], c: Card) => !c.onDuty && !crewOf(cards, c).some((h) => h.onDuty)
@@ -169,7 +182,7 @@ export const liveHires = (cards: Card[], c: Card) => cards.filter((h) => h.live 
  * Why a worker may not hire now under its floor's `hiring`, as a sentence; `undefined` when it may. A hire a launch
  * contributor exempts, a reviewer among them, is never refused.
  */
-export const hireRefusal = (cards: Card[], f: Floor, c: Card): string | undefined => {
+export const hireRefusal = (cards: Card[], f: Pick<Floor, 'name' | 'hiring'>, c: Card): string | undefined => {
   const depth = hireDepth(cards, c)
   if (depth + 1 > f.hiring.depth) return `${c.callsign} stands ${plural(depth, 'hire')} deep, and ${f.name} lets hires stand at most ${f.hiring.depth} deep`
   const live = liveHires(cards, c)

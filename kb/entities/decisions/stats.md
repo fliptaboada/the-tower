@@ -1,12 +1,12 @@
 ---
 {
+  "reviewed": "2027-01-02",
   "type": "decision",
   "name": "Stats: a reduction of the logs and of what landed, read on demand, today on the board",
   "summary": "Spend, tokens, turns, waits on the user, prompts by origin, asks, failures and the weekly budget are folded as timed facts from events the live fold already reads; a pure stats() reduces them, with what landed on each project's default branches (git log --numstat, read when asked), over any window per project and for all, served as GET /stats; the board carries only today's few numbers, and renderers draw one shared Stats panel.",
   "in": "bridge",
   "status": "accepted",
   "date": "2026-10-06",
-  "reviewed": "2026-12-22",
   "refs": [
     "hub/src/bridge/facts.ts#factsAfter",
     "hub/src/bridge/stats.ts#stats",
@@ -17,9 +17,10 @@
     "hub/src/bridge/stats.ts#outsideIn",
     "hub/src/shared/limits.ts#pace",
     "hub/src/bridge/stats.ts#today",
+    "hub/src/bridge/stats.ts#keptToday",
     "hub/src/bridge/rate-limits.ts#limitsStep",
     "hub/src/shared/api.ts#QUERIES",
-    "hub/src/tower/http.ts#statsRead",
+    "hub/src/tower/http-reads.ts#statsRead",
     "hub/src/bridge/landed.ts#parseLog",
     "hub/src/landed.ts#readLanded",
     "hub/test/fixtures/landed.gitlog",
@@ -67,15 +68,22 @@ and they are computable from the logs, so they are computed ([[logs-are-facts]])
   counts once in All. Nobody is credited: the tower parses neither commands nor commit messages, and a team repo's
   numbers count teammates' landings too. Git is read on each `/stats`, over a bounded window, and history on a branch
   never changes, so nothing is held between reads.
-- *A read, not the board.* `GET /stats?from&to&bucket&project` ([`statsRead`](ref:hub/src/tower/http.ts#statsRead)),
+- *A read, not the board.* `GET /stats?from&to&bucket&project` ([`statsRead`](ref:hub/src/tower/http-reads.ts#statsRead)),
   its query a schema in [`QUERIES`](ref:hub/src/shared/api.ts#QUERIES); `tower.stats(query)` reads it.
 - *Today on the board.* `board.today` ([`today`](ref:hub/src/bridge/stats.ts#today)): today's spend, agent-hours,
-  waits answered and the weekly budget. They move only with readings, turns and prompts, which already change the
+  waits answered and the weekly budget. For the local day, it sums spend and the seconds of turns started that day,
+  sorting only the durations of waits answered that day for their median. The series and overlaps belong to
+  `/stats` alone. These numbers move only with readings, turns and prompts, which already change the
   board, so they add no pushes. The budget's pace moves with the clock, so it is not on the board since API 2.12: each
   renderer computes it at its own `now` with `pace(budget, budget.day, now)` (`/lib/cards.js`), and a board equal to
   the last one sent is not sent again; a day that turns while nothing happens shows within a minute, as the tower
   rebuilds the board on a clock ([`CLOCK_PUBLISH_MS`](ref:hub/src/tower/publisher.ts#CLOCK_PUBLISH_MS)), and
-  `today.since` says which day it is.
+  `today.since` says which day it is. Each build would otherwise scan every session's spend, so the board keeps each part of
+  `today` while what it reads is the same ([`keptToday`](ref:hub/src/bridge/stats.ts#keptToday)): the day's numbers
+  by the day and each session's spend, turns and waits arrays, the budget by the day, the account's streams, each
+  session's spend, model steps, turns, weekly readings and open turn, and while its window has not reset. A fold
+  replaces a facts array when it appends to it, never edits it, so a new fact is a new key, while the events that touch
+  none of them (most of a session's) keep it. A cache in memory, never authoritative.
 
 **Alternatives considered.**
 - *The pace on the board, at the board's `now`.* Every rebuild then differed, so every change anywhere (a keystroke,

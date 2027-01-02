@@ -6,16 +6,20 @@
 import { movedKeys, movedLine } from './moved-keys.ts'
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import path from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 import { Worker } from 'node:worker_threads'
 import { factsAfter, type Session } from './bridge/facts.ts'
+import { readArchive, replayArchives } from './replay.ts'
 import { foldLog } from './checkpoints.ts'
-import { streamFacts, type StreamFact, type StreamText } from './bridge/streams.ts'
+import { streamFacts, type ReadPast, type StreamFact, type StreamText, type PastTally } from './bridge/streams.ts'
 import { frozen } from './shared/frozen.ts'
 import type { Peer, Resource } from './bridge/resources.ts'
 import type { FirstRead, RepoRead } from './bridge/worktrees.ts'
 import { scanCollections } from './collections.ts'
 import { ReaderStopped, watchRepos, type ReaderAsk, type RepoReader } from './repo-watch.ts'
-import { heldJobs, hostLive, peersIn, resourcesIn, scanProcesses, termsShells } from './machine.ts'
+import { footprintsIn, heldJobs, hostLive, peersIn, resourcesIn, scanProcesses, termsShells, volumesOf, type ProcessScan } from './machine.ts'
+import { platform } from './platform.ts'
+import { NO_PRESSURE, stepPressure, type PressureState } from './bridge/pressure.ts'
 import { ConfigError, projectDirs, type CollectionItem, type Config } from './shared/model.ts'
 import { projectsStreamsPath, systemStreamsPath } from './shared/paths.ts'
 import type { SystemPaths } from './shared/model.ts'
@@ -24,7 +28,8 @@ import type { Shell } from './shared/terms.ts'
 import type { HeldJob } from './shared/jobs.ts'
 import { jobsOf, type JobRecord } from './bridge/jobs.ts'
 import type { LogFile, StreamMonth } from './bridge/retention.ts'
-import { factEvents, isArchived, logBytes, logFilesIn, logIdOf, tailLog } from './tail.ts'
+import { pairedHeadOf } from './split.ts'
+import { factEvents, isArchived, logBytes, logFilesIn, logIdOf, SCREEN_PART, screenPartOf, tailLog } from './tail.ts'
 import { exitUnwatched, logged, loggedRead, serially } from './logged.ts'
 import { thrownWords } from './shared/thrown.ts'
 import { subscribe, type Subscription } from './subscribe.ts'
@@ -141,6 +146,16 @@ const streamIn = (dir: string, held: Map<string, HeldFacts>, files: Map<string, 
         })
     : []
 
+/** A session's log as the live view keeps it: archived or plain, its size on disk, and the rule an archive was split by. */
+const logFileAt = (logPath: string): LogFile => {
+  const archived = isArchived(logPath)
+  const head = archived ? pairedHeadOf(logPath) : undefined
+  const bytes = statSync(logPath).size
+  if (!head) return { archived, bytes }
+  const screen = { bytes: statSync(screenPartOf(logPath)).size, ...(head.trimmed !== undefined && { trimmed: head.trimmed }), ...(head.why !== undefined && { why: head.why }) }
+  return { archived, bytes, split: head.rule, screen }
+}
+
 /**
  * Every stream's month files under `streams/`, the system's (`system/<stream>/`) and each project's
  * (`projects/<project>/<stream>/`), whoever writes them: the core's and the extensions' alike; the jobs log's, as
@@ -161,11 +176,28 @@ const streamMonthsIn = (paths: SystemPaths): StreamMonth[] => {
   ]
 }
 
-/** A stream folded as its facts arrive: `system`'s one, or each project's. */
-export type StreamFold = { stream: string; scope: 'system' | 'project'; init: unknown; step: (state: unknown, fact: StreamFact) => unknown; label: string }
+/**
+ * A stream folded as its facts arrive: `system`'s one, or each project's. `readsPast` says why `step` never sees a
+ * fact, `undefined` for one it steps: a stream is shared by every implementation of its capability, so it holds facts
+ * written to another's schema.
+ */
+export type StreamFold = {
+  stream: string
+  scope: 'system' | 'project'
+  init: unknown
+  step: (state: unknown, fact: StreamFact) => unknown
+  readsPast: (fact: StreamFact) => ReadPast | undefined
+  label: string
+}
 
-/** Where a fold stands on one stream: its state after `count` facts, and why the fact after them threw, while it does. */
-type Folded = { state: unknown; count: number; threw?: string }
+/** A fold that steps every fact its stream holds. */
+export const stepsEvery = (): undefined => undefined
+
+/**
+ * Where a fold stands on one stream: its state after `count` facts, those read past among them by code, and why the
+ * fact after them threw, while it does.
+ */
+type Folded = { state: unknown; count: number; past: ReadonlyMap<string, PastTally>; threw?: string }
 
 
 /**
@@ -173,10 +205,18 @@ type Folded = { state: unknown; count: number; threw?: string }
  * holds fewer facts (a month removed by hand) is folded again from `init`. A step that throws stops the fold before
  * that fact, to be tried again when the stream grows.
  */
-const foldOn = (fold: StreamFold, facts: StreamFact[], held: Folded | undefined): Folded => {
-  const from = held && facts.length >= held.count ? held : { state: frozen(fold.init), count: 0 }
+export const foldOn = (fold: StreamFold, facts: StreamFact[], held: Folded | undefined): Folded => {
+  const from = held && facts.length >= held.count ? held : { state: frozen(fold.init), count: 0, past: new Map() }
   let { state, count } = from
+  const past = new Map(from.past)
   for (const fact of facts.slice(count)) {
+    const readPast = fold.readsPast(fact)
+    if (readPast) {
+      const tally = past.get(fact[1])
+      past.set(fact[1], { count: (tally?.count ?? 0) + 1, first: tally?.first ?? readPast, ...((tally?.writer ?? fact[3]) !== undefined && { writer: tally?.writer ?? fact[3] }) })
+      count++
+      continue
+    }
     try {
       state = frozen(fold.step(state, fact))
       count++
@@ -184,10 +224,10 @@ const foldOn = (fold: StreamFold, facts: StreamFact[], held: Folded | undefined)
       const frozenState = err instanceof TypeError && Object.isFrozen(state) && typeof state === 'object' && state !== null
       const why = `a fact of ${fold.stream} threw in its reduce, and the fold stops before it${frozenState ? ' (step gets a frozen state: it returns a new one)' : ''}`
       console.error(`${fold.label}: ${why}:`, err)
-      return { state, count, threw: `${why}: ${thrownWords(err)}` }
+      return { state, count, past, threw: `${why}: ${thrownWords(err)}` }
     }
   }
-  return { state, count }
+  return { state, count, past }
 }
 
 export type System = {
@@ -204,10 +244,21 @@ export type System = {
    * Folds a stream as its facts arrive until `stop`: `state` is the system's, or a project's, frozen; `init` before any
    * fact; `threw`, each fold stopped before a fact its step threw on, and why. A fold that moves is a change.
    */
-  foldStream: (fold: StreamFold) => { state: (project?: string) => unknown; threw: () => { project?: string; message: string }[]; stop: () => void }
+  foldStream: (fold: StreamFold) => {
+    state: (project?: string) => unknown
+    threw: () => { project?: string; message: string }[]
+    /** The facts the fold read past, by code, the system's or each project's. */
+    readPast: () => ({ project?: string; code: string } & PastTally)[]
+    stop: () => void
+  }
   /** `undefined` while no host is running. */
   live: () => HostLive | undefined
   running: () => Resource[]
+  /**
+   * The machine's pressure as the scans found it while observed (`stepPressure`): its `pressure` is the machine short of
+   * memory or disk, none while it has room. Nobody observing, it starts again from none.
+   */
+  pressure: () => PressureState
   /** The Claude session names of sessions whose Claude is running, read with the processes. */
   peers: () => Peer[]
   /** `undefined` while no terms daemon is running. */
@@ -269,6 +320,7 @@ export const watchSystem = async (paths: SystemPaths, notify: () => void): Promi
   let live: HostLive | undefined
   let running: Resource[] = []
   let peers: Peer[] = []
+  let pressure: PressureState = NO_PRESSURE
   let shells: Shell[] | undefined
   let jobs: JobRecord[] = []
   let jobFiles = new Map<string, HeldFacts>()
@@ -311,17 +363,18 @@ export const watchSystem = async (paths: SystemPaths, notify: () => void): Promi
    */
   const track = (file: string) => {
     const logPath = path.join(paths.sessions, file)
-    const folded = foldLog(paths.cache, logPath)
-    if (!folded) return
-    const { session, offset } = folded
+    const archived = isArchived(file)
+    const folded = archived ? undefined : foldLog(paths.cache, logPath)
+    const session = archived ? archives.get(logPath) ?? readArchive(paths.cache, logPath) : folded?.session
+    if (!session) return
     const id = session.header.id
-    const measure = () => logs.set(id, { archived: isArchived(logPath), bytes: statSync(logPath).size })
+    const measure = () => logs.set(id, logFileAt(logPath))
     sessions.set(id, session)
     measure()
     awaited.get(id)?.()
-    if (session.facts.state.status === 'exited' || session.facts.broken || session.facts.letGoAt !== undefined || isArchived(logPath)) return
+    if (!folded || session.facts.state.status === 'exited' || session.facts.broken || session.facts.letGoAt !== undefined) return
     const step = factsAfter(session.header)
-    const stop = tailLog(logPath, offset, factEvents(session.header, session.facts.state), (event) => {
+    const stop = tailLog(logPath, folded.offset, factEvents(session.header, session.facts.state, { escape: folded.escape }), (event) => {
       const facts = step(session.facts, event)
       if (facts.broken) {
         stop()
@@ -357,74 +410,73 @@ export const watchSystem = async (paths: SystemPaths, notify: () => void): Promi
     onChange()
   }
 
-  /** The directory changes on every append; only a newly tracked log or a log archived changes the system. */
-  const trackNew = () => {
+  /**
+   * The directory changes on every append; only a newly tracked log, a log archived, or an archive or its screen part
+   * written or removed (`touched`, by session id) changes the system. A screen part that pairs with no archive yet (a
+   * split under way, or one cut short) is read again at each change until it does or is removed.
+   */
+  const trackNew = (touched: (id: string) => boolean) => {
     let changed = false
-    for (const file of logFilesIn(readdirSync(paths.sessions))) {
+    const files = readdirSync(paths.sessions)
+    const parts = new Set(files.filter((file) => file.endsWith(SCREEN_PART)).map((file) => file.slice(0, -SCREEN_PART.length)))
+    for (const file of logFilesIn(files)) {
       const id = logIdOf(file)
+      const known = logs.get(id)
       if (!sessions.has(id)) {
         track(file)
         changed ||= sessions.has(id)
-      } else if (logs.get(id)!.archived !== isArchived(file)) {
+      } else if (known!.archived !== isArchived(file) || parts.has(id) !== (known!.split !== undefined) || (isArchived(file) && touched(id))) {
         tails.get(id)?.()
         tails.delete(id)
-        logs.set(id, { archived: isArchived(file), bytes: statSync(path.join(paths.sessions, file)).size })
-        changed = true
+        const now = logFileAt(path.join(paths.sessions, file))
+        changed ||= !isDeepStrictEqual(now, known)
+        logs.set(id, now)
       }
     }
     if (changed) onChange()
+  }
+
+  /** A read kept only when it differs from the last, as JSON: the board changes with it. */
+  const keepChanged = <T,>(last: T, next: T, keep: (next: T) => void) => {
+    if (asJson(next) === asJson(last)) return
+    keep(next)
+    onChange()
+  }
+
+  /** What stops each `settled` run still pending. */
+  const settling: (() => void)[] = []
+  /** Runs `run` once the writes that called it settle: a burst of events, one per step of a write, runs it once. */
+  const settled = (run: () => void) => {
+    let timer: NodeJS.Timeout | undefined
+    settling.push(() => clearTimeout(timer))
+    return () => {
+      timer ??= setTimeout(() => ((timer = undefined), run()), RESCAN_DEBOUNCE_MS)
+    }
   }
 
   /**
    * Changes under the collections directory are rescanned once they settle: a rescan stats every item, and saving
    * one file or writing many raises an event per step.
    */
-  let rescanTimer: NodeJS.Timeout | undefined
-  const scheduleRescan = () => {
-    rescanTimer ??= setTimeout(
-      logged('collections', () => {
-        rescanTimer = undefined
-        const next = scanCollections(paths)
-        if (asJson(next) === asJson(items)) return
-        items = next
-        onChange()
-      }),
-      RESCAN_DEBOUNCE_MS,
-    )
-  }
+  const scheduleRescan = settled(logged('collections', () => keepChanged(items, scanCollections(paths), (next) => (items = next))))
 
-  /** A system stream's fact appends a line: its folds step on once the write settles. */
-  let streamsTimer: NodeJS.Timeout | undefined
   /** Any stream's line or file, the extensions' too, moves the month files Tidy lists. */
-  const rescanMonths = () => {
-    const next = streamMonthsIn(paths)
-    if (asJson(next) === asJson(streamMonths)) return
-    streamMonths = next
-    onChange()
-  }
-  const scheduleStreams = () => {
-    streamsTimer ??= setTimeout(logged('streams', () => ((streamsTimer = undefined), refoldAll('system'), rescanMonths())), RESCAN_DEBOUNCE_MS)
-  }
+  const rescanMonths = () => keepChanged(streamMonths, streamMonthsIn(paths), (next) => (streamMonths = next))
+  /** A system stream's fact appends a line: its folds step on once the write settles. */
+  const scheduleStreams = settled(logged('streams', () => (refoldAll('system'), rescanMonths())))
 
   /** A project stream's fact appends a line: the project streams are folded again once the write settles. */
-  let projectStreamsTimer: NodeJS.Timeout | undefined
-  const scheduleProjectStreams = () => {
-    projectStreamsTimer ??= setTimeout(logged('project streams', () => ((projectStreamsTimer = undefined), refoldAll('project'), rescanMonths())), RESCAN_DEBOUNCE_MS)
-  }
+  const scheduleProjectStreams = settled(logged('project streams', () => (refoldAll('project'), rescanMonths())))
 
   /** Every read below that fails keeps its last read, and the failure goes to the tower's log: the next poll reads again. */
   const refreshLive = loggedRead('host', async () => {
     const next = await hostLive(paths)
-    if (asJson(next) === asJson(live)) return
-    live = next
-    onChange()
+    keepChanged(live, next, (kept) => (live = kept))
   })
 
   const refreshShells = loggedRead('terms daemon', async () => {
     const next = await termsShells(paths)
-    if (asJson(next) === asJson(shells)) return
-    shells = next
-    onChange()
+    keepChanged(shells, next, (kept) => (shells = kept))
   })
 
   /**
@@ -440,36 +492,37 @@ export const watchSystem = async (paths: SystemPaths, notify: () => void): Promi
   })
 
   /** The jobs daemon appends a line per fact: the log is read again once the write settles, each month file only once its size changed. */
-  let jobsTimer: NodeJS.Timeout | undefined
   const readJobs = logged('jobs log', () => {
     const files = new Map<string, HeldFacts>()
     const next = jobsOf(streamIn(paths.jobs, jobFiles, files))
     jobFiles = files
-    if (asJson(next) === asJson(jobs)) return
-    jobs = next
-    onChange()
+    keepChanged(jobs, next, (kept) => (jobs = kept))
   })
-  const scheduleJobs = () => {
-    jobsTimer ??= setTimeout(() => ((jobsTimer = undefined), readJobs(), logged('streams', rescanMonths)()), RESCAN_DEBOUNCE_MS)
-  }
+  const scheduleJobs = settled(() => (readJobs(), logged('streams', rescanMonths)()))
 
   /** The jobs daemon logs a job's start before it answers, so after a request the log is read too, not left to the watch. */
   const refreshJobs = loggedRead('jobs daemon', async () => {
     readJobs()
     const next = await heldJobs(paths)
-    if (asJson(next) === asJson(held)) return
-    held = next
-    onChange()
+    keepChanged(held, next, (kept) => (held = kept))
   })
 
   const refreshRunning = serially(loggedRead('processes', async () => {
     const scan = await scanProcesses()
     const next = { running: await resourcesIn(scan), peers: peersIn(scan) }
-    if (asJson(next) === asJson({ running, peers })) return
-    running = next.running
-    peers = next.peers
-    onChange()
+    keepChanged({ running, peers }, next, (kept) => ({ running, peers } = kept))
+    await readPressure(scan)
   }))
+
+  /** Read beside the processes, its own failure costing only the pressure: memory and disk are other reads than `ps`. */
+  const readPressure = (scan: ProcessScan) =>
+    loggedRead('machine pressure', async () => {
+      const memory = await platform().memory()
+      const volumes = volumesOf([path.dirname(paths.config), ...(configDirs() ?? [])]).map((v) => ({ dir: v.dirs[0]!, free: v.free }))
+      const memories = footprintsIn(paths, scan).flatMap((f) => (f.t === 'session' && sessions.has(f.session) ? [{ session: f.session, rss: f.rss }] : []))
+      const next = stepPressure({ memory: memory.level, volumes, sessions: memories }, pressure, Date.now())
+      keepChanged(pressure, next, (kept) => (pressure = kept))
+    })()
 
   /**
    * Git is read on a thread of its own (`repo-reader.ts`): starting a process holds its thread's event loop about 3 ms
@@ -543,6 +596,7 @@ export const watchSystem = async (paths: SystemPaths, notify: () => void): Promi
       released = true
       if (--observers === 0) {
         machinePolls.forEach(clearInterval)
+        pressure = NO_PRESSURE
         repoWatch.pause()
       }
     }
@@ -564,13 +618,20 @@ export const watchSystem = async (paths: SystemPaths, notify: () => void): Promi
     mkdirSync(dir, { recursive: true })
     subscriptions.push(await subscribe(realpathSync(dir), [], changed, exitUnwatched(dir)))
   }
-  /** Each log among the changed files is refolded if it grew, every log when what changed is unknown. */
+  /**
+   * Each log among the changed files is refolded if it grew, every log when what changed is unknown; an archive written
+   * again, or its screen part, is read again.
+   */
   const sessionsChanged = (changed: string[] | null) => {
     for (const file of logFilesIn(changed ? changed.map((file) => path.basename(file)) : readdirSync(paths.sessions))) refoldGrown(file)
-    trackNew()
+    const ids = changed && new Set(changed.map((file) => path.basename(file)).flatMap((name) => (name.endsWith(SCREEN_PART) ? [name.slice(0, -SCREEN_PART.length)] : isArchived(name) ? [logIdOf(name)] : [])))
+    trackNew((id) => !ids || ids.has(id))
   }
+  mkdirSync(paths.sessions, { recursive: true })
+  const archives = await replayArchives(paths)
   await subscribed(paths.sessions, sessionsChanged)
-  trackNew()
+  trackNew(() => false)
+  archives.clear()
   await subscribed(paths.collections, scheduleRescan)
   items = scanCollections(paths)
   await subscribed(systemStreamsPath(paths), scheduleStreams)
@@ -619,12 +680,14 @@ export const watchSystem = async (paths: SystemPaths, notify: () => void): Promi
       return {
         state: (project) => (folds.get(fold)?.at.get(project ?? '')?.state ?? frozen(fold.init)),
         threw: () => [...(folds.get(fold)?.at ?? [])].flatMap(([key, { threw }]) => (threw === undefined ? [] : [{ ...(key && { project: key }), message: threw }])),
+        readPast: () => [...(folds.get(fold)?.at ?? [])].flatMap(([key, { past }]) => [...past].map(([code, tally]) => ({ ...(key && { project: key }), code, ...tally }))),
         stop: () => void folds.delete(fold),
       }
     },
     streamMonths: () => streamMonths,
     live: () => live,
     running: () => running,
+    pressure: () => pressure,
     peers: () => peers,
     shells: () => shells,
     jobs: () => jobs,
@@ -662,7 +725,7 @@ export const watchSystem = async (paths: SystemPaths, notify: () => void): Promi
       for (const stopTail of tails.values()) stopTail()
       tails.clear()
       ;[...livePolls, ...machinePolls].forEach(clearInterval)
-      ;[rescanTimer, streamsTimer, projectStreamsTimer, jobsTimer].forEach(clearTimeout)
+      settling.forEach((stop) => stop())
       for (const done of [...awaited.values()]) done()
       for (const done of [...waiters.values()]) done()
       const ending = reader

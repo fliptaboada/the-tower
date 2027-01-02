@@ -19,6 +19,7 @@ export {
   offeredIds,
   rankedActions,
   /** @provisional */ rankedBadges,
+  /** @provisional */ optedBadges,
   rankedLines,
   startedUrl,
   /** @provisional */ rendererGlyphOf,
@@ -38,6 +39,7 @@ export {
   shownTabHref,
 } from '../shared/shown-tab.ts'
 export {
+  /** @provisional */ placements,
   /** @provisional */ overflowOf,
   /** @provisional */ isOnScreen,
   /** @provisional */ drawnEntry,
@@ -45,6 +47,7 @@ export {
 export {
   /** @provisional */ NO_KIT,
   runActionOn,
+  runAdded,
   /** @provisional */ runCommandWith,
 } from '../shared/run-command.ts'
 export {
@@ -57,18 +60,24 @@ export {
   /** @provisional */ locationOf,
   /** @provisional */ offeredIn,
   /** @provisional */ openable,
+  openWithChoices,
   /** @provisional */ dialogLabel,
   /** @provisional */ ordered,
   /** @provisional */ paneShows,
+  pickedFor,
   /** @provisional */ pickView,
   /** @provisional */ placedEntries,
   /** @provisional */ RENDERER_VIEW,
   /** @provisional */ rendererLocation,
+  replacingView,
   /** @provisional */ sectionViews,
   /** @provisional */ shownOf,
   usableConfigLayout,
   /** @provisional */ viewOn,
   viewsOf,
+} from '../shared/views.ts'
+export type {
+  OpenWith,
 } from '../shared/views.ts'
 export {
   /** @provisional */ RAIL_PLACES_KEY,

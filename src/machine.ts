@@ -1,23 +1,28 @@
 /** The machine outside the logs: the host's live sessions, the terms daemon's shells, the jobs daemon's jobs, processes, git remotes, and the editor. */
 import { execFile, execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, statSync, type Stats, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
 import { CliError } from './cli-error.ts'
 import type { DaemonCheckout } from './checkouts.ts'
+import { servedCode } from './served-code.ts'
 import { run as runGit } from './git.ts'
+import { footprints, type Daemons, type Footprint } from './bridge/footprints.ts'
+import type { Memory } from './bridge/memory.ts'
 import { parseListening, parseProcesses, registrationFile, resources, sessionClaudes, type Peer, type Process, type Resource } from './bridge/resources.ts'
 import { connectHost, connectJobs, connectTerms } from './shared/client.ts'
 import { withoutParentSession } from './shared/env.ts'
 import { platform } from './platform.ts'
 import type { SystemPaths } from './shared/model.ts'
+import type { BoardMsg } from './shared/shelf-page.ts'
 import { answers } from './shared/socket.ts'
 import { promptPastes, SUBMIT_KEY, type FromHost, type HostLive, type ToHost } from './shared/protocol.ts'
 import type { FromJobs, HeldJob, ToJobs } from './shared/jobs.ts'
 import type { FromTerms, Shell, ToTerms } from './shared/terms.ts'
+import { messages } from './sse.ts'
 
 export const hostRequest = async (paths: SystemPaths, msg: ToHost): Promise<FromHost> => {
   const host = await connectHost(paths.control)
@@ -119,14 +124,17 @@ const listeningSockets = async (): Promise<string> => {
   }
 }
 
-/** A host's command ends with its script, wherever the system root is: throwaway systems run the same host. */
-const HOST_SCRIPT = path.join(import.meta.dirname, 'host', 'main.ts')
+const HOST_SCRIPT = 'src/host/main.ts'
+
+/** A detached host from another checkout also owns a process tree. Its dated log import identifies the tower. */
+const runsHost = ({ command }: Process) =>
+  command.endsWith(`/${HOST_SCRIPT}`) && (command.endsWith(path.join(REPO, HOST_SCRIPT)) || / --import file:\/\/\S+\/src\/dated-log\.ts \//.test(command))
 
 export type ProcessScan = { procs: Process[]; hosts: Set<number> }
 
 export const scanProcesses = async (): Promise<ProcessScan> => {
-  const procs = parseProcesses(...(await Promise.all([run('ps', ['-A', '-ww', '-o', 'pid=,ppid=,command=']), run('ps', ['-A', '-ww', platform().psEnvironment, '-o', 'pid=,command='])])))
-  return { procs, hosts: new Set(procs.filter((proc) => proc.command.endsWith(HOST_SCRIPT)).map((proc) => proc.pid)) }
+  const procs = parseProcesses(...(await Promise.all([run('ps', ['-A', '-ww', '-o', 'pid=,ppid=,rss=,%cpu=,command=']), run('ps', ['-A', '-ww', platform().psEnvironment, '-o', 'pid=,command='])])))
+  return { procs, hosts: new Set(procs.filter(runsHost).map((proc) => proc.pid)) }
 }
 
 export const resourcesIn = async ({ procs, hosts }: ProcessScan): Promise<Resource[]> => resources(procs, parseListening(await listeningSockets()), hosts)
@@ -155,6 +163,48 @@ export const peersIn = ({ procs, hosts }: ProcessScan): Peer[] =>
     const name = registeredName(registrationFile(claude, os.homedir()))
     return name === undefined ? [] : [{ session: claude.session, name }]
   })
+
+/**
+ * This system's daemons among the processes, by the pid `tower up` wrote for each, while that pid still runs the
+ * daemon's script: pids are reused.
+ */
+const daemonsIn = (paths: SystemPaths, procs: Process[]): Daemons => {
+  const byPid = new Map(procs.map((proc) => [proc.pid, proc]))
+  const scripts = [['host', paths.hostPid, HOST_SCRIPT], ['terms', paths.termsPid, TERMS_SCRIPT], ['jobs', paths.jobsPid, JOBS_SCRIPT], ['tower', paths.towerPid, TOWER_SCRIPT]] as const
+  return new Map(
+    scripts.flatMap(([name, file, script]) => {
+      if (!existsSync(file)) return []
+      const pid = Number(readFileSync(file, 'utf8'))
+      return byPid.get(pid)?.command.includes(script) ? [[pid, name] as const] : []
+    }),
+  )
+}
+
+/** A volume by the dirs on it, in bytes: what is free to the user and its size. */
+export type Volume = { dirs: string[]; free: number; size: number }
+
+/** The volumes the dirs are on, each once, in the order of the first dir on each; a dir that is gone is left out. */
+export const volumesOf = (dirs: string[]): Volume[] => {
+  const on = Map.groupBy(
+    dirs.filter((dir) => existsSync(dir)),
+    (dir) => statSync(dir).dev,
+  )
+  return [...on.values()].map((group) => {
+    const { bavail, blocks, bsize } = statfsSync(group[0]!)
+    return { dirs: group, free: bavail * bsize, size: blocks * bsize }
+  })
+}
+
+/** The machine as one read finds it: its memory, the volumes of `dirs`, and whose its processes' memory and CPU are. */
+export type MachineReading = { memory: Memory; volumes: Volume[]; footprints: Footprint[]; processes: number }
+
+/** Whose the scanned processes' memory and CPU are, this system's daemons found by their pid files. */
+export const footprintsIn = (paths: SystemPaths, { procs }: ProcessScan): Footprint[] => footprints(procs, daemonsIn(paths, procs))
+
+export const readMachine = async (paths: SystemPaths, dirs: string[]): Promise<MachineReading> => {
+  const [scan, memory] = await Promise.all([scanProcesses(), platform().memory()])
+  return { memory, volumes: volumesOf(dirs), footprints: footprintsIn(paths, scan), processes: scan.procs.length }
+}
 
 /** Sends each process SIGTERM and returns the ones signalled: a process that exited since it was listed is skipped. */
 export const reap = (doomed: Resource[]): Resource[] =>
@@ -203,18 +253,27 @@ const uploadsPath = (): string => path.join(os.tmpdir(), `tower-uploads-${proces
 /** Whether `file` is one a browser page handed the tower (`writeUpload`). */
 export const isUpload = (file: string): boolean => path.dirname(file) === uploadsPath()
 
-const uploadsDir = (): string => {
-  const dir = uploadsPath()
-  mkdirSync(dir, { recursive: true, mode: 0o700 })
-  const at = lstatSync(dir)
+const checkUploadsDir = (dir: string, at: Stats): void => {
   if (!at.isDirectory() || at.uid !== process.getuid!() || (at.mode & 0o077) !== 0)
     throw new Error(`${dir} is not a folder only this user can reach: remove it, and the tower makes it again`)
-  return dir
+}
+
+/** Only a completed upload in this user's private folder, never a link or a write in progress. */
+export const uploadedFile = (name: string): string | undefined => {
+  if (!/^[a-f0-9]{16}(?:\.[a-z0-9]+)?$/.test(name)) return
+  const dir = uploadsPath()
+  const at = lstatSync(dir, { throwIfNoEntry: false })
+  if (!at) return
+  checkUploadsDir(dir, at)
+  const file = path.join(dir, name)
+  if (lstatSync(file, { throwIfNoEntry: false })?.isFile()) return file
 }
 
 /** Writes `bytes` to the uploads folder, named by their hash and `ext`, and answers the file's path. Written aside and renamed in, so a reader never sees half a file. */
 export const writeUpload = (bytes: Buffer, ext: string): string => {
-  const dir = uploadsDir()
+  const dir = uploadsPath()
+  mkdirSync(dir, { recursive: true, mode: 0o700 })
+  checkUploadsDir(dir, lstatSync(dir))
   const file = path.join(dir, `${createHash('sha256').update(bytes).digest('hex').slice(0, 16)}${ext && `.${ext}`}`)
   const aside = `${file}.${process.pid}.${Date.now()}`
   writeFileSync(aside, bytes, { mode: 0o600, flag: 'wx' })
@@ -235,18 +294,33 @@ export const checkoutHere = (): string => realpathSync.native(REPO)
 
 const UP_TIMEOUT_MS = 15000
 const UP_POLL_MS = 200
+/**
+ * How long a daemon starts before `tower up` says it is still starting. The tower answers only once it has read every
+ * session log, and the first start after an update that changes the fold's code folds every log again, which on a long
+ * history takes longer than this.
+ */
+const UP_SLOW_MS = 15000
+/**
+ * How long `tower up` waits on a daemon that runs without answering before it fails: far above a fold of every log
+ * after an update, so only a daemon that is stuck reaches it, and `tower update` and setup, which run it unattended,
+ * fail rather than wait forever.
+ */
+const UP_GIVE_UP_MS = 180_000
 
 /** What holds the place a daemon serves at: nothing, this system's daemon, or something else, described. */
 export type Holder = { t: 'nothing' } | { t: 'ours' } | { t: 'other'; what: string }
 
-/** `where`: the socket or URL it serves at; `script`, relative to the repo. */
-/** `config`: the config of the system it belongs to, which every daemon reads from its environment. */
+/**
+ * `where`: the socket or URL it serves at; `script`, relative to the repo.
+ * `config`: the config of the system it belongs to, which every daemon reads from its environment.
+ */
 export type Daemon = { name: string; script: string; config: string; log: string; pid: string; where: string; holder: () => Promise<Holder> }
 
 const socketHolder = (socket: string) => async (): Promise<Holder> => ((await answers(socket)) ? { t: 'ours' } : { t: 'nothing' })
 
 const TOWER_SCRIPT = 'src/tower/server.ts'
 export const JOBS_SCRIPT = 'src/jobs/main.ts'
+const TERMS_SCRIPT = 'src/terms/main.ts'
 
 /** The pid listening on a loopback TCP port; lsof exits 1 when none does. */
 const listenerOn = async (port: number): Promise<number | undefined> => {
@@ -281,8 +355,8 @@ const towerHolder = (paths: SystemPaths, port: number) => async (): Promise<Hold
 
 /** The processes that outlive every renderer, then the tower on `port` (`towerPort`): in the order they come up. */
 export const daemons = (paths: SystemPaths, port: number): Daemon[] => [
-  { name: 'host', script: 'src/host/main.ts', config: paths.config, log: paths.hostLog, pid: paths.hostPid, where: paths.control, holder: socketHolder(paths.control) },
-  { name: 'terms', script: 'src/terms/main.ts', config: paths.config, log: paths.termsLog, pid: paths.termsPid, where: paths.terms, holder: socketHolder(paths.terms) },
+  { name: 'host', script: HOST_SCRIPT, config: paths.config, log: paths.hostLog, pid: paths.hostPid, where: paths.control, holder: socketHolder(paths.control) },
+  { name: 'terms', script: TERMS_SCRIPT, config: paths.config, log: paths.termsLog, pid: paths.termsPid, where: paths.terms, holder: socketHolder(paths.terms) },
   { name: 'jobs', script: JOBS_SCRIPT, config: paths.config, log: paths.jobsLog, pid: paths.jobsPid, where: paths.jobsSocket, holder: socketHolder(paths.jobsSocket) },
   { name: 'tower', script: TOWER_SCRIPT, config: paths.config, log: paths.towerLog, pid: paths.towerPid, where: `http://127.0.0.1:${port}`, holder: towerHolder(paths, port) },
 ]
@@ -330,16 +404,39 @@ export const bringAllUp = async (picked: Daemon[]): Promise<Array<[Daemon, 'star
   return results
 }
 
-/** Starts the daemon unless this system's already answers where it serves, and waits until it does. */
+/**
+ * Starts the daemon unless this system's already answers where it serves, and waits until it does while its process
+ * runs, up to `UP_GIVE_UP_MS`: one that exits before it answers, or still runs without answering then, fails, naming its
+ * log.
+ */
 export const bringUp = async (daemon: Daemon): Promise<'started' | 'already up'> => {
   if ((await placeFor(daemon)).t === 'ours') return 'already up'
-  writeFileSync(daemon.pid, String(startDetached(path.join(REPO, daemon.script), daemon.log)))
-  const deadline = Date.now() + UP_TIMEOUT_MS
+  const id = startDetached(path.join(REPO, daemon.script), daemon.log)
+  writeFileSync(daemon.pid, String(id))
+  const startedAt = Date.now()
+  const slowAt = startedAt + UP_SLOW_MS
+  let said = false
   while ((await daemon.holder()).t !== 'ours') {
-    if (Date.now() > deadline) throw new CliError(`${daemon.name} did not come up within ${UP_TIMEOUT_MS / 1000}s: see ${daemon.log}`)
+    if (!runs(id)) throw new CliError(`${daemon.name} exited before it answered at ${daemon.where}: see ${daemon.log}`)
+    if (Date.now() - startedAt > UP_GIVE_UP_MS) throw new CliError(`${daemon.name} runs as pid ${id} but has not answered at ${daemon.where} within ${UP_GIVE_UP_MS / 1000}s: see ${daemon.log}, then tower down ${daemon.name} and tower up ${daemon.name}`)
+    if (!said && Date.now() > slowAt) {
+      said = true
+      console.error(`${daemon.name}: still starting after ${UP_SLOW_MS / 1000}s (pid ${id}), waiting up to ${UP_GIVE_UP_MS / 1000}s while it runs${daemon.name === 'tower' ? ': it answers once it has read every session log, all of them again after an update' : ''}. See ${daemon.log}`)
+    }
     await new Promise((resolve) => setTimeout(resolve, UP_POLL_MS))
   }
   return 'started'
+}
+
+/** Whether a process this one started still runs: Node reaps an exited child, so its pid stops answering at once. */
+const runs = (pid: number): boolean => {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ESRCH') return false
+    throw err
+  }
 }
 
 /** The command line of a running process; `undefined` when no process has that pid. */
@@ -375,6 +472,72 @@ const checkoutOf = async (daemon: Daemon): Promise<DaemonCheckout[]> => {
 
 /** The checkout of each of `picked` that runs. */
 export const runningCheckouts = async (picked: Daemon[]): Promise<DaemonCheckout[]> => (await Promise.all(picked.map(checkoutOf))).flat()
+
+/** The code id the running tower serves, from the first `/board` message, which carries it beside a board and an error alike. */
+const servedBy = async (tower: Daemon): Promise<string> => {
+  const res = await fetch(`${tower.where}/board`)
+  for await (const msg of messages<Pick<BoardMsg, 'served'>>(res)) return msg.served.id
+  throw new CliError(`the tower at ${tower.where} closed /board before its first message: see ${tower.log}`)
+}
+
+/** Every file a daemon's code is built from, relative to `checkout`, with the files of its own it imports, read from the imports of its `script`. */
+export const importsOf = async (script: string, checkout: string): Promise<Record<string, string[]>> => {
+  const { build } = await import('esbuild')
+  const { metafile } = await build({
+    entryPoints: [script],
+    absWorkingDir: checkout,
+    bundle: true,
+    platform: 'node',
+    format: 'esm',
+    packages: 'external',
+    write: false,
+    metafile: true,
+    logLevel: 'silent',
+  })
+  return Object.fromEntries(Object.entries(metafile.inputs).map(([file, input]) => [file, input.imports.filter((i) => !i.external).map((i) => i.path)]))
+}
+
+/** Every file a daemon's code is built from, relative to `checkout`. */
+const sourcesOf = async (script: string, checkout: string): Promise<string[]> => Object.keys(await importsOf(script, checkout))
+
+/**
+ * The files a socket daemon's code is built from in `checkout` that changed after it started, when it made its socket.
+ * The socket's modification time dates that: bind sets it and traffic on the socket never moves it, on every platform,
+ * where a birth time reads as 0 on filesystems that keep none.
+ */
+export const changedSince = async ({ script, where }: Daemon, checkout: string): Promise<string[]> => {
+  const started = statSync(where).mtimeMs
+  return (await sourcesOf(script, checkout)).filter((file) => statSync(path.join(checkout, file)).mtimeMs > started)
+}
+
+/**
+ * How a running daemon's code differs from the code `checkout` holds now: a daemon reads its code once, as it starts,
+ * so a commit, a rebase, an update or an edit after that leaves it running the code before. The tower is compared by
+ * the id of the code it serves (`served.id`); the host, terms and jobs, which have none, by the files their code is
+ * built from that changed after they started.
+ */
+export type Stale = { t: 'served'; served: string; checkout: string } | { t: 'changed'; files: string[] }
+
+/** How `daemon`, running, differs from the code `checkout` holds now; undefined while it runs that code. */
+export const staleCode = async (daemon: Daemon, checkout: string): Promise<Stale | undefined> => {
+  if (daemon.name === 'tower') {
+    const served = await servedBy(daemon)
+    const now = servedCode(checkout)
+    return served === now ? undefined : { t: 'served', served, checkout: now }
+  }
+  const files = await changedSince(daemon, checkout)
+  return files.length ? { t: 'changed', files } : undefined
+}
+
+/** What restarting a daemon ends. */
+export const RESTART_ENDS: Record<string, string> = { host: 'every session', terms: 'every shell', jobs: 'every running job', tower: 'no session' }
+
+/** A stale daemon's difference, in words: the two ids, or the first few changed files. */
+export const staleWords = (stale: Stale): string => {
+  if (stale.t === 'served') return `served ${stale.served}, checkout ${stale.checkout}`
+  const shown = stale.files.slice(0, 3).join(', ')
+  return stale.files.length > 3 ? `${shown} and ${stale.files.length - 3} more changed since it started` : `${shown} changed since it started`
+}
 
 /** Stops the daemon `tower up` started, found by the pid it wrote (`startedPid`). */
 export const bringDown = async (daemon: Daemon): Promise<'stopped' | 'not running'> => {

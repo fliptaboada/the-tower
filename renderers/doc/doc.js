@@ -73,7 +73,18 @@ const bus = busOf()
 
 const declared = /** @type {Renderer} */ ((await tower.get('renderers')).renderers.find((/** @type {Renderer} */ r) => r.name === 'doc'))
 const LAYOUT_KEY = layoutKey('doc')
-const CONFIG_LAYOUT = usableConfigLayout(declared)
+/** The config's layout for this renderer as `GET /renderers` last served it, read again when the board's `renderersAt` moves. */
+let configLayout = usableConfigLayout(declared)
+/** The board's `renderersAt` as `configLayout` was last read for, none before the first board. @type {string | undefined} */
+let listedAt
+/** Reads the config's layout from `GET /renderers` again for the board's `renderersAt`, then draws by it, unless a later stamp came meanwhile. @param {string} at */
+const relist = async (at) => {
+  listedAt = at
+  const read = /** @type {Renderer | undefined} */ ((await tower.get('renderers')).renderers.find((/** @type {Renderer} */ r) => r.name === 'doc'))
+  if (listedAt !== at || !read) return
+  configLayout = usableConfigLayout(read)
+  boards.next()
+}
 /** The viewer's own layout of this renderer, as `tower.store` last said it. @type {Layout | undefined} */
 let viewerLayout = /** @type {Layout | undefined} */ (await tower.store.get(LAYOUT_KEY))
 
@@ -86,13 +97,15 @@ await new Promise((resolve) =>
     const first = !boards.latest
     boards.latest = next
     staleAt = undefined
+    if (listedAt === undefined) listedAt = next.renderersAt
+    else if (next.renderersAt !== listedAt) void relist(next.renderersAt)
     if (first) resolve(next)
     else boards.next()
   }),
 )
 const board = () => /** @type {Board} */ (boards.latest)
 /** @returns {Layout} */
-const layout = () => layoutOf(declaredLayout(board(), declared.layout ?? {}), CONFIG_LAYOUT, viewerLayout)
+const layout = () => layoutOf(declaredLayout(board(), declared.layout ?? {}), configLayout, viewerLayout)
 
 /**
  * The tower's page on the worker `subject` is of, or at its home when it is of none.
@@ -174,7 +187,6 @@ const hosting = viewHost({
  */
 const drawn = { mounted: undefined, said: undefined, gone: undefined }
 
-/** Closes the mounted view, if any, its element emptied. */
 /** Writes what the mounted view keeps of itself onto the history entry of its location, while the tab stands on it. */
 const keep = () => {
   const m = drawn.mounted
@@ -188,6 +200,7 @@ const keptAt = (at) => {
   return held?.at === at ? held.kept : undefined
 }
 
+/** Closes the mounted view, if any, its element emptied. */
 const unmount = () => {
   drawn.mounted?.hosted.close()
   drawn.mounted = undefined
